@@ -10,7 +10,7 @@ od=$tc/common/bin/objdump
 m3=0
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
-    m3) id=m3-gate-01; b=build/$id; bench=1; trace=0; boot=5; m3=1 ;;
+    m3) id=m3-tuner-01; b=build/$id; bench=1; trace=0; boot=5; m3=1 ;;
     perf|trace)
         case "${2:-}" in
             44100-64) boot=0 ;; 44100-32) boot=1 ;; 44100-16) boot=2 ;;
@@ -47,7 +47,8 @@ compile -c firmware/audio/raw.c -o "$b/raw.o"
 service_obj=
 if [ "$m3" = 1 ]; then
     compile -c firmware/audio/gate.c -o "$b/gate.o"
-    service_obj=$b/gate.o
+    compile -c firmware/audio/tuner.c -o "$b/tuner.o"
+    service_obj="$b/gate.o $b/tuner.o"
 fi
 "$ld" --gc-sections -e _start -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"

@@ -13,6 +13,7 @@
 #include "audio.h"
 #if COMPUTE_M3
 #include "m3_audio.h"
+static char *number(char *out, unsigned value);
 #include "m3_panel.h"
 #endif
 
@@ -127,7 +128,15 @@ static void run(void)
 #if COMPUTE_BENCH
             if (home_down) {
 #if COMPUTE_M3
-                if (now - home_since >= 80 && now - home_since < 1400) {
+                if (now - home_since >= 600 && now - home_since < 1400 && m3_available()) {
+                    fm1_irq_off();
+                    tuner.count = tuner.lag = 0;
+                    tuner.sum = tuner.previous = tuner.before = 0.f;
+                    tuner.note = -1;
+                    tuning ^= 1;
+                    fm1_irq_on();
+                    panel_dirty = 1;
+                } else if (now - home_since >= 80 && now - home_since < 600) {
                     edit_release ^= 1;
                     panel_dirty = 1;
                 }
@@ -154,6 +163,10 @@ static void run(void)
 #endif
             if (now - home_since >= 2000) recovery();
         }
+#if COMPUTE_M3
+        if (tuning && tuner_service(&tuner) &&
+            (tuner.note != shown_note || tuner.cents != shown_cents)) panel_dirty = 1;
+#endif
         if (now - previous_sample < 10) continue;
         previous_sample = now;
 #if COMPUTE_M3

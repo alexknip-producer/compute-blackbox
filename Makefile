@@ -9,9 +9,11 @@ test:
 	build/host/audio
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio firmware/audio/gate.c tests/gate.c -o build/host/gate
 	build/host/gate
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio firmware/audio/tuner.c tests/tuner.c -lm -o build/host/tuner
+	build/host/tuner
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
 	build/host/activation
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c tests/activation.c -o build/host/m3-activation
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c tests/activation.c -o build/host/m3-activation
 	build/host/m3-activation
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
 	build/host/lcd
@@ -22,7 +24,7 @@ check: firmware test
 
 m3-dev:
 	sh tools/build.sh m3
-	python3 tests/package.py build/m3-gate-01
+	python3 tests/package.py build/m3-tuner-01
 
 bench:
 	set -e; for profile in perf trace; do for rate in 44100 48000; do for n in 64 32 16; do \
