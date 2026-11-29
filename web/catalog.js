@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-// All images report BlackBox_970. Identify the selected build by its pinned manifest.
-const manifests = new Map([
-  ["0.1.0", "8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b"],
-  ["0.2.0", "c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a"],
-  ["0.2.1", "db53c5c760bc34099979be3948eb23eaf2bfc58a6d118fc2772ef1daec54f4ac"],
-  ["0.2.2", "962bcbf8383a3e5f46b58fd56e065d1e80a46bb733b541cbbac0aee71646bbed"],
-  ["m3-gate-01", "e9677840fc6997ce83d9b0d0fa3e4edc1cf28f8c1d9dfc429e1c04de341fcc10"],
-  ["bench-perf-48000-64", "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00"],
-]);
+// Publish the newest build first. All packages report BlackBox_970.
+const builds = [
+  { version: "m3-core-01", title: "M3 Core Services · 48 kHz / DMA16", digest: "17b60ae8f924b4bbc65d4b81fd07eade571503d9d963740f96871238e610ae76" },
+  { version: "0.2.2", title: "0.2.2 · DMA startup fix", digest: "962bcbf8383a3e5f46b58fd56e065d1e80a46bb733b541cbbac0aee71646bbed" },
+  { version: "0.2.1", title: "0.2.1 · Audio startup diagnostics", digest: "db53c5c760bc34099979be3948eb23eaf2bfc58a6d118fc2772ef1daec54f4ac" },
+  { version: "0.2.0", title: "0.2.0 · M2 baseline", digest: "c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a" },
+  { version: "0.1.0", title: "0.1.0 · First bench check", digest: "8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b" },
+  { version: "m3-gate-01", title: "Experimental · Smart Gate · 48 kHz / DMA16", digest: "e9677840fc6997ce83d9b0d0fa3e4edc1cf28f8c1d9dfc429e1c04de341fcc10", linkOnly: true },
+  { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
+];
 
-export function latestPublicVersion(versions = manifests.keys()) {
-  return Array.from(versions)
-    .filter(version => /^\d+\.\d+\.\d+$/.test(version))
-    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0];
+export function installerChoices(linkedVersion) {
+  return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
+}
+
+export function latestPublicVersion() {
+  return installerChoices()[0].version;
 }
 
 async function getBytes(url) {
@@ -24,11 +27,11 @@ async function getBytes(url) {
 }
 
 export async function loadBuild(version) {
-  const digest = manifests.get(version);
-  if (!digest) throw new Error("Unknown COMPUTE build");
+  const build = builds.find(entry => entry.version === version);
+  if (!build) throw new Error("Unknown COMPUTE build");
   const dir = "./firmware/" + version + "/";
   const manifest = await getBytes(dir + "manifest.json");
-  if (await sha256hex(manifest) !== digest) throw new Error("Manifest SHA-256 mismatch");
+  if (await sha256hex(manifest) !== build.digest) throw new Error("Manifest SHA-256 mismatch");
   const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
   return { ...pkg, label, sha256: entry.sha256 };

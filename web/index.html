@@ -33,15 +33,10 @@
   <section class="card" id="installCard">
     <h2><b>2</b><span>Install firmware</span></h2>
     <label class="version-select">COMPUTE version
-      <select id="firmware-version">
-        <option value="0.2.2">0.2.2 · DMA startup fix</option>
-        <option value="0.2.1">0.2.1 · Audio startup diagnostics</option>
-        <option value="0.2.0">0.2.0 · M2 baseline</option>
-        <option value="0.1.0">0.1.0 · First bench check</option>
-      </select>
+      <select id="firmware-version"></select>
     </label>
     <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
-    <p class="note warnbox">These builds require a Black Box with the app at 0x4000. Check your board revision and have a rollback package ready. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
+    <p class="note warnbox">These builds require a Black Box with the app at 0x4000. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
     <p class="note warnbox" id="bbwarn" hidden>Factory firmware V22 and later uses a different flash layout. Installation is blocked.</p>
 
     <div class="row">
@@ -55,4 +50,4 @@
   <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=m3-catalog-03"></script></body></html>
+</main><script type="module" src="installer.js?v=m3-core-catalog-01"></script></body></html>

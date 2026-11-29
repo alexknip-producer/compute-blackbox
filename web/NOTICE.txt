@@ -1,5 +1,5 @@
 COMPUTE firmware installer
-Source: https://github.com/alexknip-producer/compute-blackbox/tree/compute-installer
+Source: https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k
 Installer page, installer.js, pxota.js and pxpkg.js adapted from Pitschmaschine
 at fc2443d3aec6a6c734499fff5af0f26485000a82. M-UPGRADE transport and
 package code derived from OpenPocket and Felucca by Leo Kuroshita /
@@ -10,7 +10,8 @@ the COMPUTE repository. Version 0.1.0 is built from tag task01-m0-m1;
 0.2.0 baseline is built from fec7b4020e1405784518de57f342a3837b52ae4d.
 0.2.1 startup-diag is built from 825cd1a6470067386bc125b0059f9893ecf7c918.
 0.2.2 dma-start is built from a4851f8907aa714c4af8e1bd691274de68ec8811.
-Both pedal displays use raster glyphs derived from Liberation Sans Bold. See
+M3 Core Services (m3-core-01) is built from a19f595591982e6421a3e336a6bfb50d9a8d28b7.
+The pedal displays use raster glyphs derived from Liberation Sans Bold. See
 fonts/Liberation.txt for the notices and SIL OFL 1.1 license.
 VT323 by Peter Hull is distributed under SIL OFL 1.1. See fonts/OFL.txt.
 Font source: https://github.com/google/fonts/tree/main/ofl/vt323
