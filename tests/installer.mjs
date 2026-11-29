@@ -35,7 +35,10 @@ const access = {};
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});
 Updater.prototype.identify = async () => identified;
 Updater.prototype.installOn = async () => { installs++; };
-await import("../web/installer.js");
+const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
+await import(new URL(entry, root));
+assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
+  ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
 await el("firmware-version").onchange();
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
