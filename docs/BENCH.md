@@ -5,9 +5,18 @@
 ## Next check on the reported pedal
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.
-2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0. Keep the same connections and Master position for the next listening trial.
-3. The operator reported normal sound on DMA32. From DMA32 48000, press HOME once for about 0.2 seconds and release. Confirm the active line reads DMA16 48000. Record the DMA16 counter, play for two minutes and note the final counter and any audible interruptions. Photograph a stall or fallback before resetting. Power cycling this image requests its original 48 kHz/DMA64 configuration.
-4. After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. The tagged 0.1.0 uses ADR readback in its callback. Record its rollback and audio observations separately. Use matching 0.2.2 perf/trace builds for qualification of the correction. The archived 0.2.0 package hashes identify earlier firmware.
+2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0.
+3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. The next bench check is the calibrated analog comparison below.
+
+### RME capture for the three nominal 48 kHz modes
+
+Use the [48 kHz mono PCM stimulus](bench-assets/pulses-48k.wav) at a low output level. It contains 32 pulses over 10 seconds at −18 dBFS peak. Set the RME and DAW to 48 kHz. Disable loopback, effects, automatic delay compensation and input monitoring back to the stimulus outputs. Leave the buffer and all levels fixed. Split one line output to two inputs or send identical copies of the mono track to two physical line outputs at the same level. Record both physical inputs simultaneously into one stereo WAV, reference left, return right.
+
+- Record a direct calibration with both legs connected directly to the interface inputs as `direct.wav`.
+- Keep the reference leg in place. Insert pedal IN and its mono output into the return leg, set Master to 50% (+0.0 dB), and check that both input meters show unclipped pulses. Repeat the identical recording at DMA16, DMA64 and DMA32 using the existing bench image. A short HOME tap advances 16→64→32. Name each WAV for its actual DMA size and note the final fault count. Preserve leading and trailing silence and the relative alignment of the channels.
+- Use the analyzer below with each capture and this 48 kHz calibration. Report these as analog onset and peak. The tagged baseline and LL 964 comparison use the separate procedure below.
+
+After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. The tagged 0.1.0 uses ADR readback in its callback. Record its rollback and audio observations separately. Use matching 0.2.2 perf/trace builds for qualification of the correction. The archived 0.2.0 package hashes identify earlier firmware.
 
 ## Task 01 baseline and RME comparison
 
