@@ -132,6 +132,11 @@ $("connect").onclick = connect;
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
+// Only ordinary catalog versions participate in the default selection.
+const publicVersions = Array.from(picker.options, option => option.value)
+  .filter(version => /^\d+\.\d+\.\d+$/.test(version))
+  .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+if (publicVersions.length) picker.value = publicVersions[0];
 if (linkedVersion === "m3-gate-01") {
   picker.add(new Option("Experimental · Smart Gate · 48 kHz / DMA16", linkedVersion));
 }

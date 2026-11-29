@@ -65,4 +65,18 @@ for (const name of ["ota-OpenPocket_900", "ota-foreign_999"]) {
   await el("connect").onclick();
   assert.equal(el("resume").disabled, !OUR_LOADER(identified.id));
 }
+// A later ordinary release can appear anywhere in the select. An opt-in
+// build keeps its explicit link while an unknown/missing link picks latest.
+const picker = el("firmware-version");
+picker.options.push({value: "0.10.0"});
+picker.add = option => picker.options.push(option);
+globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+for (const [query, expected] of [["", "0.10.0"], ["?version=unknown", "0.10.0"],
+                                 ["?version=m3-gate-01", "m3-gate-01"]]) {
+  window.location.search = query;
+  const url = new URL(entry, root);
+  url.searchParams.set("scenario", expected + query);
+  await import(url);
+  assert.equal(picker.value, expected);
+}
 console.log("PASS: four catalog builds, DMA startup fix link, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility");
