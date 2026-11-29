@@ -1,17 +1,18 @@
-# COMPUTE Task 02 handoff
+# COMPUTE Task 03 handoff
 
-**M2 is incomplete.** The normal firmware starts the existing 44.1 kHz/DMA64 RAW THRU target. Automatic selection has zero physically qualified modes. All six combinations are available in bench builds. Their target packages, host pairing and restart tests, sanitizers and simulated rollback passed. Physical timing, sound and recovery are **NOT RUN**.
+**M3 pending. M2 physical exit open.** Task 03 reproduced the normal M2 firmware, the tagged Task 01 rollback pair and the pinned LL 964 rollback simulation. Zero rate/size/workload rows passed physical qualification. M3 implementation awaits the board-specific bench record. [Task 03 results and missing records](DEVELOPMENT-STATE.md#task-03-entry-decision)
 
 | Revision | Exact identifier |
 |---|---|
 | Main at intake and peeled Task 01 tag | `a87e38d278f9192384dd9b9c32527f06e1fc03e5` |
 | M2 firmware and software tests on `task02-m2` | `fec7b4020e1405784518de57f342a3837b52ae4d` |
+| M2 evidence, artifact inventory and Task 02 handoff on `task02-m2` | `1e4f26feb3e87c448e7dd413bec302755b577711` |
 | Pitschmaschine read-only reference | `fc2443d3aec6a6c734499fff5af0f26485000a82` |
 | Tagged COMPUTE 0.1.0 rollback/reference FWSC | `b422740cc092ecd6314977663f52ac5b3a2b2eeb872eb8337643f465d68ef2b1` |
 | Normal COMPUTE 0.2.0 FWSC | `3faa79ced7054743172af866e73285fcbea1439b21fed60b8f71d56272f0cd66` |
 | Pinned v54.3 LL BlackBox_964 FWSC | `48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc` |
 
-Use the branch containing this handoff and record its tip with `git rev-parse HEAD`. The firmware commit above excludes the subsequent documentation-only changes. The original Task 01 handoff remains available at `git show task01-m0-m1:docs/HANDOFF.md`. Software results and memory are in [DEVELOPMENT-STATE.md](DEVELOPMENT-STATE.md). Board procedures and admission thresholds are in [BENCH.md](BENCH.md). The build ledger includes the manifest and full digests for each of the 12 controlled experiments plus the normal image. [Artifact inventory](M2-ARTIFACTS.csv)
+Task 03 records are on `task03-m3`, based on the M2 handoff. The selected build is `COMPUTE 0.2.0 baseline` (`BlackBox_970`), with manifest SHA-256 `c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a`. Use the matching local ELF and record its digest when capturing hardware timing. [Host verification](evidence/task03-host.txt) · [M2 artifact inventory](M2-ARTIFACTS.csv)
 
 ## Next session
 
@@ -19,7 +20,13 @@ Use **GPT-6.2 Astra with Extra High reasoning** for the M2 physical bench. Bring
 
 No M3 code was introduced. Begin M3 on the hardware-qualified RAW THRU configuration once the M2 exit decision and rollback evidence are recorded. A failed baseline boot, signal or recovery test should be isolated against Task 01 before adding services. Retain Astra / Extra High for the first M3 integration because the real USB interrupt budget and converter-clock tolerance are still unknown.
 
-## Ready-to-run M3 prompt
+## Prompt for the outstanding M2 bench
+
+```text
+Run the physical M2 qualification in docs/BENCH.md on the identified, recoverable Black Box. Use GPT-6.2 Astra with Extra High reasoning. Start from the Task 03 handoff and verify the exact board layout, tagged baseline and rollback first. Archive the physical setup, build and ELF digests, raw traces, WAV/CSV and workload results. Record a decision for each rate/size/workload, including the worst measured margin, observed digital timing and calibrated LL 964 comparison. Mark unrun tests NOT RUN and unresolved criteria open. Keep M3 pending until M2 physical exit is documented.
+```
+
+## M3 prompt after physical M2 exit
 
 ```text
 Execute COMPUTE Task 03, M3 — Core Services only. Use GPT-6.2 Astra with Extra High reasoning. Work in alexknip-producer/compute-blackbox. Read README.md, NOTICE.md, docs/COMPUTE-SPEC.md, docs/ROADMAP.md, docs/DEVELOPMENT-STATE.md, docs/BENCH.md and docs/HANDOFF.md. Record the current main SHA and the M2 source, evidence and handoff revision. Preserve unrelated changes. Use Pitschmaschine only as a pinned read-only reference.

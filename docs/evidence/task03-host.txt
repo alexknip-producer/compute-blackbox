@@ -1,0 +1,221 @@
+COMPUTE Task 03 | Host verification of the M2 normal build
+
+Physical setup: unavailable. The host has no exposed USB device bus or sound
+device. Board identity, physical install/recovery, clock traces, digital lag,
+CPU0 margin and calibrated analog measurements: NOT RUN.
+
+Source checkouts
+$ git rev-parse origin/main 'task01-m0-m1^{commit}' origin/task02-m2
+a87e38d278f9192384dd9b9c32527f06e1fc03e5
+a87e38d278f9192384dd9b9c32527f06e1fc03e5
+1e4f26feb3e87c448e7dd413bec302755b577711
+$ git diff --exit-code fec7b4020e1405784518de57f342a3837b52ae4d origin/task02-m2 -- Makefile firmware tests tools
+$ git -C ../pitsch-reference rev-parse HEAD
+fc2443d3aec6a6c734499fff5af0f26485000a82
+$ git -C ../pitsch-reference status --porcelain
+
+Independent reproduction on x86-64 Linux
+Start in the COMPUTE repository at the M2 handoff revision listed above.
+The reference checkout uses the pinned commit with docs/firmware/low-latency,
+tools and tests available. The simulator creates its NOR image in a temp dir.
+
+$ JIELI_DEST=/workspace/.jieli sh tools/setup-toolchain.sh
+== Check ==
+JIELI_TOOLCHAIN=/workspace/.jieli/toolchain
+  clang   : OK
+  ld      : OK
+  objcopy : OK
+Done. You can run make build (or node tools/op.mjs build).
+$ /workspace/.jieli/toolchain/pi32v2/bin/clang --version
+clang version 4.0.1 () ()
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /workspace/.jieli/toolchain/pi32v2/bin
+$ cc -dumpfullversion && python3 --version && node --version
+14.2.0
+Python 3.12.14
+v24.22.3
+$ JIELI_TOOLCHAIN=/workspace/.jieli/toolchain make check
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.2.0-baseline-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+build/host/activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+python3 tests/test_m2_clocks.py
+PASS: synthetic 44.1/48 clock exports, ratios and ppm
+python3 tests/test_m2_digital.py
+PASS: synthetic DAT1/DAT0 alignment, continuity and ambiguous input rejection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+$ python3 tests/test_latency_wav.py
+Calibrated WAV: 11 impulses, onset 133 and peak 143 frames at three thresholds
+$ node tests/recovery.mjs ../pitsch-reference
+flash (FLASH)
+package COMPUTE-0.2.0-baseline-BlackBox.fwsc: BlackBox_970, SHA-256 3faa79ced7054743… matches the manifest
+pedal: BlackBox_964 on "OpenPocket"
+updating BlackBox_964 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+flash (FLASH)
+package BlackBox_964.fwsc: BlackBox_964, SHA-256 48ba23679abeb512… matches the manifest
+pedal: BlackBox_970 on "OpenPocket"
+updating BlackBox_970 -> BlackBox_964: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_964.
+PASS: simulated 964 -> COMPUTE -> 964, identities, byte-exact app, SPL and user regions
+
+$ git worktree add --detach ../compute-task01-rollback task01-m0-m1
+$ (cd ../compute-task01-rollback && JIELI_TOOLCHAIN=/workspace/.jieli/toolchain make check)
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.1.0-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: 101 Master positions, ramp/retarget, both PCM rails, latch, 100000 DMA64 pairs and fault injection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+$ (cd ../compute-task01-rollback && node tests/recovery.mjs ../pitsch-reference)
+flash (FLASH)
+package COMPUTE-0.1.0-BlackBox.fwsc: BlackBox_970, SHA-256 b422740cc092ecd6… matches the manifest
+pedal: BlackBox_964 on "OpenPocket"
+updating BlackBox_964 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+flash (FLASH)
+package BlackBox_964.fwsc: BlackBox_964, SHA-256 48ba23679abeb512… matches the manifest
+pedal: BlackBox_970 on "OpenPocket"
+updating BlackBox_970 -> BlackBox_964: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_964.
+PASS: simulated 964 -> COMPUTE -> 964, identities, byte-exact app, SPL and user regions
+
+Rebuild from the exact M2 source with a second toolchain location
+$ mkdir -p /tmp/compute-task03-repro/source
+$ git archive fec7b4020e1405784518de57f342a3837b52ae4d | tar -x -C /tmp/compute-task03-repro/source
+$ cp -a /workspace/.jieli /tmp/compute-task03-repro/.jieli
+$ (cd /tmp/compute-task03-repro/source && JIELI_TOOLCHAIN=/tmp/compute-task03-repro/.jieli/toolchain make check)
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.2.0-baseline-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+build/host/activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+python3 tests/test_m2_clocks.py
+PASS: synthetic 44.1/48 clock exports, ratios and ppm
+python3 tests/test_m2_digital.py
+PASS: synthetic DAT1/DAT0 alignment, continuity and ambiguous input rejection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+$ for file in COMPUTE-0.2.0-baseline-BlackBox.fwsc manifest.json COMPUTE-0.2.0.bin ota.bin; do cmp "build/$file" "/tmp/compute-task03-repro/source/build/$file" || exit 1; done
+PASS: all four files are byte-identical
+$ sha256sum /tmp/compute-task03-repro/source/build/compute.elf
+7acfa677cffcb5a51af18478ea094fdafa1d367dca51b69a22a2ea1be276a7cd  /tmp/compute-task03-repro/source/build/compute.elf
+$ readelf --debug-dump=rawline build/compute.elf | rg "clang/4[.]0[.]1/include"
+  1	/workspace/.jieli/jieli-linux-toolchains-20260730.1/common/bin/../lib/clang/4.0.1/include
+$ readelf --debug-dump=rawline /tmp/compute-task03-repro/source/build/compute.elf | rg "clang/4[.]0[.]1/include"
+  1	/tmp/compute-task03-repro/.jieli/jieli-linux-toolchains-20260730.1/common/bin/../lib/clang/4.0.1/include
+
+$ sha256sum build/COMPUTE-0.2.0-baseline-BlackBox.fwsc build/manifest.json build/COMPUTE-0.2.0.bin build/compute.elf build/ota.bin
+3faa79ced7054743172af866e73285fcbea1439b21fed60b8f71d56272f0cd66  build/COMPUTE-0.2.0-baseline-BlackBox.fwsc
+c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a  build/manifest.json
+8219e07871fcaba689dc387020dd9d70efc5b687efaa504761aff4db274e2fa2  build/COMPUTE-0.2.0.bin
+13bd9cecb7fac5aa5968874fb4b254866286783f0416ea9782d93bce93c685ee  build/compute.elf
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  build/ota.bin
+$ sha256sum ../compute-task01-rollback/build/{COMPUTE-0.1.0-BlackBox.fwsc,manifest.json} ../pitsch-reference/docs/firmware/low-latency/{BlackBox_964.fwsc,manifest.json}
+b422740cc092ecd6314977663f52ac5b3a2b2eeb872eb8337643f465d68ef2b1  ../compute-task01-rollback/build/COMPUTE-0.1.0-BlackBox.fwsc
+8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b  ../compute-task01-rollback/build/manifest.json
+48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc  ../pitsch-reference/docs/firmware/low-latency/BlackBox_964.fwsc
+3a56664741e124449604a2517fe9d6c76745ad89adeab06ea8eb0b5b62da811f  ../pitsch-reference/docs/firmware/low-latency/manifest.json
+$ cat build/app-sections.txt
+
+build/compute.elf:	file format ELF32-pi32v2
+
+Sections:
+Idx Name          Size      Address          Type
+  0               00000000 0000000000000000
+  1 .text         00004c10 0000000002000120 TEXT DATA
+  2 .ram_text     00000ae0 0000000001c5e000 TEXT DATA
+  3 .data         00000014 0000000001c08000 DATA
+  4 .bss          000029d0 0000000001c08020 BSS
+  5 .noinit       00000194 0000000001c7c000 BSS
+  6 .debug_str    0000192a 0000000000000000
+  7 .debug_loc    00002bbe 0000000000000000
+  8 .debug_abbrev 000006bc 0000000000000000
+  9 .debug_info   00006701 0000000000000000
+ 10 .debug_ranges 00000720 0000000000000000
+ 11 .debug_macinfo 00000002 0000000000000000
+ 12 .debug_pubnames 0000101d 0000000000000000
+ 13 .debug_pubtypes 0000025d 0000000000000000
+ 14 .debug_frame  00000868 0000000000000000
+ 15 .debug_line   000044ec 0000000000000000
+ 16 .shstrtab     000000c4 0000000000000000
+ 17 .symtab       0000b2e0 0000000000000000
+ 18 .strtab       0000087e 0000000000000000

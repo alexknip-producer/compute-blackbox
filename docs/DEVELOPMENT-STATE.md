@@ -1,5 +1,39 @@
 # COMPUTE 0.2.0 development state
 
+## Task 03 entry decision
+
+**M2 physical exit OPEN. M3 PENDING.** At intake, `origin/main` and the peeled Task 01 tag were `a87e38d278f9192384dd9b9c32527f06e1fc03e5`. M2 firmware and tests are at `fec7b4020e1405784518de57f342a3837b52ae4d`. The M2 evidence ledger and Task 02 handoff are both at `1e4f26feb3e87c448e7dd413bec302755b577711` on `task02-m2`. The normal build starts at nominal 44.1 kHz/DMA64. The selector has zero measured response/window entries for RAW THRU across 44.1/48 kHz × 64/32/16 frames. Every row is still open.
+
+### Software reproduced
+
+`make check` passed for the M2 handoff, the M2 source and the detached Task 01 tag. The M2 package and manifest matched byte for byte between the two M2 builds. Their SHA-256 digests, the app and the RAM loader match the baseline inventory. The tagged rollback package and manifest also match the Task 02 record. The pinned Pitschmaschine LL 964 package and manifest were verified at `fc2443d3aec6a6c734499fff5af0f26485000a82`. The host NOR simulator passed LL 964 → COMPUTE → LL 964 for both COMPUTE packages. The WAV analyzer passed its synthetic fixture. [Commands, checksums and host output](evidence/task03-host.txt) · [Package inventory](M2-ARTIFACTS.csv)
+
+The local M2 debug ELF SHA-256 is `13bd9cecb7fac5aa5968874fb4b254866286783f0416ea9782d93bce93c685ee`. The Task 02 inventory records `595f255771bf3cd628a89ea7c1a9aaee4b913403cd9782ad93ac785f2db72a1d`. DWARF includes the compiler's absolute header path. Rebuilding with the same compiler installed under a second path changed the debug info, line table and symbol table. Both builds produced identical installable bytes. Record the ELF digest alongside the package for debugger captures.
+
+| M2 normal build | Task 03 result |
+|---|---|
+| CPU roles | CPU0 owns ALNK0/DMA, Master, LCD/ADC, watchdog and TIMER5 USB-MIDI polling. CPU1 is held at startup. |
+| Linker footprint | 10,736 of 98,304 bytes main RAM through BSS, including the 2,048-byte DMA arena. RAMTEXT 2,784 bytes, NOINIT 404 bytes. App payload 22,276 bytes. Physical stack high-water **NOT RUN**. |
+| Modeled digital delay at nominal 44.1 kHz/DMA64 | Two aligned halves, 128 frames, 2.902 ms. |
+| Observed digital timing | **NOT RUN**. No measured LRCK, DAT1→DAT0 frame lag, minimum free-half window or worst boundary-to-service completion. Actual CPU0 margin is unknown. |
+| Calibrated analog onset and peak vs LL 964 | **NOT RUN**. No simultaneous direct/LL 964/COMPUTE captures or derived distributions. |
+
+### Missing physical records
+
+The review host exposed neither a USB bus nor an audio device. The submitted M2 tree contains a build inventory and bench procedures. No board revision, setup record or raw physical capture accompanied the handoff. The following results are required to close the corresponding criteria. [M2 procedures and numeric thresholds](BENCH.md)
+
+| Exit criterion | Physical result | Missing record |
+|---|---|---|
+| Board, startup and recovery | **NOT RUN · OPEN** | Identified PCB, converters and 1 MiB app-at-0x4000 layout. Power/setup, cold boot, warm reset, startup mute, LCD/diagnostics, host identity, install, rollback, forward update and HOME/ROM recovery on that board. |
+| Baseline RAW THRU and Master | **NOT RUN · OPEN** | Jack/contact and stereo slot mapping, sample equality/order at unity, 0/25/50/75/100% gain, ramp and signed clamp, CLIP clear/relatch, and fault counters. |
+| Clocks, ownership and workload margin | **NOT RUN · OPEN** | Per rate/size and workload, LRCK/BCLK/MCLK, converter lock, RX/TX phase and continuous decoded stereo. Timestamp the earliest relevant boundary through completion, including uncertainty, and the shortest ownership window. Show worst response ≤70% of the shorter of that window and the nominal period. |
+| Continuity, startup and switching | **NOT RUN · OPEN** | For each candidate, the specified perf/trace runs with idle/busy MIDI and LCD, 20 cold starts, 100 activations, switch mute duration, fault deltas, fallback and reset logs. |
+| Analog comparison | **NOT RUN · OPEN** | RME setup and levels, raw direct/LL 964/COMPUTE WAVs, per-pulse CSV and calibrated onset/peak distributions at all three thresholds. |
+| M3 standalone Gate and tuner | **NOT RUN · OPEN** | Gate with independent AUTO Attack and Release, no lookahead, and tuner operation on a qualified configuration. |
+| M3 USB Audio and analog route isolation | **NOT RUN · OPEN** | 44.1/48 kHz host send/return, connect/disconnect, measured clock drift and ASRC tracking, underruns, simultaneous MIDI/LCD, analog unity with USB active, and workload-specific worst-case margin. |
+
+USB Audio/BLE coexistence remains **NOT RUN · OPEN** for M9.
+
 ## Task 02 result
 
 **M2 incomplete. No configuration has a COMPUTE physical qualification record.** The normal package retains the 44.1 kHz/DMA64 startup route. Bench images can activate each of the six modes. The development host had no Black Box, USB bus, RME, logic analyzer or external captures. Board revision, converter part numbers, actual clock rates, jitter, RX/TX phase, CPU0 worst-case response and remaining headroom, stack high-water, digital loop delay, analog gain and calibrated analog onset are **NOT RUN**. No firmware was installed on a physical device.

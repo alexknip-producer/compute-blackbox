@@ -2,7 +2,7 @@
 
 Task 02 implements the M2 configuration, activation policy and measurement builds. **M2 is incomplete.** The six host configurations and their target packages passed. Physical validation of the tagged M1 baseline and the entire M2 matrix is **NOT RUN**. The normal image starts the original 44.1 kHz/DMA64 route. The adaptive qualification table is empty. [Results](DEVELOPMENT-STATE.md) · [Acceptance criteria](BENCH.md)
 
-The next task is M2 bench qualification on a recoverable app-at-0x4000 board. Use GPT-6.2 Astra / Extra High for clock-family, ownership and worst-case timing analysis. M3 remains pending. For its first USB Audio workload qualification, retain Extra High given the open interrupt-coexistence measurements. [M3 handoff](HANDOFF.md)
+**Task 03 decision — M2 physical exit OPEN, M3 PENDING.** The normal M2 package, its manifest and the rollback files reproduced. All six rate/size rows lack a passing physical workload record. The next task is M2 bench qualification on a recoverable app-at-0x4000 board. Use GPT-6.2 Astra / Extra High for clock, ownership and worst-case timing analysis. The M3 Gate, tuner and USB Audio/ASRC exit criteria are open. USB Audio/BLE coexistence is open for M9. [Decision and missing records](DEVELOPMENT-STATE.md#task-03-entry-decision) · [Bench handoff](HANDOFF.md)
 
 Model recommendations assume the following available choices:
 
