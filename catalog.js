@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import { sha256hex, verifyPackage } from "./pxpkg.js";
+
+// Both images report BlackBox_970. Identify the selected build by its pinned manifest.
+const manifests = new Map([
+  ["0.1.0", "8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b"],
+  ["0.2.0", "c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a"],
+]);
+
+async function getBytes(url) {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error("Загрузка " + url + " — HTTP " + response.status);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+export async function loadBuild(version) {
+  const digest = manifests.get(version);
+  if (!digest) throw new Error("Неизвестная сборка COMPUTE");
+  const dir = "./firmware/" + version + "/";
+  const manifest = await getBytes(dir + "manifest.json");
+  if (await sha256hex(manifest) !== digest) throw new Error("Ошибка SHA-256 манифеста");
+  const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
+  const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
+  return { ...pkg, label, sha256: entry.sha256 };
+}
