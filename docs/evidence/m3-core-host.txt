@@ -1,0 +1,167 @@
+COMPUTE Task 03 | software bench | 2026-11-30
+M3 start 960aa815530e3b3db7422a16864e57c0497053fc
+Gate-only target source e4eb5dc0ed04822eb9df84a78548ca1b5ae3de07
+Integrated target source a19f595591982e6421a3e336a6bfb50d9a8d28b7
+CPU0 target is AC791N. Physical trial NOT RUN. M2 and M3 physical exit OPEN.
+Host: Linux 6.18.57 x86_64, cc 14.2.0, Python 3.12.14, Node v24.22.3.
+Vendor pi32v2 clang 4.0.1. Toolchain archive SHA-256:
+a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd
+Pinned reference inspected read-only at fc2443d3aec6a6c734499fff5af0f26485000a82.
+Actual pedal, RME, analyzer, serial clock capture and target debugger unavailable on this bench.
+The available physical baseline and WAV-derived evidence are indexed in DEVELOPMENT-STATE.md.
+
+$ export JIELI_TOOLCHAIN=/tmp/compute-toolchain/toolchain
+$ make check m3-dev m3-trace
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio firmware/audio/gate.c tests/gate.c -o build/host/gate
+build/host/gate
+PASS: 25 independent attack/release combinations, zero-lookahead onset, sidechain, stereo rails and noise closure
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio firmware/audio/tuner.c tests/tuner.c -lm -o build/host/tuner
+build/host/tuner
+PASS: chromatic RAW INPUT tuner, detuning, harmonics, silent left slot and silence
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+build/host/activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+python3 tools/usb_filter.py > build/host/usb_coeff.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/usb -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/activation.c -o build/host/m3-activation
+build/host/m3-activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/usb.c -lm -o build/host/m3-usb
+build/host/m3-usb
+MIDI received=250 packets=250 expected=250 lcd_pixels=33550
+MIDI received=250 packets=500 expected=250 lcd_pixels=67100
+host_hz,core_ppm,sim_ms,capture_frames,measured_core_hz,window_ms,window_frames,capture_step_q16,play_step_q16,host_audio_max_ns,host_poll_max_ns,host_tuner_lag_max_ns
+44100,750,5000,220500,48031.703,520,24976,71393,60145,79807,68982,61861
+48000,-650,5000,240000,47971.539,520,24944,65494,65562,59127,70133,48301
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
+build/host/lcd
+PASS: LCD label fit, scaled glyphs, antialiasing and window bounds
+python3 tests/test_m2_clocks.py
+PASS: synthetic 44.1/48 clock exports, ratios and ppm
+python3 tests/test_m2_digital.py
+PASS: synthetic DAT1/DAT0 alignment, continuity and ambiguous input rejection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+sh tools/build.sh m3
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/m3-core-01/COMPUTE-0.2.2-m3-core-01-BlackBox.fwsc: 676083 B, identity BlackBox_970
+python3 tests/package.py build/m3-core-01
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+sh tools/build.sh m3-trace
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/m3-core-trace-01/COMPUTE-0.2.2-m3-core-trace-01-BlackBox.fwsc: 676083 B, identity BlackBox_970
+python3 tests/package.py build/m3-core-trace-01
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+
+$ build/host/m3-usb 1800000 /tmp/compute-clock-windows.csv
+MIDI received=90000 packets=90000 expected=90000 lcd_pixels=12078000
+MIDI received=90000 packets=180000 expected=90000 lcd_pixels=24156000
+host_hz,core_ppm,sim_ms,capture_frames,measured_core_hz,window_ms,window_frames,capture_step_q16,play_step_q16,host_audio_max_ns,host_poll_max_ns,host_tuner_lag_max_ns
+44100,750,1800000,79380000,48036.047,520,24976,71376,60145,2185246,2044279,4410382
+48000,-650,1800000,86400000,47969.227,520,24944,65501,65555,2824448,2233909,2162813
+
+Modeled host SOF at 1 ms, TIMER5 USB polling at 0.5 ms, core RX completions in
+16-frame halves. Host 44.1 kHz with an injected +750 ppm core, then host 48 kHz
+with a -650 ppm core. CC16 every 20 ms and LCD text rasterization every 100 ms.
+Both trials included gate processing and raw-input tuner collection/foreground
+analysis. The second trial monitored the distinct USB return. The test compares
+sample values, descriptor lengths, EP0 rate requests and steady-state counters.
+Timing columns are maximum observed Linux CLOCK_MONOTONIC intervals for isolated
+function calls during each run, including any descheduling. The CPU0 boundary
+response, shortest ownership and target deadline margin require physical traces.
+Raw estimator windows are in m3-clock-windows.csv.gz; 3,461 per rate. Following
+each sustained trial the test starved each direction and verified silence and
+fresh re-priming; it also exercised host stalls, alt changes, suspend/resume and
+bus reset. USB cable behavior, real DAW enumeration and analog isolation NOT RUN.
+
+$ cc -std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -DCOMPUTE_M3=1 -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/{mode,raw,gate,tuner}.c firmware/usb/asrc.c tests/usb.c -lm -o /tmp/compute-usb-san
+$ /tmp/compute-usb-san
+MIDI received=250 packets=250 expected=250 lcd_pixels=33550
+MIDI received=250 packets=500 expected=250 lcd_pixels=67100
+host_hz,core_ppm,sim_ms,capture_frames,measured_core_hz,window_ms,window_frames,capture_step_q16,play_step_q16,host_audio_max_ns,host_poll_max_ns,host_tuner_lag_max_ns
+44100,750,5000,220500,48031.703,520,24976,71393,60145,92516,66668,406699
+48000,-650,5000,240000,47971.539,520,24944,65494,65562,1104435,202127,105966
+
+$ cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -DCOMPUTE_M3=1 -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/{mode,raw,gate,tuner}.c firmware/usb/asrc.c tests/activation.c -o /tmp/compute-activation-san
+$ /tmp/compute-activation-san
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+
+$ node tests/recovery.mjs --working-baseline build/m3-core-01
+flash (FLASH)
+package COMPUTE-0.2.2-m3-core-01-BlackBox.fwsc: BlackBox_970, SHA-256 b4c103c4afc73709… matches the manifest
+pedal: BlackBox_970 on "COMPUTE BlackBox"
+updating BlackBox_970 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+flash (FLASH)
+package COMPUTE-0.2.2-dma-start-BlackBox.fwsc: BlackBox_970, SHA-256 8f5c1504bef7712d… matches the manifest
+pedal: BlackBox_970 on "COMPUTE BlackBox"
+updating BlackBox_970 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+PASS: simulated install and rollback, identities, byte-exact app, SPL and user regions
+
+$ git archive e4eb5dc | tar -x -C /tmp/compute-repro-gate
+$ make -C /tmp/compute-repro-gate m3-dev
+$ git archive a19f595 | tar -x -C /tmp/compute-repro-core
+$ make -C /tmp/compute-repro-core check m3-dev m3-trace
+$ for i in m3-gate-01 m3-core-01 m3-core-trace-01; do
+    case $i in m3-gate-01) dir=/tmp/compute-repro-gate;; *) dir=/tmp/compute-repro-core;; esac
+    cmp build/$i/manifest.json "$dir/build/$i/manifest.json"
+    cmp build/$i/COMPUTE-0.2.2-$i-BlackBox.fwsc "$dir/build/$i/COMPUTE-0.2.2-$i-BlackBox.fwsc"
+  done
+PASS: all three installable pairs matched. Matched ELFs, maps, section reports,
+packages and RAM loaders from the original builds are in m3-targets.zip.
+$ cmp build/manifest.json web/firmware/0.2.2/manifest.json
+$ cmp build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc web/firmware/0.2.2/COMPUTE-0.2.2-dma-start-BlackBox.fwsc
+PASS: public 44.1 kHz / DMA64 pair matched.
+dc69944fe986ac5bde0f27cf9b5efac130964adc23654b6747ccdf0dd7793ccf  docs/evidence/m3-targets.zip
+3384f9270089f04bea9de4c541d80933737847562e3a720e6a537caa8eb8364f  docs/evidence/m3-clock-windows.csv.gz
+fdda69761117ac1ced9ba446a13a7441a96eb978b425d5a0b1097f9e3256086d  docs/evidence/m3-usb-stress.csv
+
+Installer verification
+$ node tests/installer.mjs
+PASS: default and explicit versions; catalogs, integrity checks and device guards.
+$ node tests/recovery.mjs --working-baseline build/m3-core-01
+PASS: default CLI dry-run selected 0.2.2 dma-start; simulated update and rollback
+verified the application bytes and protected NOR regions.
+Local Chromium at 320 px and 1,280 px loaded the ordinary and gate-only pages,
+waited for the bundled Silkscreen font and verified no horizontal overflow.
+GitHub Pages served the gate FWSC with SHA-256
+e084cd19d61eccff6f4020ada3c82ba5bf2afedb7f8afb8d2a08e7a5915b5109.

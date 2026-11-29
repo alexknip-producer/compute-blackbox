@@ -157,7 +157,7 @@ Activation accepts a workload's compatible rate/size mask and reviewed worst-cas
 
 Task 02 ships an empty qualification table. The normal startup route remains the original nominal 44.1 kHz / 64 frames. A separate bench build exposes controlled rate and size changes. Activation drains silent banks, mutes the amp, stops and closes the driver, checks the new ring geometry and restarts from silence with fresh pairing state. Reconfiguration failure permits one retry of baseline RAW THRU, with the amp held muted on a failed retry. [Bench qualification](BENCH.md) · [Evidence matrix](DEVELOPMENT-STATE.md)
 
-M3 integration starts on a RAW THRU configuration that has passed M2 on the target board. Qualifying USB Audio on that configuration requires a workload-specific response and ownership measurement with streaming, MIDI and LCD active. USB ASRC tracks the measured USB and core clock rates while the analog route runs at its qualified rate. The Task 03 review found zero qualified RAW THRU configurations. [Task 03 decision](DEVELOPMENT-STATE.md#task-03-entry-decision)
+Formal M3 workload qualification uses a RAW THRU configuration that has passed M2 on the target board. The owner authorized experimental M3 development at 48 kHz/DMA16 following the RAW THRU listening checks while M2 exit remains open. Qualifying USB Audio on that configuration requires a workload-specific response and ownership measurement with streaming, MIDI and LCD active. USB ASRC tracks the measured USB and core clock rates while the analog route runs at its qualified rate. The Task 03 review found zero qualified RAW THRU configurations. [Task 03 decision](DEVELOPMENT-STATE.md#task-03-entry-decision)
 
 # 5. Master Volume
 

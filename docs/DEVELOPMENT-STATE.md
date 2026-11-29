@@ -1,6 +1,33 @@
 # COMPUTE development state
 
-## M3 development configuration
+## Task 03 core services
+
+M2 physical exit and M3 physical exit are **OPEN**. The starting branch was clean at `960aa815530e3b3db7422a16864e57c0497053fc` after `git fetch origin`. Main was `a87e38d278f9192384dd9b9c32527f06e1fc03e5`. Both installable intake pairs reproduced byte-for-byte. This host produced different ELF debug digests. M2 firmware is `fec7b4020e1405784518de57f342a3837b52ae4d`. Its evidence and handoff are `1e4f26feb3e87c448e7dd413bec302755b577711`. The pinned read-only Pitschmaschine reference is `fc2443d3aec6a6c734499fff5af0f26485000a82`. [Intake commands and hashes](evidence/m3-intake.txt)
+
+The operator has an M-VAVE Black Box and an RME interface. The target is AC791N with the supported 1 MiB app-at-0x4000 layout. PCB revision, converter part numbers, RME model, actual clock, routing and stack high-water remain **OPEN**. The working rollback is `0.2.2 dma-start`, package SHA-256 `8f5c1504bef7712d5514a37bcb70467083f70e64783e8f9bb08473d94f98e784`. Physical rollback is **NOT RUN**. The five clean starts were at 44.1 kHz/DMA64. At nominal 48 kHz the owner listened successfully on DMA64/32/16 and heard clean DMA16 audio. The existing WAVs give a relative difference of 96 frames (2.000 ms) between DMA64 and DMA16. Observed serial timing, shortest ownership, calibrated analog onset/peak, absolute latency and the LL 964 comparison are **OPEN**. [Existing per-pulse results](evidence/dma48-source-relative.csv)
+
+CPU0 runs ALNK0 at priority 3, USB/MIDI TIMER5 at priority 2, and tuner analysis, LCD and controls in foreground. CPU1 is held at boot. DMA callbacks operate on fixed storage. Experimental service activation checks 48 kHz/DMA16 and the previously observed service maximum for the requested combination. The nominal 16-frame period is 333.33 µs, giving a 233.33 µs ceiling before accounting for the shortest measured ownership. The qualifying table is empty. Times from a Linux process and C-handler maxima cannot establish the target boundary-to-exit margin.
+
+| Linked image | Flash payload, bytes | Main SRAM through BSS, bytes | RAM text | Retained |
+|---|---:|---:|---:|---:|
+| Public 0.2.2 | 28,564 | 10,736 | 2,784 | 404 |
+| `m3-gate-01` | 29,340 | 10,800 | 2,784 | 404 |
+| `m3-core-01` | 34,236 | 17,080 | 2,784 | 404 |
+| `m3-core-trace-01` | 34,320 | 18,616 | 2,784 | 404 |
+
+The integrated performance build adds 5,672 bytes of flash and 6,344 bytes of main SRAM over public 0.2.2. Physical load measurements for each service and combination are **NOT RUN**.
+
+| Software exercise | Result |
+|---|---|
+| Standalone gate | Independent AUTO and four manual values on each control. All 25 combinations, same-frame onset, linked stereo, quiet closure, separate RAW detector, bypass and exact signed 24-bit unity passed on host. Physical sound and noise behavior **NOT RUN**. |
+| Tuner | Foreground pitch estimate from decimated RAW INPUT. The fixture tested E1 through E6 at A4 = 440 Hz with a second harmonic, a silent left slot, and −30/0/+30 cents. Error ≤3 cents across the fixture. Silence clears the reading. Actual instrument accuracy **NOT RUN**. |
+| USB transport | Actual descriptor and endpoint code ran against modeled SIE registers. Both stereo PCM16 endpoints negotiated 44.1 and 48 kHz independently. Reset, alt 0/1, unsupported requests, suspend/resume, starvation, re-priming and host capture stalls exercised. Physical DAW enumeration and interruptions **NOT RUN**. |
+| USB drift | At host 44.1 kHz with simulated core +750 ppm the final estimate was 48,036.047 Hz. At host 48 kHz with core −650 ppm it was 47,969.227 Hz. Each simulated run lasted 30 minutes, delivered 90,000 MIDI CCs, redrew LCD text at 10 Hz and recorded zero stream ring underruns or overruns during sustained streaming. Fault injection followed each run. |
+| Timing and rollback | Raw SOF windows and native-process wall-clock maxima are archived. Target ownership, response and analog isolation remain **OPEN**. Simulated installs and rollback to 0.2.2 passed byte-for-byte with protected NOR regions intact. |
+
+[Build commands and conditions](evidence/m3-core-host.txt) · [Raw clock windows](evidence/m3-clock-windows.csv.gz) · [Host timing maxima](evidence/m3-usb-stress.csv) · [Target digests](evidence/m3-targets.sha256)
+
+## Historical M3 starting configuration
 
 The operator approved continuing at 48 kHz after the RAW THRU listening checks. `make m3-dev` builds and verifies the existing performance profile with a 48 kHz/DMA16 boot mode. The operator reached DMA16 via the bench mode selector. Hardware testing of a direct DMA16 boot and of added M3 services is **NOT RUN**. The normal installer package is 0.2.2 dma-start (44.1 kHz/DMA64).
 

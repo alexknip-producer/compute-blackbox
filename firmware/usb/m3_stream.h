@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-License-Identifier: MPL-2.0
+// EP4 handling adapted from felucca-bsp usb.c, copyright (C) 2026
+// Leo Kuroshita (@kurogedelic), Hügelton Instruments, and Kerem Kilic.
 // EP4 DMA buffers and CSR handshakes follow the pinned Black Box BSP.
 static void uac_service(void)
 {

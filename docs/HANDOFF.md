@@ -2,7 +2,18 @@
 
 ## Current development handoff
 
-Continue experimental M3 development on `m3-development-48k`. Use `make m3-dev` for the 48 kHz/DMA16 development package. Start with the standalone Smart Gate, then the tuner and USB Audio/ASRC. The operator already listened to RAW THRU at 48 kHz on DMA64, DMA32 and DMA16. The stress capture and RME calibration are deferred. M2 physical qualification and M4 entry remain open.
+M3 software integration is available on `m3-development-48k`. Formal M2 and M3 physical exit are **OPEN**. The owner authorized experimental development at 48 kHz/DMA16. Five clean starts with Faults 0 apply to the 44.1 kHz/DMA64 public baseline. Listening on 48 kHz DMA64/32/16 and the existing source-relative WAV results are recorded in DEVELOPMENT-STATE.
+
+| Build | Source commit | Intended use |
+|---|---|---|
+| `bench-perf-48000-16` | `960aa815530e3b3db7422a16864e57c0497053fc` | Reproduced Task 03 intake pair |
+| `m3-gate-01` | `e4eb5dc0ed04822eb9df84a78548ca1b5ae3de07` | First physical gate comparison, **NOT RUN** |
+| `m3-tuner-01` | `6ec90df0a8741b8e4c051ccd16ff8ac0fb76c43e` | Intermediate host-tested tuner |
+| `m3-core-01` and `m3-core-trace-01` | `a19f595591982e6421a3e336a6bfb50d9a8d28b7` | Integrated gate, tuner and duplex USB Audio. Build with `make m3-dev m3-trace` |
+
+The first operator action is the FX comparison at Master 50%. The opt-in link selects the exact gate build. Keep the operator's boot ID, DMA line, listening result and Faults delta with this trial. Hardware validation of the integrated build follows separately. The ordinary installer selects the latest public catalog entry, currently `0.2.2 dma-start`. [Gate installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-gate-01) · [Working rollback](https://alexknip-producer.github.io/compute-blackbox/?version=0.2.2) · [Physical procedure](BENCH.md#first-m3-gate-trial)
+
+The ZIP includes the matched binaries, ELF, map, section sizes, manifests and RAM update loader for gate, integrated performance and integrated trace. Verify with `sha256sum -c SHA256SUMS` after extraction. Archive scope, raw host clock windows and board evidence are described in the state record. Keep M4 pending a confirmed M3 exit. BLE coexistence belongs to M9. [Matched artifacts](evidence/m3-targets.zip) · [File digests](evidence/m3-targets.sha256) · [M3 results](DEVELOPMENT-STATE.md#task-03-core-services)
 
 ## Historical Task 03 intake
 
@@ -30,32 +41,6 @@ At 51% on the Black Box, the large Master digits and percent sign showed visible
 
 Store only those 11 large glyphs in flash. Generate them offline, trim empty margins and reuse the existing 2-bit coverage format and LCD pixel buffers. Report the linked application and static RAM size deltas against 0.2.2 (28,564 bytes of application payload and 10,736 bytes of main RAM through BSS).
 
-## Original qualification sequence
+## Deferred physical qualification
 
-1. Capture the working 44.1 kHz baseline and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
-2. Execute the M3 prompt below on a qualified row. Archive Gate, tuner, USB Audio/ASRC and analog isolation results under simultaneous MIDI/LCD activity.
-3. M4 remains pending. Once M3 passes, its handoff must identify the exact build and qualified workloads for the multi-input graph, parallel branches, independent Raw DI analyzer and two module instances. [Milestone criteria](ROADMAP.md#milestone-exit-criteria)
-
-## Deferred qualification session
-
-Use **GPT-6.2 Astra with Extra High reasoning** for the M2 physical bench. Bring a supported app-at-0x4000 board, recoverable LL 964, the tagged COMPUTE pair, a simultaneous reference/return interface, an analyzer and the matching debugger/ELF. Validate the tagged baseline first. Then run the default M2 image and paired perf/trace matrix. Return an immutable link and hashes for board/setup photos, control and install transcripts, clock traces, decoded stereo, CPU0 worst response, minimum ownership window, counters, cold/switch/stress results and calibrated WAV/CSV. USB Audio and BLE IRQ coexistence require new measurements when those services exist. The board's CPU1 remains held during M2.
-
-No M3 code was introduced. Begin M3 on the hardware-qualified RAW THRU configuration once the M2 exit decision and rollback evidence are recorded. A failed baseline boot, signal or recovery test should be isolated against Task 01 before adding services. Retain Astra / Extra High for the first M3 integration because the real USB interrupt budget and converter-clock tolerance are still unknown.
-
-## Prompt for the outstanding M2 bench
-
-```text
-Run the physical M2 qualification in docs/BENCH.md on the identified, recoverable Black Box. Use GPT-6.2 Astra with Extra High reasoning. Start from the Task 03 handoff and verify the exact board layout, tagged baseline and rollback first. Archive the physical setup, build and ELF digests, raw traces, WAV/CSV and workload results. Record a decision for each rate/size/workload, including the worst measured margin, observed digital timing and calibrated LL 964 comparison. Mark unrun tests NOT RUN and unresolved criteria open. Keep M3 pending until M2 physical exit is documented.
-```
-
-## M3 prompt after physical M2 exit
-
-```text
-Execute COMPUTE Task 03, M3 — Core Services only. Use GPT-6.2 Astra with Extra High reasoning. Work in alexknip-producer/compute-blackbox. Read README.md, NOTICE.md, docs/COMPUTE-SPEC.md, docs/ROADMAP.md, docs/DEVELOPMENT-STATE.md, docs/BENCH.md and docs/HANDOFF.md. Record the current main SHA and the M2 source, evidence and handoff revision. Preserve unrelated changes. Use Pitschmaschine only as a pinned read-only reference.
-
-First verify the M2 exit decision, board revision, rollback package, physical baseline, passing rate/size/workload rows, worst-case margin and calibrated LL 964 comparison. Reproduce make check and the selected package/manifest. If M2 physical exit is still open, report the missing bench records and keep M3 pending. Do not promote an experimental rate or DMA size.
-
-On qualified hardware implement the spec's standalone adaptive Smart Gate with independent AUTO Attack/Release and no lookahead, the built-in tuner, and USB Audio with independently measured USB clock tracking/ASRC. Keep USB resampling outside the normal analog route and preserve exact unity RAW THRU, signed PCM clamp, smooth Master, race-free CLIP, startup mute, flash/update/rollback and allocation-free audio callbacks. Use compatible rate/block constraints at activation. Test USB 44.1/48 host streams, connect/disconnect, drift, underruns and simultaneous MIDI/LCD activity against M2 worst-case criteria. Report CPU0/CPU1 roles and RAM, observed digital timing and calibrated analog onset separately. Keep BLE coexistence open for M9. Leave graph scheduling, LLFX, presets, NAM and effects to their milestones.
-
-Archive build IDs, digests, commands, physical setup and raw measurements. Commit tested work, update the four state documents and supply an M4 handoff only when warranted by the results. Mark each unrun physical test NOT RUN and each unmet exit criterion open.
-```
+Use the existing M2 procedure when the operator resumes the board and RME measurements. Record the identified PCB/converters, clock ratios, boundary-to-completion maxima, shortest ownership, sustained continuity and calibrated analog delay for each workload. Physical rollback and forward update remain open. The original intake and its superseded sequencing are preserved in the starting revision. [M2 bench](BENCH.md#m2-acceptance-and-rejection) · [Historical handoff](https://github.com/alexknip-producer/compute-blackbox/blob/960aa815530e3b3db7422a16864e57c0497053fc/docs/HANDOFF.md)

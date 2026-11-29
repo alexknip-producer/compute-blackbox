@@ -15,6 +15,10 @@ For an existing installation use `JIELI_TOOLCHAIN=/absolute/path/to/toolchain ma
 
 To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in docs/HANDOFF.md. For the controlled experiments, run `make bench` to build and verify six cold-start configurations in performance and trace variants. See [BENCH.md](docs/BENCH.md) for the baseline-first procedure, instrumentation and acceptance thresholds. Task 01 is reproducible from the tag `task01-m0-m1`.
 
+## Experimental M3 core services
+
+`make m3-dev` builds `m3-core-01` at 48 kHz/DMA16. It includes the standalone Smart Gate, raw-input tuner and class-compliant stereo USB Audio at host rates of 44.1 and 48 kHz. `make m3-trace` builds the matching instrumentation image. The public installer defaults to the latest ordinary build. The direct gate-only trial and its controls are in the bench record. Formal physical M2 and M3 exit remain open. [Operator trial and panel controls](docs/BENCH.md#first-m3-gate-trial) · [Firmware and debug artifacts](docs/HANDOFF.md)
+
 ## Controls
 
 Turn the physical Master knob. At 0% the settled output is silent. At 50% each 24-bit PCM slot passes at unity. At 100% gain reaches +12 dB. A change ramps over 128 stereo frames. CLIP lights if either actual post-gain sample exceeds the output range, and clears when the displayed Master setting changes. FAULTS counts detected DMA anomalies. Hold HOME for two seconds to enter USB ROM recovery. A USB-MIDI update can also be requested from the running firmware.
@@ -34,7 +38,7 @@ npm ci --prefix tools
 node tools/flash.mjs --dry-run
 ```
 
-The default CLI package is COMPUTE 0.1.0. For a different build, use `--manifest PATH --package PATH` together. Use the same arguments with `--confirm-flash` for an intentional install on the supported layout. For the historical LL 964 rollback, supply the saved, verified LL 964 pair explicitly. An interrupted installation can use `--rescue --confirm-flash` with the matching manifest and package. A device already in mask-ROM UBOOT needs its board-specific ROM recovery image and procedure.
+The CLI also defaults to the latest public package. For a different build, use `--manifest PATH --package PATH` together. Use the same arguments with `--confirm-flash` for an intentional install on the supported layout. For the historical LL 964 rollback, supply the saved, verified LL 964 pair explicitly. An interrupted installation can use `--rescue --confirm-flash` with the matching manifest and package. A device already in mask-ROM UBOOT needs its board-specific ROM recovery image and procedure.
 
 Run `make installer-check` with Node 22+ for the firmware checks, browser catalog and connection tests, and offline install/rollback simulation. The original LL 964 comparison also accepts the path to an archived reference checkout. The CLI, page and default tests run independently of that checkout.
 
