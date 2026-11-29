@@ -1,0 +1,102 @@
+COMPUTE m3-core-03 | Windows USB Audio discovery candidate
+Target source 798ab74e9ab8ae29cdde18c8a09797594e005eb1
+Reference fc2443d3aec6a6c734499fff5af0f26485000a82 firmware/bsp/chip/usb.c and docs/USB-AUDIO.md
+Linux x86-64 host, native C SIE register model, pi32v2 cross compiler. Black Box target at nominal 48 kHz / DMA16.
+Commands: JIELI_TOOLCHAIN=/tmp/compute-toolchain/toolchain make check m3-dev m3-trace
+Native PCM/MIDI function collections, streaming, suspend, reset, reconnection and software fault exercises passed. Both package CRCs, manifest digests and embedded app and RAM loader bytes passed.
+Target descriptors below were read from each linked application using readelf -sW compute.elf, the .text load address and the packaged app binary verified by tests/package.py.
+Hardware: earlier owner report on Windows saw the MIDI installer and no audio device. Installed build ID was not recorded. m3-core-03 on Windows: NOT RUN. Streaming and target timing on this build: NOT RUN.
+CPU0 runs audio and USB, CPU1 remains held. No ASRC, DMA geometry or audio callback changes. Existing drift and analog records remain with their originating builds.
+
+m3-core-03
+08bff1f0df18b43b22b75e98b79f6d146203f98d80235558ecefa2d2d0659d5e  manifest.json
+5dd889844f62558f07cb839374f9464a8dcc0f6e16f4d678f640d0f699548ceb  COMPUTE-0.2.2-m3-core-03-BlackBox.fwsc
+4bcc6ec68bf388c909cd478329c1890a576e2c3368658bd84dfd9452b08e072f  compute.elf
+11afbe5e412a4ed3d021901c876a4dff599e3e02be10388cb42f69823ae07f3e  COMPUTE-0.2.2.bin
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  ota.bin
+DEV_DESC_PLAIN at 02005bc8, 18 bytes
+  000  12 01 00 02 ef 02 01 40 09 12 01 00 60 06 01 02 00 01
+CFG_DESC_PLAIN at 02005bda, 288 bytes
+  000  09 02 20 01 05 01 00 80 32
+  009  08 0b 00 03 01 01 00 00
+  017  09 04 00 00 00 01 01 00 00
+  026  0a 24 01 00 01 34 00 02 01 02
+  036  0c 24 02 01 03 06 00 02 03 00 00 00
+  048  09 24 03 02 01 01 00 01 00
+  057  0c 24 02 03 01 01 00 02 03 00 00 00
+  069  09 24 03 04 01 03 00 03 00
+  078  09 04 01 00 00 01 02 00 00
+  087  09 04 01 01 01 01 02 00 00
+  096  07 24 01 02 01 01 00
+  103  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  117  09 05 84 0d c4 00 01 00 00
+  126  07 25 01 01 00 00 00
+  133  09 04 02 00 00 01 02 00 00
+  142  09 04 02 01 01 01 02 00 00
+  151  07 24 01 03 01 01 00
+  158  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  172  09 05 04 09 c4 00 01 00 00
+  181  07 25 01 01 00 00 00
+  188  08 0b 03 02 01 01 00 00
+  196  09 04 03 00 00 01 01 00 00
+  205  09 24 01 00 01 09 00 01 04
+  214  09 04 04 00 02 01 03 00 00
+  223  07 24 01 00 01 41 00
+  230  06 24 02 01 01 00
+  236  06 24 02 02 02 00
+  242  09 24 03 01 03 01 02 01 00
+  251  09 24 03 02 04 01 01 01 00
+  260  09 05 01 02 40 00 00 00 00
+  269  05 25 01 01 01
+  274  09 05 81 02 40 00 00 00 00
+  283  05 25 01 01 03
+
+m3-core-trace-03
+6f5083a75587a76988f91789bf3c68088f3df4d198768d829a1daf0d394f3dce  manifest.json
+c81fc122ad5a84c761e3b0c2a72dd054fb88664bbef432edf10d28595eb44d0e  COMPUTE-0.2.2-m3-core-trace-03-BlackBox.fwsc
+ed5bdd75a4ecd8229767a972dabf7ff0a8b8479bbda87a448b4a79a64eb35c9e  compute.elf
+d39a8f81846d6fdac7e97448dab1165c224f70bfa0ba4b0fb21fb9b032298b76  COMPUTE-0.2.2.bin
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  ota.bin
+DEV_DESC_PLAIN at 02005c14, 18 bytes
+  000  12 01 00 02 ef 02 01 40 09 12 01 00 60 06 01 02 00 01
+CFG_DESC_PLAIN at 02005c26, 288 bytes
+  000  09 02 20 01 05 01 00 80 32
+  009  08 0b 00 03 01 01 00 00
+  017  09 04 00 00 00 01 01 00 00
+  026  0a 24 01 00 01 34 00 02 01 02
+  036  0c 24 02 01 03 06 00 02 03 00 00 00
+  048  09 24 03 02 01 01 00 01 00
+  057  0c 24 02 03 01 01 00 02 03 00 00 00
+  069  09 24 03 04 01 03 00 03 00
+  078  09 04 01 00 00 01 02 00 00
+  087  09 04 01 01 01 01 02 00 00
+  096  07 24 01 02 01 01 00
+  103  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  117  09 05 84 0d c4 00 01 00 00
+  126  07 25 01 01 00 00 00
+  133  09 04 02 00 00 01 02 00 00
+  142  09 04 02 01 01 01 02 00 00
+  151  07 24 01 03 01 01 00
+  158  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  172  09 05 04 09 c4 00 01 00 00
+  181  07 25 01 01 00 00 00
+  188  08 0b 03 02 01 01 00 00
+  196  09 04 03 00 00 01 01 00 00
+  205  09 24 01 00 01 09 00 01 04
+  214  09 04 04 00 02 01 03 00 00
+  223  07 24 01 00 01 41 00
+  230  06 24 02 01 01 00
+  236  06 24 02 02 02 00
+  242  09 24 03 01 03 01 02 01 00
+  251  09 24 03 02 04 01 01 01 00
+  260  09 05 01 02 40 00 00 00 00
+  269  05 25 01 01 01
+  274  09 05 81 02 40 00 00 00 00
+  283  05 25 01 01 03
+
+Native SIE model smoke run from make check (host timings only)
+host_hz,core_ppm,sim_ms,capture_frames,measured_core_hz,window_ms,window_frames,capture_step_q16,play_step_q16,host_audio_max_ns,host_poll_max_ns,host_tuner_lag_max_ns
+44100,750,5000,220500,48031.703,520,24976,71393,60145,60659,107439,75761
+48000,-650,5000,240000,47971.539,520,24944,65494,65562,66608,46238,103933
+
+Installer validation in a clean checkout: node tests/installer.mjs and node tests/recovery.mjs --working-baseline build/m3-core-03. The deployable package and manifest verified, and the simulator wrote the expected bytes. The m3-core-03 RAM loader matched the baseline OTA bytes. The normal 0.2.2 package reproduced byte-for-byte.

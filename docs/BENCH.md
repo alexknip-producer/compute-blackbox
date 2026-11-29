@@ -10,7 +10,7 @@ Open the [Smart Gate installer](https://alexknip-producer.github.io/compute-blac
 
 ## Integrated M3 bench
 
-The default [m3-core-02 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-02) loads the experimental 48 kHz/DMA16 image. **Tuner note display on the assembled Black Box — PASS.** The operator reported that the tuner displayed **A2**, operation seemed normal and the counter read **Faults 0**. The report did not include the running build ID, entry gesture, cent reading or a separate mute observation.
+The [m3-core-02 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-02) loads the experimental 48 kHz/DMA16 image. **Tuner note display on the assembled Black Box — PASS.** The operator reported that the tuner displayed **A2**, operation seemed normal and the counter read **Faults 0**. The report did not include the running build ID, entry gesture, cent reading or a separate mute observation.
 
 | Control | m3-core-02 behavior |
 |---|---|
@@ -24,7 +24,7 @@ On the previous integrated m3-core-01 build the operator completed the gate/bypa
 
 ### Windows audio discovery
 
-The owner reports that the installer sees the pedal over MIDI and that Windows does not show it as an audio device. The running build ID was not captured. **Audio discovery failed on the reported setup.** Physical capture and playback are **NOT RUN**. First establish that Windows Sound lists the pedal under both Input and Output. Enumeration alone requires no guitar, DAW, RME, recording or calibrated measurement. The developer owns the USB integration work.
+The owner reports that the installer sees the pedal over MIDI and that Windows does not show it as an audio device. The running build ID was not captured. **Audio discovery failed on the reported setup.** Physical capture and playback are **NOT RUN**. First establish that Windows Sound lists the pedal under both Input and Output. Enumeration alone requires no guitar, DAW, RME, recording or calibrated measurement. The m3-core-03 candidate presents separate audio and MIDI functions. Windows discovery on m3-core-03 is **NOT RUN**. [Candidate installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-03) · [Descriptor bytes from the target](evidence/m3-core-03-usb.txt)
 
 ### Extended USB bench
 
