@@ -6,7 +6,7 @@ The read-only source is alexknip-producer/pitschmaschine, branch experiment/low-
 |---|---|---|
 | firmware/hardware/bsp | Selected firmware/bsp/chip files and boards/fm1/fm1_adc.h | MPL-2.0, felucca-bsp. Startup, exception/interrupt handling, timers, guards, Flash, GPIO, ADC and USB update transport. USB host source inclusion is conditional in COMPUTE. File headers credit Leo Kuroshita / Hügelton Instruments and individual contributors. |
 | firmware/app.ld and firmware/loader | firmware/app.ld and loader/ | MPL-2.0, felucca-bsp. Simplified app map with the same boot addresses and stack guards. Recovery loader sources retain the upstream Black Box layout checks. |
-| firmware/hardware/display.h and firmware/hardware/iis.h | Extracts from firmware/openpocket.c and firmware/px_audio.h | GPL-3.0-only. Board-specific SPI display, I2S driver API, GPIO and driver hooks. |
+| firmware/hardware/display.h, firmware/hardware/iis.h and firmware/hardware/iis_driver.h | Extracts from firmware/openpocket.c and firmware/px_audio.h | GPL-3.0-only. Board-specific SPI display, I2S driver API, GPIO and driver hooks. |
 | firmware/hardware/font8x8.h | firmware/font8x8.h | Liberation Mono Bold rasterized glyphs. License and attribution in LICENSES/Liberation.txt. |
 | firmware/usb/update.h | firmware/px_usb.h | GPL-3.0-only. Update handshake, staging and ROM recovery adaptation. |
 | firmware/hardware/sdk/iis.bc | firmware/sdk/iis.bc, vendor cpu/wl82/liba/cpu.a, iis.c.o | Apache-2.0, JieLi AC79 SDK V1.2.0. This LLVM bitcode is required to build the board's verified driver interface. |

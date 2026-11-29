@@ -151,6 +151,12 @@ Do not automatically add one DMA period for every effect.
 
 Measure real latency separately from the theoretical buffer calculation.
 
+### M2 implementation decision
+
+Activation accepts a workload's compatible rate/size mask and reviewed worst-case response for each candidate on the relevant board and service configuration. The initial admission budget uses at most 70% of the smaller of the nominal half period and the shortest physically measured ownership window. Select the fewest compatible frames, breaking ties by shorter nominal digital latency. A row requires the clock, converter, continuity, stress and restart evidence in the bench procedure. USB Audio and BLE need their own workload qualification as they enter service.
+
+Task 02 ships an empty qualification table. The normal startup route remains the original nominal 44.1 kHz / 64 frames. A separate bench build exposes controlled rate and size changes. Activation drains silent banks, mutes the amp, stops and closes the driver, checks the new ring geometry and restarts from silence with fresh pairing state. Reconfiguration failure permits one retry of baseline RAW THRU, with the amp held muted on a failed retry. [Bench qualification](BENCH.md) · [Evidence matrix](DEVELOPMENT-STATE.md)
+
 # 5. Master Volume
 
 Replace the existing master-volume implementation.

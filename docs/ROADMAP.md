@@ -1,6 +1,8 @@
 # COMPUTE roadmap
 
-Task 01 delivers M0 and the target-built M1 implementation. Physical DMA64 evidence is pending. M2 requires a new task and starts by validating this baseline.
+Task 02 implements the M2 configuration, activation policy and measurement builds. **M2 is incomplete.** The six host configurations and their target packages passed. Physical validation of the tagged M1 baseline and the entire M2 matrix is **NOT RUN**. The normal image starts the original 44.1 kHz/DMA64 route. The adaptive qualification table is empty. [Results](DEVELOPMENT-STATE.md) · [Acceptance criteria](BENCH.md)
+
+The next task is M2 bench qualification on a recoverable app-at-0x4000 board. Use GPT-6.2 Astra / Extra High for clock-family, ownership and worst-case timing analysis. M3 remains pending. For its first USB Audio workload qualification, retain Extra High given the open interrupt-coexistence measurements. [M3 handoff](HANDOFF.md)
 
 Model recommendations assume the following available choices:
 

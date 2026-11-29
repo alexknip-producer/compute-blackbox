@@ -1,4 +1,8 @@
-# Task 01 bench and RME procedure
+# M2 bench qualification
+
+**Physical status for all six configurations and the tagged baseline is NOT RUN.** Begin with Task 01 on the supported Black Box layout, then run the M2 matrix below. The RME procedure applies to both stages.
+
+## Task 01 baseline and RME comparison
 
 Hardware tests for this revision are **NOT RUN**. Record the pedal revision, original firmware/layout, package SHA-256, clock source, sample rates, channel used, interface model/driver, cabling and knob positions with each capture.
 
@@ -15,3 +19,84 @@ python3 tools/latency_wav.py compute.wav --calibration direct.wav --threshold-db
 
 6. Check a calibrated low-level sine at 25%, 50%, 75% and 100%. Raise a signal at 75% or 100% through the PCM threshold. Check positive/negative half-waves, red CLIP, persistence after silence, a real knob change, repeated steady readings and relatch. A clipped ADC input alone at unity must leave CLIP clear. Document analog calibration separately. Test USB MIDI handshake and heavy LCD/knob activity during a 30-minute continuous capture. Check for repeats, dropouts or increasing DMA faults. Read maximum IRQ ticks with a debugger if available. Record LRCK, DAT0/DAT1 phase and inactive-half ownership with a logic analyzer where available.
 7. With the amp/monitor turned down and a known-good rollback available, verify a normal install, reboot, handshake and rollback on the supported layout. Verify HOME hold and mask-ROM enumeration independently. Capture the result of each operation. Keep an incomplete physical test marked NOT RUN.
+
+## Reproduce the software evidence
+
+From a fresh COMPUTE checkout, use x86-64 Linux and the pinned compiler from README.md. The tagged reference and build outputs can live outside the M2 checkout.
+
+```sh
+git rev-parse HEAD 'task01-m0-m1^{commit}' origin/main
+git worktree add --detach ../compute-task01 task01-m0-m1
+make -C ../compute-task01 check
+sha256sum ../compute-task01/build/{*.fwsc,manifest.json,COMPUTE-0.1.0.bin,compute.elf,ota.bin}
+make check bench
+python3 tools/m2_inventory.py > build/m2-artifacts.csv
+diff -u docs/M2-ARTIFACTS.csv build/m2-artifacts.csv
+python3 tests/test_latency_wav.py
+for dir in build build/bench-*; do
+    node tests/recovery.mjs ../pitsch-reference "$dir" > "$dir/recovery.log" || exit 1
+done
+"$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -S -emit-llvm -x ir firmware/hardware/sdk/iis.bc -o build/iis.ll
+```
+
+Set `JIELI_TOOLCHAIN` to the toolchain directory for the last command. The recovery test expects the unmodified pinned Pitschmaschine checkout from README.md. It simulates NOR on the host. To reproduce sanitizer runs after `make test`, use the following commands.
+
+```sh
+for suite in audio activation; do
+    cc -std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined \
+        -fno-sanitize-recover=all -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host \
+        firmware/audio/mode.c firmware/audio/raw.c tests/"$suite".c -lm -o build/host/"$suite"-san &&
+        build/host/"$suite"-san || exit 1
+done
+```
+
+## Artifacts and physical setup
+
+1. Record board/PCB revision and photographs, recovered device layout with app start 0x4000, original identity, power supply, ADC/DAC top markings and validated part numbers, datasheet references, interface/driver, RME settings, analyzer model/sample rate/timebase uncertainty, probe locations, wiring, debugger and software versions. Archive every FWSC with its matching manifest, Git SHA, LCD build ID and SHA-256. A BlackBox_970 handshake is shared by the baseline and experiments.
+2. Complete steps 1–7 above with the tagged package and known-good LL 964 before experimental installs. Record each cold boot, update, rollback, HOME/ROM entry, knob value, both output contacts, CLIP persistence/clear/relatch and FAULTS. Demonstrate forward update after rollback. Measure analog gain as RMS output/input and relative to 50% with a low-level tone and fixed RME reference levels. Record the residual noise at 0%. Digital gains at 0/25/50/75/100% are 0, 0.25, 1, approximately 1.995 and 3.981. A converter or jack gain is a separate result.
+3. Start M2 with the normal package. Then select one of the 12 labeled packages in the inventory. Each bench image cold-starts its named rate/size. On a running bench image, release HOME after 80–399 ms to cycle sizes 64→32→16→64, 400–799 ms to cycle in reverse, or 800–1,400 ms to toggle the rate at fixed size. Other releases below two seconds leave the stream running. Hold HOME for two seconds for ROM recovery. The default image has no short-press mode control. Photograph both the boot build ID and the current DMA/rate line. “FALLBACK ATTEMPTED” and “AUDIO STOPPED” are failure evidence even when sound later returns.
+4. For example, build and dry-run the 48/32 trace artifact with the commands below. Use the supported board, rollback route and physical install procedure in README.md when ready. Every perf/trace pair has its own hash. Use the perf image for the final listening and RME run.
+
+```sh
+sh tools/build.sh trace 48000-32
+dir="$PWD/build/bench-trace-48000-32"
+node ../pitsch-reference/tools/op.mjs flash --dry-run --manifest "$dir/manifest.json" \
+    --package "$dir/COMPUTE-0.2.0-bench-trace-48000-32-BlackBox.fwsc"
+```
+
+## Digital clocks, timing and continuity
+
+Probe PA4 MCLK, PA5 BCLK, PA6 LRCK, PA8 DAT1/RX, PA7 DAT0/TX and PA9 amp enable against board ground. The trace image additionally pulses PC7 low during the ALNK C ISR. PC7 controls the button-light output enable on the pinned Black Box design and the lights can change during a trace run. Performance images leave PC7 high. Use enough analyzer bandwidth for the *measured* fastest clock (at least four samples per period, preferably ten) and include instrument uncertainty in ppm and phase estimates. Capture from before clock enable, during sustained audio, and across each switch.
+
+- For each rate, capture at least a 100 ms clock window and repeat across cold starts. Export a transition CSV with seconds and 0/1 columns named `Time [s],LRCK,BCLK,MCLK`. Calculate measured frequencies, LRCK deviation, cycles per frame and min/max edge counts over complete frames. Inspect any ±1 edge ambiguity at coincident sampled edges using a faster capture. Check family bits at 0x10014, analog control 0x119A4, divider byte 0x12E0C, LEN at 0x12E20 and the actual ADC/DAC operating range and clock-ratio constraints. Record MCLK polarity, ratios, BCLK sampling edge, LRCK polarity/slot order and DAT1 vs DAT0 edge phase. Compare rates before and after warm restart.
+- Decode both I2S streams on a common timebase at unity after settling. Use a nonperiodic broadband input below the clamp to identify corresponding frame positions. Export sequential frames as `frame,rx_l,rx_r,tx_l,tx_r` with signed 24-bit decoded values. Check the observed frame lag and *every* aligned stereo sample, including both free/active bank phases. Archive decoder settings and the original analyzer session. Recheck physical contact mapping with independent channel excitation where accessible. The serial digital latency is measured lag divided by measured LRCK. Report the modeled two-half delay and the direct-calibrated RME analog onset/peak separately.
+- Align half boundaries to LRCK using the startup/channel-enable capture, LEN, bank trace and decoded payload. Identify the RX/TX half-completion offset for split and combined IRQs, measure the shortest free-half window and the longest time from the **earliest relevant boundary** to completion of service. Include interrupt entry delay, pairing, DSP/gain, stores and epilogue. The rising PC7 edge bounds the stores. It precedes final ISR return. Bound the residual wrapper/exit time from the disassembly and a measured CPU clock or instruction trace. Preserve the synchronization reference and uncertainty. If boundary alignment, wrapper cost or ownership cannot be resolved, leave margin unqualified.
+- With a pi32v2-capable debugger use the **matching ELF**. Record entry/exit snapshots of `stats[0..5]`, `active_mode`, `fallback_count`, `boot_log`, `fm1_crash` and, in trace images, `trace_count`, `trace`, `usb_irq_count`, `usb_irq_ticks`, `usb_irq_max`. For a GDB-compatible target use `p stats`, `p boot_log`, `p fm1_crash`, `p trace_count` and `dump binary memory trace.bin &trace (&trace + 1)`. Capture once at the end or use nonintrusive reads. A debugger halt during playback invalidates that timing trial. Perf images retain per-mode maxima and counters. The trace ring holds the last 64 callback records indexed by sequence modulo 64; it is diagnostic context for interpreting a sustained external capture.
+
+```sh
+python3 tools/m2_clocks.py clocks.csv --rate 48000 > rates.csv
+python3 tools/m2_digital.py decoded-unity.csv > digital-lag.csv
+"$JIELI_TOOLCHAIN/pi32v2/bin/nm" -n -S "$dir/compute.elf" > symbols.txt
+"$JIELI_TOOLCHAIN/pi32v2/bin/objdump" -d "$dir/compute.elf" > target.asm
+```
+
+`first[RX/TX]` counts successful pairs in each callback order. A TX-first callback pre-silences its free half. `missing[RX/TX]` counts discarded unmatched opposite callbacks, `long_interval` counts gaps over 1.5 nominal periods, `repeated` counts repeated half addresses and `expired` counts pending work at or past the half-period pairing window. `bad_address` includes wrong lengths and register geometry. `active_reject` counts an ownership check that prevented access. `reclaimed` counts a written TX half observed active on the post-store check. `underruns` counts inferred unfilled/rejected pairs. Use serial continuity to detect any coalesced full cycles, audible repeats, active writes or underruns these software samples miss.
+
+`max_irq_ticks` spans the vendor handler inside the ALNK C ISR. `max_service_ticks` spans first callback timestamp through the post-store bank sample on a successful pair, including delay between callbacks. `overruns` and `service_overruns` compare these respective durations with the active half period. TIMER4 ticks convert with the calibrated timer frequency (nominally 24 ticks/µs). Neither counter includes the full delay before IRQ entry. TIMER5 counters cover the C body of the 100 µs poll interrupt, including wall time if preempted. Report worst poll duration and interval duty from counter deltas; bound exclusive CPU use separately if nesting was observed. Archive IRQ priorities, USB traffic timestamps, LCD/control activity and PA9 mute duration. Boot-log starts span warm resets while retained RAM is valid. Record externally observed re-enumerations, power cycles, crash records and watchdog resets.
+
+## M2 acceptance and rejection
+
+These are proposed engineering thresholds for this qualification. **All results are NOT RUN** at both rates and all three half sizes. Numeric nominal budgets and the empty qualification table are in DEVELOPMENT-STATE.md.
+
+| Test | Minimum evidence and acceptance | Reason |
+|---|---|---|
+| Clock/converters | Repeated cold/warm locks, LRCK within ±1,000 ppm of requested rate including uncertainty, 64 BCLK/frame, stable MCLK ratio valid for both identified converters, and compliance with any tighter documented tolerance. | A rate-family choice in software cannot establish converter compatibility. This gate allows for the historical 44,118 Hz clue (~408 ppm) while discriminating the two clock families. |
+| CPU0 deadline | Worst boundary-to-end-of-service response including uncertainty ≤70% of the shorter of the nominal period and shortest **measured** ownership window. Record maximum ticks and µs, window, absolute slack and slack %. Validate both trace and perf under the same load. Use nonintrusive instruction/bus trace for the unmarked perf ISR or establish a conservative independently verified bound for that binary. | Reserve ≥30% for interrupt phasing, cache and unobserved jitter. A mean or the C ISR maximum alone cannot bound completion. |
+| Continuity | Zero new missed/repeated halves, invalid/out-of-window pairs, bank reclaims/active writes, overruns, underruns, unexplained resets, digital mismatches or audible glitches during sustained playback. Both callback orders are valid. Zero unexpected fallback or stall. | A repeated half can sound acceptable on a periodic test signal. Ordered stereo comparison detects sample corruption. |
+| Workload and repeatability | Per mode, at least three independent 30-minute perf runs, repeat with trace load, 20 cold starts and 100 activations into the mode. Include unity, boost/clamp, repeated gain ramps, real LCD updates and idle/busy USB-MIDI. Log actual MIDI traffic and time spent at each load. | Phasing, control IRQ bursts, warm caches and rate changes exercise different worst cases. |
+| Switching | Both TX banks and drained serializer silent before stop, no stale RX/TX across restart, PA9 muted until both new halves have progressed. Verify clean waveform and ≤100 ms normal interruption, including 30 ms settling, gain ramps and UI cadence. Induce a failed start under controlled conditions and verify single baseline retry or muted recovery. | Each software silence wait is bounded at 12 ms. The analog interruption and fallback must be checked independently. |
+| Latency and gains | At least 30 pulses per capture, three captures per condition. Record median/P95/range of calibrated onset and peak at −30/−40/−50 dB, and actual signed digital equality at 50%. Resolve any discrepancy between predicted and measured frame timing before admitting the mode. | Analog filters, analog levels and RX/TX phase can shift RME onset. The model does not predict analog calibration. |
+
+At each fixed rate, use forward and reverse size gestures for every ordered size pair. At each fixed size, toggle the clock family both ways. Cold-start each combination from its named bench image. Record source and actual destination at every activation, and restart counters/capture bookkeeping by taking deltas. Exercise bursts and sustained USB-MIDI control traffic while changing Master across all five landmarks. USB Audio and BLE have no running service here. M3 and M9 must repeat the workload-specific tests with their real endpoints/radio IRQs before such workloads can share a qualified row.
+
+Archive by board/build/rate/frames/run. Include original analyzer sessions, clock CSV, decoded stereo, synchronized IRQ and PA9 traces, debugger snapshots, raw direct/LL964/COMPUTE WAVs, derived CSV and stderr summaries, annotated failures, workload/service settings, installer transcript, tool versions and `sha256sum` of every file. Link an immutable capture location and hashes in the corresponding matrix row. Only reviewed passing rows may populate the workload's compatibility mask and measured timing entries. A missing record keeps the row unavailable.

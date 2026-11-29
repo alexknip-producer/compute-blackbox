@@ -1,4 +1,59 @@
-# COMPUTE 0.1.0 development state
+# COMPUTE 0.2.0 development state
+
+## Task 02 result
+
+**M2 incomplete. No configuration has a COMPUTE physical qualification record.** The normal package retains the 44.1 kHz/DMA64 startup route. Bench images can activate each of the six modes. The development host had no Black Box, USB bus, RME, logic analyzer or external captures. Board revision, converter part numbers, actual clock rates, jitter, RX/TX phase, CPU0 worst-case response and remaining headroom, stack high-water, digital loop delay, analog gain and calibrated analog onset are **NOT RUN**. No firmware was installed on a physical device.
+
+At task start, remote main and the peeled annotated Task 01 tag both resolved to `a87e38d278f9192384dd9b9c32527f06e1fc03e5`. The tag object is `f76908d6eacb6c69d5a2a3383bd48bb4df342534`. The trees were identical and the checkout clean. Task 02 source is commit `fec7b4020e1405784518de57f342a3837b52ae4d` on `task02-m2`. The Pitschmaschine reference remained at `fc2443d3aec6a6c734499fff5af0f26485000a82`.
+
+### Geometry, modeled timing and qualification
+
+Each entry has two stereo slots per frame, one signed 24-bit sample per 32-bit slot. The SDK assigns two halves per direction in one allocation. TIMER4 budgets use 24 MHz and integer floor division. The pairing window is exclusive. The response ceiling is 70% of the shorter of the nominal period and the shortest measured ownership window. The last timing column models aligned RX/TX ping-pong as two halves. It excludes the converters.
+
+| Nominal Hz | Frames/half | Words = sr_points | B/half | Driver B | Period ticks | Pair window ticks | Nominal response ceiling ticks | Half ms | Modeled digital frames / ms | Physical result |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 44100 | 64 | 128 | 512 | 2048 | 34829 | 17414 | 24380 | 1.451 | 128 / 2.902 | NOT RUN, original startup target |
+| 44100 | 32 | 64 | 256 | 1024 | 17414 | 8707 | 12189 | 0.726 | 64 / 1.451 | NOT RUN, bench only |
+| 44100 | 16 | 32 | 128 | 512 | 8707 | 4353 | 6094 | 0.363 | 32 / 0.726 | NOT RUN, bench only |
+| 48000 | 64 | 128 | 512 | 2048 | 32000 | 16000 | 22400 | 1.333 | 128 / 2.667 | NOT RUN, bench only |
+| 48000 | 32 | 64 | 256 | 1024 | 16000 | 8000 | 11200 | 0.667 | 64 / 1.333 | NOT RUN, bench only |
+| 48000 | 16 | 32 | 128 | 512 | 8000 | 4000 | 5600 | 0.333 | 32 / 0.667 | NOT RUN, bench only |
+
+All six rows are withheld from automatic selection for missing physical evidence. No experiment has established a failing converter rate or an unsafe DMA size. Bench firmware alone permits manual trials. Admission requires a compatible workload mask, a reviewed physical record for that precise workload and sufficient worst-case margin. Activation chooses the fewest frames, then the higher compatible rate to minimize equal-frame latency. The selector runs on activation. A failed selection leaves the current stream in place. A failed reconfiguration rejects the requested workload and makes one bounded attempt to restore baseline RAW THRU. A failed restore leaves PA9 muted and update/recovery available. Evidence and fault interpretations are specified in [BENCH.md](BENCH.md).
+
+### Clock and driver audit
+
+The pinned pi32v2 compiler emits inspectable IR for the shipped `iis.bc` (SHA-256 `c277873db320ce11c57ecde3301e39d330b9738d4c9423fa354fd7df53b40595`). AC791N is ALNK0 master on IIS_PORTA. In `iis_set_sample_rate`, the 44100 case clears CLK_CON2 (0x10014) bit 8. The 48000 case sets bit 8 and the analog control at 0x119A4 bit 25. Both clear bit 9 and set ALNK0+0x0C divider fields [7:5]=4, [4:2]=0. The 48-family branch enables a likely audio PLL output. Absolute oscillator/PLL rates and PA4 MCLK-to-LRCK ratio still require probing. Nominal PA5 BCLK at 64 clocks/frame is 2.8224 or 3.072 MHz. PA6 carries LRCK. A stock constant of 44,118 Hz in the reference is separate from a frequency measurement. [Pinned hardware audit](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/HARDWARE-HANDBOOK.md)
+
+PA8/DAT1 receives the external ADC. PA7/DAT0 feeds a DAC marked “344C”, followed by the SGM8905 output amp. The pinned source identifies the signal path and historical guitar-left observation. The converter model, clock tolerance, supported MCLK ratios and reliable operation at 48 kHz on the bench revision remain open. [Pinned board notes](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/AUDIO-SDK.md)
+
+The SDK retains the pin descriptor across calls, assigns DAT0 first and DAT1 second, programs ADR0/ADR1 and LEN, and returns the inactive half with length `4 * sr_points`. The single aligned arena reserves 2,048 bytes for the maximum mode. Each open accepts exactly the active allocation and clears it. Channel-on also zeroes each whole ring before enabling that channel. The SDK refuses to close a running stream. Firmware masks ALNK, calls channel-off then close, discards pending addresses and reopens with new geometry. Both immediate and saved pointers must belong to free halves. A post-store bank sample detects observed reclamation. Finite sampling cannot exclude an intervening hardware transition. The external trace and PCM continuity checks remain necessary.
+
+CPU0 runs ALNK0, foreground LCD/SPI DMA, ADC and watchdog service, and TIMER5 USB-MIDI polling. CPU1 is held at startup and has no audio, worker or IRQ assignment. USB Audio and BLE are absent. Their IRQ costs and coexistence qualification remain open for M3 and M9. No ASRC or optional DSP runs in the analog path.
+
+### Build and test evidence
+
+Developed on Linux x86-64 with GCC 14.2.0, Python 3.12.14, Node 24.22.3 and JieLi pi32v2 clang 4.0.1. The verified vendor archive SHA-256 is `a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd`. All M2 images show COMPUTE 0.2.0 and their build ID on the LCD. The boot ID remains on screen during mode changes, alongside the actual running geometry. USB product is COMPUTE BlackBox, M-UPGRADE identity is BlackBox_970 and loader identity is ota-OpenPocket_900 across images. The manifest, embedded build label and file digest identify the experimental binary.
+
+| Artifact | FWSC SHA-256 | Manifest SHA-256 |
+|---|---|---|
+| Task 01, COMPUTE 0.1.0, BlackBox_970 | `b422740cc092ecd6314977663f52ac5b3a2b2eeb872eb8337643f465d68ef2b1` | `8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b` |
+| M2 normal, COMPUTE 0.2.0 baseline, BlackBox_970 | `3faa79ced7054743172af866e73285fcbea1439b21fed60b8f71d56272f0cd66` | `c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a` |
+| Pinned v54.3 LL, BlackBox_964 | `48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc` | `3a56664741e124449604a2517fe9d6c76745ad89adeab06ea8eb0b5b62da811f` |
+
+A second clean checkout reproduced the byte-for-byte inventory. The complete inventory records all 13 M2 FWSC, manifest, app, ELF and loader SHA-256 values, file sizes and linker footprints. All packages have the same 676,083-byte fixed layout. The rebuilt 7,391-byte OTA loader matches Task 01. The normal M2 app occupies 22,276 bytes of Flash and 10,736 bytes of main RAM through the end of BSS including alignment, of 98,304 available. Bench performance uses 10,736 bytes there and trace uses 12,288. All M2 images use 2,784 bytes of RAMTEXT and 404 bytes of NOINIT. Stack reservations remain separate. These are linked sizes. [Per-image inventory](M2-ARTIFACTS.csv)
+
+| Verification | Result |
+|---|---|
+| Detached Task 01 tag, `make check` and pinned NOR update simulation | PASS. Exact requested FWSC, manifest, loader and 964 round trip. |
+| M2 `make check bench` | PASS. 13 target images. ELF entry, addresses, section/payload bounds, 0x4000 app area, embedded loader, manifest, CRCs and decrypted slot contents checked per image. |
+| `make test`, GCC ASan + UBSan | PASS. 100,000 alternating stereo pairs per mode, both orders, independent bank phase, missing/repeated RX/TX, stale/active/interior addresses, bad lengths, timer wrap, gain curve/ramp, both clamp boundaries and CLIP clear/relatch. |
+| Actual activation and callback code against a modeled SDK and registers | PASS. 120 mode changes, nonzero stream drained into two silent TX halves, cleared reused arena, rejected allocations, reset pairing history, guard against reclaimed writes, failed open/rate/geometry, missing IRQs, baseline recovery and silent double failure. Selection rejects missing evidence and a one-tick margin violation. |
+| Pinned NOR simulator with all 13 M2 manifests | PASS. LL 964 → each package → LL 964, app identities/bytes and preserved boot head/user regions. |
+| Capture analysis fixtures | PASS. Synthetic clock ratio/ppm, decoded stereo lag/corruption and ambiguous silence, and 11 synthetic RME pulses with calibrated onset 133 / peak 143 frames at three thresholds. |
+| Physical boot/install/rollback/recovery, Master, CLIP, channel/contact mapping, sample order, actual clocks and converter lock, worst-case headroom, cold/switch/stress trials and LL 964 RME comparison | **NOT RUN** throughout. No physical trace, WAV, CSV, measured latency or analog calibration exists for these builds. |
+
+## Task 01 record (COMPUTE 0.1.0)
 
 Task 01 produced an independent pi32v2 target build and host validation for M0/M1. Nominal configuration is 44,100 Hz, signed 24-bit stereo slots, 64 frames per DMA half. Physical Black Box and RME validation are **NOT RUN**. The release name on the screen is COMPUTE 0.1.0. Its USB device product is COMPUTE BlackBox. BlackBox_970 is the M-UPGRADE protocol identity chosen for this image. The RAM loader retains ota-OpenPocket_900 for installer recognition.
 
