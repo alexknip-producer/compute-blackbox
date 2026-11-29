@@ -189,3 +189,15 @@ static int activate_workload(const Workload *work)
     int selected = select_mode(work);
     return selected < 0 ? -1 : activate_audio((unsigned)selected);
 }
+
+#if COMPUTE_BENCH
+// One experimental variable per gesture; the two-second ROM hold stays reserved.
+static unsigned bench_request(unsigned current, uint32_t held_ms)
+{
+    unsigned family = current / 3, size = current % 3;
+    if (held_ms >= 80 && held_ms < 400) return family * 3 + (size + 1) % 3;
+    if (held_ms >= 400 && held_ms < 800) return family * 3 + (size + 2) % 3;
+    if (held_ms >= 800 && held_ms <= 1400) return (1 - family) * 3 + size;
+    return current;
+}
+#endif

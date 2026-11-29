@@ -109,14 +109,17 @@ static void run(void)
         uint32_t now = usb_ms;
         if (FM1_PR(FM1_PA, FM1_IN) & home) {
 #if COMPUTE_BENCH
-            if (home_down && now - home_since >= 80 && now - home_since <= 800) {
-                request = (request + 1) % MODE_COUNT;
-                if ((int)request != active_mode) {
-                    activate_audio(request);
-                    started = now = usb_ms;
-                    audible = seen_audio = 0;
-                    last_block = 0;
-                    shown_mode = -2;
+            if (home_down) {
+                unsigned next = bench_request(request, now - home_since);
+                if (next != request) {
+                    request = next;
+                    if ((int)request != active_mode) {
+                        activate_audio(request);
+                        started = now = usb_ms;
+                        audible = seen_audio = 0;
+                        last_block = 0;
+                        shown_mode = -2;
+                    }
                 }
             }
             home_down = 0;

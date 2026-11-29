@@ -34,6 +34,7 @@ static int alnk_geometry(const AudioMode *mode)
     return heap_bytes == 4 * mode->half_bytes && settings->sr_points == mode->words;
 }
 static uint32_t fm1_ticks(void);
+#define COMPUTE_BENCH 1
 #include "../firmware/hardware/audio.h"
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
@@ -142,6 +143,14 @@ static void test_selection(void)
 int main(void)
 {
     test_selection();
+    for (unsigned id = 0; id < MODE_COUNT; ++id) {
+        unsigned next = bench_request(id, 80), prev = bench_request(id, 799);
+        assert(modes[next].rate == modes[id].rate && next != id);
+        assert(bench_request(next, 400) == id && bench_request(prev, 399) == id);
+        assert(modes[bench_request(id, 800)].frames == modes[id].frames);
+        assert(bench_request(bench_request(id, 1400), 800) == id);
+        assert(bench_request(id, 79) == id && bench_request(id, 2000) == id);
+    }
     master.position = 75;
     master.clipped = 1;
     require_drained = 1;
