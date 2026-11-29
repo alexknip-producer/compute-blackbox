@@ -16,7 +16,7 @@ Task 03 records are on `task03-m3`, based on the M2 handoff. The selected build 
 
 The operator reproduced silence on 0.2.1 at Master 51% (+0.2 dB). Its screen reported TX DMA address, Faults 0 and 00000000/01C08028. The baseline startup guard tried to read a write-only register before enabling the channels. The same unsupported read was present in the callback. [Physical report and SDK finding](DEVELOPMENT-STATE.md#022-dma-start)
 
-After the 0.2.2 dma-start fix (source `a4851f8907aa714c4af8e1bd691274de68ec8811`), the operator reports sound, adjustable volume and 44100 on the display. Next record the boot label, fault counts before/after playing and the physical RME input at nominal 44.1 kHz/DMA64. Physical rollback and calibrated timing remain **NOT RUN**. Once the baseline and recovery checks pass, compare 48 kHz on the same board at DMA64 using the dedicated bench images. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
+After the 0.2.2 dma-start fix (source `a4851f8907aa714c4af8e1bd691274de68ec8811`), the operator reports sound, adjustable volume and 44100 on the display. The photo confirms the build label, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0 at the time of capture. Next check cold power-on and record fault counts at startup and after two minutes of playing through the same connection. Physical rollback and calibrated timing remain **NOT RUN**. Once the baseline and recovery checks pass, compare 48 kHz on the same board at DMA64 using the dedicated bench images. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
 
 ## Next pedal display iteration
 

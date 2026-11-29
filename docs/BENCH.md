@@ -4,7 +4,7 @@
 
 ## Next check on the reported pedal
 
-1. Keep the working build installed. Record the LCD version, build ID, status, nominal rate/half size and starting fault count. The operator reports audible output, working Master and 44100 on the LCD.
+1. Keep the working build installed. The operator photo records COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. For the next cold-start listening check, note the counter again just after boot.
 2. Set Master to 50% with monitoring low. Play through the same analog connection for two minutes. Check the physical RME input meter if connected. Sweep to 0% and back to 50%, listen for dropouts, and record the ending fault count and output jack. This short listening check precedes the sustained qualification runs.
 3. Record a cold power-on separately. Verify that audio returns and note the initial fault count. After the baseline and recovery checks, compare nominal 48 kHz at the same 64-frame half size using the dedicated bench builds. Measure the pedal clock and converter lock as specified below.
 4. After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. The tagged 0.1.0 uses ADR readback in its callback. Record its rollback and audio observations separately. Use matching 0.2.2 perf/trace builds for qualification of the correction. The archived 0.2.0 package hashes identify earlier firmware.
