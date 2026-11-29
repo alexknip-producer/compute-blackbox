@@ -6,7 +6,7 @@
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.
 2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0.
-3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. The next bench check is the calibrated analog comparison below.
+3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. Mono return exports for all three sizes and a digital source have been analyzed. To calibrate those exports, capture the same output/input path with the pedal replaced by a cable, preserving DAW compensation and export start. The simultaneous stereo procedure below is available for repeat trials.
 
 ### RME capture for the three nominal 48 kHz modes
 
