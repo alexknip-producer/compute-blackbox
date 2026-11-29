@@ -25,7 +25,7 @@ The package targets the Black Box layout with the app area at 0x4000, as used by
 
 Open the [COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge, or use the local copy below. The published packages are experimental developer builds. Connect reads the USB-MIDI identity. The page defaults to 0.1.0 for the first bench run. The other entry is the 0.2.0 baseline. Both report BlackBox_970. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
 
-The page, Web MIDI transport, pinned manifests, packages and font are served from this repository. To use it locally, run `python3 -m http.server 8080 --directory web` and open `http://localhost:8080` on the computer connected to the pedal. The shared COMPUTE visual style is a near-black background with Computerwelt yellow type and accents, using locally hosted IBM Plex Mono. Reuse `web/compute.css` for installer and editor screens.
+The page, Web MIDI transport, pinned manifests, packages and font are served from this repository. To use it locally, run `python3 -m http.server 8080 --directory web` and open `http://localhost:8080` on the computer connected to the pedal. The shared COMPUTE visual style is a near-black background with Computerwelt yellow type and accents, using the system Terminal font when available and bundled VT323 elsewhere. Reuse `web/compute.css` for installer and editor screens.
 
 For a command-line check from the same computer:
 
