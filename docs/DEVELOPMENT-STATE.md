@@ -1,5 +1,11 @@
 # COMPUTE 0.2.0 development state
 
+## First physical report — 0.2.0 baseline
+
+**Analog RAW THRU smoke test: FAIL on the reported Black Box.** The operator heard no output while turning the control. The supplied LCD photo shows `COMPUTE 0.2.0`, `baseline`, `MASTER 0%`, `MUTE`, `AUDIO STOPPED` and `FAULTS 0`. This confirms that the application reached the status screen. The exact package digest on-device, PCB revision, cold-start repeatability and Master readback at a second knob position are unverified. The original Task 03 intake below predates this observation.
+
+In this build the foreground reports `AUDIO STOPPED` when no healthy transfer stream is observed. A failed start and a subsequent 40 ms stall can both leave the output muted. Start failures and stalls have separate counters from the displayed DMA faults. The photo cannot distinguish these cases. The 44.1 kHz/DMA64 row remains unqualified and M3 pending. Measured digital timing and calibrated analog onset are **NOT RUN**.
+
 ## Task 03 entry decision
 
 **M2 physical exit OPEN. M3 PENDING.** At intake, `origin/main` and the peeled Task 01 tag were `a87e38d278f9192384dd9b9c32527f06e1fc03e5`. M2 firmware and tests are at `fec7b4020e1405784518de57f342a3837b52ae4d`. The M2 evidence ledger and Task 02 handoff are both at `1e4f26feb3e87c448e7dd413bec302755b577711` on `task02-m2`. The normal build starts at nominal 44.1 kHz/DMA64. The selector has zero measured response/window entries for RAW THRU across 44.1/48 kHz × 64/32/16 frames. Every row is still open.
