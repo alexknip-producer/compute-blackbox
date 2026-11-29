@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first. All packages report BlackBox_970.
 const builds = [
+  { version: "m4-route-02", title: "M4 Parallel Guitar Routing · m4-route-02 · 48 kHz / DMA16", digest: "c75c236776465cad56e23ecc80f3b422c5874eeed718adeea7d1151a234afc0d" },
   { version: "m4-chain-01", title: "M4 Guitar Effect Chain · m4-chain-01 · 48 kHz / DMA16", digest: "e2cd79e51935722f3759f38ce626c3ccb28448d9d2b0631b0afa55b24fc0598a" },
   { version: "m3-core-04", title: "M3 Core Services · Factory BlackBox USB identity · 48 kHz / DMA16", digest: "6dc204d8a4d50654c6efd6f2f7c3a249a9e648cbe37498fac3fee44a9aa97268" },
   { version: "m3-core-03", title: "M3 Core Services · USB Audio discovery · 48 kHz / DMA16", digest: "08bff1f0df18b43b22b75e98b79f6d146203f98d80235558ecefa2d2d0659d5e" },
