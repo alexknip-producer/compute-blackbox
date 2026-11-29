@@ -238,7 +238,10 @@ static void run(void)
         }
         unsigned status = !configured ? 0 : !healthy ? 3 : faults ? 1 : 2;
 #if COMPUTE_M3
-        if (status == 2 && gate.enabled && m3_available()) status = 4;
+        if (status == 2 && m3_available()) {
+            if (tuning) status = 5;
+            else if (gate.enabled) status = 4;
+        }
         if (panel_dirty || configured != seen_configured) {
             panel_render(!configured || fallback_count);
             seen_configured = configured;
@@ -248,7 +251,7 @@ static void run(void)
             lcd_rect(8, 132, 224, LCD_FONT_HEIGHT, BLK);
             static const char *const labels[] = {"Audio stopped", "DMA order fault", "RAW THRU", "Starting audio"
 #if COMPUTE_M3
-                , "Smart Gate ON"
+                , "Smart Gate ON", "Output muted"
 #endif
             };
             lcd_text(8, 132, labels[status], status == 2 ? GRN : YEL, BLK, 1);

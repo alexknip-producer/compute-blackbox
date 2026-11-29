@@ -80,7 +80,8 @@ static void play_a(void)
             in[2*j+1] = (int32_t)(2000000 * sin((frame+j) * (6.28318530718*110/48000)));
         }
         m3_transfer(&m, in, out, 32);
-        assert(!memcmp(in, out, sizeof in)); // tuner tap at unity is transparent
+        if (frame >= RAMP_FRAMES)
+            for (unsigned i = 0; i < 32; ++i) assert(out[i] == 0);
     }
     unsigned lags = 0;
     while (!tuner_service(&tuner)) assert(++lags <= TUNE_LAGS);
@@ -88,6 +89,47 @@ static void play_a(void)
     assert(!strcmp(note, "A2") && shown_note == 45 && abs(shown_cents) <= 3);
     assert(marker == (unsigned)(120 + 2 * shown_cents));
 }
+// Exercise rapid reversal in mid-fade, both polarities, USB DI/post-gate
+// and a Master change during silent tuning. The tap still receives raw input.
+static void mute_transition(unsigned post_gate)
+{
+    Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
+    int32_t in[32], out[32];
+    for (unsigned i = 0; i < 32; i += 2) { in[i] = 8388607; in[i+1] = -8388608; }
+    gate = (SmartGate){.enabled = post_gate, .gain = 1};
+    send_gated = post_gate;
+    usb_stream_set(&usb_audio.capture, 48000, 1);
+    int level = tuner_level = RAMP_FRAMES;
+    const unsigned on[] = {1,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0};
+    for (unsigned b = 0; b < sizeof on / sizeof *on; ++b) {
+        if (on[b] && !tuning) panel_open_tuner();
+        if (!on[b] && tuning) panel_home();
+        unsigned write = usb_audio.capture.write;
+        m3_transfer(&m, in, out, 32);
+        for (unsigned j = 0; j < 16; ++j) {
+            if (on[b] && level > 0) --level;
+            if (!on[b] && level < RAMP_FRAMES) ++level;
+            int32_t left = in[2*j] * level / RAMP_FRAMES, right = in[2*j+1] * level / RAMP_FRAMES;
+            assert(out[2*j] == left && out[2*j+1] == right);
+            uint32_t packet = usb_audio.capture.samples[(write+j) % USB_RING];
+            assert((int16_t)packet == (left >> 8) && (int16_t)(packet >> 16) == (right >> 8));
+        }
+        usb_audio.capture.read = usb_audio.capture.write;
+    }
+    m3_transfer(&m, in, out, 32);
+    assert(level == RAMP_FRAMES && !memcmp(in, out, sizeof in));
+    panel_open_tuner();
+    for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
+    master_set(&m, 25);
+    for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
+    assert(out[0] == 0 && out[1] == 0 && m.position == 25 && !m.clipped);
+    panel_home();
+    for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
+    assert(out[30] == in[30]/4 && out[31] == in[31]/4);
+    usb_stream_set(&usb_audio.capture, 48000, 0);
+    send_gated = gate.enabled = 0;
+}
+
 int main(void)
 {
     gpio[FM1_PA][FM1_IN] = 15;
@@ -158,6 +200,9 @@ int main(void)
     assert(!reamp);
     tap(KEY_HOME, 0);
 
+    mute_transition(0);
+    mute_transition(1);
+
     active_mode = BASELINE;
     held(KEY_HOME, 0);
     assert(!sample(KEY_HOME, 0, 710) && page == TUNER && !tuning);
@@ -180,5 +225,5 @@ int main(void)
     held(ROM_KEYS, 0);
     assert(!sample(ROM_KEYS, 0, 1990));
     assert(sample(ROM_KEYS, 0, 10));
-    puts("PASS: PARA quadrature and both push contacts, Threshold bounds, independent Attack/Release, USB routing, tuner foot chord, A2 meter, unity, mode/load and ROM gestures");
+    puts("PASS: PARA quadrature and both push contacts, Threshold bounds, independent Attack/Release, USB routing, tuner foot chord, muted A2 meter, analog/USB ramps, unity restore, mode/load and ROM gestures");
 }

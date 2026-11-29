@@ -132,6 +132,9 @@ static void trial(unsigned rate, int drift_ppm, unsigned ms)
     uint64_t clock_phase = 0, capture_frames = 0, max_audio = 0, max_usb = 0, max_tuner = 0;
     const uint32_t host_sample = 0x2100f100u;
     for (unsigned t = 0; t < ms; ++t) {
+        // Exercise audible routing and silent tuning under simultaneous duplex,
+        // MIDI and LCD traffic at each host rate.
+        tuning = (t / 500) % 2 == 0;
         common_regs[S_FRAME1] = t & 255;
         common_regs[S_FRAME2] = (t >> 8) & 7;
         unsigned n = rate/1000 + (rate == 44100 && t % 10 == 9);
@@ -158,9 +161,10 @@ static void trial(unsigned rate, int drift_ppm, unsigned ms)
             begin = nanoseconds();
             m3_transfer(&master,raw,output,32);
             maximum(&max_audio,begin);
-            if (t > 20) {
-                assert(ep4tx[0] == 0xf4000c00u);
-                assert(output[0] == (reamp ? (int16_t)host_sample*256 : raw[0]));
+            if (t % 500 > 20) {
+                assert(ep4tx[0] == (tuning ? 0u : 0xf4000c00u));
+                int32_t audible = reamp ? (int16_t)host_sample*256 : raw[0];
+                assert(output[0] == (tuning ? 0 : audible));
             }
             // Real foreground pitch work runs between simulated interrupts.
             for (unsigned j = 0; j < 2; ++j) {
@@ -195,6 +199,7 @@ static void trial(unsigned rate, int drift_ppm, unsigned ms)
         (unsigned long long)capture_frames,usb_audio.clock.core_hz,usb_audio.clock.observed_ms,
         usb_audio.clock.observed_frames,usb_audio.capture.step,usb_audio.playback.step,
         (unsigned long long)max_audio,(unsigned long long)max_usb,(unsigned long long)max_tuner);
+    tuning = 0;
     // Miss capture production; prime with fresh DI on the next window.
     for (unsigned i = 0; i < 10; ++i) {
         endpoint_regs[4][1] = 0;

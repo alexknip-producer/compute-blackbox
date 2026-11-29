@@ -94,7 +94,7 @@ Mandatory built-in subsystems:
 - Master Volume.
 - Master Clip monitoring.
 - Smart Gate.
-- Tuner.
+- Chromatic tuner, A4 = 440 Hz. On activation, fade both physical outputs and the guitar USB capture send to silence while continuing to detect pitch from RAW INPUT. On exit, restore the selected routes and current Master setting smoothly.
 - Audio scheduler.
 - USB Audio.
 - USB-MIDI.
