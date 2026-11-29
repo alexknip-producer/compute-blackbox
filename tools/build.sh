@@ -8,8 +8,12 @@ oc=$tc/common/bin/objcopy
 od=$tc/common/bin/objdump
 # Keep the normal image and every cold-start experiment in separate directories.
 m3=0
+m4=0
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
+    m4)
+        test "$#" -eq 1
+        id=m4-chain-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1 ;;
     m3|m3-trace)
         id=m3-core-04; trace=0
         if [ "$1" = m3-trace ]; then id=m3-core-trace-04; trace=1; fi
@@ -23,7 +27,7 @@ case "${1:-default}" in
         test "$#" -eq 2
         id=bench-$1-$2; b=build/$id; bench=1; trace=0
         if [ "$1" = trace ]; then trace=1; fi ;;
-    *) echo "Expected default, perf or trace" >&2; exit 2 ;;
+    *) echo "Expected default, perf, trace, m3, m3-trace or m4" >&2; exit 2 ;;
 esac
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
@@ -38,7 +42,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_M3=$m3 -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -54,6 +58,10 @@ if [ "$m3" = 1 ]; then
     python3 tools/usb_filter.py > "$b/usb_coeff.inc"
     compile -c firmware/usb/asrc.c -o "$b/asrc.o"
     service_obj="$b/asrc.o $b/gate.o $b/tuner.o"
+fi
+if [ "$m4" = 1 ]; then
+    compile -c firmware/audio/effect_chain.c -o "$b/effect_chain.o"
+    service_obj="$service_obj $b/effect_chain.o"
 fi
 "$ld" --gc-sections -e _start -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"

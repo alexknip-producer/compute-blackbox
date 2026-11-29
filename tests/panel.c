@@ -89,6 +89,109 @@ static void play_a(void)
     assert(!strcmp(note, "A2") && shown_note == 45 && abs(shown_cents) <= 3);
     assert(marker == (unsigned)(120 + 2 * shown_cents));
 }
+// Small host-only processors exercise the same prepared chain as the pedal.
+typedef struct {
+    int value, calls;
+} TestEffect;
+
+static void add_offset(void *state, int32_t *block, unsigned frames)
+{
+    TestEffect *effect = state;
+    int offset = effect->value + effect->calls++;
+    assert(frames == 16);
+    for (unsigned i = 0; i < frames * SLOTS; ++i) block[i] += offset;
+}
+
+static void multiply(void *state, int32_t *block, unsigned frames)
+{
+    TestEffect *effect = state;
+    ++effect->calls;
+    assert(frames == 16);
+    for (unsigned i = 0; i < frames * SLOTS; ++i) block[i] *= effect->value;
+}
+
+static void test_guitar_chain(void)
+{
+    TestEffect add = {.value = 12}, gain = {.value = 2}, second = {.value = 3};
+    EffectSlot offset = {{add_offset, &add}, 1}, scale = {{multiply, &gain}, 1};
+    EffectSlot slots[] = {offset, scale};
+    Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
+    int32_t in[32], out[32];
+    for (unsigned i = 0; i < 32; ++i) in[i] = (i & 1) ? 0x00ffffe8 : 32 + (int)i;
+
+    in[0] = 0x00800000;
+    in[1] = (int32_t)0xff7fffffu;
+    assert(effect_chain_prepare(&guitar_chain, 0, 0));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
+    slots[0].enabled = slots[1].enabled = 0;
+    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
+    assert(!guitar_chain.count && !gain.calls && !add.calls);
+
+    in[0] = 32;
+    in[1] = 0x00ffffe8;
+    slots[0] = offset;
+    slots[1] = scale;
+    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == (pcm24(in[i]) + 12) * 2);
+    slots[0] = scale;
+    slots[1] = offset;
+    add.calls = 0;
+    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) * 2 + 12);
+
+    // Bypass one of two instances of the same code, then resume its history.
+    slots[0] = (EffectSlot){{add_offset, &second}, 1};
+    slots[1].enabled = 0;
+    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) + 3);
+    assert(add.calls == 1 && second.calls == 1);
+    slots[1].enabled = 1;
+    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    slots[0].instance.process = 0;
+    assert(!effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(!effect_chain_prepare(&guitar_chain, slots, EFFECT_CHAIN_CAPACITY + 1));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) + 4 + 13);
+    assert(add.calls == 2 && second.calls == 2);
+    active_mode = BASELINE;
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
+    assert(add.calls == 2 && second.calls == 2);
+    active_mode = BOOT_MODE;
+
+    // Closed gate -> offset -> quarter-gain Master. Reamp bypasses the guitar.
+    gate = (SmartGate){.enabled = 1};
+    add.calls = 0;
+    assert(effect_chain_prepare(&guitar_chain, &offset, 1));
+    m.gain = m.target = GAIN_ONE / 4;
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == 3);
+    reamp = 1;
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == 0);
+    assert(add.calls == 1);
+    reamp = 0;
+
+    // A constant audible offset after a closed gate would reveal a late tap
+    // or an early mute. play_a checks A2 and both output slots in tuner mode.
+    gate.threshold = GATE_THRESHOLDS - 1;
+    panel_open_tuner();
+    play_a();
+    assert(add.calls > 1);
+    panel_home();
+    tuner_level = RAMP_FRAMES;
+    gate = (SmartGate){0};
+    tuner = (Tuner){0};
+    assert(effect_chain_prepare(&guitar_chain, 0, 0));
+    puts("PASS: M4 serial orders, empty/disabled RAW THRU, bypass and independent history, mode fallback, gate -> chain -> Master, reamp isolation, RAW A2 and silent outputs");
+}
+
 // Exercise rapid reversal in mid-fade, both polarities, USB DI/post-gate
 // and a Master change during silent tuning. The tap still receives raw input.
 static void mute_transition(unsigned post_gate)
@@ -136,6 +239,7 @@ int main(void)
     gpio[FM1_PC][FM1_IN] = 3;
     gpio[FM1_PH][FM1_IN] = 0x50;
     panel_init();
+    test_guitar_chain();
     for (unsigned reg = FM1_DIR; reg <= FM1_PU; ++reg)
         assert(gpio[FM1_PA][reg] == 15 && gpio[FM1_PC][reg] == 3 && gpio[FM1_PH][reg] == 0x50);
 

@@ -3,6 +3,14 @@
 #include "tuner.h"
 #include "asrc.h"
 
+#if COMPUTE_M4
+#include "effect_chain.h"
+static EffectChain guitar_chain;
+enum { LOAD_CHAIN = 32 };
+#else
+enum { LOAD_CHAIN = 0 };
+#endif
+
 static SmartGate gate;
 static unsigned tuning, reamp, send_gated;
 static Tuner tuner;
@@ -16,12 +24,16 @@ static int32_t tuner_scale(int32_t sample, int level)
 }
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
-static volatile unsigned m3_response[32];
+static volatile unsigned m3_response[32 + LOAD_CHAIN];
 static unsigned processed_load;
 
 static unsigned m3_load(void)
 {
-    return (gate.enabled ? LOAD_GATE : 0) | (tuning ? LOAD_TUNER : 0) |
+    unsigned load = 0;
+#if COMPUTE_M4
+    if (guitar_chain.count) load = LOAD_CHAIN;
+#endif
+    return load | (gate.enabled ? LOAD_GATE : 0) | (tuning ? LOAD_TUNER : 0) |
            (usb_audio.capture.enabled ? LOAD_IN : 0) |
            (usb_audio.playback.enabled ? LOAD_OUT : 0) | (reamp ? LOAD_REAMP : 0);
 }
@@ -81,6 +93,12 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         }
         rx = tx;
     }
+#if COMPUTE_M4
+    else if (processed_load & LOAD_CHAIN) {
+        effect_chain_process(&guitar_chain, rx, tx, frames);
+        rx = tx;
+    }
+#endif
     // Fade after route selection so the physical outputs also mute during reamp.
     // Master still tracks knob movements and detects clipping on the audible signal.
     if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {

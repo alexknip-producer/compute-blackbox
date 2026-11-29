@@ -1,4 +1,4 @@
-.PHONY: all firmware test check bench m3-dev
+.PHONY: all firmware test check bench m3-dev m4-dev
 all: firmware test
 firmware:
 	sh tools/build.sh
@@ -16,7 +16,7 @@ test:
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/usb -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/activation.c -o build/host/m3-activation
 	build/host/m3-activation
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/panel.c -lm -o build/host/panel
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c firmware/audio/effect_chain.c tests/panel.c -lm -o build/host/panel
 	build/host/panel
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/usb.c -lm -o build/host/m3-usb
 	build/host/m3-usb
@@ -26,6 +26,10 @@ test:
 	python3 tests/test_m2_digital.py
 check: firmware test
 	python3 tests/package.py
+
+m4-dev:
+	sh tools/build.sh m4
+	python3 tests/package.py build/m4-chain-01
 
 m3-dev:
 	sh tools/build.sh m3

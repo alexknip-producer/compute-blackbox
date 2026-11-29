@@ -104,6 +104,9 @@ static void run(void)
 #if COMPUTE_M3
     panel_init();
 #endif
+#if COMPUTE_M4
+    effect_chain_prepare(&guitar_chain, 0, 0);
+#endif
     update_init();
     fm1_irq_enable_all();
     unsigned request = BASELINE;
