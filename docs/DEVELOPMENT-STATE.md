@@ -10,7 +10,7 @@ The WL82 register map declares ADR0–3 and LEN write-only. The zero in the phot
 |---|---|
 | Normal configuration | Nominal 44.1 kHz, 64 frames per half. Physical qualification table empty. |
 | CPU and memory | CPU0 owns DMA/audio, foreground ADC/LCD and USB-MIDI polling. CPU1 held. Linked main RAM through BSS 10,736/98,304 bytes, RAMTEXT 2,784 bytes, NOINIT 404 bytes, application 28,564 bytes. Stack high-water **NOT RUN**. |
-| Operator listening check after the 0.2.2 fix | **PASS** for audible output and Master adjustment. The operator photo shows COMPUTE 0.2.2, dma-start, Master 50%, +0.0 dB, RAW THRU, DMA64 44100 and Faults 0. This is one counter reading at the nominal rate. The listening interval, cold-start result, output contact and PCB revision remain unverified. |
+| Operator listening check after the 0.2.2 fix | **PASS** for audible output and Master adjustment. The operator photo shows COMPUTE 0.2.2, dma-start, Master 50%, +0.0 dB, RAW THRU, DMA64 44100 and Faults 0. The operator subsequently reported five clean starts with zero displayed faults on this setup. Listening duration per start, output contact and PCB revision were not supplied. Full cold-start and workload qualification remains open. |
 | Measured gain, stability and physical rollback | **NOT RUN · OPEN**. |
 | Observed digital clock/lag, worst CPU0 margin | **NOT RUN · OPEN**. |
 | Calibrated analog onset/peak vs LL 964 | **NOT RUN · OPEN**. |
