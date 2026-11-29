@@ -1,10 +1,23 @@
-# COMPUTE 0.2.0 development state
+# COMPUTE development state
 
 ## First physical report — 0.2.0 baseline
 
-**Analog RAW THRU smoke test: FAIL on the reported Black Box.** The operator heard no output while turning the control. The supplied LCD photo shows `COMPUTE 0.2.0`, `baseline`, `MASTER 0%`, `MUTE`, `AUDIO STOPPED` and `FAULTS 0`. This confirms that the application reached the status screen. The exact package digest on-device, PCB revision, cold-start repeatability and Master readback at a second knob position are unverified. The original Task 03 intake below predates this observation.
+**Analog RAW THRU smoke test: FAIL on the reported Black Box.** The operator heard no output while turning the control. The supplied LCD photo shows `COMPUTE 0.2.0`, `baseline`, `MASTER 0%`, `MUTE`, `AUDIO STOPPED` and `FAULTS 0`. This confirms that the application reached the status screen. The operator subsequently confirmed that the Master percentage changes while the display continues to show AUDIO STOPPED at every tested position. Exact values at additional positions, package digest on-device, PCB revision and cold-start repeatability remain unverified. The original Task 03 intake below predates this observation.
 
 In this build the foreground reports `AUDIO STOPPED` when no healthy transfer stream is observed. A failed start and a subsequent 40 ms stall can both leave the output muted. Start failures and stalls have separate counters from the displayed DMA faults. The photo cannot distinguish these cases. The 44.1 kHz/DMA64 row remains unqualified and M3 pending. Measured digital timing and calibrated analog onset are **NOT RUN**.
+
+## 0.2.1 startup diagnostic
+
+The next image displays a persistent startup or stall reason with proportional Liberation Sans Bold. A DMA geometry mismatch also shows the captured readback and expected value in hexadecimal. The operator can report both from one photo. Digital audio settings remain the M2 nominal baseline at 44.1 kHz/DMA64. No configuration has qualified.
+
+| 0.2.1 startup-diag | Result |
+|---|---|
+| Host and package | PASS. Clean target build, package/manifest reproduction, activation and LCD renderer tests, installer catalog and simulated NOR round trips with tagged 0.1.0 and pinned LL 964. [Digests, commands and output](evidence/startup-diag-host.txt) |
+| Cores and memory | CPU0 runs ALNK0/DMA, Master, USB-MIDI polling and foreground ADC/LCD. CPU1 is held. Linked main RAM through BSS is 10,736 of 98,304 bytes. RAMTEXT is 2,784 bytes, NOINIT 404 bytes, app 28,528 bytes. Physical stack high-water **NOT RUN**. |
+| Physical boot, recovery, LCD readability, analog return and Master on 0.2.1 | **NOT RUN · OPEN**. Await the next operator report. |
+| Observed digital clocks, lag and worst response/window margin | **NOT RUN · OPEN**. No analyzer traces. |
+| Calibrated analog onset and peak vs LL 964 | **NOT RUN · OPEN**. No direct/reference/return WAV files. |
+| M3 and M4 | M3 pending M2 physical exit. M4 pending M3 physical exit. |
 
 ## Task 03 entry decision
 
@@ -31,7 +44,7 @@ The review host exposed neither a USB bus nor an audio device. The submitted M2 
 | Exit criterion | Physical result | Missing record |
 |---|---|---|
 | Board, startup and recovery | **NOT RUN · OPEN** | Identified PCB, converters and 1 MiB app-at-0x4000 layout. Power/setup, cold boot, warm reset, startup mute, LCD/diagnostics, host identity, install, rollback, forward update and HOME/ROM recovery on that board. |
-| Baseline RAW THRU and Master | **NOT RUN · OPEN** | Jack/contact and stereo slot mapping, sample equality/order at unity, 0/25/50/75/100% gain, ramp and signed clamp, CLIP clear/relatch, and fault counters. |
+| Baseline RAW THRU and Master | **Smoke FAIL · OPEN**, full characterization **NOT RUN** | Jack/contact and stereo slot mapping, sample equality/order at unity, 0/25/50/75/100% gain, ramp and signed clamp, CLIP clear/relatch, and fault counters. |
 | Clocks, ownership and workload margin | **NOT RUN · OPEN** | Per rate/size and workload, LRCK/BCLK/MCLK, converter lock, RX/TX phase and continuous decoded stereo. Timestamp the earliest relevant boundary through completion, including uncertainty, and the shortest ownership window. Show worst response ≤70% of the shorter of that window and the nominal period. |
 | Continuity, startup and switching | **NOT RUN · OPEN** | For each candidate, the specified perf/trace runs with idle/busy MIDI and LCD, 20 cold starts, 100 activations, switch mute duration, fault deltas, fallback and reset logs. |
 | Analog comparison | **NOT RUN · OPEN** | RME setup and levels, raw direct/LL 964/COMPUTE WAVs, per-pulse CSV and calibrated onset/peak distributions at all three thresholds. |

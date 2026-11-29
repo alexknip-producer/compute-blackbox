@@ -1,6 +1,13 @@
 # M2 bench qualification
 
-**Physical status for all six configurations and the tagged baseline is NOT RUN.** Begin with Task 01 on the supported Black Box layout, then run the M2 matrix below. The RME procedure applies to both stages.
+**M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test failed. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
+
+## Next check on the reported pedal
+
+1. On the same pedal with the supported flash layout and a verified rollback available, turn monitoring down and use the running app to install 0.2.1 startup-diag. Wait for completion. [COMPUTE installer with 0.2.1 selected](https://alexknip-producer.github.io/compute-blackbox/?version=0.2.1)
+2. Verify the LCD version and build ID, set Master to 50%, and photograph the entire screen after it settles. If audio stops, capture the detail, any hexadecimal pair (observed/expected) and the fault count. A signal source and RME are optional for this check. Record the startup or stall failure and pause the latency trials.
+3. If RAW THRU appears with zero faults, feed a low-level signal to pedal IN and monitor the pedal's analog output on the physical RME input meter. Record whether signal is present and whether faults increase. If the meter stays flat, check the same source/cable at the same RME input directly, then return the pedal to the path. Record both results.
+4. After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. A single clean diagnostic boot leaves the 0.2.0 matrix open.
 
 ## Task 01 baseline and RME comparison
 
@@ -22,7 +29,7 @@ python3 tools/latency_wav.py compute.wav --calibration direct.wav --threshold-db
 
 ## Reproduce the software evidence
 
-From a fresh COMPUTE checkout, use x86-64 Linux and the pinned compiler from README.md. The tagged reference and build outputs can live outside the M2 checkout.
+To reproduce the archived 0.2.0 inventory and the example package names below, use M2 handoff commit `1e4f26feb3e87c448e7dd413bec302755b577711`. From that checkout, use x86-64 Linux and the pinned compiler from README.md. The tagged reference and build outputs can live outside the M2 checkout.
 
 ```sh
 git rev-parse HEAD 'task01-m0-m1^{commit}' origin/main

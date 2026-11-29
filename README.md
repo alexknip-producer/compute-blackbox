@@ -1,4 +1,4 @@
-# COMPUTE 0.2.0
+# COMPUTE 0.2.1
 
 Standalone digital RAW THRU firmware for the M-VAVE Black Box with AC791N and the supported 1 MiB flash layout. The front panel shows Master level, gain in dB, a red latched CLIP and DMA status. The default M2 image starts the original 44.1 kHz, 24-bit I2S, DMA64 RAW THRU route. All six M2 configurations await physical qualification. Experimental controls are available in separately labeled bench images. [Matrix and evidence](docs/DEVELOPMENT-STATE.md)
 
@@ -11,9 +11,9 @@ sh tools/setup-toolchain.sh
 make check
 ```
 
-For an existing installation use `JIELI_TOOLCHAIN=/absolute/path/to/toolchain make check`. For host-only checks use `make test`. The target build uses JieLi pi32v2 clang 4.0.1. Generated files are under `build/`. The installable pair is `COMPUTE-0.2.0-baseline-BlackBox.fwsc` and `manifest.json`. The raw app binary and ELF are for inspection. The repository builds both the app and the RAM update loader from their own sources, with the four vendor inputs listed in NOTICE.md.
+For an existing installation use `JIELI_TOOLCHAIN=/absolute/path/to/toolchain make check`. For host-only checks use `make test`. The target build uses JieLi pi32v2 clang 4.0.1. Generated files are under `build/`. The installable pair is `COMPUTE-0.2.1-startup-diag-BlackBox.fwsc` and `manifest.json`. The raw app binary and ELF are for inspection. The repository builds both the app and the RAM update loader from their own sources, with the four vendor inputs listed in NOTICE.md.
 
-For the controlled experiments, run `make bench` to build and verify six cold-start configurations in performance and trace variants. See [BENCH.md](docs/BENCH.md) for the baseline-first procedure, instrumentation and acceptance thresholds. Task 01 is reproducible from the tag `task01-m0-m1`.
+To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in docs/HANDOFF.md. For the controlled experiments, run `make bench` to build and verify six cold-start configurations in performance and trace variants. See [BENCH.md](docs/BENCH.md) for the baseline-first procedure, instrumentation and acceptance thresholds. Task 01 is reproducible from the tag `task01-m0-m1`.
 
 ## Controls
 
@@ -23,7 +23,7 @@ Turn the physical Master knob. At 0% the settled output is silent. At 50% each 2
 
 The package targets the Black Box layout with the app area at 0x4000, as used by LL 964. Factory Black Box V22 and later use a different flash layout. The retained loader checks the device's own flash head before writing the application. Keep a known-working rollback package and stable power available for the bench.
 
-Open the [COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge, or use the local copy below. The published packages are experimental developer builds. Connect reads the USB-MIDI identity. The page defaults to 0.1.0 for the first bench run. The other entry is the 0.2.0 baseline. Both report BlackBox_970. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
+Open the [COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge, or use the local copy below. The published packages are experimental developer builds. Connect reads the USB-MIDI identity. The page defaults to 0.1.0 for the first bench run. For a pedal reporting AUDIO STOPPED under 0.2.0, select 0.2.1 startup-diag. Its LCD uses proportional 18 px bold type and retains the failed startup stage. The archived 0.2.0 baseline is also selectable. All three report BlackBox_970. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
 
 The page, Web MIDI transport, pinned manifests, packages and font are served from this repository. To use it locally, run `python3 -m http.server 8080 --directory web` and open `http://localhost:8080` on the computer connected to the pedal. The shared COMPUTE visual style is a near-black background with Computerwelt yellow type and accents, using the system Terminal font when available and bundled VT323 elsewhere. Reuse `web/compute.css` for installer and editor screens.
 
