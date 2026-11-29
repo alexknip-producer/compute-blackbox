@@ -1,0 +1,100 @@
+COMPUTE | m3-core-04 | Windows USB application identity
+Target source 0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6
+Linux x86-64 native register model and pi32v2 cross build. Nominal 48 kHz/DMA16.
+JIELI_TOOLCHAIN=/tmp/compute-toolchain/toolchain make check m3-dev m3-trace
+Host GET_DESCRIPTOR tests verify product, manufacturer, function labels and interface groups. Package checks verify app and loader bytes, SHA-256 and CRCs.
+Factory V21 source: https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/STOCK-FIRMWARE.md#152-usb
+V21 factory application VID:PID 3654:7756, product BlackBox. Stock BlackBox_021 is a firmware revision. COMPUTE package and SysEx identify as BlackBox_970.
+Independent vendor reference: https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/BlackBox.fwsc
+Factory V23 file SHA-256 67b087c9bd2aae98f09d63d70a6ab7fbe54826c4389b0dc874a4f183ab84415c; read offline for descriptor comparison only. Its app-area bytes include VID:PID 3654:7756 and the strings Jieli Technology, USB-Audio and USB-Midi.
+Application identity targets V21. COMPUTE retains its own USB revision, no USB serial string, its dual-rate PCM16 topology and separate MIDI RAM loader. Compatibility with all factory revisions or third-party flashers has not been measured.
+Comparison: cmp build/m3-core-03/ota.bin build/m3-core-04/ota.bin; cmp build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc web/firmware/0.2.2/COMPUTE-0.2.2-dma-start-BlackBox.fwsc. Both byte-identical.
+Read-only host simulation: unmodified docs/pxota.js from the pinned reference, Updater.identify(), tests/devsim.c with flash.bin from the candidate, a simulated USB-Midi port. Result: USB-Midi / BlackBox_970.
+Installer checks: node tests/installer.mjs; node tests/recovery.mjs --working-baseline /workspace/compute-blackbox/build/m3-core-04.
+CPU0 runs the audio and USB paths, CPU1 held. Physical Windows enumeration on m3-core-03 confirmed in both directions. Windows naming and factory flasher discovery on m3-core-04, actual PCM streaming and board timing: NOT RUN.
+
+m3-core-04
+6dc204d8a4d50654c6efd6f2f7c3a249a9e648cbe37498fac3fee44a9aa97268  manifest.json
+3c9a844a9368def05535bcb45ca12df7760dad478f80892011c7f4c12991c8d2  COMPUTE-0.2.2-m3-core-04-BlackBox.fwsc
+f56bb99f9491af2d3d27046d2aa29a5335739b743db6d521d4b3fb5ffac69bde  compute.elf
+57ba4362ab379251295aa169ae3dc143f20a1ef71b58a01e41bce8d469a71790  COMPUTE-0.2.2.bin
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  ota.bin
+DEV_DESC_PLAIN at 02005be0, 18 bytes
+  000  12 01 00 02 ef 02 01 40 54 36 56 77 60 06 01 02 00 01
+CFG_DESC_PLAIN at 02005bf2, 288 bytes
+  000  09 02 20 01 05 01 00 80 32
+  009  08 0b 00 03 01 01 00 05
+  017  09 04 00 00 00 01 01 00 05
+  026  0a 24 01 00 01 34 00 02 01 02
+  036  0c 24 02 01 03 06 00 02 03 00 00 00
+  048  09 24 03 02 01 01 00 01 00
+  057  0c 24 02 03 01 01 00 02 03 00 00 00
+  069  09 24 03 04 01 03 00 03 00
+  078  09 04 01 00 00 01 02 00 00
+  087  09 04 01 01 01 01 02 00 00
+  096  07 24 01 02 01 01 00
+  103  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  117  09 05 84 0d c4 00 01 00 00
+  126  07 25 01 01 00 00 00
+  133  09 04 02 00 00 01 02 00 00
+  142  09 04 02 01 01 01 02 00 00
+  151  07 24 01 03 01 01 00
+  158  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  172  09 05 04 09 c4 00 01 00 00
+  181  07 25 01 01 00 00 00
+  188  08 0b 03 02 01 01 00 09
+  196  09 04 03 00 00 01 01 00 09
+  205  09 24 01 00 01 09 00 01 04
+  214  09 04 04 00 02 01 03 00 00
+  223  07 24 01 00 01 41 00
+  230  06 24 02 01 01 00
+  236  06 24 02 02 02 00
+  242  09 24 03 01 03 01 02 01 00
+  251  09 24 03 02 04 01 01 01 00
+  260  09 05 01 02 40 00 00 00 00
+  269  05 25 01 01 01
+  274  09 05 81 02 40 00 00 00 00
+  283  05 25 01 01 03
+
+m3-core-trace-04
+bdb0efd2f50b0abfb424bfa36eaf4b86d154976e62aac56b3583bc83cdf73dbb  manifest.json
+40c50f98eb4864e364dce1ec8e674c6322c81a908437f1e51074246b0b5fd062  COMPUTE-0.2.2-m3-core-trace-04-BlackBox.fwsc
+539d177e67d97d96abea037e610876f81c245936359bc615157074ce8e634e73  compute.elf
+83fc1ce046eb804478fbe144e0a7ae10f91e5e45fcd2d5d6d0fa08ebb0767558  COMPUTE-0.2.2.bin
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  ota.bin
+DEV_DESC_PLAIN at 02005c2c, 18 bytes
+  000  12 01 00 02 ef 02 01 40 54 36 56 77 60 06 01 02 00 01
+CFG_DESC_PLAIN at 02005c3e, 288 bytes
+  000  09 02 20 01 05 01 00 80 32
+  009  08 0b 00 03 01 01 00 05
+  017  09 04 00 00 00 01 01 00 05
+  026  0a 24 01 00 01 34 00 02 01 02
+  036  0c 24 02 01 03 06 00 02 03 00 00 00
+  048  09 24 03 02 01 01 00 01 00
+  057  0c 24 02 03 01 01 00 02 03 00 00 00
+  069  09 24 03 04 01 03 00 03 00
+  078  09 04 01 00 00 01 02 00 00
+  087  09 04 01 01 01 01 02 00 00
+  096  07 24 01 02 01 01 00
+  103  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  117  09 05 84 0d c4 00 01 00 00
+  126  07 25 01 01 00 00 00
+  133  09 04 02 00 00 01 02 00 00
+  142  09 04 02 01 01 01 02 00 00
+  151  07 24 01 03 01 01 00
+  158  0e 24 02 01 02 02 10 02 44 ac 00 80 bb 00
+  172  09 05 04 09 c4 00 01 00 00
+  181  07 25 01 01 00 00 00
+  188  08 0b 03 02 01 01 00 09
+  196  09 04 03 00 00 01 01 00 09
+  205  09 24 01 00 01 09 00 01 04
+  214  09 04 04 00 02 01 03 00 00
+  223  07 24 01 00 01 41 00
+  230  06 24 02 01 01 00
+  236  06 24 02 02 02 00
+  242  09 24 03 01 03 01 02 01 00
+  251  09 24 03 02 04 01 01 01 00
+  260  09 05 01 02 40 00 00 00 00
+  269  05 25 01 01 01
+  274  09 05 81 02 40 00 00 00 00
+  283  05 25 01 01 03

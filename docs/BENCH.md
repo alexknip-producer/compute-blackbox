@@ -1,6 +1,6 @@
 # Pedal observations and bench qualification
 
-The current development issue is Windows audio discovery. The M2 procedures below are available for qualification of a supported configuration. The operator works on the assembled pedal.
+The current M3 bench covers Windows USB identity and audio streaming. The M2 procedures below are available for qualification of a supported configuration. The operator works on the assembled pedal.
 
 **M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test also failed on 0.2.1. The operator photo shows TX DMA address and 00000000/01C08028. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
 
@@ -24,7 +24,11 @@ On the previous integrated m3-core-01 build the operator completed the gate/bypa
 
 ### Windows audio discovery
 
-The owner reports that the installer sees the pedal over MIDI and that Windows does not show it as an audio device. The running build ID was not captured. **Audio discovery failed on the reported setup.** Physical capture and playback are **NOT RUN**. First establish that Windows Sound lists the pedal under both Input and Output. Enumeration alone requires no guitar, DAW, RME, recording or calibrated measurement. The m3-core-03 candidate presents separate audio and MIDI functions. Windows discovery on m3-core-03 is **NOT RUN**. [Candidate installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-03) · [Descriptor bytes from the target](evidence/m3-core-03-usb.txt)
+**Windows input and output discovery — PASS on the reported m3-core-03 install.** The owner confirmed that Hortator appeared in both Windows Sound lists and disappeared when the Black Box was unplugged. After the owner removed the Hortator entry, Windows displayed two COMPUTE BlackBox entries. The earlier MIDI-only discovery failure preceded this report. Physical capture and playback remain **NOT RUN**.
+
+Both m3-core-03 and the FM-1 Hortator stereo firmware use the shared test VID:PID `1209:0001`. Their product strings are `COMPUTE BlackBox` and `Hortator` respectively. This is consistent with a retained Windows name. [Hortator stereo USB descriptors](https://github.com/DeadActive/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/firmware/src/usb_app.c#L166-L176)
+
+**m3-core-04** presents the supported factory V21 application identity, `3654:7756` and product `BlackBox`, with Windows audio and MIDI functions. The updater still identifies the application as `BlackBox_970`. The read-only detection action is to open the flasher and identify the pedal without starting a write. Physical Windows naming and factory flasher detection on this build are **NOT RUN**. [Stock V21 reference](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/STOCK-FIRMWARE.md#152-usb) · [Build and compatibility evidence](evidence/m3-core-04-usb.txt)
 
 ### Extended USB bench
 
@@ -45,7 +49,7 @@ The installer verified the m3-core-02 package, then the operator clicked **Conne
 [01:16:27] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
 ```
 
-The operator moved the same pedal from a USB 2.0 port to a USB 3.0 port. Connect succeeded there and the update advanced to the loader transition. The page reported `Update stopped. the update loader did not appear`. This attempt ended before the installer sent the application write command. Physical loader enumeration, installation and the cause of the timeout remain **OPEN**. The MIDI names above are from the earlier USB 2.0 attempts. Normal COMPUTE firmware declares USB `1209:0001`. The independent JieLi boot ROM uses `4C4A:8057`. Either identifier can be checked on the assembled pedal without writing flash. [Pinned Black Box ROM identification](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
+The operator moved the same pedal from a USB 2.0 port to a USB 3.0 port. Connect succeeded there and the update advanced to the loader transition. The page reported `Update stopped. the update loader did not appear`. This attempt ended before the installer sent the application write command. Physical loader enumeration, installation and the cause of the timeout remain **OPEN**. The MIDI names above are from the earlier USB 2.0 attempts. The normal COMPUTE images in that trial declared USB `1209:0001`. The independent JieLi boot ROM uses `4C4A:8057`. Either identifier can be checked on the assembled pedal without writing flash. [Pinned Black Box ROM identification](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
 
 ### Deferred engineering measurements
 

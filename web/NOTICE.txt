@@ -13,6 +13,7 @@ the COMPUTE repository. Version 0.1.0 is built from tag task01-m0-m1;
 M3 Core Services (m3-core-01) is built from a19f595591982e6421a3e336a6bfb50d9a8d28b7.
 M3 Core Services (m3-core-02) is built from b54329dd86cafccec8b96cad517e8dbd8fa41a98.
 M3 Core Services (m3-core-03) is built from 798ab74e9ab8ae29cdde18c8a09797594e005eb1.
+M3 Core Services (m3-core-04) is built from 0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6.
 The PARA controls and tuner gesture/meter adapt firmware/openpocket.c and
 firmware/ui.h from the pinned Pitschmaschine source above, GPL-3.0-only.
 The pedal displays use raster glyphs derived from Liberation Sans Bold. See

@@ -4,10 +4,10 @@ COMPUTE is ready to use as a modular pedal when a guitarist can install an effec
 
 ## Current work
 
-Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. The current candidate is m3-core-03, which exposes separate USB Audio and MIDI functions. Physical Windows discovery on this candidate is NOT RUN. The immediate M3 blocker is **Windows audio discovery**. The installer sees the MIDI device, while Windows shows no pedal audio input or output. The installed build ID for that report is unknown.
+Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
 
-1. The developer compares the audio-enabled USB configuration in the pinned Pitschmaschine fork with the actual COMPUTE image and corrects device discovery. The first observable result is an input and an output in Windows Sound. No DAW or instrument is needed for discovery.
-2. Once both devices are visible, establish 48 kHz capture and playback across the real USB connection. Verify that MIDI remains available. Credit existing gate and tuner results when reviewing M3 with the owner.
+1. The public m3-core-04 build uses the factory V21 USB application name and IDs. The pinned upstream updater recognizes the application model over simulated MIDI. Physical Windows naming and factory flasher detection on this build remain open.
+2. Establish 48 kHz capture and playback on the assembled pedal. Credit the existing gate, tuner and Windows discovery observations when reviewing M3 with the owner.
 3. After the owner confirms the M3 functional exit, hand off the live routing graph to M4. Physical 44.1 kHz compatibility, calibrated latency, rollback and the full M2 bench have their own qualification records. BLE coexistence belongs to M9. [Current handoff](HANDOFF.md) · [Reported results](DEVELOPMENT-STATE.md#task-03-core-services) · [Qualification procedures](BENCH.md)
 
 ## Milestone exit criteria
