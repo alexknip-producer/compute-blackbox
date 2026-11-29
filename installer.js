@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js";
-import { loadBuild } from "./catalog.js?v=m3-gate-01";
+import { loadBuild, latestPublicVersion } from "./catalog.js?v=m3-catalog-03";
 
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -133,10 +133,7 @@ $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 // Only ordinary catalog versions participate in the default selection.
-const publicVersions = Array.from(picker.options, option => option.value)
-  .filter(version => /^\d+\.\d+\.\d+$/.test(version))
-  .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
-if (publicVersions.length) picker.value = publicVersions[0];
+picker.value = latestPublicVersion(Array.from(picker.options, option => option.value));
 if (linkedVersion === "m3-gate-01") {
   picker.add(new Option("Experimental · Smart Gate · 48 kHz / DMA16", linkedVersion));
 }
