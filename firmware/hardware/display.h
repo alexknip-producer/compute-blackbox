@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "font8x8.h"
 /* ---- GPIO port B/C (base 0x50000 + port*0x40 ; OUT +0x00, DIR +0x08 ; DIR 0=output) ---- */
 #define PB_OUT (*(volatile uint32_t *)0x50040u)
 #define PB_DIR (*(volatile uint32_t *)0x50048u)
@@ -158,21 +157,4 @@ static inline void lcd_px(uint16_t c)
 }
 static inline void lcd_end(void){ lb_flush(); lspi_wait(); PB_OUT |= CS; }
 
-/* one character (scale sx,sy), fg on bg */
-static void lcd_char(uint32_t x, uint32_t y, char ch, uint16_t fg, uint16_t bg, uint32_t s)
-{
-    if (ch < 0x20 || ch > 0x7E) ch = ' ';
-    const uint8_t *g = FONT8X8[ch - 0x20];
-    lcd_win(x, y, 8u*s, 8u*s);
-    for (uint32_t row=0; row<8u; row++)
-        for (uint32_t ry=0; ry<s; ry++)
-            for (uint32_t col=0; col<8u; col++) {
-                uint16_t c = (g[row] & (0x80u>>col)) ? fg : bg;
-                for (uint32_t rx=0; rx<s; rx++) lcd_px(c);
-            }
-    lcd_end();
-}
-static void lcd_text(uint32_t x, uint32_t y, const char *str, uint16_t fg, uint16_t bg, uint32_t s)
-{
-    while (*str) { lcd_char(x, y, *str++, fg, bg, s); x += 8u*s; }
-}
+#include "lcd_text.h"

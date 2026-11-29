@@ -4,6 +4,8 @@ static DmaPair dma;
 static Master master;
 static AudioStats stats[MODE_COUNT];
 static int active_mode = -1;
+static const char *audio_stop_reason; // retained by the foreground after stop_audio tears down DMA
+static uint32_t geometry_mismatch[2]; // observed / expected, only used after a failed open-time check
 static volatile unsigned fallback_count;
 static const Workload raw_work = { .compatible = (1u << MODE_COUNT) - 1 }; // no qualified rows
 extern void isr_alnk0(void);
@@ -21,7 +23,7 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned banks = alnk_banks();
     uint32_t now = fm1_ticks();
     AudioStats *s = dma.stats;
-    if (!alnk_geometry(dma.mode)) {
+    if (alnk_geometry_error(dma.mode, 0)) {
         ++s->bad_address;
         ++s->faults;
         dma.pending[RX] = dma.pending[TX] = 0;
@@ -133,26 +135,48 @@ static int start_audio(unsigned id)
     const AudioMode *mode = &modes[id];
     AudioStats *s = &stats[id];
     uint32_t faults = s->faults;
+    uint32_t rx = s->events[RX], tx = s->events[TX];
+    geometry_mismatch[0] = geometry_mismatch[1] = 0;
     ++s->starts;
     pins.sr_points = mode->words;
     requested_bytes = 4 * mode->half_bytes;
     iis_set_enc_data_handler(0, receive, 0);
     iis_set_dec_data_handler(0, transmit, 0);
-    if (!iis_open(&pins, 0)) {
-        active_mode = id;
-        if (alnk_geometry(mode) && !iis_set_sample_rate(mode->rate, 0)) {
-            // malloc already zeroed both rings; channel_on also clears each
-            // complete ring before setting its channel-enable bit.
-            dma = (DmaPair){ .mode = mode, .stats = s,
-                             .base = {jl_heap + 2 * mode->words, jl_heap} };
-            master.gain = master.target = master.increment = master.remaining = 0;
-            iis_channel_on(3, 0);
-            fm1_irq_off();
-            fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
-            fm1_irq_on();
-            if (wait_silent() && s->faults == faults) return 1;
-        }
+    if (iis_open(&pins, 0)) {
+        audio_stop_reason = "I2S open failed";
+        goto failed;
     }
+    active_mode = id;
+    audio_stop_reason = alnk_geometry_error(mode, geometry_mismatch);
+    if (audio_stop_reason) goto failed;
+    if (iis_set_sample_rate(mode->rate, 0)) {
+        audio_stop_reason = "Rate setup failed";
+        goto failed;
+    }
+    dma = (DmaPair){ .mode = mode, .stats = s,
+                     .base = {jl_heap + 2 * mode->words, jl_heap} };
+    master.gain = master.target = master.increment = master.remaining = 0;
+    iis_channel_on(3, 0);
+    fm1_irq_off();
+    fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
+    fm1_irq_on();
+    int silent = wait_silent();
+    fm1_irq_off();
+    if (silent && s->faults == faults) {
+        fm1_irq_on();
+        return 1;
+    }
+    // Freeze the failed epoch before reading the counters or closing the driver.
+    mute_hardware();
+    fm1_irq_on();
+    if (s->events[RX] == rx && s->events[TX] == tx && s->faults == faults)
+        audio_stop_reason = "No DMA callbacks";
+    else if (s->events[RX] == rx && s->events[TX] != tx) audio_stop_reason = "No RX callbacks";
+    else if (s->events[TX] == tx && s->events[RX] != rx) audio_stop_reason = "No TX callbacks";
+    else if (s->faults != faults) audio_stop_reason = "DMA startup fault";
+    else audio_stop_reason = "Silent bank timeout";
+
+failed:
     ++s->start_failures;
     stop_audio();
     return 0;

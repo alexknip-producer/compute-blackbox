@@ -22,7 +22,7 @@ for directory in directories:
     meta = json.loads(manifest.read_text())
     pkg, = meta["packages"]
     fwsc = directory / pkg["file"]
-    app = directory / "COMPUTE-0.2.0.bin"
+    app = directory / f"COMPUTE-{meta['label'].split()[1]}.bin"
     sections, addresses = {}, {}
     for line in (directory / "app-sections.txt").read_text().splitlines():
         fields = line.split()

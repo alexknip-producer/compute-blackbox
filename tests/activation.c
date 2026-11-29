@@ -11,6 +11,7 @@ enum { FM1_IRQ_ALNK0 = 11, FM1_TICKS_PER_US = 24 };
 static unsigned masked = 1, irqs = 1, amp, open_driver, running, banks;
 static unsigned opens, closes, silence_checks, enable_checks;
 static int fail_rate, fail_open, corrupt_geometry, no_events, reclaim;
+static int drop_rx, drop_tx;
 static uint32_t clock_ticks = UINT32_MAX - 2000, next_event;
 static unsigned period, require_drained;
 static const struct iis_platform_data *settings;
@@ -28,10 +29,15 @@ static void fm1_irq_attach(unsigned n, void (*handler)(void), unsigned prio)
 static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp = high; return 0; }
 static unsigned alnk_banks(void) { return banks; }
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
-static int alnk_geometry(const AudioMode *mode)
+static const char *alnk_geometry_error(const AudioMode *mode, uint32_t mismatch[2])
 {
-    if (corrupt_geometry) { --corrupt_geometry; return 0; }
-    return heap_bytes == 4 * mode->half_bytes && settings->sr_points == mode->words;
+    if (corrupt_geometry) {
+        --corrupt_geometry;
+        if (mismatch) { mismatch[0] = 0x1000; mismatch[1] = 0x2000; }
+        return "TX DMA address";
+    }
+    assert(heap_bytes == 4 * mode->half_bytes && settings->sr_points == mode->words);
+    return NULL;
 }
 static uint32_t fm1_ticks(void);
 #define COMPUTE_BENCH 1
@@ -104,9 +110,9 @@ void iis_irq_handler(uint8_t index)
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
     for (unsigned i = 0; i < n; ++i)
         jl_heap[2*n + offset + i] = (i & 1) ? -200000 : 200000;
-    if (banks) tx(0, out, n*4, 0);
-    rx(0, in, n*4, 1);
-    if (!banks) tx(0, out, n*4, 0);
+    if (banks && !drop_tx) tx(0, out, n*4, 0);
+    if (!drop_rx) rx(0, in, n*4, 1);
+    if (!banks && !drop_tx) tx(0, out, n*4, 0);
 }
 static uint32_t fm1_ticks(void)
 {
@@ -195,6 +201,29 @@ int main(void)
     transmit(0, (uint8_t *)(jl_heap + free_tx * modes[2].words), modes[2].half_bytes, 0);
     fm1_irq_on();
     assert(stats[2].reclaimed == 1);
+    stop_audio();
+    reclaim = 0;
+    fail_open = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "I2S open failed"));
+    corrupt_geometry = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "TX DMA address"));
+    assert(geometry_mismatch[0] == 0x1000 && geometry_mismatch[1] == 0x2000);
+    fail_rate = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "Rate setup failed"));
+    assert(!geometry_mismatch[0] && !geometry_mismatch[1]);
+    no_events = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "No DMA callbacks"));
+    no_events = 0;
+    drop_tx = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "No TX callbacks"));
+    drop_tx = 0;
+    drop_rx = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "No RX callbacks"));
+    drop_rx = 0;
+    reclaim = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "DMA startup fault"));
+    reclaim = 0;
+    assert(activate_audio(BASELINE) && !audio_stop_reason);
     stop_audio();
     assert(!heap_bytes && opens == closes && enable_checks >= 120);
     puts("PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics");

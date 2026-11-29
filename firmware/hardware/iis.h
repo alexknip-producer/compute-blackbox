@@ -40,12 +40,23 @@ static unsigned alnk_banks(void)
     return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);
 }
 
-static int alnk_geometry(const AudioMode *mode)
+static inline int dma_mismatch(uint32_t got, uint32_t expected, uint32_t values[2])
 {
-    return heap_bytes == 4 * mode->half_bytes &&
-        *(volatile uint32_t *)0x12e10u == (uintptr_t)jl_heap &&
-        *(volatile uint32_t *)0x12e14u == (uintptr_t)(jl_heap + 2 * mode->words) &&
-        *(volatile uint16_t *)0x12e20u == mode->words;
+    if (got == expected) return 0;
+    if (values) {
+        values[0] = got;
+        values[1] = expected;
+    }
+    return 1;
+}
+
+static inline const char *alnk_geometry_error(const AudioMode *mode, uint32_t values[2])
+{
+    if (dma_mismatch(heap_bytes, 4 * mode->half_bytes, values)) return "DMA arena size";
+    if (dma_mismatch(*(volatile uint32_t *)0x12e10u, (uintptr_t)jl_heap, values)) return "TX DMA address";
+    if (dma_mismatch(*(volatile uint32_t *)0x12e14u, (uintptr_t)(jl_heap + 2 * mode->words), values)) return "RX DMA address";
+    if (dma_mismatch(*(volatile uint16_t *)0x12e20u, mode->words, values)) return "DMA ring length";
+    return 0;
 }
 
 static void dma_sync(void) { __asm__ volatile("csync" ::: "memory"); }

@@ -8,7 +8,7 @@ oc=$tc/common/bin/objcopy
 od=$tc/common/bin/objdump
 # Keep the normal image and every cold-start experiment in separate directories.
 case "${1:-default}" in
-    default) test "$#" -le 1; b=build; id=baseline; bench=0; trace=0; boot=0 ;;
+    default) test "$#" -le 1; b=build; id=startup-diag; bench=0; trace=0; boot=0 ;;
     perf|trace)
         case "${2:-}" in
             44100-64) boot=0 ;; 44100-32) boot=1 ;; 44100-16) boot=2 ;;
@@ -47,7 +47,7 @@ compile -c firmware/audio/raw.c -o "$b/raw.o"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done
-cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.0.bin"
+cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.1.bin"
 # Match the reference loader compilation independently of the app's CPU/FPU flags.
 "$cc" -target pi32v2 -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
 "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
@@ -58,4 +58,4 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.0.bin"
 "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
 python3 tools/check_layout.py "$b"
 python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
-python3 tools/pxpkg.py "$b/COMPUTE-0.2.0.bin" "$b/ota.bin" "$b" --version 70 --label "COMPUTE 0.2.0 $id" --name "COMPUTE-0.2.0-$id" --sdk-files "$sdk/packager"
+python3 tools/pxpkg.py "$b/COMPUTE-0.2.1.bin" "$b/ota.bin" "$b" --version 70 --label "COMPUTE 0.2.1 $id" --name "COMPUTE-0.2.1-$id" --sdk-files "$sdk/packager"

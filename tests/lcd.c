@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Record the same RGB565 windows and pixels the foreground sends to SPI.
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+static unsigned windows, written, expected, right, ink, shades;
+static void lcd_win(unsigned x, unsigned y, unsigned w, unsigned h)
+{
+    assert(x + w <= 240 && y + h <= 240 && w && h);
+    ++windows;
+    expected = w * h;
+    written = 0;
+    right = x + w;
+}
+static void lcd_px(uint16_t color)
+{
+    ++written;
+    if (color) ++ink;
+    if (color && color != 0xffff) ++shades;
+}
+static void lcd_end(void) { assert(written == expected); }
+#include "../firmware/hardware/lcd_text.h"
+
+static void fits(const char *label, unsigned x, unsigned y, unsigned scale, unsigned limit)
+{
+    windows = ink = shades = 0;
+    lcd_text(x, y, label, 0xffff, 0, scale);
+    assert(windows == strlen(label) && right <= limit && ink && shades);
+}
+
+int main(void)
+{
+    fits("COMPUTE 0.2.1", 8, 3, 1, 240);
+    fits("bench-trace-48000-64", 8, 25, 1, 240);
+    fits("100%", 8, 67, 2, 156);
+    fits("CLIP", 171, 69, 1, 226);
+    fits("-68.0 dB", 8, 109, 1, 156);
+    fits("DMA stream stalled", 8, 154, 1, 232);
+    fits("Faults 4294967295", 8, 175, 1, 232);
+    fits("DDDDDDDD/DDDDDDDD", 8, 196, 1, 240);
+    fits("HOME 2s: recovery", 8, 218, 1, 240);
+    fits("Keep power connected", 8, 80, 1, 240);
+    windows = 0;
+    lcd_text(238, 0, "A", 0xffff, 0, 1);
+    lcd_text(0, 221, "A", 0xffff, 0, 1);
+    assert(!windows);
+    puts("PASS: LCD label fit, scaled glyphs, antialiasing and window bounds");
+}

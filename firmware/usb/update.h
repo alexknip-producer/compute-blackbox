@@ -73,8 +73,8 @@ static void ota_show(uint32_t step, int32_t code)
 {
     (void)code;
     lcd_rect(0, 0, 240, 240, BLK);
-    lcd_text(8, 32, step >= 9 ? "UPDATE FAILED" : "UPDATING", step >= 9 ? RED : WHT, BLK, 2);
-    if (step < 9) lcd_text(8, 80, "KEEP POWER CONNECTED", WHT, BLK, 1);
+    lcd_text(8, 32, step >= 9 ? "Update failed" : "Updating", step >= 9 ? YEL : WHT, BLK, 1);
+    if (step < 9) lcd_text(8, 80, "Keep power connected", WHT, BLK, 1);
 }
 static void ota_commit(const uint8_t *parm)
 {
@@ -90,7 +90,8 @@ static void recovery(void)
     mute_hardware();
     guard.pending = 0;
     guard.failed = 0;
-    lcd_text(8, 208, "USB ROM RECOVERY", WHT, BLK, 1);
+    lcd_rect(8, 218, 224, LCD_FONT_HEIGHT, BLK);
+    lcd_text(8, 218, "USB ROM recovery", WHT, BLK, 1);
     usb_detach();
     fm1_delay_ms(30);
     fm1_enter_uboot();

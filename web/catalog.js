@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-// Both images report BlackBox_970. Identify the selected build by its pinned manifest.
+// All images report BlackBox_970. Identify the selected build by its pinned manifest.
 const manifests = new Map([
   ["0.1.0", "8d2eb423e5e6026bfda63f5c0872cfd106b86ec5082d8639af42b4fd1583556b"],
   ["0.2.0", "c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a"],
+  ["0.2.1", "db53c5c760bc34099979be3948eb23eaf2bfc58a6d118fc2772ef1daec54f4ac"],
 ]);
 
 async function getBytes(url) {

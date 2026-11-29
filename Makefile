@@ -9,6 +9,8 @@ test:
 	build/host/audio
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
 	build/host/activation
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
+	build/host/lcd
 	python3 tests/test_m2_clocks.py
 	python3 tests/test_m2_digital.py
 check: firmware test

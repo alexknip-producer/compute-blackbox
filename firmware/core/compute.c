@@ -31,16 +31,25 @@ static char *number(char *out, unsigned value)
     return out;
 }
 
+// A photo can capture the DMA register readback and expected value before teardown.
+static void hex_word(char *out, uint32_t word)
+{
+    for (int i = 7; i >= 0; --i) {
+        out[i] = "0123456789ABCDEF"[word & 15];
+        word >>= 4;
+    }
+}
+
 static void render_master(unsigned position)
 {
     char line[20];
     char *end = number(line, position);
     *end++ = '%';
     *end = 0;
-    lcd_rect(8, 64, 146, 52, BLK);
-    lcd_text(8, 64, line, WHT, BLK, 3);
+    lcd_rect(8, 67, 148, 62, BLK);
+    lcd_text(8, 67, line, WHT, BLK, 2);
     if (!position) {
-        lcd_text(8, 104, "MUTE", WHT, BLK, 1);
+        lcd_text(8, 109, "Mute", WHT, BLK, 1);
         return;
     }
     int db = master_db_tenths(position);
@@ -53,7 +62,7 @@ static void render_master(unsigned position)
     *end++ = 'd';
     *end++ = 'B';
     *end = 0;
-    lcd_text(8, 104, line, WHT, BLK, 1);
+    lcd_text(8, 109, line, WHT, BLK, 1);
 }
 
 // Use a small ADC deadband around the previous bin to avoid chatter while
@@ -73,10 +82,10 @@ static void run(void)
     gpio_direction_output(9, 0);
     lcd_init();
     lcd_rect(0, 0, 240, 240, BLK);
-    lcd_text(8, 12, "COMPUTE 0.2.0", WHT, BLK, 2);
-    lcd_text(8, 32, BUILD_ID, WHT, BLK, 1);
-    lcd_text(8, 44, "MASTER", WHT, BLK, 1);
-    lcd_text(8, 208, "HOLD HOME 2s: USB RECOVERY", WHT, BLK, 1);
+    lcd_text(8, 3, "COMPUTE 0.2.1", YEL, BLK, 1);
+    lcd_text(8, 25, BUILD_ID, WHT, BLK, 1);
+    lcd_text(8, 47, "Master", WHT, BLK, 1);
+    lcd_text(8, 218, "HOME 2s: recovery", WHT, BLK, 1);
     unsigned home = 1u << 1;
     FM1_PR(FM1_PA, FM1_DIR) |= home | (1u << 10);
     FM1_PR(FM1_PA, FM1_DIE) |= home;
@@ -162,6 +171,7 @@ static void run(void)
         int healthy = configured && seen_audio && now - last_progress < 40;
         if (configured && !healthy && now - started >= 40) {
             ++s->stalls;
+            audio_stop_reason = "DMA stream stalled";
             stop_audio();
             configured = audible = 0;
         }
@@ -174,27 +184,36 @@ static void run(void)
         }
         if (active_mode != shown_mode) {
             char line[32] = "DMA";
-            lcd_rect(8, 180, 224, 24, BLK);
+            lcd_rect(8, 154, 224, LCD_FONT_HEIGHT, BLK);
             if (configured) {
                 char *end = number(line + 3, dma.mode->frames);
                 *end++ = ' ';
                 number(end, dma.mode->rate);
-                lcd_text(8, 180, line, WHT, BLK, 1);
+                lcd_text(8, 154, line, WHT, BLK, 1);
+            } else if (audio_stop_reason) {
+                lcd_text(8, 154, audio_stop_reason, WHT, BLK, 1);
             }
-            if (fallback_count) lcd_text(8, 192, "FALLBACK ATTEMPTED", YEL, BLK, 1);
+            lcd_rect(8, 196, 232, LCD_FONT_HEIGHT, BLK);
+            if (!configured && geometry_mismatch[0] != geometry_mismatch[1]) {
+                char values[] = "00000000/00000000";
+                hex_word(values, geometry_mismatch[0]);
+                hex_word(values + 9, geometry_mismatch[1]);
+                lcd_text(8, 196, values, YEL, BLK, 1);
+            } else if (fallback_count) lcd_text(8, 196, "Fallback attempted", YEL, BLK, 1);
             shown_mode = active_mode;
         }
-        unsigned status = !healthy ? 0 : faults ? 1 : 2;
+        unsigned status = !configured ? 0 : !healthy ? 3 : faults ? 1 : 2;
         if (status != last_status) {
-            lcd_rect(8, 152, 224, 12, BLK);
-            lcd_text(8, 152, !status ? "AUDIO STOPPED" : status == 1 ? "DMA ORDER FAULT" : "RAW THRU", status == 2 ? GRN : YEL, BLK, 1);
+            lcd_rect(8, 132, 224, LCD_FONT_HEIGHT, BLK);
+            static const char *const labels[] = {"Audio stopped", "DMA order fault", "RAW THRU", "Starting audio"};
+            lcd_text(8, 132, labels[status], status == 2 ? GRN : YEL, BLK, 1);
             last_status = status;
         }
         if (faults != displayed_faults) {
-            char line[20] = "FAULTS ";
+            char line[20] = "Faults ";
             number(line + 7, faults);
-            lcd_rect(8, 166, 180, 10, BLK);
-            lcd_text(8, 166, line, WHT, BLK, 1);
+            lcd_rect(8, 175, 224, LCD_FONT_HEIGHT, BLK);
+            lcd_text(8, 175, line, WHT, BLK, 1);
             displayed_faults = faults;
         }
         if (position != shown) {
@@ -202,8 +221,8 @@ static void run(void)
             shown = position;
         }
         if (clipped != shown_clip) {
-            lcd_rect(164, 46, 68, 20, clipped ? RED : BLK);
-            if (clipped) lcd_text(166, 48, "CLIP", WHT, RED, 2);
+            lcd_rect(164, 69, 62, LCD_FONT_HEIGHT, clipped ? RED : BLK);
+            if (clipped) lcd_text(171, 69, "CLIP", WHT, RED, 1);
             shown_clip = clipped;
         }
         if (guard.pending && now >= 6000 && healthy) guard.failed = guard.pending = 0;
