@@ -8,7 +8,7 @@ Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, che
 
 **M4 serial and parallel routing passed host checks in `m4-route-02`.** Two branches can process the same post-gate block and mix before tuner mute and Master. The firmware sizes the execution list for its active instances. Tests exercised 16 in series and 16 split across both branches. The public build boots with an empty route. Listening and DMA headroom measurements remain open for the combined pedal session. [M4 build and results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
 
-M5 will load Klon Drive as a separately built LLFX and add its parameter screen and footswitch bypass. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
+**M5 software acceptance passed in `m5-klon-01`.** Two native Klon Drive versions loaded through USB-MIDI against the same core and produced the expected distinct PCM. The pedal has metadata-driven PARA controls, per-slot foot bypass and a CPU meter. The combined hardware session covers sound, controls, silent tuning and worst-case DMA16 timing. Module persistence follows in M6. [M5 build and results](DEVELOPMENT-STATE.md#m5-klon-drive) · [SDK and controls](../sdk/llfx/README.md)
 
 The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
 

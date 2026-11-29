@@ -15,8 +15,9 @@ M3 software integration is available on `m3-development-48k`. Formal M2 and M3 p
 | `m3-core-04` and `m3-core-trace-04` | `0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6` | Factory V21 USB name and IDs. Build with `make m3-dev m3-trace` |
 | `m4-chain-01` | `5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c` | Serial guitar chain, booting empty. Build with `make m4-dev` at this revision. |
 | `m4-route-02` | `042867e1ff8c4b0514173e73f6032169417fa219` | Serial and parallel routes sized for active instances. Build with `make m4-dev`. |
+| `m5-klon-01` | `eb40e0bc9ff94b71cd396c064e845ae061194f1c` | RAM LLFX, Klon Drive, instance controls and CPU usage. Build with `make m5-dev klon-drive`. |
 
-The installer defaults to the M4 parallel build. Physical checks are deferred to the combined session. [Install m4-route-02](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02) · [Software results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
+The installer defaults to experimental M5. Load Klon Drive over USB-MIDI into the running pedal and edit it with PARA. Software acceptance passed for two native builds, routing, controls and fault handling. The next hardware session covers installation, listening, foot and encoder operation, CPU display and DMA16 timing. Physical USB Audio remains deferred. [Install M5](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-klon-01/Klon%20Drive.llfx) · [Acceptance](DEVELOPMENT-STATE.md#m5-klon-drive)
 
 The owner confirmed gate/bypass, tuner A2 and zero displayed faults in the earlier trials. On the reported m3-core-03 install Windows listed both a recording and a playback device, first as Hortator and then as COMPUTE BlackBox. Discovery on that setup passed. Physical audio transfer remains NOT RUN.
 

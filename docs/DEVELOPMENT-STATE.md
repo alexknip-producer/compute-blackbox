@@ -1,8 +1,38 @@
 # COMPUTE development state
 
+## M5 Klon Drive
+
+Experimental installer default `m5-klon-01` boots at 48 kHz / DMA16. Firmware and SDK source is `eb40e0bc9ff94b71cd396c064e845ae061194f1c`, based on the fetched M4 head `1e6dded48d2efa75205c93abd9fa8ec2bc4ee59a`. Klon Drive is a separate 330-byte module with 214 bytes of native pi32v2 code and 16 bytes of filter history per instance. The firmware boots empty. The uploader selects a RAM slot and the serial or parallel topology. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-klon-01/Klon%20Drive.llfx) · [SDK, ABI and load command](../sdk/llfx/README.md)
+
+| Artifact | SHA-256 |
+|---|---|
+| M5 firmware package (FWSC) | `c8be40a5cd5b99b529909b831f03e3bc8bed0d232988710ca224b5fa34f7cbc1` |
+| Core app image during both uploads | `28e9eaed347c6a471b3f71e0fb42211f4598d70f2946a79a7ad6eff89a4a5a18` |
+| Published Klon Drive, module version 1 | `e72d3e910c796b02a8fe2e231f1db73d1ec6db6b10fe619a65b7887f60eccd65` |
+| Acceptance build, module version 2 | `a8efbc9956ba7a67b7b34d6dd930a13dc7e33b1f9f6123ea2f3e28004d9f1433` |
+| Installer manifest | `4e5df50ffd8c0cdea2c2059e3f4d5c137b3187dfb95b2cc8d3d87da1945ae09b` |
+
+### Software acceptance
+
+The command-line uploader sent both native builds through the production USB-MIDI event parser, foreground loader and M4 route in a host model. For each installed version the instruction runner read the bytes at the bound SRAM entry. It translated the exercised pi32v2 integer subset using the pinned JieLi disassembler. A separate fixed-point calculation matched every stereo sample and the final filter states. The target ELF also contains the indirect process call into the loaded bank. The control signal comprised 1024 frames with 375 Hz on the left and 4875 Hz on the right, Gain 45, Treble 50, Output 50 and Master at unity.
+
+| Check | Result |
+|---|---|
+| Separate builds, same core | PASS. Version 1 output PCM SHA-256 `a98f5291ea774c8b4df1a99648b134190b04ed693015df3ee47b703436708485`. Version 2 used drive coefficient 20 in place of 12 and produced `e7498be12f3b50776d2ef2b823898f1660d1ec2af874024e9b24b614143e8f94`. |
+| Gain, Treble and Output | PASS. At 375 Hz, moving Gain from 0 to 100 raised the third harmonic from 0.000063% to 29.92% of the fundamental. At Gain 0, the Treble sweep raised the 6 kHz response by 5.06× and the 375 Hz response by 1.05×. Output 25 gave 0.49999× the level at 50. Output 0 gave digital silence. |
+| Two instances and M4 routing | PASS. Two copies shared one code image. Each retained its own three values and stereo filter history. DOWN paused just the selected state. The other branch continued. Equal parallel mixing and serial processing of two different native versions matched the expected samples. The M4 12/16-instance regression suite also passed. |
+| Pedal controls, tuner and unity | PASS. Modeled encoder detents, both push contacts, effect name, active/bypass state, parameter label/value and foot selection passed. The two-foot hold found A2 on RAW INPUT through a closed gate and muted effect outputs. Outputs were zero after the fade. A fully bypassed route with gate off and Master 50 passed packed signed PCM including both rails. |
+| Loader failure and retry | PASS. CRC damage, incompatible ABI/CPU profile, invalid block size, excessive state, invalid entry, parameter count/step, missing chunks and out-of-order chunks were rejected. The prior instance and its state still produced the expected samples. A lost COMMIT reply was retried successfully. |
+| CPU display | PASS on host. Master shows CPU0 and CPU1. The CPU usage view identifies CPU1 as stopped. CPU0 uses elapsed TIMER4 ticks outside the foreground idle poll plus interrupt time during that poll. Nested audio time is charged once. Modeled idle, half load, full load and timer wrap passed. |
+| Build and installer | PASS. Two builds reproduced identical FWSC and LLFX bytes. ELF bounds, embedded app/loader and CRCs passed. The default picker loaded M5 and historical links remained valid. Simulated M5 install and rollback to the working dma-start image preserved the protected flash regions. The M4 package also reproduced byte-for-byte. |
+
+Reproduce with `make m5-accept installer-check` and `node tests/recovery.mjs --working-baseline build/m5-klon-01`. After `npm ci --prefix tools`, load the released module with `node tools/load-llfx.mjs "web/modules/m5-klon-01/Klon Drive.llfx" 1 serial`.
+
+**Physical checks are pending.** In the combined session, check installation, audibility and control feel for both slots, silent tuner entry/exit, CPU display and worst-case DMA16 response with one effect and two. The one-second CPU average and the host instruction model do not measure the pedal's DMA deadline margin. USB Audio remains deferred. Flash installation, presets and the browser editor remain M6, M7 and M8 respectively.
+
 ## M4 parallel guitar routing
 
-Experimental build `m4-route-02` is the installer default at 48 kHz / DMA16. Firmware source `042867e1ff8c4b0514173e73f6032169417fa219`. Package SHA-256 `f84f11b9f16fd0c73b944a2906d365e38ec35f36f778ca174530627c0320c7c8`. [Install this build](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02)
+Experimental build `m4-route-02` was the M4 installer default at 48 kHz / DMA16. Firmware source `042867e1ff8c4b0514173e73f6032169417fa219`. Package SHA-256 `f84f11b9f16fd0c73b944a2906d365e38ec35f36f778ca174530627c0320c7c8`. [Install this build](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02)
 
 A serial route uses one branch at unity. A parallel route sends the same post-gate stereo block to two serial branches. Each branch gain ranges from zero to unity in steps of 1/256. A muted branch skips its processors. An audible branch with every slot bypassed contributes dry input to the mix. When the whole route has zero active processors, it takes the existing direct path. The mixer sums both weighted samples before rounding and saturates to signed 24-bit PCM before tuner mute and Master. Both branches operate on the current block. Compensation for processors with different internal delays is future work.
 

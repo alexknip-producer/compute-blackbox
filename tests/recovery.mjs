@@ -23,7 +23,7 @@ assert.equal(createHash("sha256").update(readFileSync(join(reference, rollback.f
 const tmp = mkdtempSync(join(tmpdir(), "compute-nor-"));
 try {
     process.env.DEVSIM = join(tmp, "devsim");
-    execFileSync(process.env.CC || "cc", ["-O2", "tests/devsim.c", "-o", process.env.DEVSIM]);
+    execFileSync(process.env.CC || "cc", ["-O2", "tests/devsim.c", "-o", process.env.DEVSIM], {stdio:"inherit"});
     const {simAccess} = await import("./simpedal.mjs");
     const original = Buffer.alloc(0x100000, 0xff);
     function flashBytes(dir, file) {
@@ -51,7 +51,7 @@ try {
             await sim.ready;
             const dry = [];
             assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
-            assert(dry.some(line => line.includes("package COMPUTE-0.2.2-m4-route-02-BlackBox.fwsc")));
+            assert(dry.some(line => line.includes("package COMPUTE-0.2.2-m5-klon-01-BlackBox.fwsc")));
             const rc = await main(["--confirm-flash", "--manifest", join(dir, "manifest.json"),
                 "--package", join(dir, file)], {access:sim.access, timing, say:console.log});
             assert.equal(rc, 0);
