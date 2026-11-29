@@ -13,9 +13,6 @@ static int active_mode = BOOT_MODE;
 static AudioStats stats;
 static DmaPair dma = {.mode = &modes[5], .stats = &stats};
 #include "../firmware/core/m3_audio.h"
-#define FELUCCA_UAC 1
-#define FELUCCA_UAC_OUT 1
-#define FELUCCA_UAC_MIDI_LAST 1
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "../firmware/hardware/bsp/usb.c"
 
@@ -60,21 +57,43 @@ static void describe(void)
 {
     const uint8_t *d;
     uint16_t len;
+    assert(get_desc(0x100, &d, &len) && len == 18);
+    assert(d[4] == 0xef && d[5] == 2 && d[6] == 1);
     assert(get_desc(0x200,&d,&len));
-    assert(len == (d[2] | d[3] << 8) && d[4] == 4);
-    unsigned formats = 0, endpoints = 0;
+    assert(len == (d[2] | d[3] << 8) && d[4] == 5);
+    unsigned formats = 0, endpoints = 0, groups = 0, collections = 0;
+    unsigned interface = 255;
     for (unsigned i = 0; i < len; i += d[i]) {
         assert(d[i] >= 2 && i+d[i] <= len);
+        if (d[i+1] == 0x0b) {
+            const uint8_t pcm[] = {8, 11, 0, 3, 1, 1, 0, 0};
+            const uint8_t midi[] = {8, 11, 3, 2, 1, 1, 0, 0};
+            assert(d[i] == sizeof pcm && groups < 2);
+            assert(!memcmp(d+i, groups == 0 ? pcm : midi, sizeof pcm));
+            ++groups;
+        }
+        if (d[i+1] == 4) interface = d[i+2];
+        if (d[i+1] == 0x24 && d[i+2] == 1 && (interface == 0 || interface == 3)) {
+            if (interface == 0) {
+                assert(d[i] == 10 && d[i+7] == 2 && d[i+8] == 1 && d[i+9] == 2);
+            } else {
+                assert(d[i] == 9 && d[i+7] == 1 && d[i+8] == 4);
+            }
+            collections |= 1u << interface;
+        }
         if (d[i] == 14 && d[i+1] == 0x24 && d[i+2] == 2) {
             assert(!memcmp(d+i+7, (uint8_t[]){2,0x44,0xac,0,0x80,0xbb,0},7));
             ++formats;
         }
         if (d[i+1] == 5) {
             unsigned ep = d[i+2];
-            assert(ep == 1 || ep == 0x81 || ep == 4 || ep == 0x84);
+            if (ep == 0x84) assert(interface == 1 && d[i+3] == 0x0d);
+            else if (ep == 4) assert(interface == 2 && d[i+3] == 0x09);
+            else assert((ep == 1 || ep == 0x81) && interface == 4 && d[i+3] == 2);
             ++endpoints;
         }
     }
+    assert(groups == 2 && collections == ((1u << 0) | (1u << 3)));
     assert(formats == 2 && endpoints == 4);
 }
 static void configure(unsigned rate)

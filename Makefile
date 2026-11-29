@@ -29,12 +29,12 @@ check: firmware test
 
 m3-dev:
 	sh tools/build.sh m3
-	python3 tests/package.py build/m3-core-02
+	python3 tests/package.py build/m3-core-03
 
 .PHONY: m3-trace
 m3-trace:
 	sh tools/build.sh m3-trace
-	python3 tests/package.py build/m3-core-trace-02
+	python3 tests/package.py build/m3-core-trace-03
 
 bench:
 	set -e; for profile in perf trace; do for rate in 44100 48000; do for n in 64 32 16; do \

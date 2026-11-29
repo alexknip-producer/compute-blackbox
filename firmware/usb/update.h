@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from OpenPocket px_usb.h for the Black Box M-UPGRADE transport.
-#if COMPUTE_M3
-#define FELUCCA_UAC 1
-#define FELUCCA_UAC_OUT 1
-#define FELUCCA_UAC_MIDI_LAST 1
-#endif
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
 #define FELUCCA_USB_PRODUCT "COMPUTE BlackBox"

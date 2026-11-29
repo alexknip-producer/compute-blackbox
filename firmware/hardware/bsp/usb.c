@@ -29,6 +29,14 @@
 #ifndef FELUCCA_CDC
 #define FELUCCA_CDC 0
 #endif
+/* Use the pinned BSP's audio-first UAC1 layout. Give MIDI a separate
+ * AudioControl interface below so both functions have complete collections. */
+#if COMPUTE_M3 && !defined(FELUCCA_LOADER)
+#define FELUCCA_UAC 1
+#define FELUCCA_UAC_OUT 1
+#define FELUCCA_UAC_IAD 1
+#define FELUCCA_UAC_MIDI_LAST 2
+#endif
 #ifndef FELUCCA_UAC
 #define FELUCCA_UAC 0
 #endif
@@ -315,12 +323,19 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     9, 0x24, 3, 2, 0x01, 0x01, 0, 1, 0,                    /* output terminal 2: USB streaming, from 1 */
 #define D_ASO(o)
 #endif
+/* COMPUTE clocks its capture packet sizes from the host frame cadence and
+ * resamples PCM into that clock domain. EP4 OUT still adapts on the pedal. */
+#if COMPUTE_M3
+#define UAC_IN_ATTRIBUTES 0x0D   /* isochronous, synchronous */
+#else
+#define UAC_IN_ATTRIBUTES 0x05   /* isochronous, asynchronous */
+#endif
 #define D_AS(s)                                                                                      \
     9, 4, (s), 0, 0, 1, 2, 0, 0,                           /* audio streaming, alt 0: no bandwidth */    \
     9, 4, (s), 1, 1, 1, 2, 0, 0,                           /* alt 1: the stream */                      \
     7, 0x24, 1, 2, 1, 0x01, 0x00,                          /* AS general: terminal 2, delay 1, PCM */   \
     D_FMT                                                  /* type I: 2 ch, 16 bit, the rates */        \
-    9, 5, 0x84, 0x05, UAC_MAXP & 0xFF, UAC_MAXP >> 8, 1, 0, 0,   /* EP4 IN isochronous async, 1 ms */   \
+    9, 5, 0x84, UAC_IN_ATTRIBUTES, UAC_MAXP & 0xFF, UAC_MAXP >> 8, 1, 0, 0,   /* 1 ms */   \
     7, 0x25, 1, 0x01, 0, 0, 0,                             /* CS endpoint: sampling frequency control */
 #else
 #define D_AC(a) 9, 4, (a), 0, 0, 1, 1, 0, 0, 9, 0x24, 1, 0x00, 0x01, 9, 0, 1, (a) + 1,
@@ -369,7 +384,26 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
 /* without the console (FELUCCA_CDC=0, or usb_cdc_on = 0): class 0, no IAD, as a plain USB-MIDI / audio device.
  * FELUCCA_UAC_IAD=1: an IAD over the audio function (audio control + its collection), so the device is misc / IAD
  * (EF 02 01, USB 2.00); with the console the IADs are there anyway. */
-#if FELUCCA_UAC_IAD
+#if COMPUTE_M3 && FELUCCA_UAC
+#if FELUCCA_CDC || FELUCCA_UAC_SWITCH
+#error "Split PCM/MIDI layout requires duplex audio without CDC or mode switching"
+#endif
+/* The donor's streaming-only AudioControl collection covers the two PCM
+ * streams. A second AudioControl interface lists MIDI for class drivers
+ * that discover streaming interfaces by walking the collection. */
+#define M3_MIDI_CONTROL_IF IF_MIDI
+#define M3_MIDI_STREAM_IF (M3_MIDI_CONTROL_IF + 1)
+#define CFG_LEN_PLAIN (9 + AUD_LEN + 2 * 8 + 9 + 9)
+static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 0)};
+static const uint8_t CFG_DESC_PLAIN[] = {
+    D_CFG(CFG_LEN_PLAIN, AUD_NIF + 1),
+    D_IAD(0, AUD_FN_NIF, 1, 1, 0), D_AC(0) D_AS(IF_AS) D_ASO(IF_ASO)
+    D_IAD(M3_MIDI_CONTROL_IF, 2, 1, 1, 0),
+    9, 4, M3_MIDI_CONTROL_IF, 0, 0, 1, 1, 0, 0,
+    9, 0x24, 1, 0x00, 0x01, 9, 0, 1, M3_MIDI_STREAM_IF,
+    D_MIDI(M3_MIDI_STREAM_IF)
+};
+#elif FELUCCA_UAC_IAD
 #define CFG_LEN_PLAIN (9 + 8 + AUD_LEN)
 static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 0)};
 static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_IAD(0, AUD_FN_NIF, 1, 1, 0), D_AUDIO(0)};
