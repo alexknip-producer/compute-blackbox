@@ -7,6 +7,7 @@ const manifests = new Map([
   ["0.2.0", "c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a"],
   ["0.2.1", "db53c5c760bc34099979be3948eb23eaf2bfc58a6d118fc2772ef1daec54f4ac"],
   ["0.2.2", "962bcbf8383a3e5f46b58fd56e065d1e80a46bb733b541cbbac0aee71646bbed"],
+  ["bench-perf-48000-64", "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00"],
 ]);
 
 async function getBytes(url) {

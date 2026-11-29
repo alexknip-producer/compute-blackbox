@@ -16,6 +16,8 @@ The WL82 register map declares ADR0–3 and LEN write-only. The zero in the phot
 | Calibrated analog onset/peak vs LL 964 | **NOT RUN · OPEN**. |
 | M3 and M4 | Pending physical M2 and subsequent M3 exit, respectively. |
 
+The operator deferred the physical 0.2.2 → tagged 0.1.0 → 0.2.2 round trip. It remains **NOT RUN · OPEN**. The next bench trial uses `bench-perf-48000-64` built from `a4851f8907aa714c4af8e1bd691274de68ec8811` with `sh tools/build.sh perf 48000-64` and verified with `python3 tests/package.py build/bench-perf-48000-64`. FWSC SHA-256 `0a30fccc91fba2d58235586a1fd6cbd138962b0dbec2f5203b07228416486d88`, manifest `d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00`, ELF `1ba5260c51657e9457285d3e2f50aed1cc0439017b1a9c30866789d815b64550`. Both installable files match the previous clean source build. Physical 48 kHz result **NOT RUN · OPEN**.
+
 ## First physical report — 0.2.0 baseline
 
 **Analog RAW THRU smoke test: FAIL on the reported Black Box.** The operator heard no output while turning the control. The supplied LCD photo shows `COMPUTE 0.2.0`, `baseline`, `MASTER 0%`, `MUTE`, `AUDIO STOPPED` and `FAULTS 0`. This confirms that the application reached the status screen. The operator subsequently confirmed that the Master percentage changes while the display continues to show AUDIO STOPPED at every tested position. Exact values at additional positions, package digest on-device, PCB revision and cold-start repeatability remain unverified. The original Task 03 intake below predates this observation.

@@ -12,6 +12,7 @@ for (const version of ["0.1.0", "0.2.0", "0.2.1", "0.2.2"]) {
   assert.equal(build.product, "BlackBox_970");
   assert.ok(build.label.includes(version));
 }
+assert.equal((await loadBuild("bench-perf-48000-64")).label, "COMPUTE 0.2.2 bench-perf-48000-64");
 await assert.rejects(loadBuild("bench-trace-48000-16"));
 const original = globalThis.fetch;
 for (const ext of ["json", "fwsc"]) {

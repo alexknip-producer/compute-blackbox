@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js";
-import { loadBuild } from "./catalog.js?v=7a2efbc1ca11";
+import { loadBuild } from "./catalog.js?v=82311c64682d";
 
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -132,6 +132,9 @@ $("connect").onclick = connect;
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
+if (linkedVersion === "bench-perf-48000-64") {
+  picker.add(new Option("0.2.2 · Bench only · 48 kHz / DMA64", linkedVersion));
+}
 if (Array.from(picker.options).some(option => option.value === linkedVersion)) picker.value = linkedVersion;
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
