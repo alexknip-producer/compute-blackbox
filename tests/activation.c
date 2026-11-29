@@ -32,6 +32,10 @@ static void dma_sync(void) { if (reclaim) banks ^= 2; }
 static uint32_t fm1_ticks(void);
 #define COMPUTE_BENCH 1
 #include "../firmware/hardware/audio.h"
+#if COMPUTE_M3
+#define BOOT_MODE 5
+#include "../firmware/core/m3_audio.h"
+#endif
 
 void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
 {
@@ -141,6 +145,23 @@ static void test_selection(void)
 int main(void)
 {
     test_selection();
+#if COMPUTE_M3
+    int32_t in[] = {0x7fffff, 0x800000, 0x123456, 0xffedcbaa}, out[4];
+    Master unity = {.gain = GAIN_ONE};
+    for (int id = 0; id < MODE_COUNT; ++id) {
+        active_mode = id;
+        dma.mode = &modes[id];
+        assert(m3_available() == (id == 5));
+        gate.enabled = 0;
+        m3_transfer(&unity, in, out, 4);
+        for (unsigned i = 0; i < 4; ++i) assert(out[i] == pcm24(in[i]));
+    }
+    gate.enabled = 1;
+    m3_transfer(&unity, in, out, 4);
+    assert(out[0] > 0 && out[0] < in[0]);
+    gate.enabled = 0;
+    active_mode = -1;
+#endif
     for (unsigned id = 0; id < MODE_COUNT; ++id) {
         unsigned next = bench_request(id, 80), prev = bench_request(id, 799);
         assert(modes[next].rate == modes[id].rate && next != id);

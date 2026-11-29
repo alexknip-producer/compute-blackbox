@@ -1,0 +1,42 @@
+Clean checkout. git fetch origin; git status --short --branch; git rev-parse HEAD origin/main origin/m3-development-48k
+m3-development-48k 960aa815530e3b3db7422a16864e57c0497053fc
+main a87e38d278f9192384dd9b9c32527f06e1fc03e5
+JIELI_DEST=/tmp/compute-toolchain sh tools/setup-toolchain.sh
+export JIELI_TOOLCHAIN=/tmp/compute-toolchain/toolchain
+make check m3-dev
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+build/host/activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
+build/host/lcd
+PASS: LCD label fit, scaled glyphs, antialiasing and window bounds
+python3 tests/test_m2_clocks.py
+PASS: synthetic 44.1/48 clock exports, ratios and ppm
+python3 tests/test_m2_digital.py
+PASS: synthetic DAT1/DAT0 alignment, continuity and ambiguous input rejection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+sh tools/build.sh perf 48000-16
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/bench-perf-48000-16/COMPUTE-0.2.2-bench-perf-48000-16-BlackBox.fwsc: 676083 B, identity BlackBox_970
+python3 tests/package.py build/bench-perf-48000-16
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+8f5c1504bef7712d5514a37bcb70467083f70e64783e8f9bb08473d94f98e784  build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc
+962bcbf8383a3e5f46b58fd56e065d1e80a46bb733b541cbbac0aee71646bbed  build/manifest.json
+51aeec286797c78630283ea24b79ec3501b3910ee47c31e913556dcfc008b998  build/compute.elf
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  build/ota.bin
+f89f3bd2074408d2baebccfc74d6999e72c5a8fa1bdadd8581d9a5e7fd0f4c06  build/bench-perf-48000-16/COMPUTE-0.2.2-bench-perf-48000-16-BlackBox.fwsc
+98f0dafff92955fe59f00c01e1c0f04efdf0cbac3cc05e2c7834ab47e4b35da5  build/bench-perf-48000-16/manifest.json
+1bd7af079e1dea1fd9ba57817ca098dade7a594b28c6f62ba22e40793752b455  build/bench-perf-48000-16/compute.elf
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  build/bench-perf-48000-16/ota.bin
+Both FWSC/manifest pairs matched the archived SHA-256 values. ELF debug digests differ from the previous build environment.

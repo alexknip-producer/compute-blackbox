@@ -23,12 +23,6 @@ int master_db_tenths(unsigned position)
     return db_table[position <= 100 ? position : 100];
 }
 
-static int32_t pcm24(int32_t word)
-{
-    uint32_t bits = (uint32_t)word & 0xffffff;
-    return (int32_t)(bits ^ 0x800000) - 0x800000;
-}
-
 static int32_t scale(int32_t word, Master *m)
 {
     const int64_t scaled = (int64_t)pcm24(word) * m->gain;
@@ -136,7 +130,11 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
     ++s->first[1-dir];
     if (elapsed > s->max_pair_ticks) s->max_pair_ticks = elapsed;
     unsigned silent = !m->remaining && !m->gain;
+#if COMPUTE_M3
+    m3_transfer(m, rx, tx, words);
+#else
     raw_transfer(m, rx, tx, words);
+#endif
     if (silent) p->silent_banks |= 1u << (1u - active[TX]);
     ++s->transfers;
     return tx;

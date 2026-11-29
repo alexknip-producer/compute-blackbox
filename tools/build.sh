@@ -7,8 +7,10 @@ ld=$tc/pi32v2/bin/ld
 oc=$tc/common/bin/objcopy
 od=$tc/common/bin/objdump
 # Keep the normal image and every cold-start experiment in separate directories.
+m3=0
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
+    m3) id=m3-gate-01; b=build/$id; bench=1; trace=0; boot=5; m3=1 ;;
     perf|trace)
         case "${2:-}" in
             44100-64) boot=0 ;; 44100-32) boot=1 ;; 44100-16) boot=2 ;;
@@ -33,7 +35,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_M3=$m3 -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -42,8 +44,13 @@ compile -g -Xclang -fdebug-compilation-dir -Xclang . -c firmware/core/compute.c 
 compile -c firmware/audio/mode.c -o "$b/mode.o"
 compile -c firmware/audio/raw.c -o "$b/raw.o"
 "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$b/iis.o"
+service_obj=
+if [ "$m3" = 1 ]; then
+    compile -c firmware/audio/gate.c -o "$b/gate.o"
+    service_obj=$b/gate.o
+fi
 "$ld" --gc-sections -e _start -T firmware/app.ld -Map "$b/compute.map" \
-    "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" "$b/iis.o" -o "$b/compute.elf"
+    "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done

@@ -12,6 +12,7 @@ for (const version of ["0.1.0", "0.2.0", "0.2.1", "0.2.2"]) {
   assert.equal(build.product, "BlackBox_970");
   assert.ok(build.label.includes(version));
 }
+assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
 assert.equal((await loadBuild("bench-perf-48000-64")).label, "COMPUTE 0.2.2 bench-perf-48000-64");
 await assert.rejects(loadBuild("bench-trace-48000-16"));
 const original = globalThis.fetch;
@@ -32,6 +33,7 @@ globalThis.document = { getElementById: el };
 globalThis.window = { location: { search: "?version=0.2.2" }, addEventListener() {} };
 el("firmware-version").options = [...html.matchAll(/<option value="([^"]+)"/g)].map(([,value]) => ({value}));
 el("firmware-version").value = "0.1.0";
+assert.equal(el("firmware-version").options[0].value, "0.2.2");
 let requested, identified, installs = 0;
 const access = {};
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});

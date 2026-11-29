@@ -2,6 +2,12 @@
 #pragma once
 #include "mode.h"
 
+static inline int32_t pcm24(int32_t word)
+{
+    uint32_t bits = (uint32_t)word & 0xffffff;
+    return (int32_t)(bits ^ 0x800000) - 0x800000;
+}
+
 enum { GAIN_ONE = 1 << 24, RAMP_FRAMES = 128 };
 
 typedef struct {
@@ -15,6 +21,10 @@ void master_set(Master *m, unsigned position);
 void master_ramp(Master *m, unsigned position);
 int master_db_tenths(unsigned position);
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
+
+#if COMPUTE_M3
+void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
+#endif
 
 typedef enum { RX, TX } Direction;
 typedef struct {

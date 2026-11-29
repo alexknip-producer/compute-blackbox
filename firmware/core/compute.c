@@ -11,6 +11,10 @@
 #include "build_id.h"
 #include "iis.h"
 #include "audio.h"
+#if COMPUTE_M3
+#include "m3_audio.h"
+#include "m3_panel.h"
+#endif
 
 static volatile struct { uint32_t magic, pending, failed; } guard __attribute__((section(".noinit")));
 static volatile struct { uint32_t magic, starts; } boot_log __attribute__((section(".noinit")));
@@ -94,6 +98,9 @@ static void run(void)
     FM1_PR(FM1_PA, FM1_PU) &= ~(1u << 10);
     FM1_PR(FM1_PA, FM1_PD) &= ~(1u << 10);
 
+#if COMPUTE_M3
+    panel_init();
+#endif
     update_init();
     fm1_irq_enable_all();
     unsigned request = BASELINE;
@@ -119,6 +126,12 @@ static void run(void)
         if (FM1_PR(FM1_PA, FM1_IN) & home) {
 #if COMPUTE_BENCH
             if (home_down) {
+#if COMPUTE_M3
+                if (now - home_since >= 80 && now - home_since < 1400) {
+                    edit_release ^= 1;
+                    panel_dirty = 1;
+                }
+#else
                 unsigned next = bench_request(request, now - home_since);
                 if (next != request) {
                     request = next;
@@ -130,6 +143,7 @@ static void run(void)
                         shown_mode = -2;
                     }
                 }
+#endif
             }
             home_down = 0;
 #endif
@@ -142,6 +156,9 @@ static void run(void)
         }
         if (now - previous_sample < 10) continue;
         previous_sample = now;
+#if COMPUTE_M3
+        panel_poll();
+#endif
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
         if (sample >= 0) {
@@ -203,9 +220,17 @@ static void run(void)
             shown_mode = active_mode;
         }
         unsigned status = !configured ? 0 : !healthy ? 3 : faults ? 1 : 2;
+#if COMPUTE_M3
+        if (status == 2 && gate.enabled && m3_available()) status = 4;
+        if (configured && !fallback_count && panel_dirty) panel_render();
+#endif
         if (status != last_status) {
             lcd_rect(8, 132, 224, LCD_FONT_HEIGHT, BLK);
-            static const char *const labels[] = {"Audio stopped", "DMA order fault", "RAW THRU", "Starting audio"};
+            static const char *const labels[] = {"Audio stopped", "DMA order fault", "RAW THRU", "Starting audio"
+#if COMPUTE_M3
+                , "Smart Gate ON"
+#endif
+            };
             lcd_text(8, 132, labels[status], status == 2 ? GRN : YEL, BLK, 1);
             last_status = status;
         }

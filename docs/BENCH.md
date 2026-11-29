@@ -2,6 +2,10 @@
 
 **M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test also failed on 0.2.1. The operator photo shows TX DMA address and 00000000/01C08028. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
 
+## First M3 gate trial
+
+Open the [Smart Gate installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-gate-01). Confirm the label `COMPUTE 0.2.2 m3-gate-01` before writing. With Master at 50%, play one note, let it decay and tap FX to compare gate on and bypass. Expect `DMA16 48000`, a preserved picked attack and quieter idle noise with the gate on, and `RAW THRU` on bypass. Record both fault counts and any click, dropout or early tail cut. Physical result **NOT RUN**. Short HOME selects Attack or Release. The right and left footswitches increase and decrease the selected setting. The lowest position of each is AUTO. Hold HOME for two seconds for ROM recovery.
+
 ## Reported pedal results and deferred continuity test
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.

@@ -11,11 +11,13 @@ import {main} from "../tools/flash.mjs";
 import {logicalImage, ufwEntries} from "../web/pxpkg.js";
 
 // An optional archived reference checkout retains the historical LL 964 comparison.
-const reference = process.argv[2]
+const workingBaseline = process.argv[2] === "--working-baseline";
+const reference = workingBaseline ? resolve("web/firmware/0.2.2") : process.argv[2]
     ? resolve(process.argv[2], "docs/firmware/low-latency")
     : resolve("web/firmware/0.1.0");
 const [rollback] = JSON.parse(readFileSync(join(reference, "manifest.json"))).packages;
 assert.equal(createHash("sha256").update(readFileSync(join(reference, rollback.file))).digest("hex"),
+    workingBaseline ? "8f5c1504bef7712d5514a37bcb70467083f70e64783e8f9bb08473d94f98e784" :
     process.argv[2] ? "48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc"
                     : "b422740cc092ecd6314977663f52ac5b3a2b2eeb872eb8337643f465d68ef2b1");
 const tmp = mkdtempSync(join(tmpdir(), "compute-nor-"));
