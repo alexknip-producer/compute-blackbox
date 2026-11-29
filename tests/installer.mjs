@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadBuild } from "../web/catalog.js";
-import { NEW_LAYOUT, OUR_LOADER, Updater } from "../web/pxota.js";
+import { NEW_LAYOUT, OUR_LOADER, Updater, pack7, unpack7 } from "../web/pxota.js?v=port-identity-01";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
@@ -36,7 +36,30 @@ picker.options = [];
 picker.add = option => picker.options.push(option);
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
 let requested, identified, installs = 0;
-const access = {};
+const input = { id: "in", name: "USB-Midi", open() {} };
+const output = { id: "out", name: input.name, open() {} };
+const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
+const frames = [];
+let rejectCommit = false;
+output.send = frame => {
+  let reply;
+  if (frame.length === 10 && frame[7] === 0x40) {
+    reply = new Array(34).fill(0);
+    reply.splice(1, 2, 0x59, 0x11);
+    reply.splice(6, identified.id.text.length, ...new TextEncoder().encode(identified.id.text));
+  } else {
+    const d = unpack7(frame.slice(1, -1));
+    assert.deepEqual(d.slice(0, 3), [0, 0x59, 0x48]);
+    frames.push(d);
+    const body = [...d.slice(6,13), Number(rejectCommit && d[6] === 3)];
+    reply = [0, 0x59, 0x49, 8, 0, 0, ...body, ~body.reduce((a, b) => a + b, 0) & 255];
+  }
+  input.onmidimessage({data: [0xf0, ...pack7(reply), 0xf7]});
+};
+el("bundled-effect").href = html.match(/id="bundled-effect" href="([^"]+)"/)[1];
+el("effect-slot").value = "1";
+el("effect-route").value = "serial";
+el("effect-file").files = [];
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});
 Updater.prototype.identify = async () => identified;
 Updater.prototype.installOn = async () => { installs++; };
@@ -51,12 +74,48 @@ assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m5-kentaur-01");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
-  identified = {id: {text: "BlackBox_" + version, model: "BlackBox", version}, name: "USB-Midi"};
+  identified = {id: {text: "BlackBox_" + version, model: "BlackBox", version}, name: input.name, inputId: input.id, outputId: output.id};
   await el("connect").onclick();
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent, identified.id.text);
   assert.equal(el("install").disabled, NEW_LAYOUT(identified.id));
+  assert.equal(el("load-effect").disabled, version !== 970);
 }
+const btn = el("load-effect");
+const bytes = new Uint8Array(await readFile(new URL(el("bundled-effect").href, root)));
+const loading = btn.onclick();
+assert.ok(btn.disabled && el("install").disabled && el("connect").disabled);
+await btn.onclick();
+await loading;
+assert.match(el("effect-status").textContent, /KENTAUR.llfx loaded in slot 1/);
+assert.deepEqual(frames[0].slice(13, -1), [0, 0]);
+assert.deepEqual(frames.filter(f => f[6] === 2).flatMap(f => f.slice(13, -1)), [...bytes]);
+assert.equal(frames.filter(f => f[6] === 3).length, 1);
+assert.equal(input.onmidimessage, null);
+frames.length = 0;
+globalThis.fetch = async () => new Response(new Uint8Array(120));
+await btn.onclick();
+assert.match(el("effect-status").textContent, /SHA-256/);
+assert.equal(frames.length, 0);
+globalThis.fetch = original;
+el("effect-slot").value = "2";
+el("effect-route").value = "parallel";
+el("effect-file").files = [new File([bytes], "My build.llfx")];
+await btn.onclick();
+assert.deepEqual(frames[0].slice(13, -1), [1, 1]);
+assert.match(el("effect-status").textContent, /My build.llfx loaded in slot 2/);
+rejectCommit = true;
+await btn.onclick();
+assert.match(el("effect-status").textContent, /Load stopped.*invalid LLFX/);
+assert.equal(btn.disabled, false);
+frames.length = 0;
+identified.inputId = "different";
+await btn.onclick();
+assert.match(el("effect-status").textContent, /Reconnect/);
+assert.equal(frames.length, 0);
+assert.equal(btn.disabled, true);
+identified.inputId = input.id;
+await el("connect").onclick();
 globalThis.confirm = () => false;
 await el("install").onclick();
 assert.equal(installs, 0);
@@ -66,6 +125,7 @@ for (const name of ["ota-OpenPocket_900", "ota-foreign_999"]) {
   identified = {id: {text: name, model: name.split("_")[0]}, name: "Update"};
   await el("connect").onclick();
   assert.equal(el("resume").disabled, !OUR_LOADER(identified.id));
+  assert.equal(btn.disabled, true);
 }
 for (const [query, expected] of [["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m5-kentaur-01"],
                                  ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
@@ -77,3 +137,4 @@ for (const [query, expected] of [["?version=m5-kentaur-01", "m5-kentaur-01"], ["
   assert.equal(picker.value, expected);
 }
 console.log("PASS: M5 KENTAUR LLFX default, direct links and historical builds, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility");
+console.log("PASS: browser LLFX upload, bundled digest, local file, slot and topology, overlapping clicks, device rejection and port change");

@@ -51,11 +51,24 @@
   <section class="card">
     <h2>KENTAUR · DRIVE</h2>
     <p>Circuit-modelled germanium overdrive inspired by the original Klon Centaur.</p>
-    <p><a href="modules/m5-kentaur-01/KENTAUR.llfx" download>KENTAUR.llfx</a></p>
-    <p class="note">With M5 running, load the file over USB-MIDI from your COMPUTE checkout.</p>
-    <pre class="load-command"><code>node tools/load-llfx.mjs "KENTAUR.llfx" 1 serial</code></pre>
+    <p class="note">With M5 running, connect your pedal above. Loading replaces the selected slot and sets the route for both slots. Load again after a restart.</p>
+    <div class="row">
+      <label class="version-select">Slot
+        <select id="effect-slot"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label class="version-select">Route
+        <select id="effect-route"><option value="serial">Serial</option><option value="parallel">Parallel</option></select>
+      </label>
+    </div>
+    <details><summary>Use a local .llfx file</summary>
+      <label>Effect file <input type="file" id="effect-file" accept=".llfx"></label>
+    </details>
+    <div class="row"><button class="go" id="load-effect" disabled>Load effect to RAM</button>
+      <a id="bundled-effect" href="modules/m5-kentaur-01/KENTAUR.llfx" download>Download KENTAUR.llfx</a>
+    </div>
+    <p class="msg" id="effect-status" role="status"></p>
     <a href="https://github.com/alexknip-producer/compute-blackbox/blob/m3-development-48k/sdk/llfx/README.md">SDK, setup and pedal controls</a> · <a href="modules/m5-kentaur-01/LICENSE.txt">Module license</a>
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=m5-kentaur-01"></script></body></html>
+</main><script type="module" src="installer.js?v=llfx-upload-01"></script></body></html>

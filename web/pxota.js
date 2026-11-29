@@ -181,7 +181,7 @@ export class Updater {
     const dev = await this.find((id) => MODELS.includes(id.model) || IS_OTA(id), onProbe);
     if (!dev) return null;
     dev.link.close();
-    return { id: dev.id, name: dev.name };
+    return { id: dev.id, name: dev.name, inputId: dev.link.input.id, outputId: dev.link.output.id };
   }
 
   seen() {

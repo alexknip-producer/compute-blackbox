@@ -19,7 +19,7 @@ To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in doc
 
 Circuit-modelled germanium overdrive inspired by the original Klon Centaur.
 
-The experimental installer default is `m5-kentaur-01` at 48 kHz / DMA16. Install the firmware once. The effect is a separate RAM download. Save the LLFX in your checkout or use its path in the command below. [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-kentaur-01) · [KENTAUR.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
+The experimental installer default is `m5-kentaur-01` at 48 kHz / DMA16. Install the firmware once. Connect the running pedal in the installer and click **Load effect to RAM** to play KENTAUR in slot 1. To load your own build, choose **Use a local .llfx file** first. For command-line upload, use the file path in the command below. [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-kentaur-01) · [KENTAUR.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
 
 ```sh
 npm ci --prefix tools

@@ -19,7 +19,7 @@ The underlying SDK command is reusable with other sources and metadata.
 python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 ```
 
-Install the experimental M5 firmware and connect one running pedal over USB. With Node 22+ on the connected computer, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
+Install the experimental M5 firmware and connect one running pedal over USB. In the browser installer, click **Connect**, choose the slot and route, then click **Load effect to RAM**. The default file is the published KENTAUR. To send your build, select it under **Use a local .llfx file** before loading. To use Node 22+ instead, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
 
 ```sh
 npm ci --prefix tools
