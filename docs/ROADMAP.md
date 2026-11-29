@@ -6,9 +6,9 @@ COMPUTE is ready to use as a modular pedal when a guitarist can install an effec
 
 Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
 
-1. The public m3-core-04 build uses the factory V21 USB application name and IDs. The pinned upstream updater recognizes the application model over simulated MIDI. Physical Windows naming and factory flasher detection on this build remain open.
-2. Establish 48 kHz capture and playback on the assembled pedal. Credit the existing gate, tuner and Windows discovery observations when reviewing M3 with the owner.
-3. After the owner confirms the M3 functional exit, hand off the live routing graph to M4. Physical 44.1 kHz compatibility, calibrated latency, rollback and the full M2 bench have their own qualification records. BLE coexistence belongs to M9. [Current handoff](HANDOFF.md) · [Reported results](DEVELOPMENT-STATE.md#task-03-core-services) · [Qualification procedures](BENCH.md)
+**Next development step — the first M4 guitar route.** Start from the current development branch at 48 kHz / DMA16. Build a route from RAW INPUT and the existing POST_GATE signal to the physical output. Use the PARA encoder to blend the two. At the dry end, settled Master 50% preserves every input sample. At the wet end the output follows the existing gate. In between, mixing two identical signals must preserve their level. Keep the tuner tap on RAW INPUT and its mute downstream of the mix. Prepare the route outside the audio callback and keep the direct bypass available.
+
+**Return to USB** when adding USB RETURN as a graph source, or sooner to diagnose an actual USB regression. Physical 48 kHz capture and playback and factory flasher detection on m3-core-04 remain open. Windows discovery of both directions on m3-core-03 is already recorded. The analog graph can proceed independently. Formal M3 exit and its handoff still require owner confirmation. [M3 state](DEVELOPMENT-STATE.md#task-03-core-services) · [USB bench](BENCH.md#windows-audio-discovery)
 
 ## Milestone exit criteria
 
