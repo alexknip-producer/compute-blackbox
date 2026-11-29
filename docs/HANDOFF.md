@@ -11,7 +11,7 @@ M3 software integration is available on `m3-development-48k`. Formal M2 and M3 p
 | `m3-tuner-01` | `6ec90df0a8741b8e4c051ccd16ff8ac0fb76c43e` | Intermediate host-tested tuner |
 | `m3-core-01` and `m3-core-trace-01` | `a19f595591982e6421a3e336a6bfb50d9a8d28b7` | Integrated gate, tuner and duplex USB Audio. Build with `make m3-dev m3-trace` |
 
-The installer opens with the full `m3-core-01` build selected. For an external pedal check, set Master to 50%, play a note, tap FX and repeat. Record the boot ID, DMA line, sound and Faults delta for the image actually installed. The first gate-only image has its own trial record. [M3 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-01) · [Panel controls](BENCH.md#integrated-m3-bench)
+The installer opens with the full `m3-core-01` build selected. The operator reported the gate/bypass listening check went well with `Faults 0`. The next external check is A2 recognition and cent movement on a slight upward bend. The first gate-only image has its own trial record. [M3 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-01) · [Panel controls](BENCH.md#integrated-m3-bench)
 
 The ZIP includes the matched binaries, ELF, map, section sizes, manifests and RAM update loader for gate, integrated performance and integrated trace. Verify with `sha256sum -c SHA256SUMS` after extraction. Archive scope, raw host clock windows and board evidence are described in the state record. Keep M4 pending a confirmed M3 exit. BLE coexistence belongs to M9. [Matched artifacts](evidence/m3-targets.zip) · [File digests](evidence/m3-targets.sha256) · [M3 results](DEVELOPMENT-STATE.md#task-03-core-services)
 
