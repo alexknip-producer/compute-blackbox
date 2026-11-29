@@ -271,6 +271,8 @@ Provide a reproducible RME measurement procedure for comparing COMPUTE RAW THRU 
 
 ## 8. Architecture preparation for future milestones
 
+This section records the original M0/M1 brief. The [current milestone scope](ROADMAP.md#milestone-exit-criteria) tracks subsequent owner decisions.
+
 Although only M0/M1 are authorized, ensure that this implementation does not obstruct these future requirements:
 
 **M2 — Adaptive Latency**  

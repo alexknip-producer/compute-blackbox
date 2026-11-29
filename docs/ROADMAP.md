@@ -1,6 +1,6 @@
 # COMPUTE roadmap
 
-COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is Gain. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
+COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is Klon Drive in M5. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
 
 ## Current work
 
@@ -8,7 +8,7 @@ Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, che
 
 **Next development step — run an effect in the guitar signal path (M4).** At 48 kHz / DMA16, give the firmware a way to pass a live block through a prepared chain of optional processors between the existing gate and output stage. With no active processors, take the existing direct path. The tuner continues to read RAW INPUT and mute the physical output when active. Prepare the chain outside the audio callback and reuse the current pedal controls.
 
-Exercise the firmware entry point on the host with two small test processors whose output changes when their order is reversed. Cover bypass and independent instance state there. The planned M5 Gain module will use this path to demonstrate loading a separately built effect. Parallel routing remains in M4's scope for effects that use it. The Smart Gate keeps its existing controls.
+Exercise the firmware entry point on the host with two small test processors whose output changes when their order is reversed. Cover bypass and independent instance state there. Klon Drive will use this path in M5 as a separately built LLFX, with a reusable effect screen and footswitch bypass. Parallel routing remains in M4's scope for effects that use it. The Smart Gate keeps its existing controls. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
 
 The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
 
@@ -23,12 +23,12 @@ The owner has deferred hands-on testing to a later combined session. Continue wi
 | M2 · Adaptive latency | Activation chooses a compatible buffer size with measured headroom. Only qualified workloads enter the supported table. Formal exit is OPEN. |
 | M3 · Core services | Operate the gate, tune silently with the footswitches and resume playing. Windows exposes both USB audio directions, 48 kHz audio passes both ways and USB-MIDI remains available. |
 | M4 · Routing | Hear a live signal through a graph with serial and parallel routes. Two instances can have independent settings and a raw-input analyzer can observe the original guitar. |
-| M5 · LLFX runtime | Load a separately built Gain module, adjust it and hear the change without reflashing firmware. Publish the ABI and SDK example used to build it. |
+| M5 · LLFX runtime and pedal controls | Load a separately built Klon Drive without reflashing firmware. Edit Gain, Treble and Output with PARA and toggle the selected instance by foot. Publish the ABI and the SDK example used to build the module. |
 | M6 · Module storage | Install or remove a module in flash. Installed modules survive restart and an interrupted install preserves the last valid catalog and firmware. |
 | M7 · Presets | Save a sound and recall its routing, parameters and MIDI mappings. A missing effect remains identifiable and retains its settings. |
 | M8 · Web editor | Install a local or catalog effect, edit its parameters and recall the saved sound from the browser. |
 | M9 · BLE and MIDI | Control the pedal over BLE-MIDI while USB Audio runs without interruption or overload. |
-| M10 · Effects | Play the planned Klon, Chorus and Digital Delay modules and use the MIDI Tracker. They exercise shared code, independent settings, delay memory and MIDI output. |
+| M10 · Effects | Add Chorus, Digital Delay and the raw-input MIDI Tracker. They exercise shared code, independent settings, delay memory and MIDI output. |
 | M11 · NAM and IR | Install an A2-Lite model engine and cabinet IR processing as modules. Their inactive states leave Core DSP memory available. |
 | M12 · Release | Ship the installer, SDK, supported configurations and known limits. Verify the compatibility, update safety and performance claims made for that release. |
 
