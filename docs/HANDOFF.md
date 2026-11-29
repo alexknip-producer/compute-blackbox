@@ -1,6 +1,12 @@
 # COMPUTE Task 03 handoff
 
-**M3 pending. M2 physical exit open.** Task 03 reproduced the normal M2 firmware, the tagged Task 01 rollback pair and the pinned LL 964 rollback simulation. Zero rate/size/workload rows passed physical qualification. M3 implementation awaits the board-specific bench record. [Task 03 results and missing records](DEVELOPMENT-STATE.md#task-03-entry-decision)
+## Current development handoff
+
+Continue experimental M3 development on `m3-development-48k`. Use `make m3-dev` for the 48 kHz/DMA16 development package. Start with the standalone Smart Gate, then the tuner and USB Audio/ASRC. The operator already listened to RAW THRU at 48 kHz on DMA64, DMA32 and DMA16. The stress capture and RME calibration are deferred. M2 physical qualification and M4 entry remain open.
+
+## Historical Task 03 intake
+
+**M3 pending at intake. M2 physical exit open.** Task 03 reproduced the normal M2 firmware, the tagged Task 01 rollback pair and the pinned LL 964 rollback simulation. Zero rate/size/workload rows passed physical qualification. M3 implementation awaits the board-specific bench record. [Task 03 results and missing records](DEVELOPMENT-STATE.md#task-03-entry-decision)
 
 | Revision | Exact identifier |
 |---|---|
@@ -16,7 +22,7 @@ Task 03 records are on `task03-m3`, based on the M2 handoff. The selected build 
 
 The operator reproduced silence on 0.2.1 at Master 51% (+0.2 dB). Its screen reported TX DMA address, Faults 0 and 00000000/01C08028. The baseline startup guard tried to read a write-only register before enabling the channels. The same unsupported read was present in the callback. [Physical report and SDK finding](DEVELOPMENT-STATE.md#022-dma-start)
 
-After the 0.2.2 dma-start fix (source `a4851f8907aa714c4af8e1bd691274de68ec8811`), the operator reports sound, adjustable volume and 44100 on the display. The photo confirms the build label, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0 at the time of capture. The operator reports five clean starts with zero displayed faults. The operator deferred physical rollback. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Faults 0 and Master 58% (+1.9 dB). The operator also reports normal operation on DMA32 without a counter reading. The operator heard clean audio on DMA16 with no clicks or dropouts. Duration and counters were not recorded. One mono export per size gives source-relative peak offsets of 55/87/151 frames. The operator deferred RME correction. Next run the 30-minute DMA16 continuity check with idle and busy USB-MIDI and foreground LCD updates. Physical rollback, recovery and calibrated timing remain **NOT RUN · OPEN**. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
+After the 0.2.2 dma-start fix (source `a4851f8907aa714c4af8e1bd691274de68ec8811`), the operator reports sound, adjustable volume and 44100 on the display. The photo confirms the build label, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0 at the time of capture. The operator reports five clean starts with zero displayed faults. The operator deferred physical rollback. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Faults 0 and Master 58% (+1.9 dB). The operator also reports normal operation on DMA32 without a counter reading. The operator heard clean audio on DMA16 with no clicks or dropouts. Duration and counters were not recorded. One mono export per size gives source-relative peak offsets of 55/87/151 frames. The operator deferred RME correction. The deferred bench procedure covers a 30-minute DMA16 continuity check with idle and busy USB-MIDI and foreground LCD updates. Physical rollback, recovery and calibrated timing remain **NOT RUN · OPEN**. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
 
 ## Next pedal display iteration
 
@@ -24,13 +30,13 @@ At 51% on the Black Box, the large Master digits and percent sign showed visible
 
 Store only those 11 large glyphs in flash. Generate them offline, trim empty margins and reuse the existing 2-bit coverage format and LCD pixel buffers. Report the linked application and static RAM size deltas against 0.2.2 (28,564 bytes of application payload and 10,736 bytes of main RAM through BSS).
 
-## Milestone order
+## Original qualification sequence
 
 1. Capture the working 44.1 kHz baseline and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
 2. Execute the M3 prompt below on a qualified row. Archive Gate, tuner, USB Audio/ASRC and analog isolation results under simultaneous MIDI/LCD activity.
 3. M4 remains pending. Once M3 passes, its handoff must identify the exact build and qualified workloads for the multi-input graph, parallel branches, independent Raw DI analyzer and two module instances. [Milestone criteria](ROADMAP.md#milestone-exit-criteria)
 
-## Next session
+## Deferred qualification session
 
 Use **GPT-6.2 Astra with Extra High reasoning** for the M2 physical bench. Bring a supported app-at-0x4000 board, recoverable LL 964, the tagged COMPUTE pair, a simultaneous reference/return interface, an analyzer and the matching debugger/ELF. Validate the tagged baseline first. Then run the default M2 image and paired perf/trace matrix. Return an immutable link and hashes for board/setup photos, control and install transcripts, clock traces, decoded stereo, CPU0 worst response, minimum ownership window, counters, cold/switch/stress results and calibrated WAV/CSV. USB Audio and BLE IRQ coexistence require new measurements when those services exist. The board's CPU1 remains held during M2.
 

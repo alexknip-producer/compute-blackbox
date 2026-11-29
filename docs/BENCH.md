@@ -2,12 +2,12 @@
 
 **M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test also failed on 0.2.1. The operator photo shows TX DMA address and 00000000/01C08028. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
 
-## Next check on the reported pedal
+## Reported pedal results and deferred continuity test
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.
 2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0.
 3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. Mono return exports for all three sizes and a digital source have been analyzed. The operator deferred the direct calibration. Keep the 2.000 ms DMA64-to-DMA16 difference as a relative measurement.
-4. On the existing performance build select DMA16 48000 and start at Master 50%. Record the physical RME return for 30 minutes with a continuous, modest-level source. Record the initial and final fault counts. For a repeatable USB-MIDI workload import the [30-minute CC track](bench-assets/m2-midi-30min.mid) at 120 BPM and send it to the COMPUTE USB-MIDI port with MIDI clock disabled. It sends no events during minutes 0–15, then 50 CC16 messages per second on channel 1 during minutes 15–30. Sweep Master and return to 50% in both halves to exercise the LCD. Log any audible interruption, stall, fallback, reset, mode change or counter increase and its time. A clean run provides continuity evidence. Worst-case timing requires the separate trace and ownership measurements below.
+4. **Deferred, NOT RUN.** On the existing performance build select DMA16 48000 and start at Master 50%. Record the physical RME return for 30 minutes with a continuous, modest-level source. Record the initial and final fault counts. For a repeatable USB-MIDI workload import the [30-minute CC track](bench-assets/m2-midi-30min.mid) at 120 BPM and send it to the COMPUTE USB-MIDI port with MIDI clock disabled. It sends no events during minutes 0–15, then 50 CC16 messages per second on channel 1 during minutes 15–30. Sweep Master and return to 50% in both halves to exercise the LCD. Log any audible interruption, stall, fallback, reset, mode change or counter increase and its time. A clean run provides continuity evidence. Worst-case timing requires the separate trace and ownership measurements below.
 
 ### RME capture for the three nominal 48 kHz modes
 

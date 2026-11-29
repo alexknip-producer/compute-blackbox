@@ -1,5 +1,15 @@
 # COMPUTE development state
 
+## M3 development configuration
+
+The operator approved continuing at 48 kHz after the RAW THRU listening checks. `make m3-dev` builds and verifies the existing performance profile with a 48 kHz/DMA16 boot mode. The operator reached DMA16 via the bench mode selector. Hardware testing of a direct DMA16 boot and of added M3 services is **NOT RUN**. The normal installer package is 0.2.2 dma-start (44.1 kHz/DMA64).
+
+Host verification passed with `make check m3-dev`. Build ID: `bench-perf-48000-16`. SHA-256 digests:
+
+- `COMPUTE-0.2.2-bench-perf-48000-16-BlackBox.fwsc` — `f89f3bd2074408d2baebccfc74d6999e72c5a8fa1bdadd8581d9a5e7fd0f4c06`
+- `manifest.json` — `98f0dafff92955fe59f00c01e1c0f04efdf0cbac3cc05e2c7834ab47e4b35da5`
+- `compute.elf` — `084417b7bdd43019ac6850d348f308bc2e241560b86c0b4a2dc75210bdc0bf23`
+
 ## 0.2.2 dma-start
 
 **M2 physical exit OPEN.** The second pedal photo identifies the 0.2.1 failure at Master 51% (+0.2 dB). The LCD shows `startup-diag`, `Audio stopped`, `TX DMA address`, `Faults 0` and `00000000/01C08028`. No sound was heard. The check failed after SDK open and before rate setup, channel enable or the first audio callback.
@@ -14,7 +24,7 @@ The WL82 register map declares ADR0–3 and LEN write-only. The zero in the phot
 | Measured gain, stability and physical rollback | **NOT RUN · OPEN**. |
 | Observed digital clock/lag, worst CPU0 margin | **NOT RUN · OPEN**. |
 | Calibrated analog onset/peak vs LL 964 | **NOT RUN · OPEN**. |
-| M3 and M4 | Pending physical M2 and subsequent M3 exit, respectively. |
+| M3 and M4 | M3 development proceeds at 48 kHz. M4 awaits M3 exit. |
 
 The operator deferred the physical 0.2.2 → tagged 0.1.0 → 0.2.2 round trip. It remains **NOT RUN · OPEN**. The 48 kHz listening trial used `bench-perf-48000-64` built from `a4851f8907aa714c4af8e1bd691274de68ec8811` with `sh tools/build.sh perf 48000-64` and verified with `python3 tests/package.py build/bench-perf-48000-64`. FWSC SHA-256 `0a30fccc91fba2d58235586a1fd6cbd138962b0dbec2f5203b07228416486d88`, manifest `d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00`, ELF `1ba5260c51657e9457285d3e2f50aed1cc0439017b1a9c30866789d815b64550`. Both installable files match the previous clean source build. The operator reported normal operation. The supplied LCD photo shows COMPUTE 0.2.2, bench-perf-48000-64, Master 58% (+1.9 dB), RAW THRU, DMA64 48000 and Faults 0. Listening smoke check passed by operator report. Duration and counter history were not supplied. Actual clock, worst-case margin and calibrated analog onset at this setting remain **NOT RUN · OPEN**. The operator subsequently reported normal sound on DMA32 in the same nominal 48 kHz trial. DMA32 counter values and listening duration were not reported. Its timing and workload qualification remain open. At nominal 48 kHz/DMA16 the operator heard no clicks or dropouts. Listening duration and fault counts were not supplied. Calibrated analog latency, digital timing and worst-case workload margin remain **NOT RUN · OPEN**.
 
@@ -24,7 +34,7 @@ The supplied `dma test.zip` (SHA-256 `58a0aee46f34d5ee3f442ed45b86282505dfa095aa
 
 Pair the source (left) with each named return (right) at file sample zero, then call `tools/latency_wav.py`'s `impulses` at −30, −40 and −50 dB. Each file yields 32 pulses. At −40 dB the median onset and peak offsets from the source are both 55, 87 and 151 frames for DMA16, DMA32 and DMA64, respectively. Absolute cross-correlation over each source-triggered window (400 samples before through 800 after) confirms the peak offsets on all pulses. Under common routing, export alignment and compensation, DMA16 reduces the peak delay by 96 frames (2.000 ms) vs DMA64. The residual 23 frames beyond two nominal halves is common to all modes; its division among the pedal, RME and DAW remains unknown. [Per-pulse source-relative results](evidence/dma48-source-relative.csv)
 
-The operator chose to continue without an RME correction. The next run tests sustained continuity at nominal 48 kHz/DMA16. Its result is **NOT RUN**. For a later RME correction, record a single direct analog cable return through the same physical output and input with identical DAW compensation, levels, sample rate, buffer and export origin. Subtract its source-relative onset and peak separately. Absolute calibrated pedal latency and comparison to LL 964 remain open.
+The operator chose to continue without an RME correction. The deferred run tests sustained continuity at nominal 48 kHz/DMA16. Its result is **NOT RUN**. For a later RME correction, record a single direct analog cable return through the same physical output and input with identical DAW compensation, levels, sample rate, buffer and export origin. Subtract its source-relative onset and peak separately. Absolute calibrated pedal latency and comparison to LL 964 remain open.
 
 ## First physical report — 0.2.0 baseline
 

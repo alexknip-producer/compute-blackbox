@@ -1,4 +1,4 @@
-.PHONY: all firmware test check bench
+.PHONY: all firmware test check bench m3-dev
 all: firmware test
 firmware:
 	sh tools/build.sh
@@ -15,6 +15,10 @@ test:
 	python3 tests/test_m2_digital.py
 check: firmware test
 	python3 tests/package.py
+
+m3-dev:
+	sh tools/build.sh perf 48000-16
+	python3 tests/package.py build/bench-perf-48000-16
 
 bench:
 	set -e; for profile in perf trace; do for rate in 44100 48000; do for n in 64 32 16; do \
