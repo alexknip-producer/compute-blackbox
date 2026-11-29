@@ -6,7 +6,7 @@
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.
 2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0. Keep the same connections and Master position for the next listening trial.
-3. From DMA64 48000, press HOME once for about 0.2 seconds and release. Confirm the active line reads DMA32 48000. Record the DMA32 counter, play for two minutes and note the final counter and any audible interruptions. Photograph a stall or fallback before resetting. Power cycling this image requests its original 48 kHz/DMA64 configuration.
+3. The operator reported normal sound on DMA32. From DMA32 48000, press HOME once for about 0.2 seconds and release. Confirm the active line reads DMA16 48000. Record the DMA16 counter, play for two minutes and note the final counter and any audible interruptions. Photograph a stall or fallback before resetting. Power cycling this image requests its original 48 kHz/DMA64 configuration.
 4. After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. The tagged 0.1.0 uses ADR readback in its callback. Record its rollback and audio observations separately. Use matching 0.2.2 perf/trace builds for qualification of the correction. The archived 0.2.0 package hashes identify earlier firmware.
 
 ## Task 01 baseline and RME comparison
