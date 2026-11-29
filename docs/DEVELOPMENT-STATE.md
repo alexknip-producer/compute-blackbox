@@ -10,7 +10,8 @@ The WL82 register map declares ADR0–3 and LEN write-only. The zero in the phot
 |---|---|
 | Normal configuration | Nominal 44.1 kHz, 64 frames per half. Physical qualification table empty. |
 | CPU and memory | CPU0 owns DMA/audio, foreground ADC/LCD and USB-MIDI polling. CPU1 held. Linked main RAM through BSS 10,736/98,304 bytes, RAMTEXT 2,784 bytes, NOINIT 404 bytes, application 28,564 bytes. Stack high-water **NOT RUN**. |
-| Physical install, rollback, RAW THRU, gain and stability on 0.2.2 | **NOT RUN · OPEN**. Next capture the screen and check the physical RME return. Board revision remains unknown. |
+| Operator listening check after the 0.2.2 fix | **PASS** for audible output and Master adjustment. The operator reports 44100 on the LCD. The displayed rate is nominal. LCD build ID, fault counts, output contact and PCB revision await documentation. |
+| Measured gain, stability and physical rollback | **NOT RUN · OPEN**. |
 | Observed digital clock/lag, worst CPU0 margin | **NOT RUN · OPEN**. |
 | Calibrated analog onset/peak vs LL 964 | **NOT RUN · OPEN**. |
 | M3 and M4 | Pending physical M2 and subsequent M3 exit, respectively. |

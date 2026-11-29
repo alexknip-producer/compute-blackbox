@@ -16,7 +16,7 @@ Task 03 records are on `task03-m3`, based on the M2 handoff. The selected build 
 
 The operator reproduced silence on 0.2.1 at Master 51% (+0.2 dB). Its screen reported TX DMA address, Faults 0 and 00000000/01C08028. The baseline startup guard tried to read a write-only register before enabling the channels. The same unsupported read was present in the callback. [Physical report and SDK finding](DEVELOPMENT-STATE.md#022-dma-start)
 
-Next install **0.2.2 dma-start**, source `a4851f8907aa714c4af8e1bd691274de68ec8811`, on the same pedal. Check for RAW THRU, Faults 0, and an analog signal on the physical RME input at Master 50%. If the stream stops, photograph the full display. Physical boot, analog output and rollback for 0.2.2 are **NOT RUN**. Continue the full M2 qualification after a stable return. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
+After the 0.2.2 dma-start fix (source `a4851f8907aa714c4af8e1bd691274de68ec8811`), the operator reports sound, adjustable volume and 44100 on the display. Next record the boot label, fault counts before/after playing and the physical RME input at nominal 44.1 kHz/DMA64. Physical rollback and calibrated timing remain **NOT RUN**. Once the baseline and recovery checks pass, compare 48 kHz on the same board at DMA64 using the dedicated bench images. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
 
 ## Next pedal display iteration
 
@@ -26,7 +26,7 @@ Store only those 11 large glyphs in flash. Generate them offline, trim empty mar
 
 ## Milestone order
 
-1. Isolate the stopped stream, restore audible RAW THRU and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
+1. Capture the working 44.1 kHz baseline and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
 2. Execute the M3 prompt below on a qualified row. Archive Gate, tuner, USB Audio/ASRC and analog isolation results under simultaneous MIDI/LCD activity.
 3. M4 remains pending. Once M3 passes, its handoff must identify the exact build and qualified workloads for the multi-input graph, parallel branches, independent Raw DI analyzer and two module instances. [Milestone criteria](ROADMAP.md#milestone-exit-criteria)
 

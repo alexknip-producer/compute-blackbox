@@ -4,9 +4,9 @@
 
 ## Next check on the reported pedal
 
-1. On the same pedal with the supported flash layout and a verified rollback available, turn monitoring down and use the running app to install 0.2.2 dma-start. Wait for completion. [COMPUTE installer with 0.2.2 selected](https://alexknip-producer.github.io/compute-blackbox/?version=0.2.2)
-2. Verify the LCD version and build ID, set Master to 50%, and photograph the entire screen after it settles. If audio stops, capture the detail, any hexadecimal pair (observed/expected) and the fault count. A signal source and RME are optional for this check. Record the startup or stall failure and pause the latency trials.
-3. If RAW THRU appears with zero faults, feed a low-level signal to pedal IN and monitor the pedal's analog output on the physical RME input meter. Record whether signal is present and whether faults increase. If the meter stays flat, check the same source/cable at the same RME input directly, then return the pedal to the path. Record both results.
+1. Keep the working build installed. Record the LCD version, build ID, status, nominal rate/half size and starting fault count. The operator reports audible output, working Master and 44100 on the LCD.
+2. Set Master to 50% with monitoring low. Play through the same analog connection for two minutes. Check the physical RME input meter if connected. Sweep to 0% and back to 50%, listen for dropouts, and record the ending fault count and output jack. This short listening check precedes the sustained qualification runs.
+3. Record a cold power-on separately. Verify that audio returns and note the initial fault count. After the baseline and recovery checks, compare nominal 48 kHz at the same 64-frame half size using the dedicated bench builds. Measure the pedal clock and converter lock as specified below.
 4. After stable analog output, continue the tagged baseline, physical rollback and calibrated RME procedure below. Qualify the exact image, board and workload. The tagged 0.1.0 uses ADR readback in its callback. Record its rollback and audio observations separately. Use matching 0.2.2 perf/trace builds for qualification of the correction. The archived 0.2.0 package hashes identify earlier firmware.
 
 ## Task 01 baseline and RME comparison
