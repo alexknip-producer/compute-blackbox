@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js";
-import { loadBuild } from "./catalog.js?v=5a654d51a93a";
+import { loadBuild } from "./catalog.js?v=c445808b0312";
 
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -131,6 +131,8 @@ $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
+const linkedVersion = new URLSearchParams(window.location.search).get("version");
+if (Array.from(picker.options).some(option => option.value === linkedVersion)) picker.value = linkedVersion;
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
