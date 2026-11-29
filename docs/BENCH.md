@@ -6,7 +6,8 @@
 
 1. The baseline photo shows COMPUTE 0.2.2 dma-start, RAW THRU, Master 50% (+0.0 dB), DMA64 44100 and Faults 0. The operator reports five clean starts. The operator deferred the tagged rollback and forward update. Physical rollback and HOME/ROM recovery remain **NOT RUN · OPEN**.
 2. The operator reported normal operation on bench-perf-48000-64. The photo shows RAW THRU, DMA64 48000, Master 58% (+1.9 dB) and Faults 0.
-3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. Mono return exports for all three sizes and a digital source have been analyzed. To calibrate those exports, capture the same output/input path with the pedal replaced by a cable, preserving DAW compensation and export start. The simultaneous stereo procedure below is available for repeat trials.
+3. The operator reports clean DMA32 audio and no audible clicks or dropouts on DMA16. Mono return exports for all three sizes and a digital source have been analyzed. The operator deferred the direct calibration. Keep the 2.000 ms DMA64-to-DMA16 difference as a relative measurement.
+4. On the existing performance build select DMA16 48000 and start at Master 50%. Record the physical RME return for 30 minutes with a continuous, modest-level source. Record the initial and final fault counts. For a repeatable USB-MIDI workload import the [30-minute CC track](bench-assets/m2-midi-30min.mid) at 120 BPM and send it to the COMPUTE USB-MIDI port with MIDI clock disabled. It sends no events during minutes 0–15, then 50 CC16 messages per second on channel 1 during minutes 15–30. Sweep Master and return to 50% in both halves to exercise the LCD. Log any audible interruption, stall, fallback, reset, mode change or counter increase and its time. A clean run provides continuity evidence. Worst-case timing requires the separate trace and ownership measurements below.
 
 ### RME capture for the three nominal 48 kHz modes
 
@@ -102,7 +103,7 @@ python3 tools/m2_digital.py decoded-unity.csv > digital-lag.csv
 
 ## M2 acceptance and rejection
 
-These are proposed engineering thresholds for this qualification. **All results are NOT RUN** at both rates and all three half sizes. Numeric nominal budgets and the empty qualification table are in DEVELOPMENT-STATE.md.
+These are proposed engineering thresholds for this qualification. Operator listening results and source-relative measurements are recorded in DEVELOPMENT-STATE.md. Full physical qualification remains open for every row. Numeric nominal budgets and the empty qualification table are in DEVELOPMENT-STATE.md.
 
 | Test | Minimum evidence and acceptance | Reason |
 |---|---|---|

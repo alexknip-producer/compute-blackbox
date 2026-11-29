@@ -24,7 +24,7 @@ The supplied `dma test.zip` (SHA-256 `58a0aee46f34d5ee3f442ed45b86282505dfa095aa
 
 Pair the source (left) with each named return (right) at file sample zero, then call `tools/latency_wav.py`'s `impulses` at −30, −40 and −50 dB. Each file yields 32 pulses. At −40 dB the median onset and peak offsets from the source are both 55, 87 and 151 frames for DMA16, DMA32 and DMA64, respectively. Absolute cross-correlation over each source-triggered window (400 samples before through 800 after) confirms the peak offsets on all pulses. Under common routing, export alignment and compensation, DMA16 reduces the peak delay by 96 frames (2.000 ms) vs DMA64. The residual 23 frames beyond two nominal halves is common to all modes; its division among the pedal, RME and DAW remains unknown. [Per-pulse source-relative results](evidence/dma48-source-relative.csv)
 
-For the RME correction, record a single direct analog cable return through the same physical output and input with identical DAW compensation, levels, sample rate, buffer and export origin. Subtract its source-relative onset and peak separately. Absolute calibrated pedal latency and comparison to LL 964 remain open.
+The operator chose to continue without an RME correction. The next run tests sustained continuity at nominal 48 kHz/DMA16. Its result is **NOT RUN**. For a later RME correction, record a single direct analog cable return through the same physical output and input with identical DAW compensation, levels, sample rate, buffer and export origin. Subtract its source-relative onset and peak separately. Absolute calibrated pedal latency and comparison to LL 964 remain open.
 
 ## First physical report — 0.2.0 baseline
 
