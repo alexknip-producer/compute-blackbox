@@ -1,60 +1,31 @@
 # COMPUTE roadmap
 
-Task 02 implements the M2 configuration, activation policy and measurement builds. **M2 is incomplete.** The six host configurations and their target packages passed. The 0.2.0 and 0.2.1 analog smoke tests failed on the reported pedal. Full qualification of the tagged M1 baseline and M2 matrix is **NOT RUN**. The normal image starts the original 44.1 kHz/DMA64 route. The adaptive qualification table is empty. [Results](DEVELOPMENT-STATE.md) · [Acceptance criteria](BENCH.md)
+COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is Gain. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
 
-**Current decision.** Experimental M3 development proceeds at 48 kHz on the operator-tested pedal. Build with `make m3-dev` (DMA16). The integrated gate, chromatic tuner and duplex 44.1/48 kHz USB Audio passed host and package checks. Two 30-minute simulated clock-drift runs exercised MIDI and LCD alongside streaming. Formal M2 exit and M3 workload qualification remain **OPEN**. The public installer selects the complete experimental M3 build. The operator completed the integrated gate/bypass listening check with `Faults 0`. The operator subsequently observed A2 on the assembled pedal with Faults 0. Next, check USB guitar recording and playback on the working USB 3.0 port at both host rates. M4 entry requires physical M3 exit. [Current handoff](HANDOFF.md) · [Test record](DEVELOPMENT-STATE.md#task-03-core-services)
+## Current work
 
-**Historical Task 03 intake.** The normal M2 package, its manifest and the rollback files reproduced. All six rate/size rows lack a passing physical workload record. The operator now hears audio, can adjust Master and sees 44100 on the LCD. The photo shows RAW THRU with Faults 0 at 50% Master. The operator reports five clean starts with zero displayed faults. The operator deferred the tagged rollback check. The 48 kHz/DMA64 listening check returned a normal operator report with Faults 0 in the photo. The operator also reports normal sound on DMA32. The operator heard no clicks or dropouts on DMA16. The three source-relative return offsets are documented. RME calibration is deferred. The deferred bench run tests 48 kHz/DMA16 continuity for 30 minutes under idle and busy USB-MIDI with LCD updates. Physical timing and workload qualification remain open. Physical rollback and recovery remain open. The tagged baseline, rollback and M2 matrix then require bench qualification on the identified board. Use GPT-6.2 Astra / Extra High for clock, ownership and worst-case timing analysis. The M3 Gate, tuner and USB Audio/ASRC exit criteria are open. M4 entry awaits a physical M3 exit decision. USB Audio/BLE coexistence is open for M9. [Decision and missing records](DEVELOPMENT-STATE.md#task-03-entry-decision) · [Bench handoff](HANDOFF.md)
+Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. The immediate M3 blocker is **Windows audio discovery**. The installer sees the MIDI device, while Windows shows no pedal audio input or output. The installed build ID for that report is unknown.
 
-Model recommendations assume the following available choices:
-
-- **GPT-6.2 Sol:** routine implementation, clear API work, UI and tests.
-- **GPT-6.2 Astra:** complex architecture, real-time scheduling, firmware, executable loading and advanced DSP.
-
-Reasoning effort is a suggested starting point, not a guarantee of success. Reassess it using actual results at each stage.
-
-| Milestone | Main result | Recommended model | Effort |
-|---|---|---|---|
-| M0 — Foundation | Standalone repository, audit, build, documents | GPT-6.2 Sol | High |
-| M1 — Minimal Audio | RAW THRU, new Master, Clip, stable DMA64 | GPT-6.2 Astra | High |
-| M2 — Adaptive Latency | 48 kHz tests, DMA32/16, deadline analysis | GPT-6.2 Astra | Extra High |
-| M3 — Core Services | Smart Gate, tuner, USB Audio/ASRC | GPT-6.2 Astra | High |
-| M4 — LL Graph | Multi-input graph, routing, multicore scheduling | GPT-6.2 Astra | Extra High |
-| M5 — LLFX Runtime | ABI, native loader, SDK, executable Gain | GPT-6.2 Astra | Extra High |
-| M6 — Module Storage | Flash catalog, RAM manager, atomic installs | GPT-6.2 Astra | High |
-| M7 — LLP Presets | New serialization, missing modules, graph restore | GPT-6.2 Sol | High |
-| M8 — Web Editor | Modular editor, GitHub catalog, package uploads | GPT-6.2 Sol | High |
-| M9 — BLE & MIDI | BLE-only stack, controls, editor, MIDI routing | GPT-6.2 Astra | High |
-| M10 — Test Effects | Klon, Chorus, Digital Delay, MIDI Tracker | GPT-6.2 Sol | High |
-| M11 — NAM & IR | A2-Lite, cabinet IR, heavy DSP scheduling | GPT-6.2 Astra | Extra High |
-| M12 — Stabilization | Stress tests, public SDK, release preparation | GPT-6.2 Astra | Extra High |
-
-M0 and M1 may be executed together as the first development task, using GPT-6.2 Astra / High.
+1. The developer compares the audio-enabled USB configuration in the pinned Pitschmaschine fork with the actual COMPUTE image and corrects device discovery. The first observable result is an input and an output in Windows Sound. No DAW or instrument is needed for discovery.
+2. Once both devices are visible, establish 48 kHz capture and playback across the real USB connection. Verify that MIDI remains available. Credit existing gate and tuner results when reviewing M3 with the owner.
+3. After the owner confirms the M3 functional exit, hand off the live routing graph to M4. Physical 44.1 kHz compatibility, calibrated latency, rollback and the full M2 bench have their own qualification records. BLE coexistence belongs to M9. [Current handoff](HANDOFF.md) · [Reported results](DEVELOPMENT-STATE.md#task-03-core-services) · [Qualification procedures](BENCH.md)
 
 ## Milestone exit criteria
 
-**M0:** New independent repository exists; source provenance and applicable licenses are documented; build and tests are reproducible.
+| Milestone | Deliverable |
+|---|---|
+| M0 · Foundation | A developer can reproduce an installable Black Box firmware package with documented source and licenses. |
+| M1 · Direct sound | Plug in and play through RAW THRU. Master adjusts volume smoothly, passes unity at 50% and indicates actual output clipping. |
+| M2 · Adaptive latency | Activation chooses a compatible buffer size with measured headroom. Only qualified workloads enter the supported table. Formal exit is OPEN. |
+| M3 · Core services | Operate the gate, tune silently with the footswitches and resume playing. Windows exposes both USB audio directions, 48 kHz audio passes both ways and USB-MIDI remains available. |
+| M4 · Routing | Hear a live signal through a graph with serial and parallel routes. Two instances can have independent settings and a raw-input analyzer can observe the original guitar. |
+| M5 · LLFX runtime | Load a separately built Gain module, adjust it and hear the change without reflashing firmware. Publish the ABI and SDK example used to build it. |
+| M6 · Module storage | Install or remove a module in flash. Installed modules survive restart and an interrupted install preserves the last valid catalog and firmware. |
+| M7 · Presets | Save a sound and recall its routing, parameters and MIDI mappings. A missing effect remains identifiable and retains its settings. |
+| M8 · Web editor | Install a local or catalog effect, edit its parameters and recall the saved sound from the browser. |
+| M9 · BLE and MIDI | Control the pedal over BLE-MIDI while USB Audio runs without interruption or overload. |
+| M10 · Effects | Play the planned Klon, Chorus and Digital Delay modules and use the MIDI Tracker. They exercise shared code, independent settings, delay memory and MIDI output. |
+| M11 · NAM and IR | Install an A2-Lite model engine and cabinet IR processing as modules. Their inactive states leave Core DSP memory available. |
+| M12 · Release | Ship the installer, SDK, supported configurations and known limits. Verify the compatibility, update safety and performance claims made for that release. |
 
-**M1:** Minimal firmware builds and provides RAW THRU at 44.1 kHz/DMA64; Master and Clip behavior pass automated tests; hardware validation requirements are documented.
-
-**M2:** Each supported sample rate and DMA size has reproducible hardware evidence; unsafe configurations are not exposed as supported.
-
-**M3:** Gate and tuner operate independently of optional effects; USB Audio 44.1/48 integration is tested without contaminating the normal analog signal path.
-
-**M4:** Multiple audio sources and parallel graph branches can be processed correctly, including two instances of one module and an independent Raw DI analyzer.
-
-**M5:** An independently built LLFX executable can be validated, loaded and run without rebuilding firmware.
-
-**M6:** LLFX modules can be installed/removed safely; interrupted installations preserve valid firmware and previously installed modules.
-
-**M7:** LLP presets round-trip reliably, preserving unavailable modules and their parameters.
-
-**M8:** A user can install a module from local storage or a trusted GitHub catalog through the web editor.
-
-**M9:** USB Audio and BLE-MIDI operation coexist without unacceptable audio interruptions or overload.
-
-**M10:** Four test modules exercise serial/parallel audio, shared code, separate instance states, delay memory and MIDI output.
-
-**M11:** NAM and IR run as independently installable modules; their inactive states do not consume Core DSP memory.
-
-**M12:** The system passes release stress/regression tests, has documented limitations and a usable third-party SDK.
+The five clean starts belong to the 44.1 kHz / DMA64 baseline. The three 48 kHz RAW THRU trials and the 2.000 ms relative DMA64-to-DMA16 difference are recorded once in the bench history. Formal M2 qualification and absolute analog latency remain OPEN. Reopen the relevant measurement when a change, observed failure or support claim depends on it. [Physical evidence](BENCH.md#reported-pedal-results-and-deferred-continuity-test)

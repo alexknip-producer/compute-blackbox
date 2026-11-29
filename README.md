@@ -17,7 +17,7 @@ To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in doc
 
 ## Experimental M3 core services
 
-`make m3-dev` builds `m3-core-02` at 48 kHz/DMA16. It includes the standalone Smart Gate, raw-input tuner and class-compliant stereo USB Audio at host rates of 44.1 and 48 kHz. `make m3-trace` builds the matching instrumentation image. The installer opens with M3 Core Services selected. The direct gate-only trial and its controls are in the bench record. Formal physical M2 and M3 exit remain open. [Operator trial and panel controls](docs/BENCH.md#integrated-m3-bench) · [Firmware and debug artifacts](docs/HANDOFF.md)
+`make m3-dev` builds `m3-core-02` at 48 kHz/DMA16. It includes the standalone Smart Gate, raw-input tuner and an experimental stereo USB Audio implementation. The host model exercises 44.1 and 48 kHz. The owner reports that Windows sees installer MIDI but no audio device. The first integration target is a visible input and output in Windows Sound at the 48 kHz development profile. `make m3-trace` builds the matching instrumentation image. The installer opens with M3 Core Services selected. The direct gate-only trial and its controls are in the bench record. Formal physical M2 and M3 exit remain open. [Operator trial and panel controls](docs/BENCH.md#integrated-m3-bench) · [Firmware and debug artifacts](docs/HANDOFF.md)
 
 ## Controls
 
@@ -48,5 +48,5 @@ Run `make installer-check` with Node 22+ for the firmware checks, browser catalo
 - [Milestones and exit criteria](docs/ROADMAP.md)
 - [Source audit, measurements and test evidence](docs/DEVELOPMENT-STATE.md)
 - [Hardware and RME validation procedure](docs/BENCH.md)
-- [Handoff and next-chat prompt](docs/HANDOFF.md)
+- [Working build and current handoff](docs/HANDOFF.md)
 - [Source licenses and provenance](NOTICE.md)

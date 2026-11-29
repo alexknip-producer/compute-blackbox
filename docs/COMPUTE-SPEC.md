@@ -6,19 +6,17 @@
 **Initial version:** `0.1.0`  
 **Hardware:** M-VAVE Black Box / JieLi AC791N  
 **Architecture:** Low Latency Modular Graph Engine  
-**Source reference:** `alexknip-producer/pitschmaschine`, branch `experiment/low-latency`
+**Hardware and firmware reference:** [Pitschmaschine / Ettorebox at fc2443d](https://github.com/alexknip-producer/pitschmaschine/tree/fc2443d3aec6a6c734499fff5af0f26485000a82)
 
-**Document status:** Master specification. This document describes the complete project and its milestones. It does not authorize implementation of all milestones at once.
+**Product specification.** This document defines what the pedal must do. The [roadmap](ROADMAP.md) identifies the feature currently in development and the evidence needed to deliver it.
 
 ---
 
 # 1. Purpose
 
-COMPUTE is a new, independent firmware platform built around an extremely low-latency modular audio engine.
+COMPUTE turns a supported M-VAVE Black Box into a modular guitar pedal and USB recording interface. A guitarist can install it from the browser, plug into an amp, tune silently, set the gate and play. From a computer they can record a dry take, play it back through the pedal, install a new effect, dial in a sound and recall it after power-up.
 
-The earlier Pitschmaschine firmware is an experimental predecessor and source of hardware research, not a compatibility target.
-
-COMPUTE must support adding new audio effects, MIDI processors, analyzers and generators as independent executable LLFX modules, without rebuilding or reflashing the main firmware.
+The first complete modular workflow is to install an independently built Gain effect through the editor, hear its level change with the guitar, save the setting in a preset and recall it after a restart. The same firmware must accept the next compatible effect. This defines a usable product before the effect catalog grows. MIDI processors, analyzers and generators use the same LLFX distribution model.
 
 The architecture must prioritize:
 
@@ -34,17 +32,9 @@ Old Pitschmaschine presets, effect identifiers, DSP structure and Black Box fact
 
 # 2. Repository and development organization
 
-Create a **new standalone GitHub repository**:
+Develop in `alexknip-producer/compute-blackbox`. For a function already present on this hardware, start with the implementation in the pinned, read-only Pitschmaschine tree. Reuse the board setup, front-panel gestures, tuner resources, USB transport, update loader and installer wherever they meet the product requirement. Keep upstream files read-only and adapt the relevant source in COMPUTE. Preserve licenses and record the source paths in [NOTICE](../NOTICE.md).
 
-`alexknip-producer/compute-blackbox`
-
-Do not create a `COMPUTE` branch in the old repository.
-
-Do not modify the original Pitschmaschine repository.
-
-Use its current `experiment/low-latency` branch as a reference and source of selected components. Record the exact source commit SHA.
-
-Prefer a clean repository history. Import only the source components needed for COMPUTE, retaining their applicable licenses and attribution. Do not copy historic firmware packages, binaries, assets or legacy effect catalogs unless justified.
+Keep familiar Black Box controls. Turn and press PARA to navigate settings. Hold both footswitches to tune hands-free and fade the guitar to silence. Keep recovery on a distinct gesture. Where COMPUTE needs different behavior, identify the specific difference and confine new code to it. Examples include exact unity RAW THRU, a selectable dry USB send and the 48 kHz core.
 
 Initial repository structure should evolve toward:
 
@@ -115,9 +105,7 @@ An analog hardware bypass is not assumed to exist.
 
 # 4. Audio sample rate and buffering
 
-Target internal sample rate: **48 kHz**, subject to hardware verification.
-
-Initial reference configuration: 44.1 kHz, 64-frame DMA half-buffer, 24-bit I2S audio.
+Develop the current pedal at **48 kHz / DMA16**, with 24-bit I2S audio. This is the fixed startup profile for `make m3-dev`. The owner heard clean RAW THRU at that setting. The original 44.1 kHz / DMA64 build remains the historical baseline. Carry the existing results forward when working on controls, the installer, USB discovery and other features.
 
 Planned runtime-selectable DMA sizes:
 
@@ -157,7 +145,7 @@ Activation accepts a workload's compatible rate/size mask and reviewed worst-cas
 
 Task 02 ships an empty qualification table. The normal startup route remains the original nominal 44.1 kHz / 64 frames. A separate bench build exposes controlled rate and size changes. Activation drains silent banks, mutes the amp, stops and closes the driver, checks the new ring geometry and restarts from silence with fresh pairing state. Reconfiguration failure permits one retry of baseline RAW THRU, with the amp held muted on a failed retry. [Bench qualification](BENCH.md) · [Evidence matrix](DEVELOPMENT-STATE.md)
 
-Formal M3 workload qualification uses a RAW THRU configuration that has passed M2 on the target board. The owner authorized experimental M3 development at 48 kHz/DMA16 following the RAW THRU listening checks while M2 exit remains open. Qualifying USB Audio on that configuration requires a workload-specific response and ownership measurement with streaming, MIDI and LCD active. USB ASRC tracks the measured USB and core clock rates while the analog route runs at its qualified rate. The Task 03 review found zero qualified RAW THRU configurations. [Task 03 decision](DEVELOPMENT-STATE.md#task-03-entry-decision)
+Formal qualification of a new workload for the adaptive selector requires measured processing margin on that configuration. For USB this includes streaming with MIDI and LCD active. Keep the selector table and its 70% budget intact. Developing and demonstrating a feature on the fixed experimental profile can proceed while formal M2 qualification is OPEN. Revisit the affected mode when clocking, DMA ownership or real-time work changes materially, or when a missed block or audible dropout needs diagnosis. A wider matrix is warranted when expanding the list of supported modes. [Task 03 decision](DEVELOPMENT-STATE.md#task-03-entry-decision)
 
 # 5. Master Volume
 
@@ -387,13 +375,15 @@ Power loss during installation must not destroy the currently valid firmware or 
 
 # 11. USB Audio and MIDI
 
-USB Audio remains a mandatory Core feature.
+The first working USB Audio path is stereo recording and playback at **48 kHz on Windows**. With the normal M3 image running, plugging in the pedal must expose a recording input and a playback output in Windows Sound. A player can select the pedal in a DAW, record a dry guitar phrase, then hear that take through the pedal at the original pitch. USB-MIDI must remain available to the installer. A successful installer connection verifies the MIDI interface only.
 
-The device should support DAW operation at both 44.1 and 48 kHz.
+Start from the audio-enabled configuration in the pinned fork. Compare its device and configuration descriptors, stream interfaces, endpoint setup and stream start sequence to the COMPUTE image. The donor documents an opt-in 44.1 kHz mode tested on macOS. COMPUTE should expose audio at startup and support a 48 kHz host. A missing Windows input or output is a firmware integration issue to investigate before asking for a recording. The exact cause must be established from evidence. [Upstream USB Audio implementation and tested hosts](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/USB-AUDIO.md)
+
+44.1 kHz remains a host compatibility target for later qualification. Develop and accept the 48 kHz path first.
 
 Core sample rate must not change merely because a DAW session uses a different rate.
 
-Use asynchronous sample-rate conversion as required for USB input and output, including independent clock drift.
+Measure USB frame time against audio-core frames and use the measured rate difference to control asynchronous sample-rate conversion in capture and playback, even when both nominal rates are 48 kHz.
 
 USB resampling must be isolated from the normal analog input/output path.
 
@@ -478,141 +468,34 @@ Do not implement a separate Spatial IR system now.
 
 Long cabinet impulse responses containing room information may be implemented later inside an LLFX with its own buffering.
 
-# 15. Engineering and testing principles
+# 15. Development and verification
 
-- Never compromise the existing repository while building COMPUTE.
-- Preserve recovery mechanisms and valid Flash layout.
-- Do not make physical performance claims from host-only tests.
-- Measure worst-case execution time, not just average DSP load.
-- Detect dropped/repeated DMA blocks and scheduling overruns.
-- Preserve an emergency fallback path.
-- Keep audio processing free of blocking allocation and Flash operations.
-- Test USB Audio and BLE-MIDI together under realistic load.
-- Keep hardware-dependent assumptions explicit.
-- Preserve required open-source licenses and notices.
-- Stop at the boundary of the currently assigned milestone.
+Deliver the next action a player can actually perform. For a change to the playing experience, name the action and its observable result. If a prerequisite fails, work on that failure first. For example, a missing Windows recording input calls for inspection of the USB configuration before anyone spends time in a DAW.
 
----
+| When | Work and evidence |
+|---|---|
+| Implement a feature | Build the installable package, exercise the changed path and run the existing automated checks. Use a focused regression check for a specific failure such as wraparound, an incorrect descriptor or a stuck mute. Reuse existing results for unaffected paths. |
+| Offer an experimental build | The installer selects the latest published build and shows its build ID. Give the player its direct link and one meaningful action with an expected result. A report from normal use counts. Record exactly what they observed and any outstanding issue. A documentation change alone needs no pedal trial. |
+| Qualify a supported mode or a release claim | Measure the affected configuration on hardware. For real-time headroom, measure the longest response against the M2 budget. For an absolute analog latency claim, obtain a calibrated loopback. For a USB reliability claim, cover sustained drift, interruptions and recovery with MIDI and LCD active. Run BLE coexistence in M9. Keep missing results OPEN until that specific decision needs them. |
 
-# 16. Development roadmap and recommended models
+Preserve exact signed 24-bit unity in settled bypass, final signed PCM clamp, smooth Master changes, race-free CLIP, startup mute, safe flash layout and the update/recovery path. Audio callbacks use fixed storage and finish within their available buffer time. Keep workload admission checks in effect. A functional listening report can confirm a player action. Only timing evidence can establish the margin for a supported workload.
 
-Model recommendations assume the following available choices:
+Developers own reproduction, automated checks, package identification and diagnosis. The owner's bench is the assembled Black Box, its controls, the host computer and optional external RME captures. Board probing and debugger traces are outside that scope. Physical rollback evaluation is deferred until a release exists.
 
-- **GPT-6.2 Sol:** routine implementation, clear API work, UI and tests.
-- **GPT-6.2 Astra:** complex architecture, real-time scheduling, firmware, executable loading and advanced DSP.
+# 16. Product delivery and milestone scope
 
-Reasoning effort is a suggested starting point, not a guarantee of success. Reassess it using actual results at each stage.
+Build toward a sound the player can create, save, recall and record. The [roadmap](ROADMAP.md) gives each milestone a deliverable and identifies the current blocker. These are the dependencies along that path.
 
-| Milestone | Main result | Recommended model | Effort |
-|---|---|---|---|
-| M0 — Foundation | Standalone repository, audit, build, documents | GPT-6.2 Sol | High |
-| M1 — Minimal Audio | RAW THRU, new Master, Clip, stable DMA64 | GPT-6.2 Astra | High |
-| M2 — Adaptive Latency | 48 kHz tests, DMA32/16, deadline analysis | GPT-6.2 Astra | Extra High |
-| M3 — Core Services | Smart Gate, tuner, USB Audio/ASRC | GPT-6.2 Astra | High |
-| M4 — LL Graph | Multi-input graph, routing, multicore scheduling | GPT-6.2 Astra | Extra High |
-| M5 — LLFX Runtime | ABI, native loader, SDK, executable Gain | GPT-6.2 Astra | Extra High |
-| M6 — Module Storage | Flash catalog, RAM manager, atomic installs | GPT-6.2 Astra | High |
-| M7 — LLP Presets | New serialization, missing modules, graph restore | GPT-6.2 Sol | High |
-| M8 — Web Editor | Modular editor, GitHub catalog, package uploads | GPT-6.2 Sol | High |
-| M9 — BLE & MIDI | BLE-only stack, controls, editor, MIDI routing | GPT-6.2 Astra | High |
-| M10 — Test Effects | Klon, Chorus, Digital Delay, MIDI Tracker | GPT-6.2 Sol | High |
-| M11 — NAM & IR | A2-Lite, cabinet IR, heavy DSP scheduling | GPT-6.2 Astra | Extra High |
-| M12 — Stabilization | Stress tests, public SDK, release preparation | GPT-6.2 Astra | Extra High |
-
-M0 and M1 may be executed together as the first development task, using GPT-6.2 Astra / High.
+- **Play, tune and record (M1–M3).** Keep the direct guitar path usable while adding the gate, silent tuner and USB recording. M2 supplies mode selection and the engineering criteria for advertising lower-latency configurations. The owner has authorized M3 development at 48 kHz / DMA16 while formal M2 exit is OPEN.
+- **Hear an independently built effect (M4–M5).** Route a live signal through the graph, then load an executable Gain module and hear its parameter change. The same executable can serve two instances with independent settings. Prepare the M4 handoff after the owner confirms the M3 functional exit.
+- **Keep and share a sound (M6–M8).** Install a module in flash, save and recall its settings and routing, and perform the same workflow from the web editor. A missing module keeps its identity and settings in the preset.
+- **Extend the instrument (M9–M11).** Control it over MIDI/BLE, use the planned musical effects, then add NAM and cabinet IR as installable modules.
+- **Release (M12).** Publish an installable build, supported configurations and known limits, with evidence for the stability, compatibility and latency claims made for that release.
 
 ## Milestone exit criteria
 
-**M0:** New independent repository exists; source provenance and applicable licenses are documented; build and tests are reproducible.
+The M3 functional exit is a gate the player can switch in and out, hands-free silent tuning with a return to playing, and a Windows 48 kHz dry recording that plays back through the pedal with USB-MIDI still available. Credit existing observations toward the parts they demonstrate. The owner confirms this result on the assembled pedal before handoff to M4. Physical 44.1 kHz host compatibility, calibrated analog latency and qualification of additional DMA modes are tracked independently. The [roadmap](ROADMAP.md) carries the deliverables for the other milestones.
 
-**M1:** Minimal firmware builds and provides RAW THRU at 44.1 kHz/DMA64; Master and Clip behavior pass automated tests; hardware validation requirements are documented.
+# 17. Project state and handoff
 
-**M2:** Each supported sample rate and DMA size has reproducible hardware evidence; unsafe configurations are not exposed as supported.
-
-**M3:** Gate and tuner operate independently of optional effects; USB Audio 44.1/48 integration is tested without contaminating the normal analog signal path.
-
-**M4:** Multiple audio sources and parallel graph branches can be processed correctly, including two instances of one module and an independent Raw DI analyzer.
-
-**M5:** An independently built LLFX executable can be validated, loaded and run without rebuilding firmware.
-
-**M6:** LLFX modules can be installed/removed safely; interrupted installations preserve valid firmware and previously installed modules.
-
-**M7:** LLP presets round-trip reliably, preserving unavailable modules and their parameters.
-
-**M8:** A user can install a module from local storage or a trusted GitHub catalog through the web editor.
-
-**M9:** USB Audio and BLE-MIDI operation coexist without unacceptable audio interruptions or overload.
-
-**M10:** Four test modules exercise serial/parallel audio, shared code, separate instance states, delay memory and MIDI output.
-
-**M11:** NAM and IR run as independently installable modules; their inactive states do not consume Core DSP memory.
-
-**M12:** The system passes release stress/regression tests, has documented limitations and a usable third-party SDK.
-
----
-
-# 17. Persistent project state and handoff rules
-
-Different milestones should normally run in **separate Codex chats**.
-
-The GitHub repository, rather than a chat's history, is the authoritative source of project state.
-
-Maintain these files:
-
-- `docs/COMPUTE-SPEC.md`: architectural decisions.
-- `docs/ROADMAP.md`: milestones and exit criteria.
-- `docs/DEVELOPMENT-STATE.md`: implemented and verified functionality.
-- `docs/HANDOFF.md`: latest completed stage, known issues and next-stage instructions.
-
-After every milestone:
-
-1. Commit completed work.
-2. Run available tests and record results.
-3. Update all affected documentation.
-4. Record limitations and unverified assumptions.
-5. Record the final commit SHA and build artifact identifiers.
-6. Describe the next milestone and its prerequisites.
-7. **Explicitly recommend the model and reasoning effort for the next milestone**, adjusting the recommendation if new technical risks were discovered.
-8. Provide a ready-to-copy prompt for the next Codex chat.
-9. Do not start the next milestone without a new user request.
-
-Required end-of-stage report format:
-
-```text
-COMPUTE — MILESTONE REPORT
-
-Completed:
-Branch / commit:
-Build result:
-Tests passed:
-Hardware verification:
-Known issues:
-Memory / performance:
-Documentation updated:
-
-NEXT MILESTONE:
-Scope:
-Prerequisites:
-Recommended model:
-Recommended reasoning effort:
-Reason for recommendation:
-Ready-to-run next prompt:
-```
-
-If an important test fails, do not mark the milestone complete. Report the blocker and recommend an appropriate model/effort for debugging instead.
-
-If the recommended model is unavailable, choose the strongest available suitable coding model and explicitly state the substitution.
-
----
-
-# 18. First authorized development task
-
-The first actual execution is **M0 + M1: Foundation & Minimal Audio Core**.
-
-All later milestones in this document are architectural context only.
-
-Do not begin M2, LLFX, NAM, graph routing, USB ASRC or effect migration during the first execution.
-
-The first development task is supplied separately and takes precedence over this document for immediate scope.
-
-The final goal is a compact, stable COMPUTE Core that can eventually host independently distributed LLFX modules without requiring firmware modifications for each new effect.
+Record the working build, the last observed user-visible result, the first unresolved failure and the developer's next action in [HANDOFF.md](HANDOFF.md). Keep commands, source revisions, build IDs, package SHA-256, conditions and raw measurements for the work actually performed in [DEVELOPMENT-STATE.md](DEVELOPMENT-STATE.md) or its linked evidence. [BENCH.md](BENCH.md) holds physical observations and the procedures needed to qualify a claim. Reuse those records across builds where the relevant path is unchanged. Update the affected record when the result or decision changes.

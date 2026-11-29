@@ -1,4 +1,6 @@
-# M2 bench qualification
+# Pedal observations and bench qualification
+
+The current development issue is Windows audio discovery. The M2 procedures below are available for qualification of a supported configuration. The operator works on the assembled pedal.
 
 **M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test also failed on 0.2.1. The operator photo shows TX DMA address and 00000000/01C08028. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
 
@@ -20,11 +22,13 @@ The default [m3-core-02 installer](https://alexknip-producer.github.io/compute-b
 
 On the previous integrated m3-core-01 build the operator completed the gate/bypass listening check with **Faults 0**. Trying to open the tuner with HOME displayed **USB ROM RECOVERY**. Tuner entry failed on that attempt. The later A2 observation is recorded above. Instrument accuracy in cents and physical USB stream measurements remain open.
 
-### Next check on the assembled pedal
+### Windows audio discovery
 
-Use the USB 3.0 port that worked. Close the tuner and choose COMPUTE BlackBox for both recording and playback in the DAW. With input monitoring off and USB send set to Raw DI, record ten seconds of guitar. Set Output to USB return and play back the take through the pedal. Run once with the device at 48 kHz and once at 44.1 kHz. Listen for uninterrupted playback at the expected pitch, note the final fault count, then return Output to Analog. Physical result **NOT RUN**.
+The owner reports that the installer sees the pedal over MIDI and that Windows does not show it as an audio device. The running build ID was not captured. **Audio discovery failed on the reported setup.** Physical capture and playback are **NOT RUN**. First establish that Windows Sound lists the pedal under both Input and Output. Enumeration alone requires no guitar, DAW, RME, recording or calibrated measurement. The developer owns the USB integration work.
 
 ### Extended USB bench
+
+Use the following procedures to qualify the indicated audio features once the host can open the streams. Physical 44.1 kHz compatibility is deferred.
 
 1. On the assembled pedal record the package, USB host/driver, DAW, RME clock, levels, routing, firmware ID and initial counters. Set Master to 50%, Output to Analog and USB send to Raw DI. Verify both channels in bypass and with the gate active. In the tuner verify silent physical outputs and USB capture, then close it and verify both channels return. The integrated image also offers a post-gate send. Output set to USB return selects the reamp source in place of the analog input. USB capture always comes from the pedal input side, which prevents a digital return-to-send loop.
 2. For each 44.1 and 48 kHz host session, open capture and playback independently and together. Supply distinct, nonperiodic stereo signals to USB playback and the pedal input. Check channel order, actual host sample counts, pitch, source isolation and absence of discontinuities. Repeat rate changes, alt-setting stops, cable removal, replug and suspend/resume during play. Starve each direction separately and verify silence, a counted underrun and recovery using fresh samples. Preserve host logs and captures.
