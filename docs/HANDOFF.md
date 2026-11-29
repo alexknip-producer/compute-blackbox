@@ -9,11 +9,12 @@ M3 software integration is available on `m3-development-48k`. Formal M2 and M3 p
 | `bench-perf-48000-16` | `960aa815530e3b3db7422a16864e57c0497053fc` | Reproduced Task 03 intake pair |
 | `m3-gate-01` | `e4eb5dc0ed04822eb9df84a78548ca1b5ae3de07` | First physical gate comparison, **NOT RUN** |
 | `m3-tuner-01` | `6ec90df0a8741b8e4c051ccd16ff8ac0fb76c43e` | Intermediate host-tested tuner |
-| `m3-core-01` and `m3-core-trace-01` | `a19f595591982e6421a3e336a6bfb50d9a8d28b7` | Integrated gate, tuner and duplex USB Audio. Build with `make m3-dev m3-trace` |
+| `m3-core-01` and `m3-core-trace-01` | `a19f595591982e6421a3e336a6bfb50d9a8d28b7` | First integrated gate, tuner and duplex USB Audio |
+| `m3-core-02` and `m3-core-trace-02` | `b54329dd86cafccec8b96cad517e8dbd8fa41a98` | PARA navigation, manual or adaptive Threshold, silent tuner. Build with `make m3-dev m3-trace` |
 
-The installer opens with the full `m3-core-01` build selected. The operator reported the gate/bypass listening check went well with `Faults 0`. The next external check is A2 recognition and cent movement on a slight upward bend. The first gate-only image has its own trial record. [M3 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-01) · [Panel controls](BENCH.md#integrated-m3-bench)
+The current installer selects **m3-core-02**. Hold both footswitches for 0.7 s to tune silently. The open fifth string in standard tuning should show A2. A short footswitch press closes the tuner and restores monitoring. PARA also opens the selected service. On m3-core-01 the operator reported a clean gate/bypass trial with Faults 0, then saw USB ROM RECOVERY when trying to open the tuner. The m3-core-02 pedal trial is **NOT RUN**. [M3 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-02) · [Controls](BENCH.md#integrated-m3-bench) · [Current build checks and digests](evidence/m3-core-02-host.txt) · [Current matched targets and raw model measurements](evidence/m3-core-02.zip)
 
-The ZIP includes the matched binaries, ELF, map, section sizes, manifests and RAM update loader for gate, integrated performance and integrated trace. Verify with `sha256sum -c SHA256SUMS` after extraction. Archive scope, raw host clock windows and board evidence are described in the state record. Keep M4 pending a confirmed M3 exit. BLE coexistence belongs to M9. [Matched artifacts](evidence/m3-targets.zip) · [File digests](evidence/m3-targets.sha256) · [M3 results](DEVELOPMENT-STATE.md#task-03-core-services)
+The earlier m3-gate-01 / m3-core-01 ZIP includes the matched binaries, ELF, map, section sizes, manifests and RAM update loader for gate, integrated performance and integrated trace. Verify with `sha256sum -c SHA256SUMS` after extraction. Archive scope, raw host clock windows and board evidence are described in the state record. Keep M4 pending a confirmed M3 exit. BLE coexistence belongs to M9. [Matched artifacts](evidence/m3-targets.zip) · [File digests](evidence/m3-targets.sha256) · [M3 results](DEVELOPMENT-STATE.md#task-03-core-services)
 
 ## Historical Task 03 intake
 

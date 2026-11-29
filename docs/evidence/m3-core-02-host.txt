@@ -1,0 +1,66 @@
+COMPUTE Task 03 | m3-core-02 | 2026-11-30
+Target source b54329dd86cafccec8b96cad517e8dbd8fa41a98
+Fetched origin/main a87e38d278f9192384dd9b9c32527f06e1fc03e5
+Fetched development parent 696372a5d8ec06fb199423062ce5f2283e4d4e43
+Pinned Pitschmaschine reference fc2443d3aec6a6c734499fff5af0f26485000a82
+Source of GPIO, encoder direction, gesture and meter: firmware/openpocket.c and firmware/ui.h.
+Host: Linux 6.18.57 x86_64, GCC 14.2.0, Python 3.12.14, Node v24.22.3; target pi32v2 clang 4.0.1.
+Target: AC791N, supported 1 MiB Black Box layout, stereo signed 24-bit, nominal 48000 Hz / DMA16.
+Physical pedal and calibrated RME measurements for this build: NOT RUN. CPU1 stopped; CPU0 runs DMA, USB/MIDI, controls and LCD.
+The earlier m3-core-01 operator gate/bypass check returned Faults 0. Attempting the tuner showed USB ROM RECOVERY.
+Reported M2 48 kHz/DMA64 to DMA16 difference is 96 frames / 2.000 ms. Absolute analog and LL 964 comparison OPEN.
+
+$ git fetch origin
+$ git status --short --branch
+$ export JIELI_TOOLCHAIN=/tmp/compute-toolchain/toolchain
+$ make check m3-dev m3-trace
+$ build/host/m3-usb 1800000 clock-windows.csv > usb-stress.csv 2> usb-stress-stderr.txt
+$ node tests/installer.mjs
+$ python3 -m http.server 8136 --bind 127.0.0.1 --directory web
+Chromium loaded the default and explicit m3-core-02 on the local installer and verified their package label.
+Previous m3-core-01 and m3-gate-01 direct links loaded their own packages.
+A second build from git archive of the target source reproduced both FWSC, manifest, app, linker map, ELF and loader ELF.
+The 0.2.2 normal FWSC and manifest compared byte-for-byte with the published copies.
+The gate, panel and USB tests also passed with -fsanitize=address,undefined on the native build.
+
+Results from the native GPIO/audio/USB model:
+- Adjusted 25 fixed thresholds between -84 and -12 dBFS, with neighboring input levels and hold/hysteresis.
+- Independent Attack/Release AUTO, encoder quadrature/contacts, footswitch entry at 700 ms, mode/load refusal and HOME + FX recovery chord.
+- Synthetic 110 Hz acquired A2 while both output slots were silent. Full-scale signed input ramps to zero and back over 128 frames; rapid reversal, USB DI/post-gate and a Master change during mute passed.
+- 30 simulated minutes per host rate, USB duplex, MIDI, LCD and alternating 500 ms silent/audible periods. All 6922 estimator windows and per-run maxima are in host/.
+- The model checks simulated endpoint traffic. Target boundary-to-exit worst time and the shorter measured ownership interval needed for M2 qualification remain OPEN.
+
+host_hz,core_ppm,sim_ms,capture_frames,measured_core_hz,window_ms,window_frames,capture_step_q16,play_step_q16,host_audio_max_ns,host_poll_max_ns,host_tuner_lag_max_ns
+44100,750,1800000,79380000,48036.047,520,24976,71376,60145,5061749,3794349,3062585
+48000,-650,1800000,86400000,47969.227,520,24944,65501,65555,2371325,1135559,3134643
+MIDI received=90000 packets=90000 expected=90000 lcd_pixels=12078000
+MIDI received=90000 packets=180000 expected=90000 lcd_pixels=24156000
+
+SHA-256  m3-core-02.zip
+324ce7f48927dd2d9dbe5aa0ce1fe234535b793c6c5b2e71c09be617da49d9af
+
+ddf324f0feaa76281b89ea8caedfd1a0c7472c4ddc0ef7a19e5f5d29ac2d5269  host/clean-target-builds.txt
+0752eaef02bd0bc84fa898555f808e0e8e96e7a47c016b8b7f69f6df3f4d4832  host/clock-windows.csv
+16b3c6c696564f2bf0fd082bff9858c8bbd4ae6e0951dea5474b0564a4fefd48  host/make-check-m3-dev-trace.txt
+562cd239b88f248b06408541ce098655459ab3346fee4eaa2198d7bddd7736a6  host/usb-stress-stderr.txt
+f1ecc47e036479f9f6e044c9249831b59d0434e17e7cfa2b0f80f7ea0c3f8fa9  host/usb-stress.csv
+60038865f63047817d7d4fb1c2b6de8b24ff9e9f4fc64896279beca359c2af0c  m3-core-02/COMPUTE-0.2.2-m3-core-02-BlackBox.fwsc
+3d6f763d4d24c89408388d5f66d8b6bb15ce336c128bd6de1135fe29425598c1  m3-core-02/COMPUTE-0.2.2.bin
+adb766935447c70e8a30e4a0754bbc4ed619da5868b2e571dc0cf21ffda840db  m3-core-02/app-sections.txt
+a11945280ed00c18b49fcba0455a9670db7ac23e181ffa2e74e4e23ca4723b5c  m3-core-02/compute.elf
+f9114a78b9bf200a57f07a4156b0822b9ea377e6c149659feee4041a29c89fb5  m3-core-02/compute.map
+22cb2e13af319f5518d65eb823d9e8fadded184a0aab7652f94e15fc180d6f02  m3-core-02/loader-sections.txt
+e0fee0d2b30d4a2ade317d501a1d202cb97ae2d28c795c4378983668cc0b5e70  m3-core-02/loader.bin
+784c9f16c945344bb1a2ef90b368eaf20b92d7b6309e10bf815140bd20b56089  m3-core-02/loader.elf
+22ae1dbbd03e822795bc614ad27fcc428c737b1aae2d7b8f7db68695b50b172a  m3-core-02/manifest.json
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  m3-core-02/ota.bin
+6faad9d1e09bd4c78f756d0d962d88d711bbe735bde42bbb546ba0e50434410e  m3-core-trace-02/COMPUTE-0.2.2-m3-core-trace-02-BlackBox.fwsc
+9ddab5da33453cdfaf9b4033128a60d564784ae67825faabdda2504bbacd5e3d  m3-core-trace-02/COMPUTE-0.2.2.bin
+3fe6adab0d69ad0b78d0c9fb64af59b3cceb0e038e53489c608993b11564ec65  m3-core-trace-02/app-sections.txt
+b38b94adc0d402679454400f9ad85543171e1e70d0ea3358255f301d5846997c  m3-core-trace-02/compute.elf
+5c3c61a20bc5d177b1bb9a3f6c7813acef98480d26a87a421f7d3f11f4d6acac  m3-core-trace-02/compute.map
+730b4e3a41108a282751a2b18b4e2fdd7f57f85e83ec38725314f1112fc6731d  m3-core-trace-02/loader-sections.txt
+e0fee0d2b30d4a2ade317d501a1d202cb97ae2d28c795c4378983668cc0b5e70  m3-core-trace-02/loader.bin
+784c9f16c945344bb1a2ef90b368eaf20b92d7b6309e10bf815140bd20b56089  m3-core-trace-02/loader.elf
+6b7bbaca899f37c2451c8e863104578a8b69371ed7b341cae4b0b98d19e49e2d  m3-core-trace-02/manifest.json
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  m3-core-trace-02/ota.bin
