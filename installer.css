@@ -40,11 +40,19 @@ footer{color:var(--dim);font-size:1.125rem;display:flex;flex-direction:column;ga
 footer a,.note a{color:inherit}
 [hidden]{display:none!important}
 
-body { padding-block: clamp(20px, 6vw, 70px) 48px; }
+@font-face {
+  font-family: Silkscreen;
+  src: url("./fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+:root { --compute-font: "Screen 48", Silkscreen, monospace; }
+body { font-size: 1rem; line-height: 1.5; padding-block: clamp(20px, 6vw, 70px) 48px; }
 header { border-top: 8px solid var(--ink); padding-block: 22px 12px; }
-h1 { font: 400 clamp(3rem, 10vw, 6.5rem)/1 var(--compute-font); letter-spacing: 0; }
+h1 { font: 400 clamp(2rem, 8vw, 3rem)/1 var(--compute-font); letter-spacing: 0; }
 .card { border: 2px solid var(--line); padding: clamp(16px, 3vw, 27px); }
-.card h2 { color: var(--ink); font-size: 1.625rem; letter-spacing: 0; text-transform: none; }
+.card h2 { color: var(--ink); font-size: 1.25rem; letter-spacing: 0; text-transform: none; }
 .card h2 b { background: transparent; color: var(--dim); font-weight: normal; }
 .pill { border-radius: 2px; font-size: 1.125rem; }
 button { min-height: 44px; }
@@ -54,3 +62,6 @@ select { max-width: 100%; }
 footer { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .release-warning { background: var(--panel); color: var(--dim); border-left: 4px solid var(--acc); padding: 1rem 1.25rem; }
 .release-warning strong { color: var(--ink); }
+
+.note, .dev, .version-select, button.go, button.alt { font-size: 1rem; }
+.pill, .steps, footer, pre#log { font-size: .875rem; }
