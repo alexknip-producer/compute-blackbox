@@ -65,3 +65,5 @@ footer { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 
 .note, .dev, .version-select, button.go, button.alt { font-size: 1rem; }
 .pill, .steps, footer, pre#log { font-size: .875rem; }
+
+.load-command { white-space: pre-wrap; overflow-wrap: anywhere; }

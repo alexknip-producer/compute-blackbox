@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0d0d0b">
 <title>COMPUTE — Black Box Firmware Installer</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
-<link rel="stylesheet" href="installer.css?v=screen48">
+<link rel="stylesheet" href="installer.css?v=m5-klon-01">
 </head>
 <body><main class="wrap">
   <header><div><h1>COMPUTE</h1><p class="tag">Firmware installer for M-VAVE Black Box</p></div></header>
@@ -48,6 +48,13 @@
     <p class="msg" id="msg" role="status"></p>
   </section>
   <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
+  <section class="card">
+    <h2>M5 effect module</h2>
+    <p><a href="modules/m5-klon-01/Klon%20Drive.llfx" download>Klon Drive.llfx</a></p>
+    <p class="note">With M5 running, load the file over USB-MIDI from your COMPUTE checkout.</p>
+    <pre class="load-command"><code>node tools/load-llfx.mjs "Klon Drive.llfx" 1 serial</code></pre>
+    <a href="https://github.com/alexknip-producer/compute-blackbox/blob/m3-development-48k/sdk/llfx/README.md">SDK, setup and pedal controls</a>
+  </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=m4-route-02"></script></body></html>
+</main><script type="module" src="installer.js?v=m5-klon-01"></script></body></html>
