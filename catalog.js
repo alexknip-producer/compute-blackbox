@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first. All packages report BlackBox_970.
 const builds = [
+  { version: "m3-core-04", title: "M3 Core Services · Factory BlackBox USB identity · 48 kHz / DMA16", digest: "6dc204d8a4d50654c6efd6f2f7c3a249a9e648cbe37498fac3fee44a9aa97268" },
   { version: "m3-core-03", title: "M3 Core Services · USB Audio discovery · 48 kHz / DMA16", digest: "08bff1f0df18b43b22b75e98b79f6d146203f98d80235558ecefa2d2d0659d5e" },
   { version: "m3-core-02", title: "M3 Core Services · PARA / silent tuner · 48 kHz / DMA16", digest: "22ae1dbbd03e822795bc614ad27fcc428c737b1aae2d7b8f7db68695b50b172a" },
   { version: "m3-core-01", title: "M3 Core Services · m3-core-01 · 48 kHz / DMA16", digest: "17b60ae8f924b4bbc65d4b81fd07eade571503d9d963740f96871238e610ae76" },
