@@ -4,11 +4,11 @@
 #include "asrc.h"
 
 #if COMPUTE_M4
-#include "effect_chain.h"
-static EffectChain guitar_chain;
-enum { LOAD_CHAIN = 32 };
+#include "effect_route.h"
+static EffectRoute guitar_route;
+enum { LOAD_EFFECTS = 32 };
 #else
-enum { LOAD_CHAIN = 0 };
+enum { LOAD_EFFECTS = 0 };
 #endif
 
 static SmartGate gate;
@@ -24,14 +24,14 @@ static int32_t tuner_scale(int32_t sample, int level)
 }
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
-static volatile unsigned m3_response[32 + LOAD_CHAIN];
+static volatile unsigned m3_response[32 + LOAD_EFFECTS];
 static unsigned processed_load;
 
 static unsigned m3_load(void)
 {
     unsigned load = 0;
 #if COMPUTE_M4
-    if (guitar_chain.count) load = LOAD_CHAIN;
+    if (guitar_route.count) load = LOAD_EFFECTS;
 #endif
     return load | (gate.enabled ? LOAD_GATE : 0) | (tuning ? LOAD_TUNER : 0) |
            (usb_audio.capture.enabled ? LOAD_IN : 0) |
@@ -94,8 +94,8 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx = tx;
     }
 #if COMPUTE_M4
-    else if (processed_load & LOAD_CHAIN) {
-        effect_chain_process(&guitar_chain, rx, tx, frames);
+    else if (processed_load & LOAD_EFFECTS) {
+        effect_route_process(&guitar_route, rx, tx, frames);
         rx = tx;
     }
 #endif

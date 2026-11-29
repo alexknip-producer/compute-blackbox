@@ -105,7 +105,10 @@ static void run(void)
     panel_init();
 #endif
 #if COMPUTE_M4
-    effect_chain_prepare(&guitar_chain, 0, 0);
+    extern uint8_t _effect_storage[], _effect_storage_end[];
+    const EffectBranch boot_route[2] = {{.gain = EFFECT_UNITY}, {0}};
+    effect_route_prepare(&guitar_route, boot_route, _effect_storage,
+                         (uintptr_t)_effect_storage_end - (uintptr_t)_effect_storage);
 #endif
     update_init();
     fm1_irq_enable_all();

@@ -110,52 +110,58 @@ static void multiply(void *state, int32_t *block, unsigned frames)
     for (unsigned i = 0; i < frames * SLOTS; ++i) block[i] *= effect->value;
 }
 
+static int prepare_serial(const EffectSlot *slots, unsigned count, void *storage, size_t bytes)
+{
+    EffectBranch branches[2] = {{slots, count, EFFECT_UNITY}, {0}};
+    return effect_route_prepare(&guitar_route, branches, storage, bytes);
+}
+
 static void test_guitar_chain(void)
 {
     TestEffect add = {.value = 12}, gain = {.value = 2}, second = {.value = 3};
     EffectSlot offset = {{add_offset, &add}, 1}, scale = {{multiply, &gain}, 1};
     EffectSlot slots[] = {offset, scale};
+    EffectInstance storage[2];
     Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
     int32_t in[32], out[32];
     for (unsigned i = 0; i < 32; ++i) in[i] = (i & 1) ? 0x00ffffe8 : 32 + (int)i;
 
     in[0] = 0x00800000;
     in[1] = (int32_t)0xff7fffffu;
-    assert(effect_chain_prepare(&guitar_chain, 0, 0));
+    assert(prepare_serial(0, 0, 0, 0));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
     slots[0].enabled = slots[1].enabled = 0;
-    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(prepare_serial(slots, 2, storage, sizeof storage));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
-    assert(!guitar_chain.count && !gain.calls && !add.calls);
+    assert(!guitar_route.count && !gain.calls && !add.calls);
 
     in[0] = 32;
     in[1] = 0x00ffffe8;
     slots[0] = offset;
     slots[1] = scale;
-    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(prepare_serial(slots, 2, storage, sizeof storage));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == (pcm24(in[i]) + 12) * 2);
     slots[0] = scale;
     slots[1] = offset;
     add.calls = 0;
-    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(prepare_serial(slots, 2, storage, sizeof storage));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) * 2 + 12);
 
     // Bypass one of two instances of the same code, then resume its history.
     slots[0] = (EffectSlot){{add_offset, &second}, 1};
     slots[1].enabled = 0;
-    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(prepare_serial(slots, 2, storage, sizeof storage));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) + 3);
     assert(add.calls == 1 && second.calls == 1);
     slots[1].enabled = 1;
-    assert(effect_chain_prepare(&guitar_chain, slots, 2));
+    assert(prepare_serial(slots, 2, storage, sizeof storage));
     slots[0].instance.process = 0;
-    assert(!effect_chain_prepare(&guitar_chain, slots, 2));
-    assert(!effect_chain_prepare(&guitar_chain, slots, EFFECT_CHAIN_CAPACITY + 1));
+    assert(!prepare_serial(slots, 2, storage, sizeof storage));
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) + 4 + 13);
     assert(add.calls == 2 && second.calls == 2);
@@ -168,7 +174,7 @@ static void test_guitar_chain(void)
     // Closed gate -> offset -> quarter-gain Master. Reamp bypasses the guitar.
     gate = (SmartGate){.enabled = 1};
     add.calls = 0;
-    assert(effect_chain_prepare(&guitar_chain, &offset, 1));
+    assert(prepare_serial(&offset, 1, storage, sizeof storage));
     m.gain = m.target = GAIN_ONE / 4;
     m3_transfer(&m, in, out, 32);
     for (unsigned i = 0; i < 32; ++i) assert(out[i] == 3);
@@ -188,8 +194,115 @@ static void test_guitar_chain(void)
     tuner_level = RAMP_FRAMES;
     gate = (SmartGate){0};
     tuner = (Tuner){0};
-    assert(effect_chain_prepare(&guitar_chain, 0, 0));
+    assert(prepare_serial(0, 0, 0, 0));
     puts("PASS: M4 serial orders, empty/disabled RAW THRU, bypass and independent history, mode fallback, gate -> chain -> Master, reamp isolation, RAW A2 and silent outputs");
+}
+
+static void test_parallel_route(void)
+{
+    Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
+    TestEffect add = {.value = 12}, gain = {.value = 2};
+    EffectSlot offset = {{add_offset, &add}, 1}, scale = {{multiply, &gain}, 1};
+    EffectBranch branches[2] = {{&offset, 1, 128}, {&scale, 1, 128}};
+    size_t bytes;
+    assert(effect_route_bytes(branches, &bytes));
+    assert(bytes == 2 * sizeof(EffectInstance) + 32 * sizeof(int32_t));
+    void *storage = malloc(bytes);
+    assert(storage && effect_route_prepare(&guitar_route, branches, storage, bytes));
+
+    int32_t in[32], original[32], out[32];
+    for (unsigned i = 0; i < 32; ++i) in[i] = (i & 1) ? 0x00ffffe8 : 32 + (int)i;
+    memcpy(original, in, sizeof in);
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) {
+        int x = pcm24(in[i]);
+        assert(out[i] == (x + 12 + 2*x) / 2);
+    }
+    assert(add.calls == 1 && gain.calls == 1 && !memcmp(in, original, sizeof in));
+
+    // Failed preparations using the same memory preserve the executable list.
+    branches[0].slots = &scale;
+    assert(!effect_route_prepare(&guitar_route, branches, storage, bytes-1));
+    branches[0].gain = EFFECT_UNITY + 1;
+    assert(!effect_route_prepare(&guitar_route, branches, storage, bytes));
+    branches[0].slots = &offset;
+    branches[0].gain = 128;
+    gate = (SmartGate){.enabled = 1};
+    m3_transfer(&m, in, out, 32); // Gate supplies tx as the input to both branches.
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == 13 / 2);
+    assert(add.calls == 2 && gain.calls == 2);
+    gate = (SmartGate){0};
+
+    // An empty audible arm carries the dry input. Sum before rounding, clamp
+    // both rails before Master, and preserve the two stereo channels.
+    offset.enabled = 0;
+    gain.value = 1;
+    branches[0].gain = branches[1].gain = EFFECT_UNITY;
+    assert(effect_route_prepare(&guitar_route, branches, storage, bytes));
+    in[0] = 0x00800000;
+    in[1] = 0x007fffff;
+    m3_transfer(&m, in, out, 32);
+    assert(out[0] == -8388608 && out[1] == 8388607);
+    for (unsigned i = 2; i < 32; ++i) assert(out[i] == 2 * pcm24(in[i]));
+    assert(add.calls == 2 && gain.calls == 3);
+
+    // Two half-weight copies of an odd signed sample must add up exactly.
+    branches[0].gain = branches[1].gain = EFFECT_UNITY / 2;
+    assert(effect_route_prepare(&guitar_route, branches, storage, bytes));
+    in[2] = -3;
+    in[3] = 3;
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
+
+    branches[0].gain = 0;
+    branches[1].gain = 64;
+    offset.enabled = 1;
+    size_t single_bytes;
+    assert(effect_route_bytes(branches, &single_bytes) && single_bytes == sizeof(EffectInstance));
+    assert(effect_route_prepare(&guitar_route, branches, storage, single_bytes));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]) / 4);
+    assert(add.calls == 2 && gain.calls == 5 && !guitar_route.scratch);
+
+    branches[0].gain = branches[1].gain = EFFECT_UNITY;
+    offset.enabled = scale.enabled = 0;
+    assert(effect_route_bytes(branches, &bytes) && !bytes);
+    assert(effect_route_prepare(&guitar_route, branches, 0, 0));
+    m3_transfer(&m, in, out, 32);
+    for (unsigned i = 0; i < 32; ++i) assert(out[i] == pcm24(in[i]));
+    assert(add.calls == 2 && gain.calls == 5 && !guitar_route.count);
+    free(storage);
+    puts("PASS: parallel split, weighted sum, gated in-place input, dry/muted branches, PCM rails, failed preparation and exact bypass");
+}
+
+static void test_route_size(unsigned first, unsigned second)
+{
+    unsigned count = first + second;
+    TestEffect states[count];
+    EffectSlot slots[count];
+    for (unsigned i = 0; i < count; ++i) {
+        states[i] = (TestEffect){.value = 1 + (int)i};
+        slots[i] = (EffectSlot){{add_offset, &states[i]}, 1};
+    }
+    EffectBranch branches[2] = {{slots, first, EFFECT_UNITY},
+                                {slots + first, second, second ? EFFECT_UNITY : 0}};
+    size_t bytes;
+    assert(effect_route_bytes(branches, &bytes));
+    assert(bytes == count * sizeof(EffectInstance) + (second ? 32 * sizeof(int32_t) : 0));
+    void *storage = malloc(bytes);
+    assert(storage && effect_route_prepare(&guitar_route, branches, storage, bytes));
+    Master m = {.gain = GAIN_ONE};
+    int32_t in[32], out[32];
+    for (unsigned i = 0; i < 32; ++i) in[i] = (int)i - 16;
+    for (int block = 0; block < 2; ++block) {
+        m3_transfer(&m, in, out, 32);
+        int offsets = (int)(count * (count+1) / 2) + block * (int)count;
+        for (unsigned i = 0; i < 32; ++i)
+            assert(out[i] == (second ? 2 : 1) * in[i] + offsets);
+        for (unsigned i = 0; i < count; ++i) assert(states[i].calls == block+1);
+    }
+    assert(prepare_serial(0, 0, 0, 0));
+    free(storage);
 }
 
 // Exercise rapid reversal in mid-fade, both polarities, USB DI/post-gate
@@ -240,6 +353,11 @@ int main(void)
     gpio[FM1_PH][FM1_IN] = 0x50;
     panel_init();
     test_guitar_chain();
+    test_parallel_route();
+    test_route_size(12, 0);
+    test_route_size(16, 0);
+    test_route_size(12, 4);
+    puts("PASS: 12 and 16 serial instances, 16 parallel instances (12 + 4), independent state over successive DMA16 blocks");
     for (unsigned reg = FM1_DIR; reg <= FM1_PU; ++reg)
         assert(gpio[FM1_PA][reg] == 15 && gpio[FM1_PC][reg] == 3 && gpio[FM1_PH][reg] == 0x50);
 
