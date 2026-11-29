@@ -10,8 +10,8 @@
 enum { FM1_IRQ_ALNK0 = 11, FM1_TICKS_PER_US = 24 };
 static unsigned masked = 1, irqs = 1, amp, open_driver, running, banks;
 static unsigned opens, closes, silence_checks, enable_checks;
-static int fail_rate, fail_open, corrupt_geometry, no_events, reclaim;
-static int drop_rx, drop_tx;
+static int fail_rate, fail_open, short_arena, no_events, reclaim;
+static int drop_rx, drop_tx, short_rx, active_tx;
 static uint32_t clock_ticks = UINT32_MAX - 2000, next_event;
 static unsigned period, require_drained;
 static const struct iis_platform_data *settings;
@@ -29,16 +29,6 @@ static void fm1_irq_attach(unsigned n, void (*handler)(void), unsigned prio)
 static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp = high; return 0; }
 static unsigned alnk_banks(void) { return banks; }
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
-static const char *alnk_geometry_error(const AudioMode *mode, uint32_t mismatch[2])
-{
-    if (corrupt_geometry) {
-        --corrupt_geometry;
-        if (mismatch) { mismatch[0] = 0x1000; mismatch[1] = 0x2000; }
-        return "TX DMA address";
-    }
-    assert(heap_bytes == 4 * mode->half_bytes && settings->sr_points == mode->words);
-    return NULL;
-}
 static uint32_t fm1_ticks(void);
 #define COMPUTE_BENCH 1
 #include "../firmware/hardware/audio.h"
@@ -64,6 +54,7 @@ int iis_open(struct iis_platform_data *pins, uint8_t index)
     assert(!dma_alloc(bytes - 1));
     assert(dma_alloc(bytes) == jl_heap && !dma_alloc(bytes));
     for (unsigned i = 0; i < bytes / 4; ++i) assert(jl_heap[i] == 0);
+    if (short_arena) { --short_arena; heap_bytes -= 4; }
     open_driver = 1;
     ++opens;
     return 0;
@@ -108,10 +99,11 @@ void iis_irq_handler(uint8_t index)
     banks ^= 3;
     unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
+    if (active_tx) out = (uint8_t *)(jl_heap + n - offset);
     for (unsigned i = 0; i < n; ++i)
         jl_heap[2*n + offset + i] = (i & 1) ? -200000 : 200000;
     if (banks && !drop_tx) tx(0, out, n*4, 0);
-    if (!drop_rx) rx(0, in, n*4, 1);
+    if (!drop_rx) rx(0, in, n*4 - (short_rx ? 4 : 0), 1);
     if (!banks && !drop_tx) tx(0, out, n*4, 0);
 }
 static uint32_t fm1_ticks(void)
@@ -177,8 +169,8 @@ int main(void)
     require_drained = 0;
     fail_rate = 1;
     assert(!activate_audio(1) && active_mode == BASELINE && !amp && fallback_count == 1);
-    corrupt_geometry = 1;
-    stop_audio(); // next open reports a corrupt ADR/LEN
+    short_arena = 1;
+    stop_audio(); // next open reports a short arena
     assert(!activate_audio(2) && active_mode == BASELINE && !amp);
     fail_open = 2;
     assert(!activate_audio(3) && active_mode < 0 && !running && masked && !amp);
@@ -205,12 +197,12 @@ int main(void)
     reclaim = 0;
     fail_open = 1;
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "I2S open failed"));
-    corrupt_geometry = 1;
-    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "TX DMA address"));
-    assert(geometry_mismatch[0] == 0x1000 && geometry_mismatch[1] == 0x2000);
+    short_arena = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "DMA arena size"));
+    assert(arena_mismatch[0] == 2044 && arena_mismatch[1] == 2048);
     fail_rate = 1;
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "Rate setup failed"));
-    assert(!geometry_mismatch[0] && !geometry_mismatch[1]);
+    assert(!arena_mismatch[0] && !arena_mismatch[1]);
     no_events = 1;
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "No DMA callbacks"));
     no_events = 0;
@@ -220,8 +212,16 @@ int main(void)
     drop_rx = 1;
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "No RX callbacks"));
     drop_rx = 0;
+    short_rx = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "DMA pointer or length"));
+    assert(!running && masked && !amp);
+    short_rx = 0;
+    active_tx = 1;
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "Active DMA half"));
+    assert(!running && masked && !amp);
+    active_tx = 0;
     reclaim = 1;
-    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "DMA startup fault"));
+    assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "TX half reclaimed"));
     reclaim = 0;
     assert(activate_audio(BASELINE) && !audio_stop_reason);
     stop_audio();

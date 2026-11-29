@@ -5,7 +5,7 @@ static Master master;
 static AudioStats stats[MODE_COUNT];
 static int active_mode = -1;
 static const char *audio_stop_reason; // retained by the foreground after stop_audio tears down DMA
-static uint32_t geometry_mismatch[2]; // observed / expected, only used after a failed open-time check
+static uint32_t arena_mismatch[2]; // observed / expected, only used after a failed open-time check
 static volatile unsigned fallback_count;
 static const Workload raw_work = { .compatible = (1u << MODE_COUNT) - 1 }; // no qualified rows
 extern void isr_alnk0(void);
@@ -23,7 +23,7 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned banks = alnk_banks();
     uint32_t now = fm1_ticks();
     AudioStats *s = dma.stats;
-    if (alnk_geometry_error(dma.mode, 0)) {
+    if (heap_bytes != 4 * dma.mode->half_bytes) {
         ++s->bad_address;
         ++s->faults;
         dma.pending[RX] = dma.pending[TX] = 0;
@@ -134,9 +134,8 @@ static int start_audio(unsigned id)
     };
     const AudioMode *mode = &modes[id];
     AudioStats *s = &stats[id];
-    uint32_t faults = s->faults;
-    uint32_t rx = s->events[RX], tx = s->events[TX];
-    geometry_mismatch[0] = geometry_mismatch[1] = 0;
+    const AudioStats before = *s;
+    arena_mismatch[0] = arena_mismatch[1] = 0;
     ++s->starts;
     pins.sr_points = mode->words;
     requested_bytes = 4 * mode->half_bytes;
@@ -147,8 +146,16 @@ static int start_audio(unsigned id)
         goto failed;
     }
     active_mode = id;
-    audio_stop_reason = alnk_geometry_error(mode, geometry_mismatch);
-    if (audio_stop_reason) goto failed;
+    // WL82 ADR0..3 and LEN are write-only. The SDK programs them from this
+    // allocation. dma_callback checks the delivered pointer, length and CON0
+    // bank before touching any samples, including during the muted startup.
+    audio_stop_reason = 0;
+    if (heap_bytes != requested_bytes) {
+        audio_stop_reason = "DMA arena size";
+        arena_mismatch[0] = heap_bytes;
+        arena_mismatch[1] = requested_bytes;
+        goto failed;
+    }
     if (iis_set_sample_rate(mode->rate, 0)) {
         audio_stop_reason = "Rate setup failed";
         goto failed;
@@ -162,18 +169,23 @@ static int start_audio(unsigned id)
     fm1_irq_on();
     int silent = wait_silent();
     fm1_irq_off();
-    if (silent && s->faults == faults) {
+    if (silent && s->faults == before.faults) {
         fm1_irq_on();
         return 1;
     }
     // Freeze the failed epoch before reading the counters or closing the driver.
     mute_hardware();
     fm1_irq_on();
-    if (s->events[RX] == rx && s->events[TX] == tx && s->faults == faults)
+    int saw_rx = s->events[RX] != before.events[RX], saw_tx = s->events[TX] != before.events[TX];
+    if (!saw_rx && !saw_tx && s->faults == before.faults)
         audio_stop_reason = "No DMA callbacks";
-    else if (s->events[RX] == rx && s->events[TX] != tx) audio_stop_reason = "No RX callbacks";
-    else if (s->events[TX] == tx && s->events[RX] != rx) audio_stop_reason = "No TX callbacks";
-    else if (s->faults != faults) audio_stop_reason = "DMA startup fault";
+    else if (!saw_rx && saw_tx) audio_stop_reason = "No RX callbacks";
+    else if (!saw_tx && saw_rx) audio_stop_reason = "No TX callbacks";
+    else if (s->bad_address != before.bad_address) audio_stop_reason = "DMA pointer or length";
+    else if (s->reclaimed != before.reclaimed) audio_stop_reason = "TX half reclaimed";
+    else if (s->active_reject != before.active_reject) audio_stop_reason = "Active DMA half";
+    else if (s->expired != before.expired) audio_stop_reason = "DMA pair timeout";
+    else if (s->faults != before.faults) audio_stop_reason = "DMA startup fault";
     else audio_stop_reason = "Silent bank timeout";
 
 failed:

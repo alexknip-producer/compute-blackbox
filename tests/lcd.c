@@ -32,11 +32,12 @@ static void fits(const char *label, unsigned x, unsigned y, unsigned scale, unsi
 
 int main(void)
 {
-    fits("COMPUTE 0.2.1", 8, 3, 1, 240);
+    fits("COMPUTE 0.2.2", 8, 3, 1, 240);
     fits("bench-trace-48000-64", 8, 25, 1, 240);
     fits("100%", 8, 67, 2, 156);
     fits("CLIP", 171, 69, 1, 226);
     fits("-68.0 dB", 8, 109, 1, 156);
+    fits("DMA pointer or length", 8, 154, 1, 232);
     fits("DMA stream stalled", 8, 154, 1, 232);
     fits("Faults 4294967295", 8, 175, 1, 232);
     fits("DDDDDDDD/DDDDDDDD", 8, 196, 1, 240);

@@ -31,7 +31,7 @@ static char *number(char *out, unsigned value)
     return out;
 }
 
-// A photo can capture the DMA register readback and expected value before teardown.
+// Show the observed and expected arena sizes from a failed allocation check.
 static void hex_word(char *out, uint32_t word)
 {
     for (int i = 7; i >= 0; --i) {
@@ -82,7 +82,7 @@ static void run(void)
     gpio_direction_output(9, 0);
     lcd_init();
     lcd_rect(0, 0, 240, 240, BLK);
-    lcd_text(8, 3, "COMPUTE 0.2.1", YEL, BLK, 1);
+    lcd_text(8, 3, "COMPUTE 0.2.2", YEL, BLK, 1);
     lcd_text(8, 25, BUILD_ID, WHT, BLK, 1);
     lcd_text(8, 47, "Master", WHT, BLK, 1);
     lcd_text(8, 218, "HOME 2s: recovery", WHT, BLK, 1);
@@ -194,10 +194,10 @@ static void run(void)
                 lcd_text(8, 154, audio_stop_reason, WHT, BLK, 1);
             }
             lcd_rect(8, 196, 232, LCD_FONT_HEIGHT, BLK);
-            if (!configured && geometry_mismatch[0] != geometry_mismatch[1]) {
+            if (!configured && arena_mismatch[0] != arena_mismatch[1]) {
                 char values[] = "00000000/00000000";
-                hex_word(values, geometry_mismatch[0]);
-                hex_word(values + 9, geometry_mismatch[1]);
+                hex_word(values, arena_mismatch[0]);
+                hex_word(values + 9, arena_mismatch[1]);
                 lcd_text(8, 196, values, YEL, BLK, 1);
             } else if (fallback_count) lcd_text(8, 196, "Fallback attempted", YEL, BLK, 1);
             shown_mode = active_mode;
