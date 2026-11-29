@@ -23,16 +23,20 @@ Turn the physical Master knob. At 0% the settled output is silent. At 50% each 2
 
 The package targets the Black Box layout with the app area at 0x4000, as used by LL 964. Factory Black Box V22 and later use a different flash layout. The retained loader checks the device's own flash head before writing the application. Keep a known-working rollback package and stable power available for the bench.
 
-The pinned Pitschmaschine host utility supports the COMPUTE USB name and on-wire identity. In the commands below, start in the COMPUTE root. Run the MIDI utility on the computer physically connected to the pedal. The simulated update uses the same host utility.
+[Open the COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge. Connect reads the USB-MIDI identity. The page defaults to 0.1.0 for the first bench run. The other entry is the 0.2.0 baseline. Both report BlackBox_970. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
+
+The page, Web MIDI transport, pinned manifests, packages and font are served from this repository. To use it locally, run `python3 -m http.server 8080 --directory web` and open `http://localhost:8080` on the computer connected to the pedal. The shared COMPUTE visual style is Computerwelt yellow and black with locally hosted IBM Plex Mono. Reuse `web/compute.css` for installer and editor screens.
+
+For a command-line check from the same computer:
 
 ```sh
-git clone https://github.com/alexknip-producer/pitschmaschine.git ../pitsch-reference
-git -C ../pitsch-reference checkout --detach fc2443d3aec6a6c734499fff5af0f26485000a82
-npm ci --prefix ../pitsch-reference/tools
-node ../pitsch-reference/tools/op.mjs flash --dry-run --manifest "$PWD/build/manifest.json" --package "$PWD/build/COMPUTE-0.2.0-baseline-BlackBox.fwsc"
+npm ci --prefix tools
+node tools/flash.mjs --dry-run
 ```
 
-A dry run verifies package integrity and device identity. Independently confirm the supported hardware revision and flash layout. For an intentional bench install use the same command with `--confirm-flash` in place of `--dry-run`. For rollback select the reference manifest and package in `../pitsch-reference/docs/firmware/low-latency/`. If interrupted while the update loader is running, use the pinned host's rescue mode with the explicit package and manifest. Mask-ROM UBOOT requires the documented ROM rescue procedure and a firmware image matching the device. [Reference recovery procedure](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
+The default CLI package is COMPUTE 0.1.0. For a different build, use `--manifest PATH --package PATH` together. Use the same arguments with `--confirm-flash` for an intentional install on the supported layout. For the historical LL 964 rollback, supply the saved, verified LL 964 pair explicitly. An interrupted installation can use `--rescue --confirm-flash` with the matching manifest and package. A device already in mask-ROM UBOOT needs its board-specific ROM recovery image and procedure.
+
+Run `make installer-check` with Node 22+ for the firmware checks, browser catalog and connection tests, and offline install/rollback simulation. The original LL 964 comparison also accepts the path to an archived reference checkout. The CLI, page and default tests run independently of that checkout.
 
 ## Project records
 

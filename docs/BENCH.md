@@ -39,7 +39,7 @@ done
 "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -S -emit-llvm -x ir firmware/hardware/sdk/iis.bc -o build/iis.ll
 ```
 
-Set `JIELI_TOOLCHAIN` to the toolchain directory for the last command. The recovery test expects the unmodified pinned Pitschmaschine checkout from README.md. It simulates NOR on the host. To reproduce sanitizer runs after `make test`, use the following commands.
+Set `JIELI_TOOLCHAIN` to the toolchain directory for the last command. The optional historical LL 964 comparison uses the archived reference pair. The default `node tests/recovery.mjs` uses the bundled COMPUTE 0.1.0 rollback pair. It simulates NOR on the host. To reproduce sanitizer runs after `make test`, use the following commands.
 
 ```sh
 for suite in audio activation; do
@@ -60,7 +60,7 @@ done
 ```sh
 sh tools/build.sh trace 48000-32
 dir="$PWD/build/bench-trace-48000-32"
-node ../pitsch-reference/tools/op.mjs flash --dry-run --manifest "$dir/manifest.json" \
+node tools/flash.mjs --dry-run --manifest "$dir/manifest.json" \
     --package "$dir/COMPUTE-0.2.0-bench-trace-48000-32-BlackBox.fwsc"
 ```
 

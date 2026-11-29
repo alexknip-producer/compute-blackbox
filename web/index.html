@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Fork of the pinned OpenPocket/Pitschmaschine installer. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffcf00">
+<title>COMPUTE — прошивка Black Box</title>
+<link rel="stylesheet" href="compute.css">
+<link rel="stylesheet" href="installer.css">
+</head>
+<body><main class="wrap">
+  <header><div><h1>COMPUTE</h1><p class="tag">Установщик прошивки для M-VAVE Black Box</p></div></header>
+  <section class="card" id="nomidi" hidden>
+    <p class="msg err">Для доступа к педали откройте эту страницу в Chrome или Edge на компьютере.</p>
+  </section>
+
+  <section class="card">
+    <h2><b>1</b><span>Подключение педали</span></h2>
+    <p class="note">Подключите одну Black Box по USB и разрешите доступ к MIDI и SysEx. Кнопка «Подключить» только считывает идентификатор педали.</p>
+    <div class="row">
+      <button class="go" id="connect">Подключить</button>
+      <span class="pill" id="state" role="status">Ожидание USB</span>
+    </div>
+    <dl class="dev" id="devinfo" hidden>
+      <dt>Педаль</dt><dd id="d-model"></dd>
+      <dt>Идентификатор</dt><dd id="d-fw"></dd>
+      <dt>Порт MIDI</dt><dd id="d-port"></dd>
+    </dl>
+  </section>
+
+  <section class="card" id="installCard">
+    <h2><b>2</b><span>Установка прошивки</span></h2>
+    <label class="version-select">Версия COMPUTE
+      <select id="firmware-version">
+        <option value="0.1.0">0.1.0 · Первая проверка</option>
+        <option value="0.2.0">0.2.0 · Базовая сборка M2</option>
+      </select>
+    </label>
+    <p class="note"><span>Пакет</span> <strong id="pkgver">…</strong></p>
+    <p class="note warnbox">Стендовые сборки для Black Box с разметкой 0x4000. До записи проверьте ревизию и подготовьте откат. До завершения записи оставьте вкладку открытой, а педаль подключённой к USB и питанию.</p>
+    <p class="note warnbox" id="bbwarn" hidden>Заводская прошивка V22 и новее использует другую разметку. Установка заблокирована.</p>
+
+    <div class="row">
+      <button class="go" id="install" disabled>Установить</button>
+      <button class="alt" id="resume" hidden>Продолжить запись</button>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="steps" id="steps"></div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+  <section class="card"><details><summary>Журнал устройства</summary><pre id="log"></pre></details></section>
+  <footer><a href="https://github.com/alexknip-producer/compute-blackbox">Репозиторий COMPUTE</a>
+    <a href="NOTICE.txt">Лицензии и авторы</a></footer>
+</main><script type="module" src="installer.js"></script></body></html>

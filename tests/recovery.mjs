@@ -1,36 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Integration check with the pinned reference host and its NOR model.
-// Run from the COMPUTE root, passing an unmodified reference checkout.
+// Offline integration check with the COMPUTE host and NOR model.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 
-const ref = resolve(process.argv[2]);
-const sha = execFileSync("git", ["-C", ref, "rev-parse", "HEAD"], {encoding:"utf8"}).trim();
-assert.equal(sha, "fc2443d3aec6a6c734499fff5af0f26485000a82");
-const fromRef = (file) => import(pathToFileURL(join(ref, file)));
-const {main} = await fromRef("tools/flash.mjs");
-const {logicalImage, ufwEntries} = await fromRef("docs/pxpkg.js");
+import {main} from "../tools/flash.mjs";
+import {logicalImage, ufwEntries} from "../web/pxpkg.js";
+
+// An optional archived reference checkout retains the historical LL 964 comparison.
+const reference = process.argv[2]
+    ? resolve(process.argv[2], "docs/firmware/low-latency")
+    : resolve("web/firmware/0.1.0");
+const [rollback] = JSON.parse(readFileSync(join(reference, "manifest.json"))).packages;
+assert.equal(createHash("sha256").update(readFileSync(join(reference, rollback.file))).digest("hex"),
+    process.argv[2] ? "48ba23679abeb5127e5f56aa035c173a75e54d5ffb749a0582ef5c6434d9f7bc"
+                    : "b422740cc092ecd6314977663f52ac5b3a2b2eeb872eb8337643f465d68ef2b1");
 const tmp = mkdtempSync(join(tmpdir(), "compute-nor-"));
 try {
-    const c = readFileSync(join(ref, "tests/devsim.c"), "utf8")
-        .replace("../firmware/bsp/chip/ota.c", resolve("firmware/hardware/bsp/ota.c"))
-        .replace("../loader/ldr_core.c", resolve("firmware/loader/ldr_core.c"));
-    writeFileSync(join(tmp, "sim.c"), c);
     process.env.DEVSIM = join(tmp, "devsim");
-    execFileSync(process.env.CC || "cc", ["-O2", join(tmp, "sim.c"), "-o", process.env.DEVSIM]);
-    const {simAccess} = await fromRef("tests/simpedal.mjs");
-    const reference = join(ref, "docs/firmware/low-latency");
+    execFileSync(process.env.CC || "cc", ["-O2", "tests/devsim.c", "-o", process.env.DEVSIM]);
+    const {simAccess} = await import("./simpedal.mjs");
     const original = Buffer.alloc(0x100000, 0xff);
     function flashBytes(dir, file) {
         const img = logicalImage(readFileSync(join(dir, file)));
         const e = ufwEntries(img).find(e => e.name === "flash.bin" && e.crcOk);
         return img.slice(e.off, e.off + e.len);
     }
-    const ll = flashBytes(reference, "BlackBox_964.fwsc");
+    const ll = flashBytes(reference, rollback.file);
     original.set(ll);
     for (let i = 0xa3000; i < original.length; ++i)
         if (i < 0xe0000 || i >= 0xe5000) original[i] = (i * 7) & 255;
@@ -42,9 +41,9 @@ try {
     const pkgM2 = JSON.parse(readFileSync(join(dirM2, "manifest.json"))).packages[0];
     for (const [dir, file, id] of [
         [dirM2, pkgM2.file, "BlackBox_970"],
-        [reference, "BlackBox_964.fwsc", "BlackBox_964"],
+        [reference, rollback.file, rollback.product],
     ]) {
-        const output = join(tmp, id);
+        const output = join(tmp, file + ".nor");
         const sim = simAccess([input, "--dump", output]);
         try {
             await sim.ready;
@@ -60,5 +59,5 @@ try {
             assert(after.subarray(lo, hi).equals(original.subarray(lo, hi)));
         input = output;
     }
-    console.log("PASS: simulated 964 -> COMPUTE -> 964, identities, byte-exact app, SPL and user regions");
+    console.log("PASS: simulated install and rollback, identities, byte-exact app, SPL and user regions");
 } finally { rmSync(tmp, {recursive:true, force:true}); }

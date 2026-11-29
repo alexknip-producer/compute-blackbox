@@ -1,0 +1,11 @@
+COMPUTE firmware installer
+Source: https://github.com/alexknip-producer/compute-blackbox/tree/compute-installer
+Installer page, installer.js, pxota.js and pxpkg.js adapted from Pitschmaschine
+at fc2443d3aec6a6c734499fff5af0f26485000a82. M-UPGRADE transport and
+package code derived from OpenPocket and Felucca by Leo Kuroshita /
+Hügelton Instruments and contributors. GPL-3.0-only, see LICENSE.txt.
+
+Firmware source and component licenses: see NOTICE.md and LICENSES in
+the COMPUTE repository. Version 0.1.0 is built from tag task01-m0-m1;
+0.2.0 baseline is built from fec7b4020e1405784518de57f342a3837b52ae4d.
+IBM Plex Mono is distributed under SIL OFL 1.1. See fonts/OFL.txt.

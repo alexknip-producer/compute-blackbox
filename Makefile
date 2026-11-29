@@ -19,3 +19,8 @@ bench:
 		sh tools/build.sh $$profile $$rate-$$n; \
 		python3 tests/package.py build/bench-$$profile-$$rate-$$n; \
 	done; done; done
+
+.PHONY: installer-check
+installer-check: check
+	node tests/installer.mjs
+	node tests/recovery.mjs

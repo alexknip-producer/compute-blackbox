@@ -1,0 +1,26 @@
+/* Shared COMPUTE palette and type for the installer and editor. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/IBMPlexMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  color-scheme: light;
+  --compute-yellow: #ffcf00;
+  --compute-black: #16150d;
+  --compute-font: "IBM Plex Mono", "Lucida Console", monospace;
+  --bg: var(--compute-yellow);
+  --ink: var(--compute-black);
+  --panel: #ffde48;
+  --dim: #4b4013;
+  --line: var(--compute-black);
+  --acc: var(--compute-black);
+  --acc-ink: var(--compute-yellow);
+  --ok: #214716;
+  --err: #821a0c;
+  --warn: #713413;
+  --bar: #f1c324;
+  --code: #f5cb2d;
+}
