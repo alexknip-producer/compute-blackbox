@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from OpenPocket px_usb.h for the Black Box M-UPGRADE transport.
+#define FELUCCA_OTA 1
+#define FELUCCA_CDC 0
+#define FELUCCA_USB_PRODUCT "COMPUTE BlackBox"
+#define FELUCCA_USB_MANUFACTURER "COMPUTE"
+#define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
+static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:BlackBox_970";
+#define FELUCCA_ID_PTR ((const char *)product + 11)
+#include "fm1_timer.h"
+#include "fm1_flash.h"
+#include "usb.c"
+#include "ota.c"
+
+static int flash_ok;
+static volatile uint32_t usb_ms;
+
+void fm1_timer5_irq(void)
+{
+    static unsigned sub;
+    fm1_timer5_ack();
+    if (++sub == 5) usb_poll();
+    if (sub == 10) {
+        sub = 0;
+        ++usb_ms;
+        usb_poll();
+    }
+}
+extern void isr_timer5(void);
+
+static uint32_t ota_now_ms(void) { return usb_ms; }
+static void ota_idle(void) { fm1_wdt_feed(); }
+static int ota_erase(uint32_t off)
+{
+    uint32_t ticks;
+    return fl_erase4k(off, &ticks);
+}
+static int ota_prog(uint32_t off, const void *p, uint32_t n)
+{
+    return fl_write(off, p, n);
+}
+static int ota_fread(uint32_t off, void *p, uint32_t n)
+{
+    uint8_t *dest = p;
+    while (n) {
+        uint32_t count = n > 256 ? 256 : n;
+        uint32_t flags = irq_save();
+        int error = FL_FAR(fl_read_ram)(off, dest, count);
+        irq_restore(flags);
+        if (error) return error;
+        off += count;
+        dest += count;
+        n -= count;
+    }
+    return 0;
+}
+static void ota_show(uint32_t step, int32_t code)
+{
+    (void)code;
+    lcd_rect(0, 0, 240, 240, BLK);
+    lcd_text(8, 32, step >= 9 ? "UPDATE FAILED" : "UPDATING", step >= 9 ? RED : WHT, BLK, 2);
+    if (step < 9) lcd_text(8, 80, "KEEP POWER CONNECTED", WHT, BLK, 1);
+}
+static void ota_commit(const uint8_t *parm)
+{
+    guard.pending = 0;
+    guard.failed = 0;
+    usb_detach();
+    fm1_delay_ms(30);
+    fm1_enter_update(parm);
+}
+
+static void recovery(void)
+{
+    mute_hardware();
+    guard.pending = 0;
+    guard.failed = 0;
+    lcd_text(8, 208, "USB ROM RECOVERY", WHT, BLK, 1);
+    usb_detach();
+    fm1_delay_ms(30);
+    fm1_enter_uboot();
+}
+static void update_init(void)
+{
+    uint32_t id = FL_FAR(fl_jedec_ram)();
+    flash_ok = (id & 0xff) == 0x14;
+    if (flash_ok) ota_boot_cleanup();
+    fm1_irq_off();
+    usb_start();
+    fm1_timer5_start(isr_timer5, 2);
+}
+static void update_service(void)
+{
+    mi_r = mi_w; // M1 consumes only update SysEx. Release ordinary MIDI queue slots.
+    usb_retry(usb_ms);
+    if (usb.uboot_req) recovery();
+    ota_service();
+    if (usb.ota_req) {
+        usb.ota_req = 0;
+        if (flash_ok) {
+            mute_hardware();
+            ota_session();
+            guard.pending = 0;
+            fm1_reboot();
+        }
+    }
+}

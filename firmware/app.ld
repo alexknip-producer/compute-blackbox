@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Derived from felucca-bsp / OpenPocket app.ld.
+ * Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments */
+MEMORY {
+    XIP (rx) : ORIGIN = 0x02000120, LENGTH = 0x9D740
+    RAM (rw) : ORIGIN = 0x01C08000, LENGTH = 96K
+    RAMTEXT (rx) : ORIGIN = 0x01C5E000, LENGTH = 0x16000
+    NOINIT (rw) : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
+}
+SECTIONS {
+    .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
+    .ram_text : { _rt_start = .; *(.ram_text*) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
+    _rt_load = LOADADDR(.ram_text);
+    .data : { _data_start = .; *(.data* .sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
+    _data_load = LOADADDR(.data);
+    .bss (NOLOAD) : { _bss_start = .; *(.bss* .sbss* COMMON) . = ALIGN(4); _bss_end = .; } > RAM
+    .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
+    _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
+    _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;
+    ASSERT(_etext - ORIGIN(RAMTEXT) < 0x400000, "XIP outside pi32v2 RAM call range")
+    /DISCARD/ : { *(.comment) *(.note*) }
+}
