@@ -1,8 +1,25 @@
 # COMPUTE development state
 
+## M4 parallel guitar routing
+
+Experimental build `m4-route-02` is the installer default at 48 kHz / DMA16. Firmware source `042867e1ff8c4b0514173e73f6032169417fa219`. Package SHA-256 `f84f11b9f16fd0c73b944a2906d365e38ec35f36f778ca174530627c0320c7c8`. [Install this build](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02)
+
+A serial route uses one branch at unity. A parallel route sends the same post-gate stereo block to two serial branches. Each branch gain ranges from zero to unity in steps of 1/256. A muted branch skips its processors. An audible branch with every slot bypassed contributes dry input to the mix. When the whole route has zero active processors, it takes the existing direct path. The mixer sums both weighted samples before rounding and saturates to signed 24-bit PCM before tuner mute and Master. Both branches operate on the current block. Compensation for processors with different internal delays is future work.
+
+Preparation uses available main SRAM beyond static data and the DMA buffers. On pi32v2 each enabled instance in an audible branch needs 8 bytes for its function and state pointers. Mixing adds one 128-byte stereo block. A 16-instance serial route therefore takes 128 bytes of workspace, and a 12 + 4 parallel route takes 256 bytes. Instance DSP state and the fixed route descriptor are separate. The build has no fixed slot-count ceiling. Memory and the execution time of the actual effects determine the usable route on the pedal. The image boots empty and needs zero route workspace at startup.
+
+| Software check | Result |
+|---|---|
+| Route size and independent state | PASS. Two successive 16-frame blocks ran through 12 serial instances, 16 serial instances, and 16 split 12 + 4. Both stereo sample values and every instance counter matched. |
+| Parallel mix | PASS. Input 32 split to an offset of +12 and a gain of ×2 produced 54 at equal half weights. Both branches received the same input when the gate had already written the DMA output half. Dry mixing, muted branches, unity for odd signed samples, and saturation at both PCM rails passed. |
+| Bypass and preparation | PASS. An empty or fully bypassed route needed zero workspace and passed exact PCM at unity. Invalid gains and insufficient workspace preserved the previous route. Existing tuner, Master, serial order and bypass checks passed. |
+| Target and installer | PASS. pi32v2 image layout, loader, packaged app, CRCs and SHA-256 verified. The installer loaded the new default. Simulated installation and rollback preserved the protected flash regions. |
+
+Reproduce with `make m4-dev installer-check` and `node tests/recovery.mjs --working-baseline build/m4-route-02`. Physical installation, listening and timing for this build are **NOT RUN**. USB Audio remains deferred. The next effect is the standalone Klon Drive LLFX in M5.
+
 ## M4 serial guitar routing
 
-Experimental build `m4-chain-01` runs at 48 kHz / DMA16. Target source `5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c`. The installer selects it by default. Package SHA-256 `63ee93832d83c8ade752bcb189613d0693f62ca5c801241b5662cb5a6fef4d8a`. [Install this build](https://alexknip-producer.github.io/compute-blackbox/?version=m4-chain-01)
+Experimental build `m4-chain-01` runs at 48 kHz / DMA16. Target source `5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c`. It was the first M4 installer default. Package SHA-256 `63ee93832d83c8ade752bcb189613d0693f62ca5c801241b5662cb5a6fef4d8a`. [Install this build](https://alexknip-producer.github.io/compute-blackbox/?version=m4-chain-01)
 
 The foreground prepares up to eight serial slots before audio starts. Enabled slots keep their declared order and each callback receives its own instance state and a signed 24-bit stereo block in the DMA output half. With zero active slots the firmware goes directly to the existing output stage. The published image starts empty. Test effects live in the host fixture. Smart Gate uses its existing controls. The tuner samples RAW INPUT before the gate and fades the physical output after route selection. Master follows the fade.
 
@@ -13,7 +30,7 @@ The foreground prepares up to eight serial slots before audio starts. Enabled sl
 | Route isolation | PASS. Closing the gate before an offset processor and applying quarter-gain Master produced the expected output. Reamp and fallback skipped the chain. The tuner detected A2 on RAW INPUT while both output slots were silent after the fade. |
 | Build and install | PASS. Target layout, package CRCs and embedded app and loader bytes verified. The installer selected M4 by default and loaded the pinned package. Simulated install and rollback preserved the protected NOR regions. |
 
-Reproduce with `make m4-dev installer-check` and `node tests/recovery.mjs --working-baseline build/m4-chain-01`. Physical audio, timing and installation checks for this build are **NOT RUN** and are deferred to the combined pedal session. Parallel routes remain open in M4. Klon Drive and its parameter screen are scheduled for M5.
+Reproduce the first serial package with `make m4-dev` at the source commit above. Physical audio, timing and installation checks for this build are **NOT RUN** and are deferred to the combined pedal session. Parallel routing followed in m4-route-02. Klon Drive and its parameter screen are scheduled for M5.
 
 ## Task 03 core services
 

@@ -13,9 +13,10 @@ M3 software integration is available on `m3-development-48k`. Formal M2 and M3 p
 | `m3-core-02` and `m3-core-trace-02` | `b54329dd86cafccec8b96cad517e8dbd8fa41a98` | PARA navigation, manual or adaptive Threshold, silent tuner |
 | `m3-core-03` and `m3-core-trace-03` | `798ab74e9ab8ae29cdde18c8a09797594e005eb1` | Separate PCM and MIDI USB functions |
 | `m3-core-04` and `m3-core-trace-04` | `0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6` | Factory V21 USB name and IDs. Build with `make m3-dev m3-trace` |
-| `m4-chain-01` | `5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c` | Serial guitar chain, booting empty. Build with `make m4-dev`. |
+| `m4-chain-01` | `5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c` | Serial guitar chain, booting empty. Build with `make m4-dev` at this revision. |
+| `m4-route-02` | `042867e1ff8c4b0514173e73f6032169417fa219` | Serial and parallel routes sized for active instances. Build with `make m4-dev`. |
 
-The installer defaults to the M4 serial build. Physical checks are deferred to the combined session. [Install m4-chain-01](https://alexknip-producer.github.io/compute-blackbox/?version=m4-chain-01) · [Software results](DEVELOPMENT-STATE.md#m4-serial-guitar-routing)
+The installer defaults to the M4 parallel build. Physical checks are deferred to the combined session. [Install m4-route-02](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02) · [Software results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
 
 The owner confirmed gate/bypass, tuner A2 and zero displayed faults in the earlier trials. On the reported m3-core-03 install Windows listed both a recording and a playback device, first as Hortator and then as COMPUTE BlackBox. Discovery on that setup passed. Physical audio transfer remains NOT RUN.
 

@@ -6,9 +6,9 @@ COMPUTE is ready to use as a modular pedal when a guitarist can install an effec
 
 Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
 
-**M4 serial routing is implemented in `m4-chain-01`.** At 48 kHz / DMA16, the guitar passes from Smart Gate through the prepared chain to the tuner mute and Master. The installer build starts with the chain empty. Host tests ran two processors in both orders, bypassed individual and all slots, and exercised two instances with independent state. [M4 build and results](DEVELOPMENT-STATE.md#m4-serial-guitar-routing)
+**M4 serial and parallel routing passed host checks in `m4-route-02`.** Two branches can process the same post-gate block and mix before tuner mute and Master. The firmware sizes the execution list for its active instances. Tests exercised 16 in series and 16 split across both branches. The public build boots with an empty route. Listening and DMA headroom measurements remain open for the combined pedal session. [M4 build and results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
 
-Parallel routing and physical listening remain open for M4. M5 will load Klon Drive as a separately built LLFX and add its parameter screen and footswitch bypass. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
+M5 will load Klon Drive as a separately built LLFX and add its parameter screen and footswitch bypass. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
 
 The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
 
