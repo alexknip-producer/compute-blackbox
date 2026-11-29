@@ -49,6 +49,9 @@ try {
         const sim = simAccess([input, "--dump", output]);
         try {
             await sim.ready;
+            const dry = [];
+            assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
+            assert(dry.some(line => line.includes("package COMPUTE-0.2.2-dma-start-BlackBox.fwsc")));
             const rc = await main(["--confirm-flash", "--manifest", join(dir, "manifest.json"),
                 "--package", join(dir, file)], {access:sim.access, timing, say:console.log});
             assert.equal(rc, 0);

@@ -8,6 +8,7 @@ import { webcrypto } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Updater, IS_OTA, OUR_LOADER, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
+import { latestPublicVersion } from "../web/catalog.js";
 import { verifyPackage } from "../web/pxpkg.js";
 
 globalThis.crypto ??= webcrypto;                             // Node 18 has no global; the page's browser does
@@ -23,14 +24,14 @@ const USAGE = `usage: node tools/flash.mjs --dry-run [--package FILE] [--manifes
                    sound processing the moment it does, and install. Only a pedal whose firmware answers the MIDI
                    identity query for a moment is caught; the chip's own boot loader (WL80UBOOT) is not reachable.
   --timeout SECONDS  how long --rescue waits for the pedal (default 180); an install that has started is never cut short
-  --manifest FILE  the manifest that lists the package and its SHA-256 (default: web/firmware/0.1.0/manifest.json)`;
+  --manifest FILE  the manifest that lists the package and its SHA-256 (default: latest public COMPUTE manifest)`;
 const RECOVERY = "Recovery: reconnect and resume with the matching package and manifest. See README.md.";
 
 class Refusal extends Error {}                               // a check that came first: nothing was sent to the pedal
 const refuse = (msg) => new Refusal(msg);
 
 function parse(argv) {
-  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, manifest: resolve(ROOT, "web/firmware/0.1.0/manifest.json") };
+  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, manifest: resolve(ROOT, "web/firmware", latestPublicVersion(), "manifest.json") };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--dry-run") a.dryRun = true;

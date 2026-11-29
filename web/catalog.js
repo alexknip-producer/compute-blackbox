@@ -11,6 +11,12 @@ const manifests = new Map([
   ["bench-perf-48000-64", "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00"],
 ]);
 
+export function latestPublicVersion(versions = manifests.keys()) {
+  return Array.from(versions)
+    .filter(version => /^\d+\.\d+\.\d+$/.test(version))
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))[0];
+}
+
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) throw new Error("Could not load " + url + " — HTTP " + response.status);
