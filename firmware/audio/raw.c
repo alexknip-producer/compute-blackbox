@@ -7,6 +7,12 @@ void master_set(Master *m, unsigned position)
     if (position > 100 || m->position == position) return;
     m->position = position;
     m->clipped = 0;
+    master_ramp(m, position);
+}
+
+// Temporary silence during reconfiguration preserves the logical Master and CLIP.
+void master_ramp(Master *m, unsigned position)
+{
     m->target = gain_table[position];
     m->increment = (m->target - m->gain) / RAMP_FRAMES;
     m->remaining = RAMP_FRAMES;
@@ -37,13 +43,13 @@ static int32_t scale(int32_t word, Master *m)
     return (int32_t)(scaled / GAIN_ONE);
 }
 
-void raw_transfer(Master *m, const int32_t *rx, int32_t *tx)
+void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     if (m->remaining == 0 && m->gain == GAIN_ONE) {
-        for (unsigned i = 0; i < AUDIO_WORDS; ++i) tx[i] = pcm24(rx[i]);
+        for (unsigned i = 0; i < words; ++i) tx[i] = pcm24(rx[i]);
         return;
     }
-    for (unsigned i = 0; i < AUDIO_WORDS; i += 2) {
+    for (unsigned i = 0; i < words; i += 2) {
         if (m->remaining) {
             --m->remaining;
             m->gain = m->remaining ? m->gain + m->increment : m->target;
@@ -53,41 +59,85 @@ void raw_transfer(Master *m, const int32_t *rx, int32_t *tx)
     }
 }
 
-void dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half, int bytes,
-                  uint32_t ticks, const int32_t *active_rx, const int32_t *active_tx)
+static int32_t *silence(int32_t *half, unsigned words)
 {
-    if (!half || bytes != HALF_BYTES || half == (dir == RX ? active_rx : active_tx)) {
-        p->pending[RX] = p->pending[TX] = 0;
-        ++p->faults;
-        return;
+    for (unsigned i = 0; i < words; ++i) half[i] = 0;
+    return half;
+}
+
+static void discard(DmaPair *p)
+{
+    if (p->pending[TX]) {
+        ++p->stats->missing[RX];
+        ++p->stats->underruns;
     }
-    if (dir == RX) {
-        if (p->previous[RX] && ticks - p->received_at > HALF_TICKS + PAIR_TICKS) ++p->faults;
-        p->received_at = ticks;
+    if (p->pending[RX]) ++p->stats->missing[TX];
+    p->pending[RX] = p->pending[TX] = 0;
+}
+
+int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
+                      int bytes, uint32_t ticks, unsigned banks)
+{
+    AudioStats *s = p->stats;
+    const unsigned words = p->mode->words;
+    unsigned active[] = {banks & 1u, (banks >> 1) & 1u};
+    const unsigned free_bank = 1u - active[dir];
+    ++s->events[dir];
+    if (bytes != (int)p->mode->half_bytes ||
+        half != p->base[dir] + free_bank * words) {
+        if (half == p->base[dir] + active[dir] * words) ++s->active_reject;
+        else ++s->bad_address;
+        ++s->faults;
+        discard(p);
+        return 0;
     }
-    if (p->previous[dir] == half) ++p->faults;
+
+    unsigned period = p->mode->period_ticks;
+    if (p->previous[dir] && ticks - p->at[dir] > period + period / 2) {
+        ++s->long_interval[dir];
+        ++s->faults;
+    }
+    p->at[dir] = ticks;
+    if (p->previous[dir] == half) {
+        ++s->repeated[dir];
+        ++s->faults;
+        discard(p);
+        if (dir == TX) {
+            ++s->underruns;
+            return silence(half, words);
+        }
+        return 0;
+    }
     p->previous[dir] = half;
 
-    if (p->pending[dir] || ticks - p->since >= PAIR_TICKS) {
-        if (p->pending[RX] || p->pending[TX]) ++p->faults;
-        p->pending[RX] = p->pending[TX] = 0;
+    unsigned elapsed = ticks - p->since;
+    if (p->pending[dir] || (p->pending[1-dir] && elapsed >= period / 2)) {
+        if (elapsed >= period / 2) ++s->expired;
+        ++s->faults;
+        discard(p);
     }
-    p->pending[dir] = half;
-    int32_t *rx = p->pending[RX], *tx = p->pending[TX];
-    if (rx && tx) {
-        if (rx == active_rx || tx == active_tx) {
-            ++p->faults;
-            if (tx != active_tx)
-                for (unsigned i = 0; i < AUDIO_WORDS; ++i) tx[i] = 0;
-        } else {
-            raw_transfer(m, rx, tx);
-            ++p->transfers;
-        }
-        p->pending[RX] = p->pending[TX] = 0;
-    } else {
+    if (!p->pending[1-dir]) {
+        p->pending[dir] = half;
         p->since = ticks;
-        // A missing RX must leave silence in the free TX half.
-        if (dir == TX)
-            for (unsigned i = 0; i < AUDIO_WORDS; ++i) half[i] = 0;
+        // A TX-first callback leaves safe output if RX never arrives.
+        return dir == TX ? silence(half, words) : 0;
     }
+
+    int32_t *rx = dir == RX ? half : p->pending[RX];
+    int32_t *tx = dir == TX ? half : p->pending[TX];
+    p->pending[RX] = p->pending[TX] = 0;
+    if (rx == p->base[RX] + active[RX] * words ||
+        tx == p->base[TX] + active[TX] * words) {
+        ++s->active_reject;
+        ++s->underruns;
+        ++s->faults;
+        return dir == TX ? silence(tx, words) : 0;
+    }
+    ++s->first[1-dir];
+    if (elapsed > s->max_pair_ticks) s->max_pair_ticks = elapsed;
+    unsigned silent = !m->remaining && !m->gain;
+    raw_transfer(m, rx, tx, words);
+    if (silent) p->silent_banks |= 1u << (1u - active[TX]);
+    ++s->transfers;
+    return tx;
 }

@@ -8,9 +8,12 @@
 #include "fm1_adc.h"
 #include "libc.c"
 #include "display.h"
+#include "build_id.h"
+#include "iis.h"
 #include "audio.h"
 
 static volatile struct { uint32_t magic, pending, failed; } guard __attribute__((section(".noinit")));
+static volatile struct { uint32_t magic, starts; } boot_log __attribute__((section(".noinit")));
 #include "update.h"
 
 static void fm1_fault(const fm1_crash_t *crash)
@@ -70,9 +73,9 @@ static void run(void)
     gpio_direction_output(9, 0);
     lcd_init();
     lcd_rect(0, 0, 240, 240, BLK);
-    lcd_text(8, 12, "COMPUTE 0.1.0", WHT, BLK, 2);
+    lcd_text(8, 12, "COMPUTE 0.2.0", WHT, BLK, 2);
+    lcd_text(8, 32, BUILD_ID, WHT, BLK, 1);
     lcd_text(8, 44, "MASTER", WHT, BLK, 1);
-    lcd_text(8, 180, "44.1 kHz   DMA64   24-bit", WHT, BLK, 1);
     lcd_text(8, 208, "HOLD HOME 2s: USB RECOVERY", WHT, BLK, 1);
     unsigned home = 1u << 1;
     FM1_PR(FM1_PA, FM1_DIR) |= home | (1u << 10);
@@ -83,8 +86,19 @@ static void run(void)
     FM1_PR(FM1_PA, FM1_PD) &= ~(1u << 10);
 
     update_init();
-    int configured = configure_audio();
     fm1_irq_enable_all();
+    unsigned request = BASELINE;
+#if COMPUTE_BENCH
+    request = BOOT_MODE;
+    unsigned home_down = 0;
+    activate_audio(request);
+#else
+    // Original baseline remains the startup route until qualification exists.
+    if (activate_workload(&raw_work) < 0) activate_audio(BASELINE);
+    if (active_mode >= 0) request = (unsigned)active_mode;
+#endif
+    uint32_t started = usb_ms;
+    int shown_mode = -2;
     unsigned position = 0, shown = 101, shown_clip = 2, last_status = 4;
     uint32_t previous_sample = 0, home_since = 0, last_block = 0, last_progress = 0;
     int filtered = -1, audible = 0, seen_audio = 0;
@@ -93,8 +107,27 @@ static void run(void)
         fm1_wdt_feed();
         update_service();
         uint32_t now = usb_ms;
-        if (FM1_PR(FM1_PA, FM1_IN) & home) home_since = now;
-        else if (now - home_since >= 2000) recovery();
+        if (FM1_PR(FM1_PA, FM1_IN) & home) {
+#if COMPUTE_BENCH
+            if (home_down && now - home_since >= 80 && now - home_since <= 800) {
+                request = (request + 1) % MODE_COUNT;
+                if ((int)request != active_mode) {
+                    activate_audio(request);
+                    started = now = usb_ms;
+                    audible = seen_audio = 0;
+                    last_block = 0;
+                    shown_mode = -2;
+                }
+            }
+            home_down = 0;
+#endif
+            home_since = now;
+        } else {
+#if COMPUTE_BENCH
+            home_down = 1;
+#endif
+            if (now - home_since >= 2000) recovery();
+        }
         if (now - previous_sample < 10) continue;
         previous_sample = now;
         (void)fm1_adc_read(2);
@@ -107,24 +140,46 @@ static void run(void)
         // Foreground and ALNK run on the same core. No old block can publish
         // a clip between the new target and the clear or after this transaction.
         fm1_irq_off();
-        uint32_t blocks = dma.transfers;
-        uint32_t faults = dma.faults;
-        if (audible || !configured) master_set(&master, position);
+        int configured = active_mode >= 0;
+        AudioStats *s = configured ? dma.stats : &stats[request];
+        uint32_t blocks = s->transfers, faults = s->faults;
+        if (audible) master_set(&master, position);
+        else if (master.position != position) {
+            master.position = position;
+            master.clipped = 0;
+        }
         unsigned clipped = master.clipped;
         fm1_irq_on();
-        if (blocks != last_block) {
+        int progressed = blocks != last_block;
+        if (progressed) {
             seen_audio = 1;
             last_progress = now;
             last_block = blocks;
         }
         int healthy = configured && seen_audio && now - last_progress < 40;
-        if (audible && !healthy) {
-            mute_hardware();
+        if (configured && !healthy && now - started >= 40) {
+            ++s->stalls;
+            stop_audio();
             configured = audible = 0;
         }
-        if (!audible && healthy && now >= 30 && filtered >= 0) {
-            gpio_direction_output(9, 1); // TX has played silence. Next target ramps up.
+        if (!audible && healthy && progressed && now - started >= 30 && filtered >= 0) {
+            fm1_irq_off();
+            master_ramp(&master, position); // restore gain even when the knob stayed put
+            gpio_direction_output(9, 1);
+            fm1_irq_on();
             audible = 1;
+        }
+        if (active_mode != shown_mode) {
+            char line[32] = "DMA";
+            lcd_rect(8, 180, 224, 24, BLK);
+            if (configured) {
+                char *end = number(line + 3, dma.mode->frames);
+                *end++ = ' ';
+                number(end, dma.mode->rate);
+                lcd_text(8, 180, line, WHT, BLK, 1);
+            }
+            if (fallback_count) lcd_text(8, 192, "FALLBACK ATTEMPTED", YEL, BLK, 1);
+            shown_mode = active_mode;
         }
         unsigned status = !healthy ? 0 : faults ? 1 : 2;
         if (status != last_status) {
@@ -156,7 +211,13 @@ void fm1_cstart(void)
 {
     extern uint32_t _rt_load[], _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
     uint32_t *dest, *src;
+    fm1_cpu1_stop();
     fm1_time_init();
+    if (boot_log.magic != 0x4d324254) {
+        boot_log.starts = 0;
+        boot_log.magic = 0x4d324254;
+    }
+    ++boot_log.starts;
     fm1_p33_write(0x94u, 0); // Disable stock long-press reset.
     fm1_wdt_arm(0x0d);
     if (guard.magic != 0x43505531 || guard.pending > 1 || guard.failed > 1) {

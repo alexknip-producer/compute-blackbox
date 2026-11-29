@@ -1,11 +1,21 @@
-.PHONY: all firmware test check
+.PHONY: all firmware test check bench
 all: firmware test
 firmware:
 	sh tools/build.sh
 test:
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
 	build/host/audio
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+	build/host/activation
+	python3 tests/test_m2_clocks.py
+	python3 tests/test_m2_digital.py
 check: firmware test
 	python3 tests/package.py
+
+bench:
+	set -e; for profile in perf trace; do for rate in 44100 48000; do for n in 64 32 16; do \
+		sh tools/build.sh $$profile $$rate-$$n; \
+		python3 tests/package.py build/bench-$$profile-$$rate-$$n; \
+	done; done; done

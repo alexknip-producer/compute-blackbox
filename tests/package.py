@@ -4,11 +4,15 @@ from hashlib import sha256
 from pathlib import Path
 import json
 import struct
+import sys
 
-out = Path("build")
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build")
+build_id = "baseline" if out.name == "build" else out.name
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
-assert manifest["label"] == "COMPUTE 0.1.0" and entry["model"] == "BlackBox"
+assert manifest["label"] == f"COMPUTE 0.2.0 {build_id}" and entry["model"] == "BlackBox"
+assert entry["file"] == f"COMPUTE-0.2.0-{build_id}-BlackBox.fwsc"
+assert manifest["version"] == 70
 raw = (out / entry["file"]).read_bytes()
 assert len(raw) == entry["size"] and sha256(raw).hexdigest() == entry["sha256"]
 markers = raw[47:960:48]
@@ -43,8 +47,8 @@ for i in range(count):
 assert payloads[100, b"ota.bin"] == (out / "ota.bin").read_bytes()
 flash = payloads[0, b"flash.bin"]
 assert len(flash) == 0xa3000
-app = (out / "COMPUTE-0.1.0.bin").read_bytes()
-assert b"COMPUTE 0.1.0" in app and b"OP-PRODUCT:" + product in app
+app = (out / "COMPUTE-0.2.0.bin").read_bytes()
+assert b"COMPUTE 0.2.0" in app and build_id.encode() + b"\0" in app and b"OP-PRODUCT:" + product in app
 area = flash[0x4000:]
 plain = b"".join(decode(area[i:i+32], 0x980f ^ (i >> 2)) for i in range(0, len(area), 32))
 assert plain[0x120:0x120+len(app)] == app

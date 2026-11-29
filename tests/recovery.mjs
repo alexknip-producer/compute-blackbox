@@ -38,8 +38,10 @@ try {
     writeFileSync(input, original);
     const timing = {afterUpgrade:50, afterStep1:50, loaderWait:5000, step1Idle:3000,
         step2Idle:5000, afterWrite:50, backWait:5000, perRequest:0, poll:50};
+    const dirM2 = resolve(process.argv[3] || "build");
+    const pkgM2 = JSON.parse(readFileSync(join(dirM2, "manifest.json"))).packages[0];
     for (const [dir, file, id] of [
-        [resolve("build"), "COMPUTE-0.1.0-BlackBox.fwsc", "BlackBox_970"],
+        [dirM2, pkgM2.file, "BlackBox_970"],
         [reference, "BlackBox_964.fwsc", "BlackBox_964"],
     ]) {
         const output = join(tmp, id);

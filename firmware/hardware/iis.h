@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 int gpio_direction_output(uint32_t g, int v);
-struct iis_platform_data {
-    uint8_t channel_in, channel_out, port_sel, data_width, mclk_output, slave_mode,
-            update_edge, f32e, keep_alive, sel, width_16_to_24;
-    uint16_t dump_points_num, sr_points;
-};
-int  iis_open(struct iis_platform_data *pd, uint8_t index);
-int  iis_set_sample_rate(int sample_rate, uint8_t index);
-void iis_channel_on(uint8_t channel, uint8_t index);
-void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index);
-void iis_set_dec_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index);
-void iis_irq_handler(uint8_t index);
-#define IIS_PORTA 0
+#include "iis_driver.h"
 
 /* ===================== functions provided to the vendor I2S driver ===================== */
 const uint8_t log_tag_const_d_AUDIO_IIS = 0, log_tag_const_e_AUDIO_IIS = 0, log_tag_const_i_AUDIO_IIS = 0;
@@ -22,19 +11,8 @@ void *os_current_task_rom(void) { return 0; }
 void cpu_assert_debug(void) { }
 void P33_SYSTEM_RESET(void) { gpio_direction_output(9, 0); fm1_reboot(); }
 
-// iis_open makes a single initialization-time allocation for both DMA rings.
-static uint8_t jl_heap[32u * AUDIO_FRAMES] __attribute__((aligned(8)));
-static int heap_in_use;
-void *malloc(unsigned n)
-{
-    if (!n || n > sizeof jl_heap || heap_in_use) return 0;
-    heap_in_use = 1;
-    return jl_heap;
-}
-void free(void *p)
-{
-    if (p == jl_heap) heap_in_use = 0;
-}
+void *malloc(unsigned n) { return dma_alloc(n); }
+void free(void *p) { dma_free(p); }
 
 static volatile uint32_t *jl_preg(uint32_t gpio, uint32_t off)
 {
@@ -55,3 +33,19 @@ int gpio_set_die(uint32_t g, int on)         { jl_rmw(g, 0x0C, on); return 0; }
 int gpio_set_pull_up(uint32_t g, int on)     { jl_rmw(g, 0x10, on); return 0; }
 int gpio_set_pull_down(uint32_t g, int on)   { jl_rmw(g, 0x14, on); return 0; }
 
+
+static unsigned alnk_banks(void)
+{
+    unsigned con = *(volatile uint16_t *)0x12e00u;
+    return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);
+}
+
+static int alnk_geometry(const AudioMode *mode)
+{
+    return heap_bytes == 4 * mode->half_bytes &&
+        *(volatile uint32_t *)0x12e10u == (uintptr_t)jl_heap &&
+        *(volatile uint32_t *)0x12e14u == (uintptr_t)(jl_heap + 2 * mode->words) &&
+        *(volatile uint16_t *)0x12e20u == mode->words;
+}
+
+static void dma_sync(void) { __asm__ volatile("csync" ::: "memory"); }

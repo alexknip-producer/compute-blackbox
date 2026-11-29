@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Drive the foreground, callback adapter and allocator used by the target with
+// a two-channel SDK/register model. Simulated ticks only drive event ordering.
+#include "raw.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "../firmware/hardware/iis_driver.h"
+
+enum { FM1_IRQ_ALNK0 = 11, FM1_TICKS_PER_US = 24 };
+static unsigned masked = 1, irqs = 1, amp, open_driver, running, banks;
+static unsigned opens, closes, silence_checks, enable_checks;
+static int fail_rate, fail_open, corrupt_geometry, no_events, reclaim;
+static uint32_t clock_ticks = UINT32_MAX - 2000, next_event;
+static unsigned period, require_drained;
+static const struct iis_platform_data *settings;
+static void (*rx)(void *, uint8_t *, int, uint8_t);
+static void (*tx)(void *, uint8_t *, int, uint8_t);
+void isr_alnk0(void) {}
+static void fm1_irq_off(void) { irqs = 0; }
+static void fm1_irq_on(void) { irqs = 1; }
+static void fm1_irq_mask(unsigned n) { assert(n == FM1_IRQ_ALNK0); masked = 1; }
+static void fm1_irq_attach(unsigned n, void (*handler)(void), unsigned prio)
+{
+    assert(!irqs && n == FM1_IRQ_ALNK0 && prio == 3 && handler == isr_alnk0);
+    masked = 0;
+}
+static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp = high; return 0; }
+static unsigned alnk_banks(void) { return banks; }
+static void dma_sync(void) { if (reclaim) banks ^= 2; }
+static int alnk_geometry(const AudioMode *mode)
+{
+    if (corrupt_geometry) { --corrupt_geometry; return 0; }
+    return heap_bytes == 4 * mode->half_bytes && settings->sr_points == mode->words;
+}
+static uint32_t fm1_ticks(void);
+#include "../firmware/hardware/audio.h"
+
+void iis_set_enc_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
+{
+    assert(!index && !priv);
+    rx = cb;
+}
+void iis_set_dec_data_handler(void *priv, void (*cb)(void *, uint8_t *, int, uint8_t), uint8_t index)
+{
+    assert(!index && !priv);
+    tx = cb;
+}
+int iis_open(struct iis_platform_data *pins, uint8_t index)
+{
+    assert(!amp && masked && !index && !heap_bytes && !open_driver);
+    if (fail_open) { --fail_open; return -1; }
+    assert(pins->channel_in == 2 && pins->channel_out == 1 && pins->data_width == 3);
+    assert(pins->sr_points == 32 || pins->sr_points == 64 || pins->sr_points == 128);
+    settings = pins;
+    unsigned bytes = 16 * pins->sr_points;
+    assert(!dma_alloc(bytes - 1));
+    assert(dma_alloc(bytes) == jl_heap && !dma_alloc(bytes));
+    for (unsigned i = 0; i < bytes / 4; ++i) assert(jl_heap[i] == 0);
+    open_driver = 1;
+    ++opens;
+    return 0;
+}
+int iis_set_sample_rate(int rate, uint8_t index)
+{
+    assert(!index && open_driver);
+    if (fail_rate) { --fail_rate; return -1; }
+    assert(rate == 44100 || rate == 48000);
+    period = 24000000u * (settings->sr_points / 2) / rate;
+    return 0;
+}
+void iis_channel_on(uint8_t mask, uint8_t index)
+{
+    assert(!index && mask == 3 && open_driver && !running && !amp);
+    assert(!dma.pending[RX] && !dma.pending[TX] && !dma.previous[RX] && !dma.previous[TX]);
+    ++enable_checks;
+    running = 1;
+    banks = 0;
+    next_event = clock_ticks + period;
+}
+void iis_channel_off(uint8_t mask, uint8_t index)
+{
+    assert(!index && mask == 3 && masked && !amp && open_driver);
+    if (require_drained) {
+        assert(dma.silent_banks == 3);
+        for (unsigned i = 0; i < 2u * settings->sr_points; ++i) assert(jl_heap[i] == 0);
+    }
+    running = 0;
+}
+void iis_close(uint8_t index)
+{
+    assert(!index && !running && open_driver && masked);
+    memset(jl_heap, 0x5d, heap_bytes); // stale bytes must never survive reuse
+    dma_free(jl_heap);
+    open_driver = 0;
+    ++closes;
+}
+void iis_irq_handler(uint8_t index)
+{
+    assert(!index && running && !masked);
+    banks ^= 3;
+    unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
+    uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
+    for (unsigned i = 0; i < n; ++i)
+        jl_heap[2*n + offset + i] = (i & 1) ? -200000 : 200000;
+    if (banks) tx(0, out, n*4, 0);
+    rx(0, in, n*4, 1);
+    if (!banks) tx(0, out, n*4, 0);
+}
+static uint32_t fm1_ticks(void)
+{
+    clock_ticks += 40;
+    if (running && !masked && irqs && !no_events && (int32_t)(clock_ticks-next_event) >= 0) {
+        next_event += period;
+        fm1_irq_off();
+        fm1_alnk0_irq();
+        fm1_irq_on();
+        if (dma.silent_banks == 3 && !master.gain && !master.remaining) ++silence_checks;
+    }
+    return clock_ticks;
+}
+
+static void test_selection(void)
+{
+    assert(select_mode(&raw_work) == -1);
+    Workload w = {.compatible = (1u << MODE_COUNT) - 1};
+    for (unsigned i = 0; i < MODE_COUNT; ++i) {
+        w.shortest_ticks[i] = modes[i].period_ticks - 10;
+        w.worst_ticks[i] = w.shortest_ticks[i] * 7 / 10;
+    }
+    assert(select_mode(&w) == 5);
+    ++w.worst_ticks[5];
+    assert(select_mode(&w) == 2);
+    w.compatible = (1u << 3) | (1u << 4) | (1u << 5);
+    assert(select_mode(&w) == 4);
+    w.shortest_ticks[4] = 0;
+    assert(select_mode(&w) == 3);
+    w.worst_ticks[3] = 0;
+    assert(select_mode(&w) < 0);
+}
+
+int main(void)
+{
+    test_selection();
+    master.position = 75;
+    master.clipped = 1;
+    require_drained = 1;
+    for (unsigned i = 0; i < 120; ++i) {
+        int id = i % MODE_COUNT;
+        unsigned before = silence_checks;
+        assert(activate_audio(id) && active_mode == id && !amp);
+        assert(activate_audio(id) && silence_checks > before);
+        assert(master.position == 75 && master.clipped && dma.silent_banks == 3);
+        // Start the old epoch with a hot gain and an unmatched callback.
+        master_ramp(&master, master.position);
+        amp = 1;
+        for (unsigned j = 0; j < 12 * period / 40; ++j) fm1_ticks();
+        assert(master.gain > GAIN_ONE && jl_heap[0] > 200000 && jl_heap[modes[id].words] > 200000);
+        dma.pending[RX] = dma.base[RX];
+    }
+    assert(!activate_audio(MODE_COUNT) && active_mode == 5);
+    require_drained = 0;
+    fail_rate = 1;
+    assert(!activate_audio(1) && active_mode == BASELINE && !amp && fallback_count == 1);
+    corrupt_geometry = 1;
+    stop_audio(); // next open reports a corrupt ADR/LEN
+    assert(!activate_audio(2) && active_mode == BASELINE && !amp);
+    fail_open = 2;
+    assert(!activate_audio(3) && active_mode < 0 && !running && masked && !amp);
+    Workload baseline = {.compatible = 1, .shortest_ticks = {34829}, .worst_ticks = {12000}};
+    assert(activate_workload(&baseline) == 1 && active_mode == BASELINE);
+    unsigned start_count = opens;
+    assert(activate_workload(&raw_work) == -1 && active_mode == BASELINE && opens == start_count);
+    no_events = 1;
+    uint32_t begin = clock_ticks;
+    assert(!activate_audio(1) && active_mode < 0 && masked);
+    assert(clock_ticks - begin < 25000u * FM1_TICKS_PER_US);
+    assert(stats[BASELINE].drain_timeouts == 1);
+    assert(!dma.pending[RX] && !dma.pending[TX]);
+    no_events = 0;
+    assert(activate_audio(2));
+    reclaim = 1;
+    banks ^= 3;
+    unsigned free_tx = 1 - ((banks >> 1) & 1u);
+    fm1_irq_off();
+    transmit(0, (uint8_t *)(jl_heap + free_tx * modes[2].words), modes[2].half_bytes, 0);
+    fm1_irq_on();
+    assert(stats[2].reclaimed == 1);
+    stop_audio();
+    assert(!heap_bytes && opens == closes && enable_checks >= 120);
+    puts("PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics");
+}

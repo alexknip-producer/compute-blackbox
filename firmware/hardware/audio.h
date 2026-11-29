@@ -1,16 +1,59 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "iis.h"
-
+// ALNK0 is owned by CPU0. Foreground enters with global IRQs enabled.
 static DmaPair dma;
 static Master master;
+static AudioStats stats[MODE_COUNT];
+static int active_mode = -1;
+static volatile unsigned fallback_count;
+static const Workload raw_work = { .compatible = (1u << MODE_COUNT) - 1 }; // no qualified rows
+extern void isr_alnk0(void);
+
+#if COMPUTE_TRACE
+// Circular trace in SRAM, read at the end of a trial using the ELF symbols.
+static volatile struct {
+    uint32_t ticks, mode, dir, banks, banks_after, faults;
+} trace[64];
+static volatile uint32_t trace_count;
+#endif
+
 static void callback(Direction dir, uint8_t *data, int len)
 {
-    uint16_t banks = *(volatile uint16_t *)0x12e00u;
-    uintptr_t tx = *(volatile uint32_t *)0x12e10u;
-    uintptr_t rx = *(volatile uint32_t *)0x12e14u;
-    dma_callback(&dma, &master, dir, (int32_t *)data, len, fm1_ticks(),
-                 (int32_t *)(rx + ((banks >> 13) & 1u) * HALF_BYTES),
-                 (int32_t *)(tx + ((banks >> 12) & 1u) * HALF_BYTES));
+    unsigned banks = alnk_banks();
+    uint32_t now = fm1_ticks();
+    AudioStats *s = dma.stats;
+    if (!alnk_geometry(dma.mode)) {
+        ++s->bad_address;
+        ++s->faults;
+        dma.pending[RX] = dma.pending[TX] = 0;
+        return;
+    }
+    unsigned completed = s->transfers;
+    int32_t *written = dma_callback(&dma, &master, dir, (int32_t *)data, len, now, banks);
+    dma_sync();
+    unsigned after = alnk_banks();
+    if (completed != s->transfers) {
+        // Includes time waiting for the second callback across separate IRQs.
+        unsigned service = fm1_ticks() - dma.since;
+        if (service > s->max_service_ticks) s->max_service_ticks = service;
+        if (service >= dma.mode->period_ticks) {
+            ++s->service_overruns;
+            ++s->faults;
+        }
+    }
+    if (written && written == dma.base[TX] + ((after >> 1) & 1u) * dma.mode->words) {
+        ++s->reclaimed; // ownership changed by the post-write sample
+        ++s->faults;
+    }
+#if COMPUTE_TRACE
+    unsigned slot = trace_count % 64;
+    trace[slot].ticks = now;
+    trace[slot].mode = active_mode;
+    trace[slot].dir = dir;
+    trace[slot].banks = banks;
+    trace[slot].banks_after = after;
+    trace[slot].faults = s->faults;
+    ++trace_count;
+#endif
 }
 
 static void receive(void *priv, uint8_t *data, int len, uint8_t channel)
@@ -25,33 +68,124 @@ static void transmit(void *priv, uint8_t *data, int len, uint8_t channel)
     if (channel == 0) callback(TX, data, len);
 }
 
-extern void isr_alnk0(void);
-static volatile uint32_t max_irq_ticks;
 void fm1_alnk0_irq(void)
 {
+#if COMPUTE_TRACE
+    PC_OUT &= ~PC7; // button-light enable, visible alongside LRCK on the analyzer
+#endif
     uint32_t begin = fm1_ticks();
     iis_irq_handler(0);
     uint32_t elapsed = fm1_ticks() - begin;
-    if (elapsed > max_irq_ticks) max_irq_ticks = elapsed;
-    if (elapsed >= HALF_TICKS) ++dma.faults;
-}
-
-static int configure_audio(void)
-{
-    static struct iis_platform_data pins = {
-        .channel_in = 2, .channel_out = 1, .port_sel = IIS_PORTA,
-        .data_width = 3, .mclk_output = 1, .sr_points = 2 * AUDIO_FRAMES,
-    };
-    iis_set_enc_data_handler(0, receive, 0);
-    iis_set_dec_data_handler(0, transmit, 0);
-    if (iis_open(&pins, 0) || iis_set_sample_rate(AUDIO_RATE, 0)) return 0;
-    iis_channel_on(3, 0);
-    fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
-    return 1;
+    AudioStats *s = dma.stats;
+    if (elapsed > s->max_irq_ticks) s->max_irq_ticks = elapsed;
+    if (elapsed >= dma.mode->period_ticks) {
+        ++s->overruns;
+        ++s->faults;
+    }
+#if COMPUTE_TRACE
+    PC_OUT |= PC7;
+#endif
 }
 
 static void mute_hardware(void)
 {
     gpio_direction_output(9, 0);
     fm1_irq_mask(FM1_IRQ_ALNK0);
+}
+
+static void stop_audio(void)
+{
+    mute_hardware();
+    if (active_mode >= 0) {
+        iis_channel_off(3, 0); // close refuses a running driver
+        iis_close(0);
+    }
+    dma = (DmaPair){0};
+    active_mode = -1;
+}
+
+// Both banks must have received a complete silent block, followed by another
+// transfer to drain the serializer. Bound the wait with the independent TIMER4.
+static int wait_silent(void)
+{
+    uint32_t start = fm1_ticks(), after_both = 0;
+    int draining = 0;
+    do {
+        fm1_irq_off();
+        unsigned mask = dma.silent_banks;
+        uint32_t transfers = dma.stats->transfers;
+        fm1_irq_on();
+        if (draining && after_both != transfers) return 1;
+        if (!draining && mask == 3) {
+            draining = 1;
+            after_both = transfers;
+        }
+    } while (fm1_ticks() - start < 12000u * FM1_TICKS_PER_US);
+    return 0;
+}
+
+static int start_audio(unsigned id)
+{
+    static struct iis_platform_data pins = {
+        .channel_in = 2, .channel_out = 1, .port_sel = IIS_PORTA,
+        .data_width = 3, .mclk_output = 1,
+    };
+    const AudioMode *mode = &modes[id];
+    AudioStats *s = &stats[id];
+    uint32_t faults = s->faults;
+    ++s->starts;
+    pins.sr_points = mode->words;
+    requested_bytes = 4 * mode->half_bytes;
+    iis_set_enc_data_handler(0, receive, 0);
+    iis_set_dec_data_handler(0, transmit, 0);
+    if (!iis_open(&pins, 0)) {
+        active_mode = id;
+        if (alnk_geometry(mode) && !iis_set_sample_rate(mode->rate, 0)) {
+            // malloc already zeroed both rings; channel_on also clears each
+            // complete ring before setting its channel-enable bit.
+            dma = (DmaPair){ .mode = mode, .stats = s,
+                             .base = {jl_heap + 2 * mode->words, jl_heap} };
+            master.gain = master.target = master.increment = master.remaining = 0;
+            iis_channel_on(3, 0);
+            fm1_irq_off();
+            fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
+            fm1_irq_on();
+            if (wait_silent() && s->faults == faults) return 1;
+        }
+    }
+    ++s->start_failures;
+    stop_audio();
+    return 0;
+}
+
+// Cold boot and explicit activations only. On failure revert to the original
+// RAW THRU workload at its baseline rate, leaving the requested workload rejected.
+static int activate_audio(unsigned requested)
+{
+    if (requested >= MODE_COUNT) return 0;
+    if (active_mode == (int)requested) return 1;
+    int drained = 1;
+    if (active_mode >= 0) {
+        fm1_irq_off();
+        master_ramp(&master, 0);
+        dma.silent_banks = 0;
+        fm1_irq_on();
+        drained = wait_silent();
+        if (!drained) ++dma.stats->drain_timeouts;
+    }
+    stop_audio();
+    if (drained && start_audio(requested)) return 1;
+    if (requested != BASELINE || !drained) {
+        ++fallback_count;
+        start_audio(BASELINE);
+    }
+    return 0;
+}
+
+// Returns -1 for an incompatible/unqualified workload without touching the
+// current stream, 0 after a failed activation, and 1 on successful activation.
+static int activate_workload(const Workload *work)
+{
+    int selected = select_mode(work);
+    return selected < 0 ? -1 : activate_audio((unsigned)selected);
 }

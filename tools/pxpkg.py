@@ -216,7 +216,7 @@ def with_product(app, product):
     return bytes(a)
 
 
-def build(app, ota, outdir, version, sdk, flat=None, label=None):
+def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0"):
     outdir.mkdir(parents=True, exist_ok=True)
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
@@ -225,11 +225,11 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None):
     for model in MODELS:
         product = f"{model}_{900 + version}"
         pkg = ufw(flash_image(with_product(app, product), files), ota, product)
-        name = f"COMPUTE-0.1.0-{model}.fwsc"
-        (outdir / name).write_bytes(pkg)
-        man["packages"].append({"model": model, "product": product, "file": name, "size": len(pkg),
+        filename = f"{name}-{model}.fwsc"
+        (outdir / filename).write_bytes(pkg)
+        man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
                                 "sha256": hashlib.sha256(pkg).hexdigest()})
-        print(f"package {outdir / name}: {len(pkg)} B, identity {product}")
+        print(f"package {outdir / filename}: {len(pkg)} B, identity {product}")
     (outdir / "manifest.json").write_text(json.dumps(man, indent=2) + "\n")
     return man
 
@@ -240,13 +240,14 @@ def main():
     ap.add_argument("ota", type=Path)
     ap.add_argument("outdir", type=Path)
     ap.add_argument("--version", type=int, required=True, help="OpenPocket version number (24 -> PocketX_924)")
+    ap.add_argument("--name", default="COMPUTE-0.1.0", help="package filename prefix")
     ap.add_argument("--label", help="display version for the installer")
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
     a = ap.parse_args()
     if not 1 <= a.version <= 99:
         raise SystemExit("pxpkg: --version 1..99")
-    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label)
+    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label, a.name)
 
 
 if __name__ == "__main__":

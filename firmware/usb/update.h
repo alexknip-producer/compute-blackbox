@@ -16,8 +16,16 @@ static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-P
 static int flash_ok;
 static volatile uint32_t usb_ms;
 
+#if COMPUTE_TRACE
+static volatile uint32_t usb_irq_count, usb_irq_max;
+static volatile uint64_t usb_irq_ticks;
+#endif
+
 void fm1_timer5_irq(void)
 {
+#if COMPUTE_TRACE
+    uint32_t begin = fm1_ticks();
+#endif
     static unsigned sub;
     fm1_timer5_ack();
     if (++sub == 5) usb_poll();
@@ -26,6 +34,12 @@ void fm1_timer5_irq(void)
         ++usb_ms;
         usb_poll();
     }
+#if COMPUTE_TRACE
+    uint32_t elapsed = fm1_ticks() - begin;
+    ++usb_irq_count;
+    usb_irq_ticks += elapsed;
+    if (elapsed > usb_irq_max) usb_irq_max = elapsed;
+#endif
 }
 extern void isr_timer5(void);
 
