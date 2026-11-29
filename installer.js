@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js";
+import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js?v=port-identity-01";
 import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m5-kentaur-01";
 
+import { upload } from "./llfx.js";
+import { sha256hex } from "./pxpkg.js";
+
+const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -35,6 +39,8 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
+  $("load-effect").disabled = writing || probing || id?.text !== "BlackBox_970";
+  for (const control of ["effect-slot", "effect-route", "effect-file"]) $(control).disabled = writing;
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
@@ -69,6 +75,7 @@ async function loadManifest() {
 async function connect() {
   if (probing || writing) return;
   probing = true;
+  $("effect-status").textContent = "";
   device = null;
   render();
   $("state").textContent = "Searching…";
@@ -80,6 +87,7 @@ async function connect() {
         if (writing || probing) return;
         if (event.port.state === "disconnected") {
           device = null;
+          $("effect-status").textContent = "";
           $("state").textContent = "Check USB connection";
           render();
         }
@@ -93,6 +101,51 @@ async function connect() {
     $("msg").textContent = error.message;
   } finally {
     probing = false;
+    render();
+  }
+}
+async function loadEffect() {
+  if (writing || probing || device?.id.text !== "BlackBox_970") return;
+  const selected = device;
+  const file = $("effect-file").files[0];
+  const slot = Number($("effect-slot").value);
+  const parallel = $("effect-route").value === "parallel";
+  const status = $("effect-status");
+  let dev;
+  writing = true;
+  render();
+  try {
+    let bytes;
+    if (file) {
+      if (file.size < 68 || file.size > 4096) throw new Error("M5 accepts LLFX files from 68 to 4096 bytes.");
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      status.textContent = "Checking KENTAUR.llfx…";
+      const response = await fetch($("bundled-effect").href);
+      if (!response.ok) throw new Error("Could not download KENTAUR.llfx.");
+      bytes = new Uint8Array(await response.arrayBuffer());
+      if (await sha256hex(bytes) !== kentaurDigest) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
+    }
+    status.textContent = "Connecting to the pedal…";
+    dev = await updater.find(id => id.text === selected.id.text);
+    if (!dev || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
+      device = null;
+      $("state").textContent = "Check USB connection";
+      throw new Error("Reconnect the selected pedal.");
+    }
+    status.textContent = "Loading into slot " + slot + "…";
+    await upload(dev.link, bytes, slot, parallel);
+    status.textContent = (file?.name || "KENTAUR.llfx") + " loaded in slot " + slot + ".";
+  } catch (error) {
+    status.textContent = "Load stopped. " + error.message;
+  } finally {
+    if (dev?.link.lost) {
+      device = null;
+      $("state").textContent = "Check USB connection";
+    }
+    dev?.link.close();
+    log(status.textContent);
+    writing = false;
     render();
   }
 }
@@ -129,6 +182,7 @@ async function install(resume) {
 }
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
+$("load-effect").onclick = loadEffect;
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
