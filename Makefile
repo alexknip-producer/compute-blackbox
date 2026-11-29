@@ -13,8 +13,11 @@ test:
 	build/host/tuner
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
 	build/host/activation
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c tests/activation.c -o build/host/m3-activation
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/usb -DCOMPUTE_M3=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/activation.c -o build/host/m3-activation
 	build/host/m3-activation
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/usb/asrc.c tests/usb.c -lm -o build/host/m3-usb
+	build/host/m3-usb
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
 	build/host/lcd
 	python3 tests/test_m2_clocks.py
@@ -24,7 +27,12 @@ check: firmware test
 
 m3-dev:
 	sh tools/build.sh m3
-	python3 tests/package.py build/m3-tuner-01
+	python3 tests/package.py build/m3-core-01
+
+.PHONY: m3-trace
+m3-trace:
+	sh tools/build.sh m3-trace
+	python3 tests/package.py build/m3-core-trace-01
 
 bench:
 	set -e; for profile in perf trace; do for rate in 44100 48000; do for n in 64 32 16; do \

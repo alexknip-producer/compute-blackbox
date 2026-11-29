@@ -2,20 +2,20 @@
 #include "raw.h"
 #include "tuner.h"
 
-// Experimental 48 kHz / DMA16. Average eight RAW INPUT samples for one
-// 6 kHz analysis sample. Select the stronger stereo slot before decimation.
+// Experimental 48 kHz / DMA16. Average four RAW INPUT samples for one
+// 12 kHz analysis sample. Select the stronger stereo slot before decimation.
 void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames)
 {
     unsigned n = t->count;
     if (n == TUNE_WINDOW) return;
-    for (unsigned i = 0; i + 8 <= frames && n < TUNE_WINDOW; i += 8) {
+    for (unsigned i = 0; i + 4 <= frames && n < TUNE_WINDOW; i += 4) {
         int32_t l = 0, r = 0;
-        for (unsigned j = i; j < i + 8; ++j) {
+        for (unsigned j = i; j < i + 4; ++j) {
             l += pcm24(rx[2*j]);
             r += pcm24(rx[2*j+1]);
         }
         int32_t v = (l < 0 ? -l : l) >= (r < 0 ? -r : r) ? l : r;
-        t->window[n++] = v / 2048;
+        t->window[n++] = v / 1024;
     }
     __asm__ volatile("" ::: "memory");
     t->count = n;
@@ -35,6 +35,13 @@ static void set_pitch(Tuner *t, float hz)
     t->cents = (int)(cents + (cents < 0 ? -.5f : .5f));
 }
 
+// Fractional offset of a local minimum, bounded to half a sample.
+static float interpolate(float left, float mid, float right)
+{
+    float curve = left + right - 2.f * mid;
+    return curve > 0.f ? .5f * (left - right) / curve : 0.f;
+}
+
 // One YIN difference lag per foreground call keeps the panel and updater responsive.
 int tuner_service(Tuner *t)
 {
@@ -47,11 +54,27 @@ int tuner_service(Tuner *t)
     }
     t->sum += difference;
     float value = t->sum > 0.f ? difference * lag / t->sum : 1.f;
-    if (lag > 4 && t->previous_score < .15f && difference >= t->previous &&
+    unsigned minimum = t->before >= t->previous && difference >= t->previous;
+    if (!t->multiple && lag > 8 && minimum && t->previous_score < .15f &&
         t->sum > lag * TUNE_COMPARE * 16.f) {
-        float curve = t->before + difference - 2.f * t->previous;
-        float offset = curve > 0.f ? .5f * (t->before - difference) / curve : 0.f;
-        set_pitch(t, 6000.f / (lag - 1.f + offset));
+        float offset = interpolate(t->before, t->previous, difference);
+        t->period = lag - 1.f + offset;
+        // Measure across several cycles to reduce fractional-lag bias on the
+        // high strings. Each additional lag still takes one foreground slice.
+        t->multiple = (unsigned)((TUNE_LAGS-2) / t->period);
+        if (t->multiple > 4) t->multiple = 4;
+        if (t->multiple >= 2) {
+            t->center = (unsigned)(t->multiple * t->period + .5f);
+            t->lag = t->center - 2;
+            return 0;
+        }
+        set_pitch(t, 12000.f / t->period);
+    } else if (t->multiple && lag == t->center+1) {
+        if (minimum) {
+            float offset = interpolate(t->before, t->previous, difference);
+            t->period = (t->center + offset) / t->multiple;
+        }
+        set_pitch(t, 12000.f / t->period);
     } else if (lag == TUNE_LAGS) {
         t->note = -1;
         t->cents = 0;
@@ -61,6 +84,7 @@ int tuner_service(Tuner *t)
         t->previous_score = value;
         return 0;
     }
+    t->multiple = 0;
     t->sum = 0;
     t->lag = 0;
     t->before = t->previous = 1.f;

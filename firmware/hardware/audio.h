@@ -18,6 +18,10 @@ static volatile struct {
 static volatile uint32_t trace_count;
 #endif
 
+#if COMPUTE_M3
+static void m3_record_response(unsigned ticks);
+#endif
+
 static void callback(Direction dir, uint8_t *data, int len)
 {
     unsigned banks = alnk_banks();
@@ -36,6 +40,9 @@ static void callback(Direction dir, uint8_t *data, int len)
     if (completed != s->transfers) {
         // Includes time waiting for the second callback across separate IRQs.
         unsigned service = fm1_ticks() - dma.since;
+#if COMPUTE_M3
+        m3_record_response(service);
+#endif
         if (service > s->max_service_ticks) s->max_service_ticks = service;
         if (service >= dma.mode->period_ticks) {
             ++s->service_overruns;

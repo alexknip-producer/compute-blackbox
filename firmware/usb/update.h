@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from OpenPocket px_usb.h for the Black Box M-UPGRADE transport.
+#if COMPUTE_M3
+#define FELUCCA_UAC 1
+#define FELUCCA_UAC_OUT 1
+#define FELUCCA_UAC_MIDI_LAST 1
+#endif
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
 #define FELUCCA_USB_PRODUCT "COMPUTE BlackBox"
@@ -16,14 +21,14 @@ static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-P
 static int flash_ok;
 static volatile uint32_t usb_ms;
 
-#if COMPUTE_TRACE
+#if COMPUTE_TRACE || COMPUTE_M3
 static volatile uint32_t usb_irq_count, usb_irq_max;
 static volatile uint64_t usb_irq_ticks;
 #endif
 
 void fm1_timer5_irq(void)
 {
-#if COMPUTE_TRACE
+#if COMPUTE_TRACE || COMPUTE_M3
     uint32_t begin = fm1_ticks();
 #endif
     static unsigned sub;
@@ -34,7 +39,7 @@ void fm1_timer5_irq(void)
         ++usb_ms;
         usb_poll();
     }
-#if COMPUTE_TRACE
+#if COMPUTE_TRACE || COMPUTE_M3
     uint32_t elapsed = fm1_ticks() - begin;
     ++usb_irq_count;
     usb_irq_ticks += elapsed;

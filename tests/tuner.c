@@ -7,7 +7,7 @@
 
 int main(void)
 {
-    for (int note = 28; note <= 80; note += 3) {
+    for (int note = 28; note <= 88; ++note) {
         for (int cents = -30; cents <= 30; cents += 30) {
             Tuner tuner = {.note = -1};
             double hz = 440 * exp2((note - 69 + cents / 100.) / 12);
@@ -20,7 +20,7 @@ int main(void)
                 tuner_tap(&tuner, block, 16);
             }
             while (!tuner_service(&tuner)) {}
-            assert(tuner.note == note && abs(tuner.cents - cents) <= 8);
+            assert(tuner.note == note && abs(tuner.cents - cents) <= 3);
         }
     }
     Tuner silent = {.count = TUNE_WINDOW};

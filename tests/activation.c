@@ -156,6 +156,11 @@ int main(void)
         m3_transfer(&unity, in, out, 4);
         for (unsigned i = 0; i < 4; ++i) assert(out[i] == pcm24(in[i]));
     }
+    assert(m3_admit(LOAD_GATE));
+    m3_response[LOAD_GATE] = 5601;
+    assert(!m3_admit(LOAD_GATE));
+    assert(m3_admit(LOAD_TUNER));
+    m3_response[LOAD_GATE] = 0;
     gate.enabled = 1;
     m3_transfer(&unity, in, out, 4);
     assert(out[0] > 0 && out[0] < in[0]);

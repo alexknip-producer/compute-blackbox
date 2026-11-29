@@ -128,16 +128,17 @@ static void run(void)
 #if COMPUTE_BENCH
             if (home_down) {
 #if COMPUTE_M3
-                if (now - home_since >= 600 && now - home_since < 1400 && m3_available()) {
+                if (now - home_since >= 600 && now - home_since < 1400 &&
+                    (tuning || m3_admit(m3_load() | LOAD_TUNER))) {
                     fm1_irq_off();
-                    tuner.count = tuner.lag = 0;
+                    tuner.count = tuner.lag = tuner.multiple = 0;
                     tuner.sum = tuner.previous = tuner.before = 0.f;
                     tuner.note = -1;
                     tuning ^= 1;
                     fm1_irq_on();
                     panel_dirty = 1;
                 } else if (now - home_since >= 80 && now - home_since < 600) {
-                    edit_release ^= 1;
+                    field = (field + 1) % PANEL_FIELDS;
                     panel_dirty = 1;
                 }
 #else
@@ -164,8 +165,14 @@ static void run(void)
             if (now - home_since >= 2000) recovery();
         }
 #if COMPUTE_M3
-        if (tuning && tuner_service(&tuner) &&
-            (tuner.note != shown_note || tuner.cents != shown_cents)) panel_dirty = 1;
+        if (tuning && tuner.count == TUNE_WINDOW) {
+            static volatile unsigned tuner_lag_max_ticks;
+            unsigned begin = fm1_ticks();
+            int ready = tuner_service(&tuner);
+            unsigned elapsed = fm1_ticks() - begin;
+            if (elapsed > tuner_lag_max_ticks) tuner_lag_max_ticks = elapsed;
+            if (ready && (tuner.note != shown_note || tuner.cents != shown_cents)) panel_dirty = 1;
+        }
 #endif
         if (now - previous_sample < 10) continue;
         previous_sample = now;

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // The Black Box FX and footswitch inputs use PA0, PA2 and PA3.
 static unsigned panel_idle, panel_stable, panel_previous;
-static unsigned edit_release, panel_dirty = 1;
+enum { EDIT_ATTACK, EDIT_RELEASE, EDIT_SEND, EDIT_OUTPUT, PANEL_FIELDS };
+static unsigned field, panel_dirty = 1;
 
 static int shown_note, shown_cents;
 
@@ -23,13 +24,20 @@ static void panel_poll(void)
     panel_stable = keys;
     if (!pressed || !m3_available()) return;
     fm1_irq_off();
-    if (pressed & 1) {
+    if ((pressed & 1) && (gate.enabled || m3_admit(m3_load() | LOAD_GATE))) {
         gate.enabled ^= 1;
         gate.gain = 1.f; // enter from the current bypass level
     }
-    unsigned *setting = edit_release ? &gate.release : &gate.attack;
-    if ((pressed & 4) && *setting + 1 < GATE_CHOICES) ++*setting;
-    if ((pressed & 8) && *setting) --*setting;
+    if (field == EDIT_SEND) {
+        if (pressed & 12) send_gated = !!(pressed & 4);
+    } else if (field == EDIT_OUTPUT) {
+        if (pressed & 8) reamp = 0;
+        if ((pressed & 4) && m3_admit(m3_load() | LOAD_REAMP)) reamp = 1;
+    } else {
+        unsigned *setting = field == EDIT_RELEASE ? &gate.release : &gate.attack;
+        if ((pressed & 4) && *setting + 1 < GATE_CHOICES) ++*setting;
+        if ((pressed & 8) && *setting) --*setting;
+    }
     fm1_irq_on();
     panel_dirty = 1;
 }
@@ -56,8 +64,15 @@ static void panel_render(void)
         panel_dirty = 0;
         return;
     }
-    lcd_text(8, 196, edit_release ? "Release" : "Attack", WHT, BLK, 1);
-    lcd_text(90, 196, edit_release ? gate_release_label[gate.release] :
-             gate_attack_label[gate.attack], YEL, BLK, 1);
+    static const char *const fields[] = {"Attack", "Release", "USB send", "Output"};
+    const char *value;
+    switch (field) {
+    case EDIT_SEND: value = send_gated ? "Post gate" : "Raw DI"; break;
+    case EDIT_OUTPUT: value = reamp ? "USB return" : "Analog"; break;
+    case EDIT_RELEASE: value = gate_release_label[gate.release]; break;
+    default: value = gate_attack_label[gate.attack]; break;
+    }
+    lcd_text(8, 196, fields[field], WHT, BLK, 1);
+    lcd_text(104, 196, value, YEL, BLK, 1);
     panel_dirty = 0;
 }
