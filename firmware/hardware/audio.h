@@ -86,6 +86,9 @@ void fm1_alnk0_irq(void)
     iis_irq_handler(0);
     uint32_t elapsed = fm1_ticks() - begin;
     AudioStats *s = dma.stats;
+#if COMPUTE_M5
+    cpu_audio_ticks += elapsed;
+#endif
     if (elapsed > s->max_irq_ticks) s->max_irq_ticks = elapsed;
     if (elapsed >= dma.mode->period_ticks) {
         ++s->overruns;

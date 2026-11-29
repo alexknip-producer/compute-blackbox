@@ -46,6 +46,11 @@ int main(void)
     fits("PARA: open  Feet: tuner", 8, 218, 1, 240);
     fits("Push: edit  HOME: back", 8, 218, 1, 240);
     fits("Push: set  HOME: back", 8, 218, 1, 240);
+    fits("CPU0 100%  CPU1 0%", 8, 218, 1, 240);
+    fits("CPU1 0% (stopped)", 8, 96, 1, 240);
+    fits("Down: bypass   Up: slot", 8, 196, 1, 240);
+    fits("2  Bypassed", 8, 69, 1, 160);
+    fits("Output 100", 8, 96, 1, 240);
     fits("A4 = 440", 143, 46, 1, 232);
     fits("A#2", 8, 69, 2, 91);
     fits("Mode limit", 58, 81, 1, 160);

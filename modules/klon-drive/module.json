@@ -1,0 +1,12 @@
+{
+  "id": "0x4b4c4f4e",
+  "version": 1,
+  "name": "Klon Drive",
+  "state_bytes": 16,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "Gain", "min": 0, "max": 100, "default": 45, "step": 1},
+    {"name": "Treble", "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "Output", "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}

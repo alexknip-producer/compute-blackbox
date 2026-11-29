@@ -14,6 +14,9 @@ static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-P
 #include "fm1_flash.h"
 #include "usb.c"
 #include "ota.c"
+#if COMPUTE_M5
+#include "m5_service.h"
+#endif
 
 static int flash_ok;
 static volatile uint32_t usb_ms;
@@ -25,7 +28,9 @@ static volatile uint64_t usb_irq_ticks;
 
 void fm1_timer5_irq(void)
 {
-#if COMPUTE_TRACE || COMPUTE_M3
+#if COMPUTE_M5
+    CpuStamp begin = cpu_audio_stamp();
+#elif COMPUTE_TRACE || COMPUTE_M3
     uint32_t begin = fm1_ticks();
 #endif
     static unsigned sub;
@@ -40,7 +45,14 @@ void fm1_timer5_irq(void)
         usb_poll();
     }
 #if COMPUTE_TRACE || COMPUTE_M3
+#if COMPUTE_M5
+    CpuStamp end = cpu_audio_stamp();
+    uint32_t elapsed = end.tick - begin.tick;
+    uint32_t nested = end.interrupts - begin.interrupts;
+    cpu_timer_ticks += elapsed - nested;
+#else
     uint32_t elapsed = fm1_ticks() - begin;
+#endif
     ++usb_irq_count;
     usb_irq_ticks += elapsed;
     if (elapsed > usb_irq_max) usb_irq_max = elapsed;
@@ -115,7 +127,11 @@ static void update_service(void)
     mi_r = mi_w; // M1 consumes only update SysEx. Release ordinary MIDI queue slots.
     usb_retry(usb_ms);
     if (usb.uboot_req) recovery();
+#if COMPUTE_M5
+    fx_service();
+#else
     ota_service();
+#endif
     if (usb.ota_req) {
         usb.ota_req = 0;
         if (flash_ok) {

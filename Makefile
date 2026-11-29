@@ -50,3 +50,20 @@ bench:
 installer-check: check
 	node tests/installer.mjs
 	node tests/recovery.mjs
+
+.PHONY: m5-dev klon-drive
+m5-dev:
+	sh tools/build.sh m5
+	python3 tests/package.py build/m5-klon-01
+
+klon-drive:
+	python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c "build/modules/Klon Drive.llfx"
+
+.PHONY: m5-accept
+m5-accept: m5-dev klon-drive
+	python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c build/modules/alternate.llfx --version 2 -D DRIVE_VOICING=20
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) -std=c11 -O2 -shared -fPIC -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c tests/m5_pedal.c -lm -o build/host/m5-pedal.so
+	node tests/m5_accept.mjs

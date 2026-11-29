@@ -81,6 +81,10 @@ static void fm1_guard_enable(uint32_t which)
         FM1_PC_LIMIT0_H = (uint32_t)(uintptr_t)_etext;
         {   /* RAM code (.ram_text); with none, repeat the XIP window */
             volatile uint32_t rs = (uint32_t)(uintptr_t)_rt_start, re = (uint32_t)(uintptr_t)_rt_end;
+#if COMPUTE_M5
+            extern char _llfx_end[];
+            re = (uintptr_t)_llfx_end;
+#endif
             FM1_PC_LIMIT1_L = re > rs ? rs : 0x02000120u;
             FM1_PC_LIMIT1_H = re > rs ? re - 1u : (uint32_t)(uintptr_t)_etext;
         }

@@ -3,8 +3,14 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER };
-enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE, SERVICE_COUNT };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW };
+enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
+#if COMPUTE_M5
+       CPU_SERVICE, FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
+#else
+       SERVICE_COUNT
+#endif
+};
 enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
 static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output"};
@@ -88,10 +94,60 @@ static unsigned wrapped(unsigned index, int step, unsigned count)
     return (index + count + step) % count;
 }
 
+#if COMPUTE_M5
+static unsigned fx_selected, fx_field;
+static int cpu0_percent = -1;
+
+static void panel_effect_open(unsigned slot)
+{
+    fx_selected = slot;
+    service = FX_SERVICE + slot;
+    fx_field = 0;
+    if (page != TUNER) page = FX_VIEW;
+    panel_dirty = 1;
+}
+
+static const char *panel_service_name(void)
+{
+    if (service == CPU_SERVICE) return "CPU usage";
+    if (service >= FX_SERVICE) return service == FX_SERVICE ? "Effect 1" : "Effect 2";
+    return services[service];
+}
+
+static void panel_effect_turn(int step)
+{
+    FxInstance *inst = fx_live.slot[fx_selected];
+    unsigned count = inst->image[32];
+    if (!count) return;
+    if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
+    else {
+        const uint8_t *param = fx_param(inst->image, fx_field);
+        int value = inst->value[fx_field] + step * param[15];
+        if (value >= param[12] && value <= param[13]) {
+            fm1_irq_off();
+            inst->value[fx_field] = value;
+            fm1_irq_on();
+        }
+    }
+}
+#else
+#define panel_service_name() services[service]
+#endif
+
 static void panel_turn(int step)
 {
     if (page == TUNER) return;
+#if COMPUTE_M5
+    if (page == CPU_VIEW) return;
+    if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step);
+    else if (page == PLAY) {
+        do service = wrapped(service, step, SERVICE_COUNT);
+        while (service >= FX_SERVICE && !fx_live.slot[service-FX_SERVICE]);
+        if (service >= FX_SERVICE) fx_selected = service - FX_SERVICE;
+    }
+#else
     if (page == PLAY) service = wrapped(service, step, SERVICE_COUNT);
+#endif
     else if (page == SETTINGS) {
         unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
         unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
@@ -116,6 +172,14 @@ static void panel_turn(int step)
 static void panel_push(void)
 {
     if (page == TUNER) panel_home();
+#if COMPUTE_M5
+    else if (page == PLAY && service >= FX_SERVICE) panel_effect_open(service-FX_SERVICE);
+    else if (page == FX_VIEW || page == FX_EDIT) {
+        if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
+    }
+    else if (page == PLAY && service == CPU_SERVICE) page = CPU_VIEW;
+    else if (page == CPU_VIEW) panel_home();
+#endif
     else if (page == PLAY && service == TUNER_SERVICE) panel_open_tuner();
     else if (page == PLAY) {
         field = service == GATE_SERVICE ? GATE_ON : USB_SEND;
@@ -166,7 +230,16 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home(); else panel_gate_toggle();
     }
     if (up & FEET) {
-        if (page == TUNER) panel_home(); else panel_turn(up & FOOT_UP ? 1 : -1);
+        if (page == TUNER) panel_home();
+#if COMPUTE_M5
+        else if ((up & FOOT_DOWN) && fx_live.slot[fx_selected]) {
+            fx_toggle(fx_selected);
+            panel_dirty = 1;
+        } else if ((page == FX_VIEW || page == FX_EDIT) && (up & FOOT_UP)) {
+            if (fx_live.slot[fx_selected ^ 1]) panel_effect_open(fx_selected ^ 1);
+        }
+#endif
+        else panel_turn(up & FOOT_UP ? 1 : -1);
     }
     return 0;
 }
@@ -254,17 +327,60 @@ static void panel_render(int diagnostics)
     static unsigned last_service = ~0u;
     static int last_diagnostics = -1;
     int changed_page = painted != page;
+#if COMPUTE_M5
+    // A replacement may keep the same slot and page but change every label.
+    if (page == FX_VIEW || page == FX_EDIT) changed_page = 1;
+#endif
     if (changed_page) {
         lcd_rect(8, 46, 232, 21, BLK);
         lcd_rect(8, 67, 152, 64, BLK);
+#if COMPUTE_M5
+        lcd_rect(160, 94, 80, 37, BLK);
+#else
         lcd_rect(160, 102, 72, 29, BLK);
+#endif
         if (page == TUNER) {
             lcd_rect(8, 46, 224, 21, GRN);
             lcd_text(12, 46, "TUNER", BLK, GRN, 1);
             lcd_text(143, 46, "A4 = 440", BLK, GRN, 1);
-        } else lcd_text(8, 47, page == PLAY ? "Master" : services[service], WHT, BLK, 1);
+        }
+#if COMPUTE_M5
+        else if (page == FX_VIEW || page == FX_EDIT)
+            lcd_text(8, 47, (const char *)fx_live.slot[fx_selected]->image + 40, WHT, BLK, 1);
+#endif
+        else lcd_text(8, 47, page == PLAY ? "Master" : panel_service_name(), WHT, BLK, 1);
         painted = page;
     }
+#if COMPUTE_M5
+    if (page == CPU_VIEW) {
+        char line[24] = "CPU0 ";
+        if (cpu0_percent < 0) memcpy(line + 5, "...", 4);
+        else {
+            char *end = number(line + 5, (unsigned)cpu0_percent);
+            *end++ = '%'; *end = 0;
+        }
+        lcd_rect(8, 69, 151, 59, BLK);
+        lcd_text(8, 69, line, WHT, BLK, 1);
+        lcd_text(8, 96, "CPU1 0% (stopped)", WHT, BLK, 1);
+    }
+    if (page == FX_VIEW || page == FX_EDIT) {
+        const FxInstance *inst = fx_live.slot[fx_selected];
+        const char *mode = (fx_live.enabled & (1u << fx_selected)) ? "Active" : "Bypassed";
+        char mode_line[] = "1  Bypassed";
+        mode_line[0] += fx_selected;
+        for (unsigned i = 0; (mode_line[3+i] = mode[i]); ++i) {}
+        lcd_text(8, 69, mode_line, WHT, BLK, 1);
+        if (inst->image[32]) {
+            const uint8_t *param = fx_param(inst->image, fx_field);
+            char line[20];
+            unsigned i = 0;
+            while (param[i]) { line[i] = param[i]; ++i; }
+            line[i++] = ' ';
+            number(line+i, inst->value[fx_field]);
+            lcd_text(8, 96, line, page == FX_EDIT ? YEL : WHT, BLK, 1);
+        }
+    }
+#endif
     if (page == TUNER) panel_pitch();
     if (page == SETTINGS || page == EDIT_VALUE) {
         lcd_rect(8, 69, 151, 59, BLK);
@@ -272,10 +388,28 @@ static void panel_render(int diagnostics)
         lcd_text(8, 96, panel_value(), page == EDIT_VALUE ? YEL : WHT, BLK, 1);
     }
     if (!diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
-        panel_line(196, page == PLAY ? services[service] : page == TUNER ? "Play a note" :
+        panel_line(196, page == PLAY ? panel_service_name() : page == TUNER ? "Play a note" :
+#if COMPUTE_M5
+                        page == CPU_VIEW ? "One-second average" :
+                        page == FX_VIEW || page == FX_EDIT ? "Down: bypass   Up: slot" :
+#endif
                         page == SETTINGS ? "Turn: select" : "Turn: adjust");
+#if COMPUTE_M5
+    if (page == PLAY) {
+        char load_line[24] = "CPU0 ";
+        char *end = load_line + 5;
+        if (cpu0_percent < 0) { *end++ = '-'; *end++ = '-'; }
+        else end = number(end, (unsigned)cpu0_percent);
+        memcpy(end, "%  CPU1 0%", sizeof "%  CPU1 0%");
+        panel_line(218, load_line);
+    } else
+#endif
     if (changed_page)
         panel_line(218, page == PLAY ? "PARA: open  Feet: tuner" : page == TUNER ? "Any switch: close" :
+#if COMPUTE_M5
+                        page == CPU_VIEW ? "HOME: back" :
+                        page == FX_VIEW ? "PARA: select / edit" : page == FX_EDIT ? "PARA: adjust / set" :
+#endif
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
     last_service = service;
     last_diagnostics = diagnostics;

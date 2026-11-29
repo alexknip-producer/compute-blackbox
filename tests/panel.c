@@ -26,6 +26,9 @@ static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n);
 
 static char title[32], note[16], status[24];
 static unsigned marker;
+#if COMPUTE_M5
+static char fx_title[32], fx_value[32], bottom[32];
+#endif
 static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, unsigned color)
 {
     assert(x+w <= 240 && y+h <= 240);
@@ -35,10 +38,22 @@ static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, unsigned co
 static void lcd_text(unsigned x, unsigned y, const char *s, unsigned fg, unsigned bg, unsigned scale)
 {
     (void)fg; (void)bg; (void)scale;
+#if COMPUTE_M5
+    if (x == 8 && y == 47) snprintf(fx_title, sizeof fx_title, "%s", s);
+    if (x == 8 && y == 96) snprintf(fx_value, sizeof fx_value, "%s", s);
+    if (x == 8 && y == 218) snprintf(bottom, sizeof bottom, "%s", s);
+#endif
     if (x == 12 && y == 46) snprintf(title, sizeof title, "%s", s);
     if (x == 8 && y == 69) snprintf(note, sizeof note, "%s", s);
     if (y == 81) snprintf(status, sizeof status, "%s", s);
 }
+#if COMPUTE_M5
+#include "llfx.h"
+static LlfxProcess *(*host_bind)(const uint8_t *, unsigned, unsigned);
+#define FX_CODE_SYNC() ((void)0)
+#define FX_BIND(code, size, offset) host_bind(code, size, offset)
+#include "../firmware/core/m5_runtime.h"
+#endif
 #include "../firmware/core/m3_panel.h"
 
 // Simulate the target's GPIO polarity, ten-millisecond poll and contact bounce.
@@ -448,4 +463,5 @@ int main(void)
     assert(!sample(ROM_KEYS, 0, 1990));
     assert(sample(ROM_KEYS, 0, 10));
     puts("PASS: PARA quadrature and both push contacts, Threshold bounds, independent Attack/Release, USB routing, tuner foot chord, muted A2 meter, analog/USB ramps, unity restore, mode/load and ROM gestures");
+    return 0;
 }

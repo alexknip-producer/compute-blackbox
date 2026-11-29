@@ -1,0 +1,77 @@
+# LLFX SDK 1.0
+
+M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears both slots.
+
+## Build and load Klon Drive
+
+Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
+
+```sh
+sh tools/setup-toolchain.sh
+make klon-drive
+```
+
+The underlying SDK command is reusable with other sources and metadata.
+
+```sh
+python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c "build/modules/Klon Drive.llfx"
+```
+
+Install the experimental M5 firmware and connect one running pedal over USB. With Node 22+ on the connected computer, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
+
+```sh
+npm ci --prefix tools
+node tools/load-llfx.mjs "build/modules/Klon Drive.llfx" 1 serial
+```
+
+The uploader also accepts the path to a downloaded file. Slot numbers are 1 and 2. A load replaces that slot, starts it at the module defaults and selects it on the pedal. The topology argument sets the route for both slots. Serial runs slot 1 then slot 2. Parallel with both slots occupied uses two equal half-gain branches. A single occupied slot runs at unity branch gain.
+
+```sh
+node tools/load-llfx.mjs "build/modules/Klon Drive.llfx" 2 parallel
+```
+
+Turn PARA to select a parameter. Press, turn to adjust, then press to return to selection. DOWN toggles the selected slot on release. UP selects the other occupied slot on the effect screen. HOME returns to Master, where PARA can reopen either slot. Hold both feet for 0.7 seconds to tune silently. The detector reads RAW INPUT and exiting restores the route. Full bypass, with gate off and Master settled at 50%, passes exact signed 24-bit PCM.
+
+## File format
+
+Integers use little-endian byte order. The file consists of a 64-byte header, parameter records in display order, native text and a final four-byte IEEE CRC-32 (the Python `zlib.crc32` of all preceding bytes). The M5 file limit is 4096 bytes.
+
+| Offset | Type | Meaning in format 1 |
+|---|---|---|
+| 0 | char[4] | `LLFX` |
+| 4–7 | 4 × u8 | Format 1, ABI major 1, ABI minor 0, CPU profile 1 (pi32v2 R3, fprev1) |
+| 8 | u32 | Exact file length including CRC |
+| 12, 16 | 2 × u32 | Stable nonzero module ID, nonzero module version |
+| 20, 24 | u32, u16 | Sample rate 48000 Hz, block size 16 stereo frames |
+| 26 | u16 | Zero-initialized persistent state bytes per instance, 0–512 |
+| 28, 30 | 2 × u16 | Native text length, process entry offset from its start. Both are even. Entry is inside nonempty text. |
+| 32 | u8 | Parameter count, 0–8 |
+| 33 | u8 | Port profile 1. One interleaved signed 24-bit stereo input/output in 32-bit words, in place. No MIDI or auxiliary ports. |
+| 34, 35 | 2 × u8 | Scheduling 1 (synchronous CPU0, reentrant, one DMA half), feature flags 0 |
+| 36, 38 | 2 × u16 | Declared algorithmic latency in frames, scratch bytes (0 in this ABI) |
+| 40 | char[20] | Nonempty printable ASCII display name, NUL terminated |
+| 60 | u32 | Reserved, zero |
+| 64 | 16 bytes each | A NUL-terminated printable ASCII name in 12 bytes, followed by u8 minimum, maximum, default and step. Step is positive and divides both the range and the default offset. |
+| 64 + 16 × count | byte array | Position-independent native code. The final CRC immediately follows. |
+
+The package builder checks the ELF architecture, allocated sections, relocations, entry symbol, sizes and control ranges. The loader independently validates the received file, CRC, versions, audio profile, declared resources, entry bounds and control metadata. Each changed ABI profile requires an explicit compatibility decision. Identical complete images share one immutable copy.
+
+## Native ABI and host services
+
+Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. Values are the u8 parameter steps in declaration order. Input words are sign-extended. Return each output word within −8388608 to +8388607. Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
+
+ABI 1.0 has a single process entry and zero host imports. Use a single executable section containing position-independent instructions, local relative branches and immediate constants. Mutable globals, separate constant pools, external calls and link-time relocations are outside this profile. The SDK rejects objects requiring them. Persistent state belongs in the declared state region. Keep stack use small and bounded. Do all setup expressible as metadata at load time. A process function must finish in bounded time without allocation, blocking, I/O, flash writes, register access or retaining the audio buffer. Report any algorithmic delay in the manifest. M4 mixes the current block without branch delay compensation.
+
+The foreground receives and validates in a separate 4096-byte staging buffer. Three aligned 4096-byte banks follow resident RAM code in on-chip executable SRAM. The linker checks their end against the RAMTEXT boundary and the target PC guard covers that region. Copying uses the direct SRAM mapping and a pi32v2 `csync` before publishing the indirect call address. CPU1 is held stopped. Two user slots share the image pool and use distinct state. A spare instance, a spare image bank and alternate M4 route storage allow the foreground to prepare a replacement while the old route runs. Only admission and publication exclude the audio IRQ. A partial or rejected upload leaves the previous route available.
+
+Native modules execute with firmware privileges. Install code from a trusted source. The CRC detects transfer damage. It provides no signature or runtime isolation. Publish the LLFX, its SHA-256, source revision, module version and required ABI together.
+
+## RAM transfer protocol
+
+Use the running firmware's USB-MIDI port. Each message uses the existing M-UPGRADE envelope `F0 pack7(00 59 cmd length24 body checksum) F7`. Length is little-endian. Pack7 emits successive seven-bit groups least-significant first. Checksum is the bytewise complement of the body sum modulo 256. Request command is 0x48 and reply command is 0x49.
+
+All requests begin with an operation byte, nonzero u32 transaction ID and u16 argument. BEGIN (1) carries the total size as its argument, then zero-based slot and topology (0 serial, 1 parallel). WRITE (2) carries a contiguous file offset and 1–256 payload bytes. COMMIT (3) carries total size and ends at the common header. The eight-byte reply echoes the seven-byte request header plus one status byte. Status codes 0–6 mean success, format, ABI/profile, bounds, CRC, sequence and mode/load respectively. Wait for the matching reply to each request. Identical retries of a chunk or successful commit are idempotent. A new transaction ID supersedes an incomplete transfer.
+
+## Reproduce acceptance
+
+`make m5-accept` builds the target core once, builds the published module and an alternate version, and drives both through the uploader and firmware USB-MIDI parser. The host model reads the native bytes back from the selected SRAM bank, uses JieLi's disassembler and executes the integer instructions needed by the fixture. An independent fixed-point reference checks every output sample and both channels' filter state. This model covers the Klon instruction subset. Physical listening, front-panel feel and worst-case DMA16 ownership are checked on the assembled pedal. [Recorded results](../../docs/DEVELOPMENT-STATE.md#m5-klon-drive)

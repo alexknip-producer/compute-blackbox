@@ -10,11 +10,22 @@
 #include "display.h"
 #include "build_id.h"
 #include "iis.h"
+#if COMPUTE_M5
+#include "m5_cpu.h"
+#endif
 #include "audio.h"
 #if COMPUTE_M3
 #include "m3_audio.h"
 static char *number(char *out, unsigned value);
+#if COMPUTE_M5
+#define FX_CODE_SYNC() __asm__ volatile("csync" ::: "memory")
+#define FX_BIND(code, size, offset) ((LlfxProcess *)((code) + (offset)))
+#include "m5_runtime.h"
+#endif
 #include "m3_panel.h"
+#if COMPUTE_M5
+#include "m5_upload.h"
+#endif
 #endif
 
 static volatile struct { uint32_t magic, pending, failed; } guard __attribute__((section(".noinit")));
@@ -82,6 +93,14 @@ static unsigned knob_position(int sample, unsigned previous)
     return (value + 499) / 998;
 }
 
+#if COMPUTE_M5
+static int foreground_due(uint32_t serviced_ms)
+{
+    return usb_ms != serviced_ms || sx_ready || usb.ota_req || usb.uboot_req ||
+           (tuning && tuner.count == TUNE_WINDOW);
+}
+#endif
+
 static void run(void)
 {
     gpio_direction_output(9, 0);
@@ -135,8 +154,27 @@ static void run(void)
 #if COMPUTE_M3
     int seen_configured = -1;
 #endif
+#if COMPUTE_M5
+    CpuWindow cpu_window = {.start = fm1_ticks()};
+    uint32_t serviced_ms = usb_ms - 1;
+#endif
     uint32_t displayed_faults = UINT32_MAX;
     for (;;) {
+#if COMPUTE_M5
+        // Idle polling yields immediately to incoming frames and a full tuner
+        // window. Periodic foreground work is due on the existing 1 ms tick.
+        if (!foreground_due(serviced_ms)) {
+            CpuStamp idle_begin = cpu_stamp();
+            while (!foreground_due(serviced_ms)) {}
+            cpu_idle_interval(&cpu_window, idle_begin, cpu_stamp());
+        }
+        serviced_ms = usb_ms;
+        int load = cpu_read(&cpu_window, fm1_ticks());
+        if (load >= 0 && load != cpu0_percent) {
+            cpu0_percent = load;
+            if (page == PLAY || page == CPU_VIEW) panel_dirty = 1;
+        }
+#endif
         fm1_wdt_feed();
         update_service();
         uint32_t now = usb_ms;
@@ -246,6 +284,9 @@ static void run(void)
 #if COMPUTE_M3
         if (status == 2 && m3_available()) {
             if (tuning) status = 5;
+#if COMPUTE_M5
+            else if (guitar_route.count && !reamp) status = 6;
+#endif
             else if (gate.enabled) status = 4;
         }
         if (panel_dirty || configured != seen_configured) {
@@ -258,6 +299,9 @@ static void run(void)
             static const char *const labels[] = {"Audio stopped", "DMA order fault", "RAW THRU", "Starting audio"
 #if COMPUTE_M3
                 , "Smart Gate ON", "Output muted"
+#if COMPUTE_M5
+                , "Effect route"
+#endif
 #endif
             };
             lcd_text(8, 132, labels[status], status == 2 ? GRN : YEL, BLK, 1);

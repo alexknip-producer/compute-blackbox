@@ -9,8 +9,12 @@ od=$tc/common/bin/objdump
 # Keep the normal image and every cold-start experiment in separate directories.
 m3=0
 m4=0
+m5=0
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
+    m5)
+        test "$#" -eq 1
+        id=m5-klon-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1 ;;
     m4)
         test "$#" -eq 1
         id=m4-route-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1 ;;
@@ -27,7 +31,7 @@ case "${1:-default}" in
         test "$#" -eq 2
         id=bench-$1-$2; b=build/$id; bench=1; trace=0
         if [ "$1" = trace ]; then trace=1; fi ;;
-    *) echo "Expected default, perf, trace, m3, m3-trace or m4" >&2; exit 2 ;;
+    *) echo "Expected default, perf, trace, m3, m3-trace m4 or m5" >&2; exit 2 ;;
 esac
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
@@ -42,7 +46,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
