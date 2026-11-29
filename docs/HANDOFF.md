@@ -22,6 +22,8 @@ Next install **0.2.2 dma-start**, source `a4851f8907aa714c4af8e1bd691274de68ec88
 
 At 51% on the Black Box, the large Master digits and percent sign showed visible stair-stepping. The renderer doubles each pixel of the 18 px Liberation Sans Bold glyphs. Rasterize digits 0–9 and the percent sign from the font outlines at the final display size with antialiasing, and draw them at 1:1. Reserve a visibly pixelated treatment for typefaces designed on a pixel grid. Check 51% on the physical LCD and verify that 100% fits.
 
+Store only those 11 large glyphs in flash. Generate them offline, trim empty margins and reuse the existing 2-bit coverage format and LCD pixel buffers. Report the linked application and static RAM size deltas against 0.2.2 (28,564 bytes of application payload and 10,736 bytes of main RAM through BSS).
+
 ## Milestone order
 
 1. Isolate the stopped stream, restore audible RAW THRU and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
