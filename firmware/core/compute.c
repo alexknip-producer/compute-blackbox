@@ -90,7 +90,9 @@ static void run(void)
     lcd_text(8, 3, "COMPUTE 0.2.2", YEL, BLK, 1);
     lcd_text(8, 25, BUILD_ID, WHT, BLK, 1);
     lcd_text(8, 47, "Master", WHT, BLK, 1);
+#if !COMPUTE_M3
     lcd_text(8, 218, "HOME 2s: recovery", WHT, BLK, 1);
+#endif
     unsigned home = 1u << 1;
     FM1_PR(FM1_PA, FM1_DIR) |= home | (1u << 10);
     FM1_PR(FM1_PA, FM1_DIE) |= home;
@@ -107,7 +109,9 @@ static void run(void)
     unsigned request = BASELINE;
 #if COMPUTE_BENCH
     request = BOOT_MODE;
+#if !COMPUTE_M3
     unsigned home_down = 0;
+#endif
     activate_audio(request);
 #else
     // Original baseline remains the startup route until qualification exists.
@@ -117,31 +121,23 @@ static void run(void)
     uint32_t started = usb_ms;
     int shown_mode = -2;
     unsigned position = 0, shown = 101, shown_clip = 2, last_status = 4;
-    uint32_t previous_sample = 0, home_since = 0, last_block = 0, last_progress = 0;
+#if !COMPUTE_M3
+    uint32_t home_since = 0;
+#endif
+    uint32_t previous_sample = 0, last_block = 0, last_progress = 0;
     int filtered = -1, audible = 0, seen_audio = 0;
+#if COMPUTE_M3
+    int seen_configured = -1;
+#endif
     uint32_t displayed_faults = UINT32_MAX;
     for (;;) {
         fm1_wdt_feed();
         update_service();
         uint32_t now = usb_ms;
+#if !COMPUTE_M3
         if (FM1_PR(FM1_PA, FM1_IN) & home) {
 #if COMPUTE_BENCH
             if (home_down) {
-#if COMPUTE_M3
-                if (now - home_since >= 600 && now - home_since < 1400 &&
-                    (tuning || m3_admit(m3_load() | LOAD_TUNER))) {
-                    fm1_irq_off();
-                    tuner.count = tuner.lag = tuner.multiple = 0;
-                    tuner.sum = tuner.previous = tuner.before = 0.f;
-                    tuner.note = -1;
-                    tuning ^= 1;
-                    fm1_irq_on();
-                    panel_dirty = 1;
-                } else if (now - home_since >= 80 && now - home_since < 600) {
-                    field = (field + 1) % PANEL_FIELDS;
-                    panel_dirty = 1;
-                }
-#else
                 unsigned next = bench_request(request, now - home_since);
                 if (next != request) {
                     request = next;
@@ -153,7 +149,6 @@ static void run(void)
                         shown_mode = -2;
                     }
                 }
-#endif
             }
             home_down = 0;
 #endif
@@ -164,6 +159,7 @@ static void run(void)
 #endif
             if (now - home_since >= 2000) recovery();
         }
+#endif
 #if COMPUTE_M3
         if (tuning && tuner.count == TUNE_WINDOW) {
             static volatile unsigned tuner_lag_max_ticks;
@@ -171,13 +167,14 @@ static void run(void)
             int ready = tuner_service(&tuner);
             unsigned elapsed = fm1_ticks() - begin;
             if (elapsed > tuner_lag_max_ticks) tuner_lag_max_ticks = elapsed;
-            if (ready && (tuner.note != shown_note || tuner.cents != shown_cents)) panel_dirty = 1;
+            if (ready && (tuner.note != shown_note || tuner.cents != shown_cents))
+                panel_dirty = 1;
         }
 #endif
         if (now - previous_sample < 10) continue;
         previous_sample = now;
 #if COMPUTE_M3
-        panel_poll();
+        if (panel_poll()) recovery();
 #endif
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
@@ -242,7 +239,10 @@ static void run(void)
         unsigned status = !configured ? 0 : !healthy ? 3 : faults ? 1 : 2;
 #if COMPUTE_M3
         if (status == 2 && gate.enabled && m3_available()) status = 4;
-        if (configured && !fallback_count && panel_dirty) panel_render();
+        if (panel_dirty || configured != seen_configured) {
+            panel_render(!configured || fallback_count);
+            seen_configured = configured;
+        }
 #endif
         if (status != last_status) {
             lcd_rect(8, 132, 224, LCD_FONT_HEIGHT, BLK);
@@ -261,6 +261,10 @@ static void run(void)
             lcd_text(8, 175, line, WHT, BLK, 1);
             displayed_faults = faults;
         }
+#if COMPUTE_M3
+        if (page != PLAY) shown = 101;
+        else
+#endif
         if (position != shown) {
             render_master(position);
             shown = position;

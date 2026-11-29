@@ -37,6 +37,9 @@ void fm1_timer5_irq(void)
     if (sub == 10) {
         sub = 0;
         ++usb_ms;
+#if COMPUTE_M3
+        panel_encoder_tick();
+#endif
         usb_poll();
     }
 #if COMPUTE_TRACE || COMPUTE_M3

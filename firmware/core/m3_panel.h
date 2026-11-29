@@ -1,78 +1,283 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The Black Box FX and footswitch inputs use PA0, PA2 and PA3.
-static unsigned panel_idle, panel_stable, panel_previous;
-enum { EDIT_ATTACK, EDIT_RELEASE, EDIT_SEND, EDIT_OUTPUT, PANEL_FIELDS };
-static unsigned field, panel_dirty = 1;
+// Black Box controls and chromatic meter adapted from the pinned OpenPocket
+// openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
+enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
+       FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER };
+enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE, SERVICE_COUNT };
+enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT };
+static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output"};
+static unsigned page, service, field, panel_dirty = 1;
+static unsigned idle_pa, idle_ph, enc_last;
+static int enc_partial;
+static volatile uint32_t enc_position;
+static uint32_t enc_seen;
+static int shown_note = -2, shown_cents;
 
-static int shown_note, shown_cents;
+// Sample on the 1 ms TIMER5 tick even while the foreground paints the LCD.
+// The reference subtracts the quadrature table and uses four edges per detent.
+static void panel_encoder_tick(void)
+{
+    static const int8_t qdec[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
+    unsigned next = FM1_PR(FM1_PC, FM1_IN) & 3;
+    if (next == enc_last) return;
+    if ((next ^ enc_last) == 3) enc_partial = 0; // phase skipped
+    else enc_partial -= qdec[(enc_last << 2) | next];
+    enc_last = next;
+    if (enc_partial == 4) { ++enc_position; enc_partial = 0; }
+    if (enc_partial == -4) { --enc_position; enc_partial = 0; }
+}
 
 static void panel_init(void)
 {
-    unsigned keys = 13;
-    FM1_PR(FM1_PA, FM1_DIR) |= keys;
-    FM1_PR(FM1_PA, FM1_DIE) |= keys;
-    FM1_PR(FM1_PA, FM1_PU) |= keys;
-    fm1_delay_ms(20);
-    panel_idle = FM1_PR(FM1_PA, FM1_IN) & keys;
+    const unsigned push = (1u << 4) | (1u << 6);
+    FM1_PR(FM1_PA, FM1_DIR) |= 15;
+    FM1_PR(FM1_PA, FM1_DIE) |= 15;
+    FM1_PR(FM1_PA, FM1_PU) |= 15;
+    FM1_PR(FM1_PC, FM1_DIR) |= 3;
+    FM1_PR(FM1_PC, FM1_DIE) |= 3;
+    FM1_PR(FM1_PC, FM1_PU) |= 3;
+    FM1_PR(FM1_PH, FM1_DIR) |= push;
+    FM1_PR(FM1_PH, FM1_DIE) |= push;
+    FM1_PR(FM1_PH, FM1_PU) |= push;
+    fm1_delay_ms(30);
+    idle_pa = FM1_PR(FM1_PA, FM1_IN) & 15;
+    idle_ph = FM1_PR(FM1_PH, FM1_IN) & push;
+    enc_last = FM1_PR(FM1_PC, FM1_IN) & 3;
 }
 
-static void panel_poll(void)
+static void panel_home(void)
 {
-    unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ panel_idle) & 13;
-    if (keys != panel_previous) { panel_previous = keys; return; }
-    unsigned pressed = keys & ~panel_stable;
-    panel_stable = keys;
-    if (!pressed || !m3_available()) return;
     fm1_irq_off();
-    if ((pressed & 1) && (gate.enabled || m3_admit(m3_load() | LOAD_GATE))) {
-        gate.enabled ^= 1;
-        gate.gain = 1.f; // enter from the current bypass level
+    tuning = 0;
+    fm1_irq_on();
+    page = PLAY;
+    panel_dirty = 1;
+}
+
+static void panel_open_tuner(void)
+{
+    fm1_irq_off();
+    tuning = 0;
+    if (m3_admit(m3_load() | LOAD_TUNER)) {
+        tuner.count = tuner.lag = tuner.multiple = 0;
+        tuner.sum = tuner.previous = tuner.before = 0.f;
+        tuner.note = -1;
+        tuner.cents = 0;
+        tuning = 1;
     }
-    if (field == EDIT_SEND) {
-        if (pressed & 12) send_gated = !!(pressed & 4);
-    } else if (field == EDIT_OUTPUT) {
-        if (pressed & 8) reamp = 0;
-        if ((pressed & 4) && m3_admit(m3_load() | LOAD_REAMP)) reamp = 1;
-    } else {
-        unsigned *setting = field == EDIT_RELEASE ? &gate.release : &gate.attack;
-        if ((pressed & 4) && *setting + 1 < GATE_CHOICES) ++*setting;
-        if ((pressed & 8) && *setting) --*setting;
+    fm1_irq_on();
+    page = TUNER; // the view also identifies an incompatible mode or load
+    panel_dirty = 1;
+}
+
+static void panel_gate_toggle(void)
+{
+    fm1_irq_off();
+    if (gate.enabled || m3_admit(m3_load() | LOAD_GATE)) {
+        gate.enabled ^= 1;
+        gate.gain = 1.f;
     }
     fm1_irq_on();
     panel_dirty = 1;
 }
 
-static void panel_render(void)
+static unsigned wrapped(unsigned index, int step, unsigned count)
 {
-    lcd_rect(8, 196, 232, LCD_FONT_HEIGHT, BLK);
-    if (tuning) {
-        static const char *const names[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-        char reading[24] = "Tuner  --";
-        if (tuner.note >= 0) {
-            char *end = reading + 7;
-            const char *name = names[tuner.note % 12];
-            while (*name) *end++ = *name++;
-            end = number(end, tuner.note / 12 - 1);
-            *end++ = ' ';
-            *end++ = tuner.cents < 0 ? '-' : '+';
-            end = number(end, tuner.cents < 0 ? -tuner.cents : tuner.cents);
-            *end++ = 'c'; *end = 0;
+    return (index + count + step) % count;
+}
+
+static void panel_turn(int step)
+{
+    if (page == TUNER) return;
+    if (page == PLAY) service = wrapped(service, step, SERVICE_COUNT);
+    else if (page == SETTINGS) {
+        unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
+        unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
+        field = first + wrapped(field-first, step, count);
+    } else {
+        fm1_irq_off();
+        if (field == USB_SEND) send_gated = step > 0;
+        else if (field == OUTPUT) {
+            if (step < 0 || m3_admit(m3_load() | LOAD_REAMP)) reamp = step > 0;
+        } else {
+            unsigned *value = field == THRESHOLD ? &gate.threshold :
+                              field == ATTACK ? &gate.attack : &gate.release;
+            unsigned limit = field == THRESHOLD ? GATE_THRESHOLDS : GATE_CHOICES;
+            if (step > 0 && *value + 1 < limit) ++*value;
+            if (step < 0 && *value) --*value;
         }
-        lcd_text(8, 196, reading, YEL, BLK, 1);
-        shown_note = tuner.note;
-        shown_cents = tuner.cents;
-        panel_dirty = 0;
-        return;
+        fm1_irq_on();
     }
-    static const char *const fields[] = {"Attack", "Release", "USB send", "Output"};
-    const char *value;
+    panel_dirty = 1;
+}
+
+static void panel_push(void)
+{
+    if (page == TUNER) panel_home();
+    else if (page == PLAY && service == TUNER_SERVICE) panel_open_tuner();
+    else if (page == PLAY) {
+        field = service == GATE_SERVICE ? GATE_ON : USB_SEND;
+        page = SETTINGS;
+    } else if (page == SETTINGS && field == GATE_ON) panel_gate_toggle();
+    else page = page == SETTINGS ? EDIT_VALUE : SETTINGS;
+    panel_dirty = 1;
+}
+
+// Single foot actions occur on release, so a chord cannot edit a parameter.
+// Consume all its release edges before rearming. HOME alone opens the tuner;
+// entering ROM requires a separate two-key hold.
+static int panel_buttons(unsigned keys, uint32_t ticks)
+{
+    static unsigned previous, stable, foot_chord, home_fired, rom_chord;
+    static uint32_t feet_since, home_since, rom_since;
+    if (keys != previous) { previous = keys; return 0; }
+    unsigned down = keys & ~stable, up = stable & ~keys;
+    stable = keys;
+    if ((keys & ROM_KEYS) == ROM_KEYS) {
+        if (!rom_chord) { rom_since = ticks; rom_chord = 1; }
+        return ticks - rom_since >= 2000000u * FM1_TICKS_PER_US;
+    }
+    if (rom_chord) {
+        if (!(keys & ROM_KEYS)) rom_chord = 0;
+        return 0;
+    }
+    if ((keys & FEET) == FEET) {
+        if (!foot_chord) { feet_since = ticks; foot_chord = 1; }
+        if (foot_chord == 1 && ticks - feet_since >= 700000u * FM1_TICKS_PER_US) {
+            if (page == TUNER) panel_home(); else panel_open_tuner();
+            foot_chord = 2;
+        }
+        return 0;
+    }
+    if (foot_chord) {
+        if (!(keys & FEET)) foot_chord = 0;
+        up &= ~FEET;
+    }
+    if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }
+    if ((keys & KEY_HOME) && !home_fired && ticks - home_since >= 700000u * FM1_TICKS_PER_US) {
+        home_fired = 1;
+        if (page != TUNER) panel_open_tuner();
+    }
+    if ((up & KEY_HOME) && !home_fired) panel_home();
+    if (down & KEY_PUSH) panel_push();
+    if (up & KEY_FX) {
+        if (page == TUNER) panel_home(); else panel_gate_toggle();
+    }
+    if (up & FEET) {
+        if (page == TUNER) panel_home(); else panel_turn(up & FOOT_UP ? 1 : -1);
+    }
+    return 0;
+}
+
+static int panel_poll(void)
+{
+    uint32_t position = enc_position;
+    int32_t delta = (int32_t)(position - enc_seen);
+    enc_seen = position;
+    while (delta) {
+        int step = delta > 0 ? 1 : -1;
+        panel_turn(step);
+        delta -= step;
+    }
+    unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ idle_pa) & 15;
+    if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & ((1u << 4) | (1u << 6))) keys |= KEY_PUSH;
+    return panel_buttons(keys, fm1_ticks());
+}
+
+static void panel_line(unsigned y, const char *text)
+{
+    lcd_rect(8, y, 232, LCD_FONT_HEIGHT, BLK);
+    lcd_text(8, y, text, WHT, BLK, 1);
+}
+
+static void panel_pitch(void)
+{
+    static const char *const names[] = {"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    int note = tuning && m3_available() ? tuner.note : -1;
+    int cents = tuner.cents;
+    shown_note = note;
+    shown_cents = cents;
+    char label[12] = "--", offset[16] = "";
+    if (note >= 0) {
+        char *end = label;
+        const char *name = names[note % 12];
+        while (*name) *end++ = *name++;
+        number(end, note / 12 - 1);
+        offset[0] = cents < 0 ? '-' : '+';
+        end = number(offset + 1, cents < 0 ? -cents : cents);
+        *end++ = ' '; *end++ = 'c'; *end = 0;
+    }
+    lcd_rect(8, 69, 151, 42, BLK);
+    lcd_text(8, 69, label, note >= 0 && cents > -5 && cents < 5 ? GRN : WHT, BLK, 2);
+    const char *status = !m3_available() ? "Mode limit" : !tuning ? "Load limit" :
+                         note < 0 ? "Listening" : offset;
+    lcd_text(note < 0 ? 58 : 91, 81, status, WHT, BLK, 1);
+    // Reference meter geometry: two horizontal pixels per cent around A4=440.
+    lcd_rect(18, 113, 204, 14, BLK);
+    lcd_rect(18, 116, 204, 8, 0x4208);
+    lcd_rect(119, 113, 2, 14, WHT);
+    if (note >= 0) {
+        int x = 120 + 2*cents;
+        if (x < 22) x = 22;
+        if (x > 216) x = 216;
+        lcd_rect(x-3, 115, 7, 10, cents > -5 && cents < 5 ? GRN : YEL);
+    }
+}
+
+static const char *panel_value(void)
+{
     switch (field) {
-    case EDIT_SEND: value = send_gated ? "Post gate" : "Raw DI"; break;
-    case EDIT_OUTPUT: value = reamp ? "USB return" : "Analog"; break;
-    case EDIT_RELEASE: value = gate_release_label[gate.release]; break;
-    default: value = gate_attack_label[gate.attack]; break;
+    case GATE_ON: return gate.enabled ? "On" : "Off";
+    case THRESHOLD: {
+        if (!gate.threshold) return "AUTO";
+        static char label[12];
+        unsigned magnitude = -GATE_MIN_DB - (gate.threshold - 1) * GATE_STEP_DB;
+        label[0] = '-';
+        char *end = number(label + 1, magnitude);
+        const char *unit = " dBFS";
+        while ((*end++ = *unit++)) {}
+        return label;
     }
-    lcd_text(8, 196, fields[field], WHT, BLK, 1);
-    lcd_text(104, 196, value, YEL, BLK, 1);
+    case ATTACK: return gate_attack_label[gate.attack];
+    case RELEASE: return gate_release_label[gate.release];
+    case USB_SEND: return send_gated ? "Post gate" : "Raw DI";
+    default: return reamp ? "USB return" : "Analog";
+    }
+}
+
+// Keep CLIP, build ID, DMA mode and fault counts visible on every page.
+static void panel_render(int diagnostics)
+{
+    static unsigned painted = ~0u;
+    static unsigned last_service = ~0u;
+    static int last_diagnostics = -1;
+    int changed_page = painted != page;
+    if (changed_page) {
+        lcd_rect(8, 46, 232, 21, BLK);
+        lcd_rect(8, 67, 152, 64, BLK);
+        lcd_rect(160, 102, 72, 29, BLK);
+        if (page == TUNER) {
+            lcd_rect(8, 46, 224, 21, GRN);
+            lcd_text(12, 46, "TUNER", BLK, GRN, 1);
+            lcd_text(143, 46, "A4 = 440", BLK, GRN, 1);
+        } else lcd_text(8, 47, page == PLAY ? "Master" : services[service], WHT, BLK, 1);
+        painted = page;
+    }
+    if (page == TUNER) panel_pitch();
+    if (page == SETTINGS || page == EDIT_VALUE) {
+        lcd_rect(8, 69, 151, 59, BLK);
+        lcd_text(8, 69, fields[field], WHT, BLK, 1);
+        lcd_text(8, 96, panel_value(), page == EDIT_VALUE ? YEL : WHT, BLK, 1);
+    }
+    if (!diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
+        panel_line(196, page == PLAY ? services[service] : page == TUNER ? "Play a note" :
+                        page == SETTINGS ? "Turn: select" : "Turn: adjust");
+    if (changed_page)
+        panel_line(218, page == PLAY ? "PARA: open  Feet: tuner" : page == TUNER ? "Any switch: close" :
+                        page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
+    last_service = service;
+    last_diagnostics = diagnostics;
     panel_dirty = 0;
 }

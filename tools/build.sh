@@ -11,8 +11,8 @@ m3=0
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
     m3|m3-trace)
-        id=m3-core-01; trace=0
-        if [ "$1" = m3-trace ]; then id=m3-core-trace-01; trace=1; fi
+        id=m3-core-02; trace=0
+        if [ "$1" = m3-trace ]; then id=m3-core-trace-02; trace=1; fi
         b=build/$id; bench=1; boot=5; m3=1 ;;
     perf|trace)
         case "${2:-}" in

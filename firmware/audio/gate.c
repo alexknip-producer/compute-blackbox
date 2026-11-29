@@ -9,9 +9,20 @@ const char *const gate_release_label[] = {"AUTO", "40 ms", "100 ms", "250 ms", "
 static const float attack_coeff[] = {0, .020618f, .005195f, .001735f, .000694f};
 static const float release_coeff[] = {0, .000521f, .000208f, .0000833f, .0000347f};
 
+// Peak amplitude in signed 24-bit PCM: 2^23 * 10^(dBFS/20). Slot zero is AUTO.
+static const float threshold_pcm[GATE_THRESHOLDS] = {
+    0.f,
+    529.285f, 747.635f, 1056.063f, 1491.729f, 2107.123f,
+    2976.390f, 4204.263f, 5938.680f, 8388.608f, 11849.224f,
+    16737.473f, 23642.310f, 33395.650f, 47172.609f, 66633.082f,
+    94121.730f, 132950.477f, 187797.541f, 265271.077f, 374705.355f,
+    529285.383f, 747635.475f, 1056063.178f, 1491728.889f, 2107123.061f
+};
+
 void gate_process(SmartGate *g, const int32_t *detector, const int32_t *input,
                   int32_t *output, unsigned frames)
 {
+    const float manual = threshold_pcm[g->threshold];
     for (unsigned i = 0; i < 2 * frames; i += 2) {
         int32_t l = pcm24(detector[i]), r = pcm24(detector[i+1]);
         float peak = l < 0 ? -l : l;
@@ -23,7 +34,7 @@ void gate_process(SmartGate *g, const int32_t *detector, const int32_t *input,
         float floor = g->floor;
         if (g->envelope < floor || g->envelope < (g->open ? 16384.f : 32768.f))
             g->floor += (g->envelope - floor) * (g->envelope < floor ? .001f : g->open ? .000012f : .0001f);
-        float threshold = 4096.f + 2.5f * floor;
+        float threshold = manual ? manual : 4096.f + 2.5f * floor;
         if (g->envelope > threshold) {
             g->open = 1;
             g->hold = 960; // bridge zero crossings and short gaps (20 ms)

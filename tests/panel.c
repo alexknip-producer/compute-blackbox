@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Exercise the target GPIO decoder, gestures, LCD output and audio routing.
+#include "raw.h"
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#define BOOT_MODE 5
+static int active_mode = BOOT_MODE;
+static DmaPair dma = {.mode = &modes[BOOT_MODE]};
+#include "../firmware/core/m3_audio.h"
+
+enum { FM1_PA, FM1_PC, FM1_PH };
+enum { FM1_DIR, FM1_DIE, FM1_PU, FM1_IN };
+static unsigned gpio[3][4];
+#define FM1_PR(port, reg) gpio[port][reg]
+enum { FM1_TICKS_PER_US = 24, LCD_FONT_HEIGHT = 20, BLK = 0, WHT, GRN, YEL };
+static unsigned irq_depth;
+static uint32_t ticks = UINT32_MAX - 4000000;
+static uint32_t fm1_ticks(void) { return ticks; }
+static void fm1_delay_ms(unsigned ms) { ticks += ms * 24000u; }
+static void fm1_irq_off(void) { assert(!irq_depth++); }
+static void fm1_irq_on(void) { assert(irq_depth-- == 1); }
+static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n); }
+
+static char title[32], note[16], status[24];
+static unsigned marker;
+static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, unsigned color)
+{
+    assert(x+w <= 240 && y+h <= 240);
+    if (y == 113 && w == 204 && color == BLK) marker = 0;
+    if (y == 115 && w == 7) marker = x + 3;
+}
+static void lcd_text(unsigned x, unsigned y, const char *s, unsigned fg, unsigned bg, unsigned scale)
+{
+    (void)fg; (void)bg; (void)scale;
+    if (x == 12 && y == 46) snprintf(title, sizeof title, "%s", s);
+    if (x == 8 && y == 69) snprintf(note, sizeof note, "%s", s);
+    if (y == 81) snprintf(status, sizeof status, "%s", s);
+}
+#include "../firmware/core/m3_panel.h"
+
+// Simulate the target's GPIO polarity, ten-millisecond poll and contact bounce.
+static int sample(unsigned pa, unsigned ph, unsigned ms)
+{
+    gpio[FM1_PA][FM1_IN] = 15 ^ pa;
+    gpio[FM1_PH][FM1_IN] = 0x50 ^ ph;
+    fm1_delay_ms(ms);
+    return panel_poll();
+}
+static void held(unsigned pa, unsigned ph)
+{
+    assert(!sample(pa, ph, 10));
+    assert(!sample(pa, ph, 10));
+}
+static void tap(unsigned pa, unsigned ph)
+{
+    held(pa, ph);
+    held(0, 0);
+}
+static void phase(unsigned v)
+{
+    gpio[FM1_PC][FM1_IN] = v;
+    panel_encoder_tick();
+}
+static void turn(int dir)
+{
+    phase(dir > 0 ? 2 : 1); phase(0); phase(dir > 0 ? 1 : 2); phase(3);
+    assert(!panel_poll());
+}
+
+static void play_a(void)
+{
+    Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
+    int32_t in[32], out[32];
+    for (unsigned frame = 0; tuner.count < TUNE_WINDOW; frame += 16) {
+        for (unsigned j = 0; j < 16; ++j) {
+            in[2*j] = 0;
+            in[2*j+1] = (int32_t)(2000000 * sin((frame+j) * (6.28318530718*110/48000)));
+        }
+        m3_transfer(&m, in, out, 32);
+        assert(!memcmp(in, out, sizeof in)); // tuner tap at unity is transparent
+    }
+    unsigned lags = 0;
+    while (!tuner_service(&tuner)) assert(++lags <= TUNE_LAGS);
+    panel_render(0);
+    assert(!strcmp(note, "A2") && shown_note == 45 && abs(shown_cents) <= 3);
+    assert(marker == (unsigned)(120 + 2 * shown_cents));
+}
+int main(void)
+{
+    gpio[FM1_PA][FM1_IN] = 15;
+    gpio[FM1_PC][FM1_IN] = 3;
+    gpio[FM1_PH][FM1_IN] = 0x50;
+    panel_init();
+    for (unsigned reg = FM1_DIR; reg <= FM1_PU; ++reg)
+        assert(gpio[FM1_PA][reg] == 15 && gpio[FM1_PC][reg] == 3 && gpio[FM1_PH][reg] == 0x50);
+
+    phase(2); phase(3); phase(0); phase(3); // bounce and a skipped phase
+    assert(!panel_poll() && service == GATE_SERVICE);
+    tap(0, 1u<<4);
+    assert(page == SETTINGS && field == GATE_ON);
+    turn(1);
+    assert(field == THRESHOLD && !strcmp(panel_value(), "AUTO"));
+    tap(0, 1u<<6);
+    assert(page == EDIT_VALUE);
+    for (unsigned i = 0; i < GATE_THRESHOLDS+2; ++i) turn(1);
+    assert(!strcmp(panel_value(), "-12 dBFS"));
+    for (unsigned i = 0; i < GATE_THRESHOLDS+2; ++i) turn(-1);
+    assert(!strcmp(panel_value(), "AUTO"));
+    turn(1);
+    assert(!strcmp(panel_value(), "-84 dBFS"));
+    tap(0, 1u<<4);
+    turn(1);
+    tap(0, 1u<<4);
+    turn(1);
+    assert(field == ATTACK && gate.attack == 1 && !gate.release && gate.threshold == 1);
+    tap(KEY_HOME, 0);
+    assert(page == PLAY);
+    tap(KEY_FX, 0);
+    assert(gate.enabled);
+    tap(KEY_FX, 0);
+    assert(!gate.enabled);
+
+    held(FOOT_DOWN, 0);
+    held(FEET, 0);
+    assert(!sample(FEET, 0, 690) && page == PLAY);
+    assert(!sample(FEET, 0, 10) && tuning && page == TUNER);
+    held(FOOT_UP, 0);
+    held(0, 0);
+    assert(page == TUNER && service == GATE_SERVICE);
+    panel_render(0);
+    assert(!strcmp(title, "TUNER") && !strcmp(note, "--") && !strcmp(status, "Listening") && !marker);
+    play_a();
+    tap(FOOT_DOWN, 0);
+    assert(page == PLAY && !tuning);
+    turn(1);
+    assert(service == TUNER_SERVICE);
+    tap(0, 1u<<6);
+    panel_render(0);
+    assert(shown_note == -1 && !strcmp(note, "--") && !marker);
+    play_a();
+    tap(0, 1u<<4);
+
+    turn(1);
+    tap(0, 1u<<4);
+    assert(service == USB_SERVICE && field == USB_SEND);
+    tap(0, 1u<<4);
+    turn(1);
+    assert(send_gated);
+    tap(0, 1u<<4);
+    turn(1);
+    tap(0, 1u<<4);
+    turn(1);
+    assert(reamp);
+    turn(-1);
+    assert(!reamp);
+    tap(KEY_HOME, 0);
+
+    active_mode = BASELINE;
+    held(KEY_HOME, 0);
+    assert(!sample(KEY_HOME, 0, 710) && page == TUNER && !tuning);
+    assert(!sample(KEY_HOME, 0, 2500));
+    panel_render(0);
+    assert(!strcmp(status, "Mode limit"));
+    held(0, 0);
+    assert(page == TUNER);
+    tap(KEY_HOME, 0);
+    active_mode = BOOT_MODE;
+    processed_load = LOAD_TUNER;
+    m3_record_response(dma.mode->period_ticks);
+    held(FEET, 0);
+    assert(!sample(FEET, 0, 720) && !tuning);
+    panel_render(0);
+    assert(!strcmp(status, "Load limit"));
+    held(0, 0);
+    tap(KEY_HOME, 0);
+
+    held(ROM_KEYS, 0);
+    assert(!sample(ROM_KEYS, 0, 1990));
+    assert(sample(ROM_KEYS, 0, 10));
+    puts("PASS: PARA quadrature and both push contacts, Threshold bounds, independent Attack/Release, USB routing, tuner foot chord, A2 meter, unity, mode/load and ROM gestures");
+}

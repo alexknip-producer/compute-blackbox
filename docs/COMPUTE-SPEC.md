@@ -226,6 +226,7 @@ Do not reproduce proprietary algorithms.
 The user interface should remain simple:
 
 - Gate On/Off.
+- Threshold. The leftmost position is **AUTO** (adaptive noise floor, default). Turning up selects a fixed peak level from −84 to −12 dBFS in 3 dB steps.
 - Attack.
 - Release.
 
@@ -235,7 +236,7 @@ There must be no separate Auto/Manual switch.
 
 The leftmost position of each Attack and Release control is **AUTO**. The two controls are independent.
 
-Internal thresholds, adaptive response and noise-floor estimation are automatic.
+A fixed Threshold sets the level that opens the gate. Closing hysteresis, hold and noise-floor estimation remain automatic. Attack and Release retain their independent AUTO choices at every Threshold setting.
 
 Avoid lookahead buffering.
 

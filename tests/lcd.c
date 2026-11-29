@@ -43,6 +43,14 @@ int main(void)
     fits("DDDDDDDD/DDDDDDDD", 8, 196, 1, 240);
     fits("HOME 2s: recovery", 8, 218, 1, 240);
     fits("Keep power connected", 8, 80, 1, 240);
+    fits("PARA: open  Feet: tuner", 8, 218, 1, 240);
+    fits("Push: edit  HOME: back", 8, 218, 1, 240);
+    fits("Push: set  HOME: back", 8, 218, 1, 240);
+    fits("A4 = 440", 143, 46, 1, 232);
+    fits("A#2", 8, 69, 2, 91);
+    fits("Mode limit", 58, 81, 1, 160);
+    fits("-50 c", 91, 81, 1, 160);
+    fits("-84 dBFS", 8, 96, 1, 160);
     windows = 0;
     lcd_text(238, 0, "A", 0xffff, 0, 1);
     lcd_text(0, 221, "A", 0xffff, 0, 1);

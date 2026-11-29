@@ -2,10 +2,11 @@
 #pragma once
 #include <stdint.h>
 
-// Settings are indices into the panel choices. Zero selects AUTO independently.
-enum { GATE_CHOICES = 5 };
+// Each control uses index zero for AUTO. Manual thresholds are stereo peak dBFS.
+enum { GATE_CHOICES = 5, GATE_MIN_DB = -84, GATE_MAX_DB = -12, GATE_STEP_DB = 3,
+       GATE_THRESHOLDS = 2 + (GATE_MAX_DB - GATE_MIN_DB) / GATE_STEP_DB };
 typedef struct {
-    unsigned enabled, attack, release;
+    unsigned enabled, threshold, attack, release;
     float gain, envelope, floor;
     unsigned hold, open;
 } SmartGate;
