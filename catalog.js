@@ -9,16 +9,16 @@ const manifests = new Map([
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error("Загрузка " + url + " — HTTP " + response.status);
+  if (!response.ok) throw new Error("Could not load " + url + " — HTTP " + response.status);
   return new Uint8Array(await response.arrayBuffer());
 }
 
 export async function loadBuild(version) {
   const digest = manifests.get(version);
-  if (!digest) throw new Error("Неизвестная сборка COMPUTE");
+  if (!digest) throw new Error("Unknown COMPUTE build");
   const dir = "./firmware/" + version + "/";
   const manifest = await getBytes(dir + "manifest.json");
-  if (await sha256hex(manifest) !== digest) throw new Error("Ошибка SHA-256 манифеста");
+  if (await sha256hex(manifest) !== digest) throw new Error("Manifest SHA-256 mismatch");
   const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
   return { ...pkg, label, sha256: entry.sha256 };

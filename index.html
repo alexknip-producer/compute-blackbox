@@ -1,56 +1,56 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only. Fork of the pinned OpenPocket/Pitschmaschine installer. -->
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffcf00">
-<title>COMPUTE — прошивка Black Box</title>
+<meta name="theme-color" content="#0d0d0b">
+<title>COMPUTE — Black Box Firmware Installer</title>
 <link rel="stylesheet" href="compute.css">
 <link rel="stylesheet" href="installer.css">
 </head>
 <body><main class="wrap">
-  <header><div><h1>COMPUTE</h1><p class="tag">Установщик прошивки для M-VAVE Black Box</p></div></header>
-  <aside class="release-warning"><strong>Экспериментальная версия разработчика.</strong> Прошивка ещё не дошла до стадии альфа- или бета-тестирования.</aside>
+  <header><div><h1>COMPUTE</h1><p class="tag">Firmware installer for M-VAVE Black Box</p></div></header>
+  <aside class="release-warning"><strong>Experimental developer build.</strong> Firmware testing has yet to reach the alpha or beta stage.</aside>
   <section class="card" id="nomidi" hidden>
-    <p class="msg err">Для доступа к педали откройте эту страницу в Chrome или Edge на компьютере.</p>
+    <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
   </section>
 
   <section class="card">
-    <h2><b>1</b><span>Подключение педали</span></h2>
-    <p class="note">Подключите одну Black Box по USB и разрешите доступ к MIDI и SysEx. Кнопка «Подключить» только считывает идентификатор педали.</p>
+    <h2><b>1</b><span>Connect your pedal</span></h2>
+    <p class="note">Connect one Black Box via USB and allow MIDI and SysEx access. The Connect button reads the pedal ID.</p>
     <div class="row">
-      <button class="go" id="connect">Подключить</button>
-      <span class="pill" id="state" role="status">Ожидание USB</span>
+      <button class="go" id="connect">Connect</button>
+      <span class="pill" id="state" role="status">Waiting for USB</span>
     </div>
     <dl class="dev" id="devinfo" hidden>
-      <dt>Педаль</dt><dd id="d-model"></dd>
-      <dt>Идентификатор</dt><dd id="d-fw"></dd>
-      <dt>Порт MIDI</dt><dd id="d-port"></dd>
+      <dt>Pedal</dt><dd id="d-model"></dd>
+      <dt>Firmware ID</dt><dd id="d-fw"></dd>
+      <dt>MIDI port</dt><dd id="d-port"></dd>
     </dl>
   </section>
 
   <section class="card" id="installCard">
-    <h2><b>2</b><span>Установка прошивки</span></h2>
-    <label class="version-select">Версия COMPUTE
+    <h2><b>2</b><span>Install firmware</span></h2>
+    <label class="version-select">COMPUTE version
       <select id="firmware-version">
-        <option value="0.1.0">0.1.0 · Первая проверка</option>
-        <option value="0.2.0">0.2.0 · Базовая сборка M2</option>
+        <option value="0.1.0">0.1.0 · First bench check</option>
+        <option value="0.2.0">0.2.0 · M2 baseline</option>
       </select>
     </label>
-    <p class="note"><span>Пакет</span> <strong id="pkgver">…</strong></p>
-    <p class="note warnbox">Стендовые сборки для Black Box с разметкой 0x4000. До записи проверьте ревизию и подготовьте откат. До завершения записи оставьте вкладку открытой, а педаль подключённой к USB и питанию.</p>
-    <p class="note warnbox" id="bbwarn" hidden>Заводская прошивка V22 и новее использует другую разметку. Установка заблокирована.</p>
+    <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
+    <p class="note warnbox">These builds require a Black Box with the app at 0x4000. Check your board revision and have a rollback package ready. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
+    <p class="note warnbox" id="bbwarn" hidden>Factory firmware V22 and later uses a different flash layout. Installation is blocked.</p>
 
     <div class="row">
-      <button class="go" id="install" disabled>Установить</button>
-      <button class="alt" id="resume" hidden>Продолжить запись</button>
+      <button class="go" id="install" disabled>Install</button>
+      <button class="alt" id="resume" hidden>Resume update</button>
     </div>
     <div class="bar"><i id="bar"></i></div>
     <div class="steps" id="steps"></div>
     <p class="msg" id="msg" role="status"></p>
   </section>
-  <section class="card"><details><summary>Журнал устройства</summary><pre id="log"></pre></details></section>
-  <footer><a href="https://github.com/alexknip-producer/compute-blackbox">Репозиторий COMPUTE</a>
-    <a href="NOTICE.txt">Лицензии и авторы</a></footer>
+  <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
+  <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
+    <a href="NOTICE.txt">Licenses and credits</a></footer>
 </main><script type="module" src="installer.js"></script></body></html>

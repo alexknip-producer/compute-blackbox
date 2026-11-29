@@ -52,4 +52,5 @@ button { min-height: 44px; }
 select { max-width: 100%; }
 .msg:empty { display: none; }
 footer { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
-.release-warning { background: var(--ink); color: var(--bg); padding: 1rem 1.25rem; }
+.release-warning { background: var(--panel); color: var(--dim); border-left: 4px solid var(--acc); padding: 1rem 1.25rem; }
+.release-warning strong { color: var(--ink); }

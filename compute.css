@@ -7,20 +7,20 @@
   font-display: swap;
 }
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   --compute-yellow: #ffcf00;
-  --compute-black: #16150d;
+  --compute-black: #0d0d0b;
   --compute-font: "IBM Plex Mono", "Lucida Console", monospace;
-  --bg: var(--compute-yellow);
-  --ink: var(--compute-black);
-  --panel: #ffde48;
-  --dim: #4b4013;
-  --line: var(--compute-black);
-  --acc: var(--compute-black);
-  --acc-ink: var(--compute-yellow);
-  --ok: #214716;
-  --err: #821a0c;
-  --warn: #713413;
-  --bar: #f1c324;
-  --code: #f5cb2d;
+  --bg: var(--compute-black);
+  --ink: var(--compute-yellow);
+  --panel: #171714;
+  --dim: #c4ba96;
+  --line: #706744;
+  --acc: var(--compute-yellow);
+  --acc-ink: var(--compute-black);
+  --ok: #d6db92;
+  --err: #ffa486;
+  --warn: #e4b512;
+  --bar: #302e24;
+  --code: var(--compute-black);
 }

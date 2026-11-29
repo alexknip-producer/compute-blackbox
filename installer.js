@@ -5,7 +5,7 @@ import { loadBuild } from "./catalog.js";
 
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
-const labels = ["Старт", "Проверка", "Загрузчик", "Запись", "Перезапуск", "Готово"];
+const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
 let stepAt = -1;
 function drawSteps() {
   $("steps").innerHTML = labels.map((s, i) =>
@@ -42,7 +42,7 @@ function render() {
   $("resume").hidden = !loader;
   $("resume").disabled = writing || probing || !build || !loader || !OUR_LOADER(id);
   if (device) {
-    $("d-model").textContent = loader ? "Загрузчик" : "M-VAVE Black Box";
+    $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
     $("d-port").textContent = device.name;
   }
@@ -50,7 +50,7 @@ function render() {
 async function loadManifest() {
   const token = ++selection;
   build = null;
-  $("pkgver").textContent = "Проверка SHA-256…";
+  $("pkgver").textContent = "Checking SHA-256…";
   $("msg").textContent = "";
   render();
   try {
@@ -61,7 +61,7 @@ async function loadManifest() {
     log(verified.label + " · SHA-256 " + verified.sha256);
   } catch (error) {
     if (token !== selection) return;
-    $("pkgver").textContent = "Ошибка проверки пакета";
+    $("pkgver").textContent = "Package verification failed";
     $("msg").textContent = error.message;
   }
   render();
@@ -71,7 +71,7 @@ async function connect() {
   probing = true;
   device = null;
   render();
-  $("state").textContent = "Поиск…";
+  $("state").textContent = "Searching…";
   try {
     if (!access) {
       access = await navigator.requestMIDIAccess({ sysex: true });
@@ -80,16 +80,16 @@ async function connect() {
         if (writing || probing) return;
         if (event.port.state === "disconnected") {
           device = null;
-          $("state").textContent = "Проверьте подключение";
+          $("state").textContent = "Check USB connection";
           render();
         }
       };
     }
     device = await updater.identify();
-    $("state").textContent = device ? "Подключено" : "Педаль не найдена";
-    log(device ? device.id.text + " · " + device.name : "Нет ответа" + updater.seen());
+    $("state").textContent = device ? "Connected" : "Pedal not found";
+    log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
-    $("state").textContent = "Ошибка MIDI";
+    $("state").textContent = "MIDI error";
     $("msg").textContent = error.message;
   } finally {
     probing = false;
@@ -99,28 +99,28 @@ async function connect() {
 async function install(resume) {
   if (writing || probing || !device || !build) return;
   const selected = device;
-  if (!confirm((resume ? "Продолжить запись " : "Записать ") + build.label + " на " + selected.id.text + "?")) return;
+  if (!confirm((resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
   writing = true;
   render();
   $("msg").textContent = "";
-  $("state").textContent = "Обновление";
+  $("state").textContent = "Updating";
   progress("start");
   try {
     const dev = await updater.find();
     if (!dev || dev.id.text !== selected.id.text || dev.name !== selected.name) {
       dev?.link.close();
-      throw new Error("Устройство изменилось. Подключите педаль повторно.");
+      throw new Error("The device changed. Reconnect the pedal.");
     }
     if (resume) {
-      if (!OUR_LOADER(dev.id)) { dev.link.close(); throw new Error("Неизвестный загрузчик"); }
+      if (!OUR_LOADER(dev.id)) { dev.link.close(); throw new Error("Unknown update loader"); }
       dev.link.close();
-      if (!await updater.resume(build.image, build.product, progress)) throw new Error("Загрузчик отключён");
+      if (!await updater.resume(build.image, build.product, progress)) throw new Error("Update loader disconnected");
     } else {
       await updater.installOn(dev, build.image, build.product, progress);
     }
-    $("msg").textContent = "Установлен пакет " + build.label + ". Проверьте версию на дисплее педали.";
+    $("msg").textContent = "Installed " + build.label + ". Check the version on the pedal display.";
   } catch (error) {
-    $("msg").textContent = "Обновление остановлено. " + error.message;
+    $("msg").textContent = "Update stopped. " + error.message;
   } finally {
     log($("msg").textContent);
     writing = false;
