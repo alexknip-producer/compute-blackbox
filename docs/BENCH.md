@@ -22,6 +22,20 @@ On the previous integrated m3-core-01 build the operator completed the gate/bypa
 
 1. On the assembled pedal record the package, USB host/driver, DAW, RME clock, levels, routing, firmware ID and initial counters. Set Master to 50%, Output to Analog and USB send to Raw DI. Verify both channels in bypass and with the gate active. In the tuner verify silent physical outputs and USB capture, then close it and verify both channels return. The integrated image also offers a post-gate send. Output set to USB return selects the reamp source in place of the analog input. USB capture always comes from the pedal input side, which prevents a digital return-to-send loop.
 2. For each 44.1 and 48 kHz host session, open capture and playback independently and together. Supply distinct, nonperiodic stereo signals to USB playback and the pedal input. Check channel order, actual host sample counts, pitch, source isolation and absence of discontinuities. Repeat rate changes, alt-setting stops, cable removal, replug and suspend/resume during play. Starve each direction separately and verify silence, a counted underrun and recovery using fresh samples. Preserve host logs and captures.
+### Windows USB discovery before the m3-core-02 install
+
+The installer verified the m3-core-02 package, then the operator clicked **Connect**. All four read-only identity attempts failed before the write stage. The operator power-cycled the pedal, left recovery, and reported that unplugging and replugging USB produced no visible device change in Windows Device Manager. The running build ID at the time of the attempts was not independently confirmed. The m3-core-02 pedal trial remains **NOT RUN**.
+
+```text
+[01:15:37] COMPUTE 0.2.2 m3-core-02 · SHA-256 60038865f63047817d7d4fb1c2b6de8b24ff9e9f4fc64896279beca359c2af0c
+[01:15:43] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
+[01:16:02] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
+[01:16:12] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
+[01:16:27] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
+```
+
+The log lists MIDI inputs exposed to the browser. Physical USB enumeration, cable/port condition and the cause are **OPEN**. Normal COMPUTE firmware declares USB `1209:0001`. The independent JieLi boot ROM uses `4C4A:8057`. Either identifier can be checked on the assembled pedal without writing flash. [Pinned Black Box ROM identification](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
+
 ### Deferred engineering measurements
 
 Board probing and debugger access are outside the operator's scope. Internal timing remains OPEN. Rollback work is deferred until a release exists.
