@@ -2,8 +2,10 @@
 // Adapted from OpenPocket px_usb.h for the Black Box M-UPGRADE transport.
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
+#if !COMPUTE_M3
 #define FELUCCA_USB_PRODUCT "COMPUTE BlackBox"
 #define FELUCCA_USB_MANUFACTURER "COMPUTE"
+#endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
 static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:BlackBox_970";

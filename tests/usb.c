@@ -53,12 +53,28 @@ static void frequency(unsigned ep, unsigned rate)
     ep0_service();
     assert(endpoint_regs[0][1] == (rate == 44100 || rate == 48000 ? 0x48u : 0x60u));
 }
+static void check_string(unsigned index, const char *expected)
+{
+    const uint8_t *descriptor;
+    uint16_t length;
+    assert(get_desc(0x300 | index, &descriptor, &length));
+    assert(length == 2 + 2 * strlen(expected));
+    assert(descriptor[0] == length && descriptor[1] == 3);
+    for (unsigned i = 0; expected[i]; ++i) {
+        assert(descriptor[2 + i * 2] == (uint8_t)expected[i]);
+        assert(descriptor[3 + i * 2] == 0);
+    }
+}
+
 static void describe(void)
 {
     const uint8_t *d;
     uint16_t len;
     assert(get_desc(0x100, &d, &len) && len == 18);
     assert(d[4] == 0xef && d[5] == 2 && d[6] == 1);
+    assert(d[8] == 0x54 && d[9] == 0x36 && d[10] == 0x56 && d[11] == 0x77);
+    check_string(d[14], "Jieli Technology");
+    check_string(d[15], "BlackBox");
     assert(get_desc(0x200,&d,&len));
     assert(len == (d[2] | d[3] << 8) && d[4] == 5);
     unsigned formats = 0, endpoints = 0, groups = 0, collections = 0;
@@ -66,13 +82,18 @@ static void describe(void)
     for (unsigned i = 0; i < len; i += d[i]) {
         assert(d[i] >= 2 && i+d[i] <= len);
         if (d[i+1] == 0x0b) {
-            const uint8_t pcm[] = {8, 11, 0, 3, 1, 1, 0, 0};
-            const uint8_t midi[] = {8, 11, 3, 2, 1, 1, 0, 0};
+            const uint8_t pcm[] = {8, 11, 0, 3, 1, 1, 0, 5};
+            const uint8_t midi[] = {8, 11, 3, 2, 1, 1, 0, 9};
             assert(d[i] == sizeof pcm && groups < 2);
             assert(!memcmp(d+i, groups == 0 ? pcm : midi, sizeof pcm));
+            check_string(d[i+7], groups == 0 ? "USB-Audio" : "USB-Midi");
             ++groups;
         }
-        if (d[i+1] == 4) interface = d[i+2];
+        if (d[i+1] == 4) {
+            interface = d[i+2];
+            if (interface == 0 || interface == 3)
+                check_string(d[i+8], interface == 0 ? "USB-Audio" : "USB-Midi");
+        }
         if (d[i+1] == 0x24 && d[i+2] == 1 && (interface == 0 || interface == 3)) {
             if (interface == 0) {
                 assert(d[i] == 10 && d[i+7] == 2 && d[i+8] == 1 && d[i+9] == 2);

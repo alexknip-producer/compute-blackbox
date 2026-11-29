@@ -9,7 +9,7 @@
  * MIDI out (the panel keys) comes from a ring the audio ISR fills.
  * SysEx F0 22 24 35 7D F7 (the stock soft key, tools/fm1_softkey.py) asks
  * the main loop to enter UBOOT. VID 0x1209 / PID 0x0001 is the pid.codes
- * TEST id: fine for the bench, must be replaced before any release.
+ * test identity of the original BSP. The M3 Black Box application overrides both IDs.
  * FELUCCA_CDC=1 adds a CDC-ACM serial function (IAD composite: EP2 notify,
  * EP3 bulk data) for the console in console.c; FELUCCA_USB_LAYOUT picks how
  * the composite presents itself, usb_cdc_switch / FELUCCA_CDC_DEFAULT=0 leave
@@ -32,6 +32,13 @@
 /* Use the pinned BSP's audio-first UAC1 layout. Give MIDI a separate
  * AudioControl interface below so both functions have complete collections. */
 #if COMPUTE_M3 && !defined(FELUCCA_LOADER)
+/* Stock BlackBox_021 application identity. The RAM updater has its own PID. */
+#define FELUCCA_USB_VID 0x3654
+#define FELUCCA_USB_PID 0x7756
+#define BLACKBOX_AUDIO_STRING 5
+#define BLACKBOX_MIDI_STRING 9
+#define FELUCCA_USB_PRODUCT "BlackBox"
+#define FELUCCA_USB_MANUFACTURER "Jieli Technology"
 #define FELUCCA_UAC 1
 #define FELUCCA_UAC_OUT 1
 #define FELUCCA_UAC_IAD 1
@@ -238,6 +245,9 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
 #endif
 /* FELUCCA_USB_MANUFACTURER, FELUCCA_USB_PRODUCT: optional ASCII strings for the USB names (string
  * descriptors 1 and 2); without them the Hügelton / Felucca names below. */
+#ifndef FELUCCA_USB_VID
+#define FELUCCA_USB_VID 0x1209
+#endif
 #ifndef FELUCCA_USB_PID
 #define FELUCCA_USB_PID 0x0001   /* the update loader is 0x0002 */
 #endif
@@ -246,7 +256,7 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
 #endif
 
 #define D_CFG(len, nif) 9, 2, (len) & 0xFF, (len) >> 8, (nif), 1, 0, 0x80, 50
-#define D_IAD(first, n, cls, sub, proto) 8, 0x0B, (first), (n), (cls), (sub), (proto), 0
+#define D_IAD(first, n, cls, sub, proto, name) 8, 0x0B, (first), (n), (cls), (sub), (proto), (name)
 #if FELUCCA_UAC_48K
 #define D_FMT 14, 0x24, 2, 1, 2, 2, 16, 2, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00,   /* 44100, 48000 */
 #define FMT_LEN 14
@@ -301,8 +311,8 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
 #define D_AC_HEADER(a, terminals) 8 + AC_NCOLL, 0x24, 1, 0x00, 0x01, 8 + AC_NCOLL + (terminals), 0, AC_NCOLL, AC_COLL(a),
 #if FELUCCA_UAC
 #if FELUCCA_UAC_OUT
-#define D_AC(a)                                                                                      \
-    9, 4, (a), 0, 0, 1, 1, 0, 0,                                                                     \
+#define D_AC(a, name)                                                                                      \
+    9, 4, (a), 0, 0, 1, 1, 0, (name),                                                                     \
     D_AC_HEADER((a), 42)                                   /* AC header: MIDI, both streams */          \
     12, 0x24, 2, 1, 0x03, 0x06, 0, 2, 0x03, 0x00, 0, 0,    /* input terminal 1: line, 2 ch (L R) */      \
     9, 0x24, 3, 2, 0x01, 0x01, 0, 1, 0,                    /* output terminal 2: USB streaming, from 1 */ \
@@ -316,8 +326,8 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     9, 5, 0x04, 0x09, UO_MAXP & 0xFF, UO_MAXP >> 8, 1, 0, 0,   /* EP4 OUT isochronous adaptive, 1 ms */ \
     7, 0x25, 1, 0x01, 0, 0, 0,                             /* sampling frequency control */
 #else
-#define D_AC(a)                                                                                      \
-    9, 4, (a), 0, 0, 1, 1, 0, 0,                                                                     \
+#define D_AC(a, name)                                                                                      \
+    9, 4, (a), 0, 0, 1, 1, 0, (name),                                                                     \
     D_AC_HEADER((a), 21)                                   /* AC header 1.00: MIDI + audio streaming */ \
     12, 0x24, 2, 1, 0x03, 0x06, 0, 2, 0x03, 0x00, 0, 0,    /* input terminal 1: line, 2 ch (L R) */      \
     9, 0x24, 3, 2, 0x01, 0x01, 0, 1, 0,                    /* output terminal 2: USB streaming, from 1 */
@@ -338,7 +348,7 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     9, 5, 0x84, UAC_IN_ATTRIBUTES, UAC_MAXP & 0xFF, UAC_MAXP >> 8, 1, 0, 0,   /* 1 ms */   \
     7, 0x25, 1, 0x01, 0, 0, 0,                             /* CS endpoint: sampling frequency control */
 #else
-#define D_AC(a) 9, 4, (a), 0, 0, 1, 1, 0, 0, 9, 0x24, 1, 0x00, 0x01, 9, 0, 1, (a) + 1,
+#define D_AC(a, name) 9, 4, (a), 0, 0, 1, 1, 0, (name), 9, 0x24, 1, 0x00, 0x01, 9, 0, 1, (a) + 1,
 #define D_AS(s)
 #define D_ASO(o)
 #endif
@@ -355,15 +365,15 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
     5, 0x25, 1, 1, 3,
 /* audio + MIDI from interface a, in the order FELUCCA_UAC_MIDI_LAST picks */
 #if FELUCCA_UAC_MIDI_LAST
-#define D_AUDIO(a) D_AC(a) D_AS((a) + IF_AS) D_ASO((a) + IF_ASO) D_MIDI((a) + IF_MIDI)
+#define D_AUDIO(a) D_AC(a, 0) D_AS((a) + IF_AS) D_ASO((a) + IF_ASO) D_MIDI((a) + IF_MIDI)
 #else
-#define D_AUDIO(a) D_AC(a) D_MIDI((a) + IF_MIDI) D_AS((a) + IF_AS) D_ASO((a) + IF_ASO)
+#define D_AUDIO(a) D_AC(a, 0) D_MIDI((a) + IF_MIDI) D_AS((a) + IF_AS) D_ASO((a) + IF_ASO)
 #endif
 #define AUD_NIF (2 + FELUCCA_UAC + FELUCCA_UAC_OUT)
 #define AUD_FN_NIF (AUD_NIF - (FELUCCA_UAC_MIDI_LAST == 2))   /* the audio function's (its IAD): AC + its collection */
 #define AUD_LEN (92 + (63 + FMT_LEN) * FELUCCA_UAC + (63 + FMT_LEN) * FELUCCA_UAC_OUT - (FELUCCA_UAC_MIDI_LAST == 2))
 #define D_CDC(c)                                                                                     \
-    D_IAD((c), 2, 2, 2, 1),                                /* IAD: CDC ACM */                           \
+    D_IAD((c), 2, 2, 2, 1, 0),                                /* IAD: CDC ACM */                           \
     9, 4, (c), 0, 1, 2, 2, 1, 0,                           /* communication */                          \
     5, 0x24, 0x00, 0x10, 0x01,                             /* header 1.10 */                            \
     5, 0x24, 0x01, 0x00, (c) + 1,                          /* call management: the data IF */           \
@@ -378,7 +388,7 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
                      0x80 * (FELUCCA_UAC_MIDI_LAST == 1) + ((cdc) ? 0x01 + 2 * FELUCCA_USB_LAYOUT : 0))
 #define BCD_HI (0x03 + (FELUCCA_UAC_MIDI_LAST == 2) + 2 * FELUCCA_UAC_IAD)
 #define D_DEV(bcdusb, cls, sub, proto, cdc)                                                          \
-    18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, 0x09, 0x12, FELUCCA_USB_PID & 0xFF, \
+    18, 1, (bcdusb) & 0xFF, (bcdusb) >> 8, (cls), (sub), (proto), 64, FELUCCA_USB_VID & 0xFF, FELUCCA_USB_VID >> 8, FELUCCA_USB_PID & 0xFF, \
     FELUCCA_USB_PID >> 8, BCD_LO(cdc), BCD_HI, 1, 2, 0, 1
 
 /* without the console (FELUCCA_CDC=0, or usb_cdc_on = 0): class 0, no IAD, as a plain USB-MIDI / audio device.
@@ -397,16 +407,17 @@ static uint32_t midi_out_room(void)                  /* free slots in the out ri
 static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 0)};
 static const uint8_t CFG_DESC_PLAIN[] = {
     D_CFG(CFG_LEN_PLAIN, AUD_NIF + 1),
-    D_IAD(0, AUD_FN_NIF, 1, 1, 0), D_AC(0) D_AS(IF_AS) D_ASO(IF_ASO)
-    D_IAD(M3_MIDI_CONTROL_IF, 2, 1, 1, 0),
-    9, 4, M3_MIDI_CONTROL_IF, 0, 0, 1, 1, 0, 0,
+    D_IAD(0, AUD_FN_NIF, 1, 1, 0, BLACKBOX_AUDIO_STRING),
+    D_AC(0, BLACKBOX_AUDIO_STRING) D_AS(IF_AS) D_ASO(IF_ASO)
+    D_IAD(M3_MIDI_CONTROL_IF, 2, 1, 1, 0, BLACKBOX_MIDI_STRING),
+    9, 4, M3_MIDI_CONTROL_IF, 0, 0, 1, 1, 0, BLACKBOX_MIDI_STRING,
     9, 0x24, 1, 0x00, 0x01, 9, 0, 1, M3_MIDI_STREAM_IF,
     D_MIDI(M3_MIDI_STREAM_IF)
 };
 #elif FELUCCA_UAC_IAD
 #define CFG_LEN_PLAIN (9 + 8 + AUD_LEN)
 static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0200, 0xEF, 0x02, 0x01, 0)};
-static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_IAD(0, AUD_FN_NIF, 1, 1, 0), D_AUDIO(0)};
+static const uint8_t CFG_DESC_PLAIN[] = {D_CFG(CFG_LEN_PLAIN, AUD_NIF), D_IAD(0, AUD_FN_NIF, 1, 1, 0, 0), D_AUDIO(0)};
 #else
 #define CFG_LEN_PLAIN (9 + AUD_LEN)
 static const uint8_t DEV_DESC_PLAIN[18] = {D_DEV(0x0110, 0, 0, 0, 0)};
@@ -446,7 +457,7 @@ static const uint8_t CFG_DESC[] = {
 #if FELUCCA_USB_LAYOUT == 1
     D_CDC(CDC_IF_CDC)
 #endif
-    D_IAD(AUD_IF_CDC, AUD_FN_NIF, 1, 1, 0),               /* IAD: audio + MIDI */
+    D_IAD(AUD_IF_CDC, AUD_FN_NIF, 1, 1, 0, 0),               /* IAD: audio + MIDI */
     D_AUDIO(AUD_IF_CDC)
 #if FELUCCA_USB_LAYOUT != 1
     D_CDC(CDC_IF_CDC)
@@ -538,6 +549,12 @@ static int get_desc(uint32_t wvalue, const uint8_t **d, uint16_t *l)
             *d = STR2;
             *l = sizeof STR2;
             return 1;
+#endif
+#if COMPUTE_M3 && !defined(FELUCCA_LOADER)
+        case BLACKBOX_AUDIO_STRING:
+            return usb_str_desc("USB-Audio", d, l);
+        case BLACKBOX_MIDI_STRING:
+            return usb_str_desc("USB-Midi", d, l);
 #endif
         default:
             return 0;
