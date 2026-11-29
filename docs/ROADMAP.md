@@ -6,9 +6,9 @@ COMPUTE is ready to use as a modular pedal when a guitarist can install an effec
 
 Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
 
-**Next development step — run an effect in the guitar signal path (M4).** At 48 kHz / DMA16, give the firmware a way to pass a live block through a prepared chain of optional processors between the existing gate and output stage. With no active processors, take the existing direct path. The tuner continues to read RAW INPUT and mute the physical output when active. Prepare the chain outside the audio callback and reuse the current pedal controls.
+**M4 serial routing is implemented in `m4-chain-01`.** At 48 kHz / DMA16, the guitar passes from Smart Gate through the prepared chain to the tuner mute and Master. The installer build starts with the chain empty. Host tests ran two processors in both orders, bypassed individual and all slots, and exercised two instances with independent state. [M4 build and results](DEVELOPMENT-STATE.md#m4-serial-guitar-routing)
 
-Exercise the firmware entry point on the host with two small test processors whose output changes when their order is reversed. Cover bypass and independent instance state there. Klon Drive will use this path in M5 as a separately built LLFX, with a reusable effect screen and footswitch bypass. Parallel routing remains in M4's scope for effects that use it. The Smart Gate keeps its existing controls. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
+Parallel routing and physical listening remain open for M4. M5 will load Klon Drive as a separately built LLFX and add its parameter screen and footswitch bypass. [M5 first effect and pedal controls](COMPUTE-SPEC.md#m5-first-effect-and-pedal-controls)
 
 The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
 
