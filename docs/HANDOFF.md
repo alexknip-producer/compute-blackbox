@@ -14,9 +14,9 @@
 
 Task 03 records are on `task03-m3`, based on the M2 handoff. The selected build is `COMPUTE 0.2.0 baseline` (`BlackBox_970`), with manifest SHA-256 `c1482e44391886fac572d18718392d404690af31b214f76b925d5bb7b47e3c9a`. Use the matching local ELF and record its digest when capturing hardware timing. [Host verification](evidence/task03-host.txt) · [M2 artifact inventory](M2-ARTIFACTS.csv)
 
-The first 0.2.0 baseline hardware report shows the application running with `AUDIO STOPPED` and no audible output. The operator confirmed that the percentage tracks the knob and the status stays stopped at every tested position. The next bench action is one photo of 0.2.1 startup-diag at Master 50%, including the reason and any register values. If RAW THRU appears, check the analog return at the physical RME input. [Physical report](DEVELOPMENT-STATE.md#first-physical-report--020-baseline)
+The operator reproduced silence on 0.2.1 at Master 51% (+0.2 dB). Its screen reported TX DMA address, Faults 0 and 00000000/01C08028. The baseline startup guard tried to read a write-only register before enabling the channels. The same unsupported read was present in the callback. [Physical report and SDK finding](DEVELOPMENT-STATE.md#022-dma-start)
 
-0.2.1 startup-diag source is `825cd1a6470067386bc125b0059f9893ecf7c918`. The diagnostic uses nominal 44.1 kHz and 64 frames per half. Physical startup, LCD readability, audio and rollback for this image are **NOT RUN**. [Operator procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/startup-diag-host.txt)
+Next install **0.2.2 dma-start**, source `a4851f8907aa714c4af8e1bd691274de68ec8811`, on the same pedal. Check for RAW THRU, Faults 0, and an analog signal on the physical RME input at Master 50%. If the stream stops, photograph the full display. Physical boot, analog output and rollback for 0.2.2 are **NOT RUN**. Continue the full M2 qualification after a stable return. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
 
 ## Milestone order
 

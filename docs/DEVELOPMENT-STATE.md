@@ -1,5 +1,20 @@
 # COMPUTE development state
 
+## 0.2.2 dma-start
+
+**M2 physical exit OPEN.** The second pedal photo identifies the 0.2.1 failure at Master 51% (+0.2 dB). The LCD shows `startup-diag`, `Audio stopped`, `TX DMA address`, `Faults 0` and `00000000/01C08028`. No sound was heard. The check failed after SDK open and before rate setup, channel enable or the first audio callback.
+
+The WL82 register map declares ADR0–3 and LEN write-only. The zero in the photo is the value returned by an unsupported read. The driver writes the base addresses and sample count during open, and uses its retained buffers and the readable CON0 bank bits to deliver callbacks. Starting with 0.2.2, COMPUTE validates the allocated arena size, each direction's callback pointer and byte count, and bank ownership. The startup mute still requires both silent TX halves and a subsequent transfer. [Pinned vendor register map](https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/blob/0617f4cc09685332aaf1104893718291c54ee5bb/include_lib/driver/cpu/wl82/asm/WL82.h#L665) · [Commands, hashes and host results](evidence/dma-start-host.txt)
+
+| 0.2.2 dma-start | Result |
+|---|---|
+| Normal configuration | Nominal 44.1 kHz, 64 frames per half. Physical qualification table empty. |
+| CPU and memory | CPU0 owns DMA/audio, foreground ADC/LCD and USB-MIDI polling. CPU1 held. Linked main RAM through BSS 10,736/98,304 bytes, RAMTEXT 2,784 bytes, NOINIT 404 bytes, application 28,564 bytes. Stack high-water **NOT RUN**. |
+| Physical install, rollback, RAW THRU, gain and stability on 0.2.2 | **NOT RUN · OPEN**. Next capture the screen and check the physical RME return. Board revision remains unknown. |
+| Observed digital clock/lag, worst CPU0 margin | **NOT RUN · OPEN**. |
+| Calibrated analog onset/peak vs LL 964 | **NOT RUN · OPEN**. |
+| M3 and M4 | Pending physical M2 and subsequent M3 exit, respectively. |
+
 ## First physical report — 0.2.0 baseline
 
 **Analog RAW THRU smoke test: FAIL on the reported Black Box.** The operator heard no output while turning the control. The supplied LCD photo shows `COMPUTE 0.2.0`, `baseline`, `MASTER 0%`, `MUTE`, `AUDIO STOPPED` and `FAULTS 0`. This confirms that the application reached the status screen. The operator subsequently confirmed that the Master percentage changes while the display continues to show AUDIO STOPPED at every tested position. Exact values at additional positions, package digest on-device, PCB revision and cold-start repeatability remain unverified. The original Task 03 intake below predates this observation.
@@ -8,13 +23,13 @@ In this build the foreground reports `AUDIO STOPPED` when no healthy transfer st
 
 ## 0.2.1 startup diagnostic
 
-The next image displays a persistent startup or stall reason with proportional Liberation Sans Bold. A DMA geometry mismatch also shows the captured readback and expected value in hexadecimal. The operator can report both from one photo. Digital audio settings remain the M2 nominal baseline at 44.1 kHz/DMA64. No configuration has qualified.
+This image displays a persistent startup or stall reason with proportional Liberation Sans Bold. A DMA geometry mismatch also shows the captured readback and expected value in hexadecimal. The operator can report both from one photo. Digital audio settings remain the M2 nominal baseline at 44.1 kHz/DMA64. No configuration has qualified.
 
 | 0.2.1 startup-diag | Result |
 |---|---|
 | Host and package | PASS. Clean target build, package/manifest reproduction, activation and LCD renderer tests, installer catalog and simulated NOR round trips with tagged 0.1.0 and pinned LL 964. [Digests, commands and output](evidence/startup-diag-host.txt) |
 | Cores and memory | CPU0 runs ALNK0/DMA, Master, USB-MIDI polling and foreground ADC/LCD. CPU1 is held. Linked main RAM through BSS is 10,736 of 98,304 bytes. RAMTEXT is 2,784 bytes, NOINIT 404 bytes, app 28,528 bytes. Physical stack high-water **NOT RUN**. |
-| Physical boot, recovery, LCD readability, analog return and Master on 0.2.1 | **NOT RUN · OPEN**. Await the next operator report. |
+| Physical report | Boot to status screen observed, Master 51%, +0.2 dB. Audible RAW THRU **FAIL**. Systematic LCD, Master, cold starts, update/rollback and recovery trials **NOT RUN · OPEN**. |
 | Observed digital clocks, lag and worst response/window margin | **NOT RUN · OPEN**. No analyzer traces. |
 | Calibrated analog onset and peak vs LL 964 | **NOT RUN · OPEN**. No direct/reference/return WAV files. |
 | M3 and M4 | M3 pending M2 physical exit. M4 pending M3 physical exit. |
@@ -117,7 +132,7 @@ The reference revision is fc2443d3aec6a6c734499fff5af0f26485000a82 on experiment
 | Reference sources | Finding and COMPUTE decision |
 |---|---|
 | firmware/px_audio.h, firmware/sdk/iis.bc, docs/AUDIO-SDK.md, docs/STOCK-FIRMWARE.md | External ADC → PA8/DAT1 → ALNK0 RX DMA. Master clocks are PA4/5/6. PA7/DAT0 → external DAC → SGM8905 output amp, enabled by PA9. Two right-aligned 24-bit words per frame. SDK sr_points is 128 words, half size is 512 bytes, both RX and TX rings together occupy 2,048 bytes. sdk/iis.bc was also inspected as LLVM IR. |
-| firmware/px_aorder.h, docs/LOW-LATENCY.md | Normally RX completes just before TX. A late combined IRQ runs DAT0 TX first. The reference saves a free TX half and a deadline. COMPUTE pairs RX/TX in either order on CPU0, holding just the address of the first free half. The second event performs the output transfer immediately. It checks CON0 bits 12/13, ADR0/ADR1, length and elapsed TIMER4 ticks. A TX-first orphan is silenced. A stale half is discarded. Faults include repeated half addresses, long RX intervals, late pairs and an IRQ at or above one nominal period. |
+| firmware/px_aorder.h, docs/LOW-LATENCY.md | Normally RX completes just before TX. A late combined IRQ runs DAT0 TX first. The reference saves a free TX half and a deadline. COMPUTE pairs RX/TX in either order on CPU0, holding just the address of the first free half. The second event performs the output transfer immediately. The original code checked CON0 bits 12/13, read back ADR0/ADR1 and LEN, and checked elapsed TIMER4 ticks. The 0.2.2 register map audit corrects the ADR/LEN assumption. A TX-first orphan is silenced. A stale half is discarded. Faults include repeated half addresses, long RX intervals, late pairs and an IRQ at or above one nominal period. |
 | engine/px_dsp.h, engine/px_dsp.c, firmware/px_audio.h | LL 964 extracts left guitar input, scales by 0.5 before input trim, runs the graph/amp/NAM on CPU1 with CPU0 helper work or fallback, collects results and mixes optional USB/Bluetooth. Its master coefficient is (p/100)² and its soft knee bends above 0.8 full scale. COMPUTE links a dedicated stereo integer transfer, Master and final PCM clamp. CPU1 is unused. |
 | firmware/openpocket.c, docs/HARDWARE-HANDBOOK.md | Reused the LCD transport, PA10 ADC control, watchdog, stack/write/bus/PC guards and repeated-failed-boot ROM recovery. COMPUTE holds the amp disabled until DMA progresses with silent output, then ramps to the knob level. An observed stream stall after startup mutes the amp and leaves the update interface running. Fault handling retains the crash record. HOME on PA1 or the USB soft key enters ROM recovery. |
 | firmware/app.ld, firmware/bt/app-bt.ld, firmware/build.sh | Kept the XIP entry, main RAM, RAMTEXT, stack guards, NOINIT and reserved ROM/vector areas. Preserved the packaged app slot of 0x9D740. Dropped CPU1 mailboxes, effect pools and cache-way repurposing. Link and image checks cover every allocated section, file payload and RAM loader address. |

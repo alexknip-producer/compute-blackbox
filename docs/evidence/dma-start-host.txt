@@ -1,0 +1,172 @@
+COMPUTE 0.2.2 dma-start
+Source a4851f8907aa714c4af8e1bd691274de68ec8811 on compute-installer
+Remote main a87e38d278f9192384dd9b9c32527f06e1fc03e5
+M2 source fec7b4020e1405784518de57f342a3837b52ae4d
+M2 evidence/handoff 1e4f26feb3e87c448e7dd413bec302755b577711
+Pitschmaschine read-only LL 964 reference fc2443d3aec6a6c734499fff5af0f26485000a82
+
+Operator evidence
+Black Box. RME available. Transcription of the supplied LCD photo in chat:
+COMPUTE 0.2.1 / startup-diag / Master 51% / +0.2 dB / Audio stopped /
+TX DMA address / Faults 0 / 00000000/01C08028 / HOME 2s: recovery.
+Operator reports no sound. PCB revision, actual routing and installed-byte
+digest unavailable. No WAV, analyzer session or physical rollback record.
+Analog smoke FAIL on 0.2.1. 0.2.2 physical testing NOT RUN; M2 exit OPEN.
+
+Source audit
+$ sha256sum firmware/hardware/sdk/iis.bc
+c277873db320ce11c57ecde3301e39d330b9738d4c9423fa354fd7df53b40595
+$ curl -fLsS https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/0617f4cc09685332aaf1104893718291c54ee5bb/include_lib/driver/cpu/wl82/asm/WL82.h -o WL82.h
+$ sha256sum WL82.h
+6f5a44f39282f66203d837a1c74c9d8197d2856547356fce8ed0d191318ff645
+$ sed -n '665,675p' WL82.h
+typedef struct {
+    ___RW ___u16(CON0);
+    ___RW ___u16(CON1);
+    ___RW ___u8(CON2);
+    ___RW ___u8(CON3);
+    ___WO ___u32(ADR0);
+    ___WO ___u32(ADR1);
+    ___WO ___u32(ADR2);
+    ___WO ___u32(ADR3);
+    ___WO ___u16(LEN);
+} JL_ALNK_TypeDef;
+$ "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -Os -S -x ir firmware/hardware/sdk/iis.bc -o iis.s
+iis_open lines 314-320 (vendor source locations in target assembly) store
+ADR0..3 at +16/+20/+24/+28, LEN at +32, then csync. The IRQ handler indexes
+the retained buffers in RAM using the corresponding CON0 bank bits. No
+operating mode depends on successful ADR/LEN reads in the corrected app.
+
+Software verification
+$ export JIELI_TOOLCHAIN=/workspace/.jieli/toolchain
+$ make installer-check
+sh tools/build.sh
+Verified ELF entry, memory bounds and every loadable byte of app and RAM loader.
+loader: image 8808 B at 0x1c0a800 -> ota.bin 7391 B
+package build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc: 676083 B, identity BlackBox_970
+mkdir -p build/host
+python3 tools/gains.py > build/host/gains.inc
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/audio
+build/host/audio
+PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults
+cc -std=c11 -O2 -Wall -Wextra -Werror -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/activation.c -o build/host/activation
+build/host/activation
+PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/lcd.c -o build/host/lcd
+build/host/lcd
+PASS: LCD label fit, scaled glyphs, antialiasing and window bounds
+python3 tests/test_m2_clocks.py
+PASS: synthetic 44.1/48 clock exports, ratios and ppm
+python3 tests/test_m2_digital.py
+PASS: synthetic DAT1/DAT0 alignment, continuity and ambiguous input rejection
+python3 tests/package.py
+PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader
+node tests/installer.mjs
+PASS: four catalog builds, DMA startup fix link, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility
+node tests/recovery.mjs
+flash (FLASH)
+package COMPUTE-0.2.2-dma-start-BlackBox.fwsc: BlackBox_970, SHA-256 8f5c1504bef7712d… matches the manifest
+pedal: BlackBox_970 on "COMPUTE BlackBox"
+updating BlackBox_970 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+flash (FLASH)
+package COMPUTE-0.1.0-BlackBox.fwsc: BlackBox_970, SHA-256 b422740cc092ecd6… matches the manifest
+pedal: BlackBox_970 on "COMPUTE BlackBox"
+updating BlackBox_970 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+PASS: simulated install and rollback, identities, byte-exact app, SPL and user regions
+
+$ node tests/recovery.mjs ../pitsch-reference
+flash (FLASH)
+package COMPUTE-0.2.2-dma-start-BlackBox.fwsc: BlackBox_970, SHA-256 8f5c1504bef7712d… matches the manifest
+pedal: BlackBox_964 on "COMPUTE BlackBox"
+updating BlackBox_964 -> BlackBox_970: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_970.
+flash (FLASH)
+package BlackBox_964.fwsc: BlackBox_964, SHA-256 48ba23679abeb512… matches the manifest
+pedal: BlackBox_970 on "COMPUTE BlackBox"
+updating BlackBox_970 -> BlackBox_964: do not unplug the pedal
+  start
+  loader
+  write: 250 requests
+  write: 500 requests
+  write: 750 requests
+  write: 1000 requests
+  write: 1250 requests
+  write: 1500 requests
+  write: 1750 requests
+  write: 2000 requests
+  write: 2250 requests
+  write: 2500 requests
+  reboot
+  done
+done: the pedal reports BlackBox_964.
+PASS: simulated install and rollback, identities, byte-exact app, SPL and user regions
+
+$ stage=$(mktemp -d)
+$ git archive a4851f8 | tar -x -C "$stage"
+$ make -C "$stage" check bench
+PASS. All 13 target packages and manifests passed their ELF/layout, payload,
+identity and CRC tests. No physical row was promoted.
+$ cmp "$stage/build/manifest.json" web/firmware/0.2.2/manifest.json
+$ cmp "$stage/build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc" web/firmware/0.2.2/COMPUTE-0.2.2-dma-start-BlackBox.fwsc
+PASS. Installable pair reproduced byte-for-byte. The clean ELF digest
+also matched on this host. The RAM loader matched the tagged 0.1.0 image.
+0.2.1 make check passed separately and its published pair also matched.
+
+$ sha256sum build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc build/manifest.json build/COMPUTE-0.2.2.bin build/compute.elf build/ota.bin
+8f5c1504bef7712d5514a37bcb70467083f70e64783e8f9bb08473d94f98e784  build/COMPUTE-0.2.2-dma-start-BlackBox.fwsc
+962bcbf8383a3e5f46b58fd56e065d1e80a46bb733b541cbbac0aee71646bbed  build/manifest.json
+5257ee960f3eee116ae3acc6fafbf884a571724fc09392b3ef282323df67a4e2  build/COMPUTE-0.2.2.bin
+13761fa5f3d443858a2535580e2fd0446372ce7bc1f60da0d65a9f5a0d3c8ba3  build/compute.elf
+c28ee7acb6607be567f819750fa7e313a1555e9695cfe4923d508a80a96ca2a8  build/ota.bin
+
+Audio/activation ASan + UBSan suites passed (commands in docs/BENCH.md).
+Short arena, invalid half length, active half, missing RX/TX, reclaimed TX,
+missing callbacks and a subsequent valid start exercised the live startup code.
+$ python3 tests/test_latency_wav.py
+Calibrated WAV: 11 impulses, onset 133 and peak 143 frames at three thresholds
+Synthetic fixture. Measured digital lag, physical worst case margin and
+direct-calibrated analog onset on this board: NOT RUN.
