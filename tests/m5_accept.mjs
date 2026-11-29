@@ -8,7 +8,7 @@ import {upload} from "../tools/load-llfx.mjs";
 import {pack7, unpack7} from "../web/pxota.js";
 
 const hash = data => createHash("sha256").update(data).digest("hex");
-const core = () => hash(readFileSync("build/m5-klon-01/COMPUTE-0.2.2.bin"));
+const core = () => hash(readFileSync("build/m5-kentaur-01/COMPUTE-0.2.2.bin"));
 const before = core();
 const pedal = spawn("python3", ["-u","tests/m5_pedal.py"], {stdio:["pipe","pipe","inherit"]});
 const lines = createInterface({input:pedal.stdout})[Symbol.asyncIterator]();
@@ -40,21 +40,15 @@ function reseal(file) {
   return file;
 }
 try {
-  const first = readFileSync("build/modules/Klon Drive.llfx");
-  const second = readFileSync("build/modules/alternate.llfx");
-  assert.notEqual(hash(first),hash(second));
-  assert(!first.subarray(112,-4).equals(second.subarray(112,-4)));
-  const outputs = [];
-  for (const [pkg, voice] of [[first,12],[second,20]]) {
-    await upload(link,pkg);
-    const output = await command("signal "+voice);
-    outputs.push(output);
-    assert.equal(core(),before);
-    console.log(`Voice ${voice}: core ${before}, LLFX ${hash(pkg)}, stereo PCM ${output}`);
-  }
-  assert.notEqual(...outputs);
+  const first = readFileSync("build/modules/KENTAUR.llfx");
+  const probe = readFileSync("build/modules/probe.llfx");
+  await upload(link,probe);
+  await command("probe");
+  await upload(link,first);
+  await command("migrate");
+  assert.equal(core(),before);
   const snapshot = await command("snapshot");
-  const damaged = Buffer.from(second);
+  const damaged = Buffer.from(first);
   damaged[120] ^= 1;
   await assert.rejects(upload(link,damaged),/CRC mismatch/);
   for (const [at, val, msg] of [[5,2,/ABI/],[7,2,/ABI/],[24,32,/ABI/],[27,3,/bounds/],
@@ -75,14 +69,14 @@ try {
   assert.equal(await raw([2,...id,45,0,1]),5);
   assert.equal(await raw([3,...id,...size]),5);
   assert.deepEqual(await command("snapshot"),snapshot);
-  await command("signal 20");
+  await command("drive");
   await upload(link,first);
   console.log("Parameter measurements:",await command("params"));
   await upload(link,first,2,true);
   assert.equal(await command("pair"),"PASS");
-  await upload(link,second,1,false);
-  console.log("Two native modules in series, PCM:", await command("serial"));
-  console.log("PASS: actual upload command, native code from RAM, independent filters/controls, parallel mix, foot bypass, raw unity, RAW tuner and CPU display");
+  await upload(link,first,1,false);
+  console.log("Serial response:", await command("serial"));
+  console.log("PASS: KENTAUR upload, native code from RAM, independent filters/controls, parallel mix, foot bypass, raw unity, RAW tuner and CPU display");
 } finally {
   pedal.stdin.end();
 }

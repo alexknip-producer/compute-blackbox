@@ -131,6 +131,18 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
     fresh->image = image;
     fresh->process = FX_BIND(fx_param(image, image[32]), fx_u16(image+28), fx_u16(image+30));
     for (unsigned i = 0; i < image[32]; ++i) fresh->value[i] = fx_param(image, i)[14];
+    // A revision that appends controls keeps compatible positional values.
+    // New controls retain their declared defaults (KENTAUR MIX starts at 100).
+    FxInstance *old = fx_live.slot[slot];
+    if (old && fx_u32(old->image+12) == fx_u32(image+12) &&
+        fx_u32(old->image+16) < fx_u32(image+16) && old->image[32] < image[32]) {
+        for (unsigned i = 0; i < old->image[32]; ++i) {
+            const uint8_t *param = fx_param(image,i);
+            unsigned v = old->value[i];
+            if (v >= param[12] && v <= param[13] && (v-param[12]) % param[15] == 0)
+                fresh->value[i] = v;
+        }
+    }
     FxSetup next = fx_live;
     next.slot[slot] = fresh;
     next.enabled |= 1u << slot;

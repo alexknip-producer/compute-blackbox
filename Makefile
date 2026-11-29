@@ -51,17 +51,18 @@ installer-check: check
 	node tests/installer.mjs
 	node tests/recovery.mjs
 
-.PHONY: m5-dev klon-drive
+.PHONY: m5-dev kentaur
 m5-dev:
 	sh tools/build.sh m5
-	python3 tests/package.py build/m5-klon-01
+	python3 tests/package.py build/m5-kentaur-01
 
-klon-drive:
-	python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c "build/modules/Klon Drive.llfx"
+kentaur:
+	python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 
 .PHONY: m5-accept
-m5-accept: m5-dev klon-drive
-	python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c build/modules/alternate.llfx --version 2 -D DRIVE_VOICING=20
+m5-accept: m5-dev kentaur
+	python3 -c 'import json; s=json.load(open("modules/kentaur/module.json")); s.update(name="Probe", parameters=s["parameters"][:3], state_bytes=0, version=1); print(json.dumps(s))' > build/modules/probe.json
+	python3 sdk/llfx/build.py build/modules/probe.json tests/llfx_probe.c build/modules/probe.llfx
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc

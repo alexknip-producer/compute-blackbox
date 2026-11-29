@@ -2,32 +2,34 @@
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears both slots.
 
-## Build and load Klon Drive
+## Build and load KENTAUR
+
+The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The current pedal admits 48 kHz / DMA16.
 
 Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
 
 ```sh
 sh tools/setup-toolchain.sh
-make klon-drive
+make kentaur
 ```
 
 The underlying SDK command is reusable with other sources and metadata.
 
 ```sh
-python3 sdk/llfx/build.py modules/klon-drive/module.json modules/klon-drive/klon.c "build/modules/Klon Drive.llfx"
+python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 ```
 
 Install the experimental M5 firmware and connect one running pedal over USB. With Node 22+ on the connected computer, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
 
 ```sh
 npm ci --prefix tools
-node tools/load-llfx.mjs "build/modules/Klon Drive.llfx" 1 serial
+node tools/load-llfx.mjs "build/modules/KENTAUR.llfx" 1 serial
 ```
 
-The uploader also accepts the path to a downloaded file. Slot numbers are 1 and 2. A load replaces that slot, starts it at the module defaults and selects it on the pedal. The topology argument sets the route for both slots. Serial runs slot 1 then slot 2. Parallel with both slots occupied uses two equal half-gain branches. A single occupied slot runs at unity branch gain.
+The uploader also accepts the path to a downloaded file. Slot numbers are 1 and 2. A load replaces that slot, initializes its parameters and selects it on the pedal. An upgrade to a higher version of the same ID that appends parameters carries forward compatible positional values. Appended controls use their metadata defaults. The topology argument sets the route for both slots. Serial runs slot 1 then slot 2. Parallel with both slots occupied uses two equal half-gain branches. A single occupied slot runs at unity branch gain.
 
 ```sh
-node tools/load-llfx.mjs "build/modules/Klon Drive.llfx" 2 parallel
+node tools/load-llfx.mjs "build/modules/KENTAUR.llfx" 2 parallel
 ```
 
 Turn PARA to select a parameter. Press, turn to adjust, then press to return to selection. DOWN toggles the selected slot on release. UP selects the other occupied slot on the effect screen. HOME returns to Master, where PARA can reopen either slot. Hold both feet for 0.7 seconds to tune silently. The detector reads RAW INPUT and exiting restores the route. Full bypass, with gate off and Master settled at 50%, passes exact signed 24-bit PCM.
@@ -49,7 +51,7 @@ Integers use little-endian byte order. The file consists of a 64-byte header, pa
 | 33 | u8 | Port profile 1. One interleaved signed 24-bit stereo input/output in 32-bit words, in place. No MIDI or auxiliary ports. |
 | 34, 35 | 2 × u8 | Scheduling 1 (synchronous CPU0, reentrant, one DMA half), feature flags 0 |
 | 36, 38 | 2 × u16 | Declared algorithmic latency in frames, scratch bytes (0 in this ABI) |
-| 40 | char[20] | Nonempty printable ASCII display name, NUL terminated |
+| 40 | char[20] | Nonempty printable ASCII display name, NUL terminated. An optional NUL-terminated ASCII category follows within the same 20 bytes |
 | 60 | u32 | Reserved, zero |
 | 64 | 16 bytes each | A NUL-terminated printable ASCII name in 12 bytes, followed by u8 minimum, maximum, default and step. Step is positive and divides both the range and the default offset. |
 | 64 + 16 × count | byte array | Position-independent native code. The final CRC immediately follows. |
@@ -74,4 +76,4 @@ All requests begin with an operation byte, nonzero u32 transaction ID and u16 ar
 
 ## Reproduce acceptance
 
-`make m5-accept` builds the target core once, builds the published module and an alternate version, and drives both through the uploader and firmware USB-MIDI parser. The host model reads the native bytes back from the selected SRAM bank, uses JieLi's disassembler and executes the integer instructions needed by the fixture. An independent fixed-point reference checks every output sample and both channels' filter state. This model covers the Klon instruction subset. Physical listening, front-panel feel and worst-case DMA16 ownership are checked on the assembled pedal. [Recorded results](../../docs/DEVELOPMENT-STATE.md#m5-klon-drive)
+`make m5-accept` builds the core, the KENTAUR module and a three-control loader fixture. It runs the native programs from the model's SRAM, checks parameter migration and compares the complex response against an independent AC circuit calculation. [Results](../../docs/DEVELOPMENT-STATE.md#kentaur)

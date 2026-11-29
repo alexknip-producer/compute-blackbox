@@ -14,7 +14,7 @@ case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
     m5)
         test "$#" -eq 1
-        id=m5-klon-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1 ;;
+        id=m5-kentaur-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1 ;;
     m4)
         test "$#" -eq 1
         id=m4-route-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1 ;;

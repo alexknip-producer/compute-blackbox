@@ -17,7 +17,7 @@ M3 software integration is available on `m3-development-48k`. Formal M2 and M3 p
 | `m4-route-02` | `042867e1ff8c4b0514173e73f6032169417fa219` | Serial and parallel routes sized for active instances. Build with `make m4-dev`. |
 | `m5-klon-01` | `eb40e0bc9ff94b71cd396c064e845ae061194f1c` | RAM LLFX, Klon Drive, instance controls and CPU usage. Build with `make m5-dev klon-drive`. |
 
-The installer defaults to experimental M5. Load Klon Drive over USB-MIDI into the running pedal and edit it with PARA. Software acceptance passed for two native builds, routing, controls and fault handling. The next hardware session covers installation, listening, foot and encoder operation, CPU display and DMA16 timing. Physical USB Audio remains deferred. [Install M5](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-klon-01/Klon%20Drive.llfx) · [Acceptance](DEVELOPMENT-STATE.md#m5-klon-drive)
+The installer defaults to `m5-kentaur-01`. Load KENTAUR over USB-MIDI and use PARA for GAIN, TREBLE, LEVEL and MIX. The hardware session will check sound, controls and DMA16 timing. USB Audio remains deferred. [Install](https://alexknip-producer.github.io/compute-blackbox/?version=m5-kentaur-01) · [KENTAUR.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
 
 The owner confirmed gate/bypass, tuner A2 and zero displayed faults in the earlier trials. On the reported m3-core-03 install Windows listed both a recording and a playback device, first as Hortator and then as COMPUTE BlackBox. Discovery on that setup passed. Physical audio transfer remains NOT RUN.
 

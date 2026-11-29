@@ -16,7 +16,7 @@
 
 COMPUTE turns a supported M-VAVE Black Box into a modular guitar pedal and USB recording interface. A guitarist can install it from the browser, plug into an amp, tune silently, set the gate and play. From a computer they can record a dry take, play it back through the pedal, install a new effect, dial in a sound and recall it after power-up.
 
-The first independently built effect is Klon Drive. In M5 a guitarist can play through it, change Gain, Treble and Output on the pedal, and switch the effect in and out by foot. The complete modular workflow adds installation in flash (M6), preset recall after restart (M7) and installation and editing from the browser (M8). The same firmware must accept the next compatible effect. MIDI processors, analyzers and generators use the same LLFX distribution model.
+The first independently built effect is KENTAUR. In M5 a guitarist can play through it, change GAIN, TREBLE, LEVEL and MIX on the pedal, and switch the effect in and out by foot. The complete modular workflow adds installation in flash (M6), preset recall after restart (M7) and installation and editing from the browser (M8). The same firmware must accept the next compatible effect. MIDI processors, analyzers and generators use the same LLFX distribution model.
 
 The architecture must prioritize:
 
@@ -334,7 +334,7 @@ Native third-party binaries are not assumed to be sandboxed. Document the securi
 
 ## M5 first effect and pedal controls
 
-Build Klon Drive as a separate `.llfx` with the SDK. Load it into the M4 guitar signal path without rebuilding or reflashing the Core. Gain controls drive, Treble shapes the tone, and Output sets the level of this effect instance before the pedal's Master. Two instances of the same executable keep independent parameters and DSP state.
+Build KENTAUR as a separate `.llfx` with the SDK. Load it into the M4 guitar signal path without rebuilding or reflashing the Core. GAIN operates the dual-gang pot, TREBLE shapes the summed signal, LEVEL controls the wet output and MIX blends in the original dry signal before Master. Two instances of the same executable keep independent parameters and DSP state.
 
 The effect screen reads names, controls and values from LLFX metadata so later modules can use the same screen. Show the selected effect, its active or bypassed state, and the selected parameter and value. Use the familiar PARA turn/push interaction to select and edit a parameter. A footswitch toggles bypass for the selected effect while retaining its settings. The two-footswitch tuner gesture remains available.
 
@@ -493,7 +493,7 @@ Developers own reproduction, automated checks, package identification and diagno
 Build toward a sound the player can create, save, recall and record. The [roadmap](ROADMAP.md) gives each milestone a deliverable and identifies the current blocker. These are the dependencies along that path.
 
 - **Play, tune and record (M1–M3).** Keep the direct guitar path usable while adding the gate, silent tuner and USB recording. M2 supplies mode selection and the engineering criteria for advertising lower-latency configurations. The owner has authorized M3 development at 48 kHz / DMA16 while formal M2 exit is OPEN.
-- **Play Klon Drive (M4–M5).** M4 connects an optional processor chain to the live guitar path. M5 delivers Klon Drive through the executable loader and exposes its controls on the pedal. Analog graph development can start while physical USB streaming is deferred. Resume USB verification when integrating USB RETURN. The formal M4 handoff follows owner confirmation of the M3 functional exit.
+- **Play KENTAUR (M4–M5).** M4 connects an optional processor chain to the live guitar path. M5 delivers KENTAUR through the executable loader and exposes its controls on the pedal. Analog graph development can start while physical USB streaming is deferred. Resume USB verification when integrating USB RETURN. The formal M4 handoff follows owner confirmation of the M3 functional exit.
 - **Keep and share a sound (M6–M8).** Install a module in flash, save and recall its settings and routing, and perform the same workflow from the web editor. A missing module keeps its identity and settings in the preset.
 - **Extend the instrument (M9–M11).** Control it over MIDI/BLE, add Chorus, Digital Delay and MIDI Tracker in M10, then add NAM and cabinet IR as installable modules.
 - **Release (M12).** Publish an installable build, supported configurations and known limits, with evidence for the stability, compatibility and latency claims made for that release.

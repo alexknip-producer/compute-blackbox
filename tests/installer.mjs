@@ -7,7 +7,7 @@ import { NEW_LAYOUT, OUR_LOADER, Updater } from "../web/pxota.js";
 
 const root = new URL("../web/", import.meta.url);
 globalThis.fetch = async path => new Response(await readFile(new URL(path, root)));
-for (const version of ["m5-klon-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.1.0", "0.2.0", "0.2.1", "0.2.2"]) {
+for (const version of ["m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.1.0", "0.2.0", "0.2.1", "0.2.2"]) {
   const build = await loadBuild(version);
   assert.equal(build.product, "BlackBox_970");
   assert.ok(build.label.includes(version));
@@ -22,7 +22,7 @@ for (const ext of ["json", "fwsc"]) {
     if (path.endsWith(ext)) bytes[0] ^= 1;
     return new Response(bytes);
   };
-  await assert.rejects(loadBuild("m5-klon-01"), /SHA-256/);
+  await assert.rejects(loadBuild("m5-kentaur-01"), /SHA-256/);
 }
 globalThis.fetch = original;
 
@@ -44,10 +44,10 @@ const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await import(new URL(entry, root));
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
-assert.equal(picker.value, "m5-klon-01");
-assert.deepEqual(picker.options.map(option => option.value), ["m5-klon-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
+assert.equal(picker.value, "m5-kentaur-01");
+assert.deepEqual(picker.options.map(option => option.value), ["m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
 await el("firmware-version").onchange();
-assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m5-klon-01");
+assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m5-kentaur-01");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
@@ -67,7 +67,7 @@ for (const name of ["ota-OpenPocket_900", "ota-foreign_999"]) {
   await el("connect").onclick();
   assert.equal(el("resume").disabled, !OUR_LOADER(identified.id));
 }
-for (const [query, expected] of [["?version=m5-klon-01", "m5-klon-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m5-klon-01"],
+for (const [query, expected] of [["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m5-kentaur-01"],
                                  ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
   picker.options = [];
   window.location.search = query;
@@ -76,4 +76,4 @@ for (const [query, expected] of [["?version=m5-klon-01", "m5-klon-01"], ["?versi
   await import(url);
   assert.equal(picker.value, expected);
 }
-console.log("PASS: M5 Klon Drive LLFX default, direct links and historical builds, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility");
+console.log("PASS: M5 KENTAUR LLFX default, direct links and historical builds, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility");

@@ -1,0 +1,40 @@
+{
+  "id": "0x4b4c4f4e",
+  "version": 3,
+  "name": "KENTAUR",
+  "sample_rate": 48000,
+  "state_bytes": 212,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "GAIN",
+      "min": 0,
+      "max": 100,
+      "default": 45,
+      "step": 1
+    },
+    {
+      "name": "TREBLE",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1
+    }
+  ],
+  "category": "DRIVE",
+  "description": "Circuit-modelled germanium overdrive inspired by the original Klon Centaur."
+}

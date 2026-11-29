@@ -76,7 +76,7 @@ unsigned model_mask(void) { return fx_live.enabled; }
 unsigned model_value(unsigned s, unsigned p) { return fx_live.slot[s]->value[p]; }
 unsigned model_shared(void) { return fx_live.slot[0]->image == fx_live.slot[1]->image; }
 unsigned model_split(void) { return guitar_route.scratch != NULL; }
-void model_state(unsigned s, void *out) { memcpy(out, fx_live.slot[s]->state, 16); }
+void model_state(unsigned s, void *out) { memcpy(out, fx_live.slot[s]->state, FX_STATE); }
 
 void model_tuner(void)
 {

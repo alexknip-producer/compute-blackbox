@@ -1,6 +1,6 @@
 # COMPUTE roadmap
 
-COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is Klon Drive in M5. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
+COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is KENTAUR in M5. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
 
 ## Current work
 
@@ -8,7 +8,7 @@ Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, che
 
 **M4 serial and parallel routing passed host checks in `m4-route-02`.** Two branches can process the same post-gate block and mix before tuner mute and Master. The firmware sizes the execution list for its active instances. Tests exercised 16 in series and 16 split across both branches. The public build boots with an empty route. Listening and DMA headroom measurements remain open for the combined pedal session. [M4 build and results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
 
-**M5 software acceptance passed in `m5-klon-01`.** Two native Klon Drive versions loaded through USB-MIDI against the same core and produced the expected distinct PCM. The pedal has metadata-driven PARA controls, per-slot foot bypass and a CPU meter. The combined hardware session covers sound, controls, silent tuning and worst-case DMA16 timing. Module persistence follows in M6. [M5 build and results](DEVELOPMENT-STATE.md#m5-klon-drive) · [SDK and controls](../sdk/llfx/README.md)
+**M5 software acceptance passed in `m5-kentaur-01`.** KENTAUR now replaces the first drive and adds an external MIX control. Software checks cover the native module, three-control migration and complex frequency response. The pedal has metadata-driven PARA controls, per-slot foot bypass and a CPU meter. The combined hardware session covers sound, controls, silent tuning and worst-case DMA16 timing. Module persistence follows in M6. [M5 build and results](DEVELOPMENT-STATE.md#kentaur) · [SDK and controls](../sdk/llfx/README.md)
 
 The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
 
@@ -23,7 +23,7 @@ The owner has deferred hands-on testing to a later combined session. Continue wi
 | M2 · Adaptive latency | Activation chooses a compatible buffer size with measured headroom. Only qualified workloads enter the supported table. Formal exit is OPEN. |
 | M3 · Core services | Operate the gate, tune silently with the footswitches and resume playing. Windows exposes both USB audio directions, 48 kHz audio passes both ways and USB-MIDI remains available. |
 | M4 · Routing | Hear a live signal through a graph with serial and parallel routes. Two instances can have independent settings and a raw-input analyzer can observe the original guitar. |
-| M5 · LLFX runtime and pedal controls | Load a separately built Klon Drive without reflashing firmware. Edit Gain, Treble and Output with PARA and toggle the selected instance by foot. Publish the ABI and the SDK example used to build the module. |
+| M5 · LLFX runtime and pedal controls | Load a separately built KENTAUR without reflashing firmware. Edit GAIN, TREBLE, LEVEL and MIX with PARA and toggle the selected instance by foot. Publish the ABI and the SDK example used to build the module. |
 | M6 · Module storage | Install or remove a module in flash. Installed modules survive restart and an interrupted install preserves the last valid catalog and firmware. |
 | M7 · Presets | Save a sound and recall its routing, parameters and MIDI mappings. A missing effect remains identifiable and retains its settings. |
 | M8 · Web editor | Install a local or catalog effect, edit its parameters and recall the saved sound from the browser. |

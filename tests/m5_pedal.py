@@ -3,9 +3,9 @@ import ctypes as ct
 from functools import lru_cache
 from hashlib import sha256
 import json
-from math import sin, cos, tau, hypot
+from math import sin, tau
 from pathlib import Path
-import struct
+import cmath
 import sys
 import tempfile
 import traceback
@@ -45,113 +45,116 @@ def block(data):
 
 
 def state(slot):
-    dest = (ct.c_int32*4)()
+    dest = ct.create_string_buffer(512)
     pedal.model_state(slot,dest)
-    return list(dest)
+    return sha256(dest.raw).hexdigest()
 
 
-def capture(voices):
-    # Independent bit-exact specification, including channel ordering and both filters.
-    def div(x, y):
-        return x//y if x >= 0 else -((-x)//y)
-    def reference(samples, voice, params, history):
-        gain, treble, level = params
-        expected = []
-        for i, sample in enumerate(samples):
-            c = i%2
-            x = sample >> 5
-            history[c] += (x-history[c]) >> 6
-            wet = (x-history[c]) * (64+voice*gain) >> 6
-            if wet > 65536: wet = 65536+((wet-65536)>>2)
-            if wet < -65536: wet = -65536+((wet+65536)>>2)
-            mixed = div(x*(100-gain)+max(-131072,min(131072,wet))*gain,100)
-            history[2+c] += (mixed-history[2+c]) >> 2
-            bright = history[2+c] + div((mixed-history[2+c])*treble,50)
-            expected.append(max(-8388608,min(8388607,div(bright*level,50)*32)))
-        return expected
-    slots = [(v, [pedal.model_value(i,j) for j in range(3)], state(i))
-             for i, v in enumerate(voices)]
-    data = bytearray()
-    for b in range(64):
-        samples = [int(a*sin(tau*f*(16*b+n)/48000)) for n in range(16)
-                   for a,f in [(2300000, 375), (900000, 4875)]]
-        expected = samples
-        for voice, params, history in slots:
-            expected = reference(expected, voice, params, history)
-        actual = block(samples)
-        assert actual == expected, (b, actual[:4], expected[:4])
-        data.extend(struct.pack("<32i",*actual))
-    for i, (_, _, history) in enumerate(slots):
-        assert history == state(i)
-    return sha256(data).hexdigest()
+def settle():
+    for _ in range(400): block([0]*32)
 
 
-def spectrum(hz):
-    samples = []
-    for b in range(128):
-        signal = [int(1600000*sin(tau*hz*(b*16+j)/48000)) for j in range(16)]
-        out = block([v for sample in signal for v in (sample, sample)])
-        if b >= 64: samples.extend(out[::2])
-    def magnitude(k):
-        t = tau*hz*k/48000
-        return hypot(sum(x*cos(i*t) for i,x in enumerate(samples)),
-                     sum(x*sin(i*t) for i,x in enumerate(samples))) / (len(samples)/2)
-    return magnitude(1), magnitude(3)
+def response(hz, amplitude):
+    # Coherent stereo sine. Resolve fundamental amplitude AND phase.
+    total = 1024
+    phase = tau*hz/48000
+    bins = [0j, 0j]
+    for i in range(0,total*3,16):
+        dry = [round(amplitude*sin((i+j)*phase)) for j in range(16)]
+        y = block([v for x in dry for v in (x,0)])
+        assert y[1::2] == [0]*16
+        if i >= 2*total:
+            for j, v in enumerate(y[::2]):
+                for k,h in enumerate((1,3)):
+                    bins[k] += v*cmath.exp(-1j*h*(i+j)*phase)
+    return [z*(2j/(amplitude*total)) for z in bins]
+
+
+def ac(hz, gain, treble, level):
+    # Independent AC analysis using complex component impedances (kOhms).
+    # Nodal elimination at the diode, C10 junction and FF2 wiper includes
+    # their mutual loading. At infinitesimal drive the antiparallel pair
+    # has incremental resistance Vt/(2 Is).
+    from math import tan, pi
+    s = 2j*48000*tan(pi*hz/48000)
+    def cap(uf): return 1000/(s*uf)
+    def par(*zs): return 1/sum(1/z for z in zs)
+    x = 1000/(1010+cap(.1))
+    top, bot = gain*100, (1-gain)*100
+    za, zb = par(10,cap(.068))+top, 1.5+par(15,cap(1))
+    load = par(za,zb)
+    node = x*load/(cap(.1)+load)
+    ff1 = node*par(15,cap(1))/zb/15
+    amp = node*top/za*(1+par(422,cap(.00039))/(bot+2+par(15,cap(.082))))
+    gf = par(1.5,1+cap(.39))
+    feed = x*gf/(gf+par(5.1,cap(.068)))
+    feed_z = par(gf,par(5.1,cap(.068)))+top
+    wiper_z = 0 if not bot else par(bot,27,12+cap(.027),feed_z)
+    wiper = feed*wiper_z/feed_z
+    zlink = 22+cap(.0022)
+    zdrive = 1+cap(1)
+    rdiode = .02585/.030
+    drive_open = amp*rdiode/(rdiode+zdrive)
+    drive_z = par(rdiode,zdrive)+cap(1)
+    junc = (drive_open/drive_z+wiper/(wiper_z+zlink))*par(47,drive_z,wiper_z+zlink)
+    wiper -= wiper_z*(wiper-junc)/(wiper_z+zlink)
+    summer = par(392,cap(.00082))*(ff1+junc/47+wiper/27+wiper/(12+cap(.027)))
+    gi, gf = 1/(1.8+10*(1-treble)), 1/(4.7+10*treble)
+    tone = ((gi+gf)*.01 + (.01+gi)/cap(.0039))/((gi+gf)*.01 + (.01+gf)/cap(.0039))
+    loaded = par(10*level,100) if level else 0
+    return summer*tone*loaded/(10.56-10*level+loaded+cap(4.7))
 
 
 def parameters():
-    set_param = pedal.model_parameter
-    pedal.model_screen(b"Klon Drive", b"1  Active", b"Gain 45")
-    set_param(0, 0)
-    clean, third = spectrum(375)
-    set_param(0, 100)
-    driven, drive_third = spectrum(375)
-    assert drive_third/driven > .05 and third/clean < .001
-    set_param(0, 0)
-    set_param(1, 0)
-    low_dark, _ = spectrum(375)
-    high_dark, _ = spectrum(6000)
-    set_param(1, 100)
-    low_bright, _ = spectrum(375)
-    high_bright, _ = spectrum(6000)
-    assert high_bright/high_dark > 3 and low_bright/low_dark < 1.1
-    set_param(1, 50)
-    set_param(2, 25)
-    quiet, _ = spectrum(375)
-    set_param(2, 0)
-    assert spectrum(375) == (0,0) and abs(quiet/clean - .5) < .001
-    set_param(2, 50)
-    pedal.model_screen(b"Klon Drive", b"1  Active", b"Output 50")
-    return dict(third_percent=[100*third/clean,100*drive_third/driven],
-                treble_ratio_375Hz=low_bright/low_dark, treble_ratio_6kHz=high_bright/high_dark,
-                half_output=quiet/clean)
+    setp = pedal.model_parameter
+    pedal.model_screen(b"KENTAUR / DRIVE", b"1  Active", b"GAIN 45")
+    worst = 0
+    for gain, tone in [(0,0),(45,50),(100,100)]:
+        setp(0,gain)
+        setp(1,tone)
+        settle()
+        for hz in (93.75,750,6000):
+            main,_ = response(hz,256)
+            expected = ac(hz,gain/100,tone/100,.5)
+            error = abs(main-expected)/abs(expected)
+            worst = max(worst,error)
+            assert error < .035, (gain,tone,hz,main,expected,error)
+    setp(1,50)
+    setp(2,15)
+    settle()
+    main,third = response(375,700000)
+    assert abs(third/main) > .03
+    setp(2,0)
+    settle()
+    assert response(375,1600000) == [0,0]
+    setp(3,0)
+    settle()
+    rails = [-8388608,8388607,-1,1]*8
+    assert block(rails) == rails
+    return dict(max_complex_response_error=worst, third_harmonic_ratio=abs(third/main))
 
 
 def independent():
     assert pedal.model_shared() and pedal.model_split() and pedal.model_mask() == 3
-    a = state(0)
-    assert state(1) == [0]*4
-    pedal.model_parameter(2, 0)
-    assert pedal.model_value(0,2) == 50
-    # The dry first arm at Gain 0, Treble 50 and the silent second arm mix equally.
+    assert pedal.model_value(0,3) == 0 and pedal.model_value(1,3) == 100
+    pedal.model_parameter(2,0)
+    settle()
     source = [32000,-64000]*16
     assert block(source) == [v//2 for v in source]
-    assert state(0) != a
     pedal.model_foot(8)
-    pedal.model_screen(b"Klon Drive", b"2  Bypassed", b"Output 0")
-    b = state(1)
-    a = state(0)
-    assert block(source) == source and state(1) == b and state(0) != a
+    pedal.model_screen(b"KENTAUR / DRIVE", b"2  Bypassed", b"LEVEL 0")
+    paused = state(1)
+    assert block(source) == source and state(1) == paused
     pedal.model_foot(4)
     pedal.model_foot(8)
     assert pedal.model_mask() == 0
     packed = [0xffffff,0x800000,0x7fffff,0xff0001]*8
     assert block(packed) == [((x+0x800000)%0x1000000)-0x800000 for x in packed]
     pedal.model_foot(8)
-    pedal.model_parameter(2,0)
+    pedal.model_parameter(3,100)
     pedal.model_foot(4)
     pedal.model_foot(8)
-    assert pedal.model_mask() == 3 and pedal.model_value(1,2) == 0
+    settle()
     pedal.model_tuner()
     pedal.model_cpu_screen()
     return "PASS"
@@ -164,15 +167,24 @@ for command in sys.stdin:
         reply = (ct.c_ubyte*64)()
         n = pedal.model_wire(msg, len(msg), reply)
         result = bytes(reply[:n]).hex()
-    elif op == "signal": result = capture([int(v) for v in args])
+    elif op == "probe":
+        assert block([10000]*32) == [5000]*32
+        for i,v in enumerate([75,20,30]): pedal.model_parameter(i,v)
+        result = True
+    elif op == "migrate":
+        assert [pedal.model_value(0,i) for i in range(4)] == [75,20,30,100]
+        result = True
+    elif op == "drive":
+        assert block([10000]*32) != [5000]*32
+        result = True
     elif op == "serial":
-        assert not pedal.model_split() and not pedal.model_shared() and pedal.model_mask() == 3
-        pedal.model_foot(4)
-        pedal.model_parameter(2,50)
-        result = capture([20,12])
+        assert not pedal.model_split() and pedal.model_shared() and pedal.model_mask() == 3
+        settle()
+        assert block([1234]*32) == [0]*32  # Second slot LEVEL is still zero.
+        result = "PASS"
     elif op == "params": result = parameters()
     elif op == "pair": result = independent()
     elif op == "snapshot":
-        result = [state(0), pedal.model_mask(), [pedal.model_value(0,i) for i in range(3)]]
+        result = [state(0), pedal.model_mask(), [pedal.model_value(0,i) for i in range(4)]]
     else: raise ValueError(op)
     print(json.dumps(result), flush=True)

@@ -44,7 +44,7 @@ export async function upload(link, file, slot = 1, parallel = false) {
 async function main(args) {
   const [file, slotText = "1", topology = "serial"] = args;
   if (!file || args.length > 3 || !["1","2"].includes(slotText) || !["serial","parallel"].includes(topology))
-    throw new Error('Usage: node tools/load-llfx.mjs "Klon Drive.llfx" [1|2] [serial|parallel]');
+    throw new Error('Usage: node tools/load-llfx.mjs "KENTAUR.llfx" [1|2] [serial|parallel]');
   const bytes = await readFile(file);
   const midi = (await import("@julusian/midi")).default;
   const access = nodeMidiAccess(midi);

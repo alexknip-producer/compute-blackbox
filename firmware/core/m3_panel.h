@@ -345,8 +345,20 @@ static void panel_render(int diagnostics)
             lcd_text(143, 46, "A4 = 440", BLK, GRN, 1);
         }
 #if COMPUTE_M5
-        else if (page == FX_VIEW || page == FX_EDIT)
-            lcd_text(8, 47, (const char *)fx_live.slot[fx_selected]->image + 40, WHT, BLK, 1);
+        else if (page == FX_VIEW || page == FX_EDIT) {
+            const uint8_t *name = fx_live.slot[fx_selected]->image + 40;
+            char title[24];
+            unsigned i = 0;
+            while (name[i]) { title[i] = name[i]; ++i; }
+            title[i] = 0;
+            // Optional category follows the name terminator within the same field.
+            if (i+1 < 20 && fx_label(name+i+1, 19-i)) {
+                title[i] = ' '; title[i+1] = '/'; title[i+2] = ' ';
+                unsigned j = i+1;
+                do { title[j+2] = name[j]; } while (name[j++]);
+            }
+            lcd_text(8, 47, title, WHT, BLK, 1);
+        }
 #endif
         else lcd_text(8, 47, page == PLAY ? "Master" : panel_service_name(), WHT, BLK, 1);
         painted = page;

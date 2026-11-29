@@ -15,20 +15,22 @@ For an existing installation use `JIELI_TOOLCHAIN=/absolute/path/to/toolchain ma
 
 To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in docs/HANDOFF.md. For the controlled experiments, run `make bench` to build and verify six cold-start configurations in performance and trace variants. See [BENCH.md](docs/BENCH.md) for the baseline-first procedure, instrumentation and acceptance thresholds. Task 01 is reproducible from the tag `task01-m0-m1`.
 
-## Play Klon Drive on M5
+## Play KENTAUR on M5
 
-The experimental installer default is `m5-klon-01` at 48 kHz / DMA16. Install the firmware once. The effect is a separate RAM download. Save the LLFX in your checkout or use its path in the command below. [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-klon-01/Klon%20Drive.llfx)
+Circuit-modelled germanium overdrive inspired by the original Klon Centaur.
+
+The experimental installer default is `m5-kentaur-01` at 48 kHz / DMA16. Install the firmware once. The effect is a separate RAM download. Save the LLFX in your checkout or use its path in the command below. [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-kentaur-01) · [KENTAUR.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
 
 ```sh
 npm ci --prefix tools
-node tools/load-llfx.mjs "Klon Drive.llfx" 1 serial
+node tools/load-llfx.mjs "KENTAUR.llfx" 1 serial
 ```
 
-The effect screen opens after loading. Turn PARA to choose Gain, Treble or Output, press to edit, turn to change the value and press to finish. DOWN toggles the selected instance. Hold both feet for 0.7 seconds to tune. The Master screen shows the one-second CPU0 load and CPU1 at 0% while stopped. Restart clears the loaded effects. Use `make klon-drive` to build the module independently and `make m5-accept` to reproduce the two-version acceptance run. [LLFX format, ABI and SDK](sdk/llfx/README.md) · [Software results](docs/DEVELOPMENT-STATE.md#m5-klon-drive)
+The effect screen opens after loading. Turn PARA to choose GAIN, TREBLE, LEVEL or MIX, press to edit, turn to change the value and press to finish. DOWN toggles the selected instance. Hold both feet for 0.7 seconds to tune. The Master screen shows the one-second CPU0 load and CPU1 at 0% while stopped. Restart clears the loaded effects. Use `make kentaur` to build the module independently and `make m5-accept` to reproduce the loader and circuit checks. [LLFX format, ABI and SDK](sdk/llfx/README.md) · [Software results](docs/DEVELOPMENT-STATE.md#kentaur)
 
 ## Experimental M4 guitar routing
 
-`make m4-dev` builds and verifies `m4-route-02` at 48 kHz / DMA16. The route can run a serial chain or split the post-gate input into two independently weighted chains, then mix their outputs before tuner mute and Master. It prepares memory for the active instances before audio starts. Host tests exercise 12 and 16 serial processors and a 12 + 4 parallel split. The installer image boots with the direct guitar path. M5 adds the playable Klon Drive and its controls. [Install m4-route-02](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02)
+`make m4-dev` builds and verifies `m4-route-02` at 48 kHz / DMA16. The route can run a serial chain or split the post-gate input into two independently weighted chains, then mix their outputs before tuner mute and Master. It prepares memory for the active instances before audio starts. Host tests exercise 12 and 16 serial processors and a 12 + 4 parallel split. The installer image boots with the direct guitar path. M5 adds the playable KENTAUR and its controls. [Install m4-route-02](https://alexknip-producer.github.io/compute-blackbox/?version=m4-route-02)
 
 ## Experimental M3 core services
 
@@ -42,7 +44,7 @@ Turn the physical Master knob. At 0% the settled output is silent. At 50% each 2
 
 The package targets the Black Box layout with the app area at 0x4000, as used by LL 964. Factory Black Box V22 and later use a different flash layout. The retained loader checks the device's own flash head before writing the application. Keep the pedal powered throughout the update.
 
-Open the [COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge, or use the local copy below. The published packages are experimental developer builds. Connect reads the USB-MIDI identity. The page selects the latest public build, currently experimental M5 Klon Drive LLFX (`m5-klon-01`, 48 kHz / DMA16). The Task 03 Smart Gate trial is available through its link in docs/BENCH.md. For a pedal reporting Audio stopped / TX DMA address, select 0.2.2 dma-start. This package corrects the write-only register check at startup and in the callback. Its LCD retains the failed startup stage. The packages share the BlackBox_970 identity. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
+Open the [COMPUTE firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in Chrome or Edge, or use the local copy below. The published packages are experimental developer builds. Connect reads the USB-MIDI identity. The page selects the latest public build, currently experimental M5 KENTAUR LLFX (`m5-kentaur-01`, 48 kHz / DMA16). The Task 03 Smart Gate trial is available through its link in docs/BENCH.md. For a pedal reporting Audio stopped / TX DMA address, select 0.2.2 dma-start. This package corrects the write-only register check at startup and in the callback. Its LCD retains the failed startup stage. The packages share the BlackBox_970 identity. Select the intended build by its package label and digest, then verify the version on the pedal display. Physical qualification remains open. With a matching update loader already running, select the interrupted package and use Resume.
 
 The page, Web MIDI transport, pinned manifests, packages and font are served from this repository. To use it locally, run `python3 -m http.server 8080 --directory web` and open `http://localhost:8080` on the computer connected to the pedal. The shared COMPUTE visual style is a near-black background with Computerwelt yellow type and accents, with Screen 48 or bundled Silkscreen on the installer. Reuse `web/compute.css` for installer and editor screens.
 

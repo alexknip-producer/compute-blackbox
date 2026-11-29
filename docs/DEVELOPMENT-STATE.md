@@ -1,8 +1,14 @@
 # COMPUTE development state
 
-## M5 Klon Drive
+## KENTAUR
 
-Experimental installer default `m5-klon-01` boots at 48 kHz / DMA16. Firmware and SDK source is `eb40e0bc9ff94b71cd396c064e845ae061194f1c`, based on the fetched M4 head `1e6dded48d2efa75205c93abd9fa8ec2bc4ee59a`. Klon Drive is a separate 330-byte module with 214 bytes of native pi32v2 code and 16 bytes of filter history per instance. The firmware boots empty. The uploader selects a RAM slot and the serial or parallel topology. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-klon-01/Klon%20Drive.llfx) · [SDK, ABI and load command](../sdk/llfx/README.md)
+`m5-kentaur-01` runs the four-control DRIVE module at 48 kHz / DMA16. KENTAUR uses the original module ID and parameter positions, with MIX appended at 100%. The runtime migrates compatible values when replacing a live three-control instance. This branch has RAM slots. Persistent presets, scenes and the browser editor are future milestones.
+
+The model solves the two feed-forward networks, dual-gang feedback and loaded germanium clipping junction at the current sample. A 392 kΩ / 820 pF summing stage precedes active treble and the loaded output pot. Native-rate processing preserves branch alignment and adds zero buffering latency. Controls slew over up to 20 ms. The jack calibration assumption is 1 V peak at digital full scale. The native module passed the loader and routing checks. At 93.75 Hz, 750 Hz and 6 kHz across three gain/treble settings, the maximum relative complex-response error against an independent small-signal circuit solve was 0.44%. A separate 96 kHz module build also matched the host C evaluation on 25,600 stereo frames with control changes and full-scale inputs. The pedal still runs at 48 kHz. Physical input calibration, listening, high-gain aliasing and DMA16 headroom with one and two instances remain open. [Build and load](../sdk/llfx/README.md) · [Circuit source and license](../NOTICE.md#kentaur)
+
+## Historical M5 Klon Drive
+
+Former installer default `m5-klon-01` boots at 48 kHz / DMA16. Firmware and SDK source is `eb40e0bc9ff94b71cd396c064e845ae061194f1c`, based on the fetched M4 head `1e6dded48d2efa75205c93abd9fa8ec2bc4ee59a`. Klon Drive is a separate 330-byte module with 214 bytes of native pi32v2 code and 16 bytes of filter history per instance. The firmware boots empty. The uploader selects a RAM slot and the serial or parallel topology. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m5-klon-01) · [Klon Drive.llfx](https://github.com/alexknip-producer/compute-blackbox/tree/73bdba2/web/modules/m5-klon-01) · [SDK, ABI and load command](../sdk/llfx/README.md)
 
 | Artifact | SHA-256 |
 |---|---|
