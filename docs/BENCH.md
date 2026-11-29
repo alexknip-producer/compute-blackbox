@@ -8,7 +8,7 @@ Open the [Smart Gate installer](https://alexknip-producer.github.io/compute-blac
 
 ## Integrated M3 bench
 
-The default [m3-core-02 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-02) loads the experimental 48 kHz/DMA16 image. **Assembled pedal trial — NOT RUN.** With the pedal powered normally, hold both footswitches together for about one second and release when the **TUNER** screen appears. Play the open fifth string (standard tuning, 110 Hz). Expect a silent output, **A2** and a cent reading. Tap either footswitch to close the tuner and hear the guitar again. No signal displays **--** and **Listening**.
+The default [m3-core-02 installer](https://alexknip-producer.github.io/compute-blackbox/?version=m3-core-02) loads the experimental 48 kHz/DMA16 image. **Tuner note display on the assembled Black Box — PASS.** The operator reported that the tuner displayed **A2**, operation seemed normal and the counter read **Faults 0**. The report did not include the running build ID, entry gesture, cent reading or a separate mute observation.
 
 | Control | m3-core-02 behavior |
 |---|---|
@@ -18,13 +18,20 @@ The default [m3-core-02 installer](https://alexknip-producer.github.io/compute-b
 | FX / HOME | A short FX press toggles the gate during play. Tap HOME to return, or hold HOME to open the tuner. To enter ROM recovery from the running image hold HOME and FX together for two seconds. |
 | Master | Controls the physical output level. At tuner exit the selected route returns at the current Master level. |
 
-On the previous integrated m3-core-01 build the operator completed the gate/bypass listening check with **Faults 0**. Trying to open the tuner with HOME displayed **USB ROM RECOVERY**. Tuner entry failed on that attempt. Physical pitch and USB stream measurements remain open.
+On the previous integrated m3-core-01 build the operator completed the gate/bypass listening check with **Faults 0**. Trying to open the tuner with HOME displayed **USB ROM RECOVERY**. Tuner entry failed on that attempt. The later A2 observation is recorded above. Instrument accuracy in cents and physical USB stream measurements remain open.
+
+### Next check on the assembled pedal
+
+Use the USB 3.0 port that worked. Close the tuner and choose COMPUTE BlackBox for both recording and playback in the DAW. With input monitoring off and USB send set to Raw DI, record ten seconds of guitar. Set Output to USB return and play back the take through the pedal. Run once with the device at 48 kHz and once at 44.1 kHz. Listen for uninterrupted playback at the expected pitch, note the final fault count, then return Output to Analog. Physical result **NOT RUN**.
+
+### Extended USB bench
 
 1. On the assembled pedal record the package, USB host/driver, DAW, RME clock, levels, routing, firmware ID and initial counters. Set Master to 50%, Output to Analog and USB send to Raw DI. Verify both channels in bypass and with the gate active. In the tuner verify silent physical outputs and USB capture, then close it and verify both channels return. The integrated image also offers a post-gate send. Output set to USB return selects the reamp source in place of the analog input. USB capture always comes from the pedal input side, which prevents a digital return-to-send loop.
 2. For each 44.1 and 48 kHz host session, open capture and playback independently and together. Supply distinct, nonperiodic stereo signals to USB playback and the pedal input. Check channel order, actual host sample counts, pitch, source isolation and absence of discontinuities. Repeat rate changes, alt-setting stops, cable removal, replug and suspend/resume during play. Starve each direction separately and verify silence, a counted underrun and recovery using fresh samples. Preserve host logs and captures.
+
 ### Windows USB discovery before the m3-core-02 install
 
-The installer verified the m3-core-02 package, then the operator clicked **Connect**. All four read-only identity attempts failed before the write stage. The operator power-cycled the pedal, left recovery, and reported that unplugging and replugging USB produced no visible device change in Windows Device Manager. The running build ID at the time of the attempts was not independently confirmed. The m3-core-02 pedal trial remains **NOT RUN**.
+The installer verified the m3-core-02 package, then the operator clicked **Connect**. All four read-only identity attempts failed before the write stage. The operator power-cycled the pedal, left recovery, and reported that unplugging and replugging USB produced no visible device change in Windows Device Manager. The running build ID at the time of the attempts was not independently confirmed. These discovery attempts preceded the later tuner observation.
 
 ```text
 [01:15:37] COMPUTE 0.2.2 m3-core-02 · SHA-256 60038865f63047817d7d4fb1c2b6de8b24ff9e9f4fc64896279beca359c2af0c
@@ -34,7 +41,7 @@ The installer verified the m3-core-02 package, then the operator clicked **Conne
 [01:16:27] No response (MIDI: SMK25V2-Bt-DAW, LoopBe Internal MIDI, SMK25V2-Bt, Keystation 61 MK3, MIDIIN2 (Keystation 61 MK3))
 ```
 
-The log lists MIDI inputs exposed to the browser. Physical USB enumeration, cable/port condition and the cause are **OPEN**. Normal COMPUTE firmware declares USB `1209:0001`. The independent JieLi boot ROM uses `4C4A:8057`. Either identifier can be checked on the assembled pedal without writing flash. [Pinned Black Box ROM identification](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
+The operator moved the same pedal from a USB 2.0 port to a USB 3.0 port. Connect succeeded there and the update advanced to the loader transition. The page reported `Update stopped. the update loader did not appear`. This attempt ended before the installer sent the application write command. Physical loader enumeration, installation and the cause of the timeout remain **OPEN**. The MIDI names above are from the earlier USB 2.0 attempts. Normal COMPUTE firmware declares USB `1209:0001`. The independent JieLi boot ROM uses `4C4A:8057`. Either identifier can be checked on the assembled pedal without writing flash. [Pinned Black Box ROM identification](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/RESCUE.md)
 
 ### Deferred engineering measurements
 
