@@ -18,6 +18,10 @@ The operator reproduced silence on 0.2.1 at Master 51% (+0.2 dB). Its screen rep
 
 Next install **0.2.2 dma-start**, source `a4851f8907aa714c4af8e1bd691274de68ec8811`, on the same pedal. Check for RAW THRU, Faults 0, and an analog signal on the physical RME input at Master 50%. If the stream stops, photograph the full display. Physical boot, analog output and rollback for 0.2.2 are **NOT RUN**. Continue the full M2 qualification after a stable return. [Bench procedure](BENCH.md#next-check-on-the-reported-pedal) · [Build hashes and host checks](evidence/dma-start-host.txt)
 
+## Next pedal display iteration
+
+At 51% on the Black Box, the large Master digits and percent sign showed visible stair-stepping. The renderer doubles each pixel of the 18 px Liberation Sans Bold glyphs. Rasterize digits 0–9 and the percent sign from the font outlines at the final display size with antialiasing, and draw them at 1:1. Reserve a visibly pixelated treatment for typefaces designed on a pixel grid. Check 51% on the physical LCD and verify that 100% fits.
+
 ## Milestone order
 
 1. Isolate the stopped stream, restore audible RAW THRU and complete the physical M2 exit record on the identified board. Publish the passing workload rows, digital timing, worst-case margin, calibrated LL 964 comparison and verified physical rollback.
