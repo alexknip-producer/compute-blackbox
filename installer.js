@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js";
-import { loadBuild, latestPublicVersion } from "./catalog.js?v=m3-catalog-03";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m3-core-catalog-01";
 
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -132,15 +132,9 @@ $("connect").onclick = connect;
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
-// Only ordinary catalog versions participate in the default selection.
-picker.value = latestPublicVersion(Array.from(picker.options, option => option.value));
-if (linkedVersion === "m3-gate-01") {
-  picker.add(new Option("Experimental · Smart Gate · 48 kHz / DMA16", linkedVersion));
-}
-if (linkedVersion === "bench-perf-48000-64") {
-  picker.add(new Option("0.2.2 · Bench only · 48 kHz / DMA64", linkedVersion));
-}
-if (Array.from(picker.options).some(option => option.value === linkedVersion)) picker.value = linkedVersion;
+const choices = installerChoices(linkedVersion);
+for (const { version, title } of choices) picker.add(new Option(title, version));
+picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : latestPublicVersion();
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
