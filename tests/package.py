@@ -8,16 +8,18 @@ import sys
 
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build")
 build_id = "dma-start" if out.name == "build" else out.name
+m6 = build_id.startswith("m6-")
+slot = 0x7a740 if m6 else 0x9d740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
 assert manifest["label"] == f"COMPUTE 0.2.2 {build_id}" and entry["model"] == "BlackBox"
 assert entry["file"] == f"COMPUTE-0.2.2-{build_id}-BlackBox.fwsc"
-assert manifest["version"] == 70
+assert manifest["version"] == (71 if m6 else 70)
 raw = (out / entry["file"]).read_bytes()
 assert len(raw) == entry["size"] and sha256(raw).hexdigest() == entry["sha256"]
 markers = raw[47:960:48]
 product = bytes(b - i - 1 for i, b in enumerate(markers) if b != 0x7d)
-assert product == entry["product"].encode() == b"BlackBox_970"
+assert product == entry["product"].encode() == (b"BlackBox_971" if m6 else b"BlackBox_970")
 logical = b"".join(raw[i:i+47] for i in range(0, 960, 48)) + raw[960:]
 
 
@@ -46,12 +48,31 @@ for i in range(count):
 
 assert payloads[100, b"ota.bin"] == (out / "ota.bin").read_bytes()
 flash = payloads[0, b"flash.bin"]
-assert len(flash) == 0xa3000
+assert len(flash) == (0x80000 if m6 else 0xa3000)
 app = (out / "COMPUTE-0.2.2.bin").read_bytes()
 assert b"COMPUTE 0.2.2" in app and build_id.encode() + b"\0" in app and b"OP-PRODUCT:" + product in app
 area = flash[0x4000:]
 plain = b"".join(decode(area[i:i+32], 0x980f ^ (i >> 2)) for i in range(0, len(area), 32))
 assert plain[0x120:0x120+len(app)] == app
-assert plain[0x120+len(app):0x120+0x9d740] == b'\xff' * (0x9d740-len(app))
+assert plain[0x120+len(app):0x120+slot] == b'\xff' * (slot-len(app))
 assert crc_hqx(plain[2:32], 0) == int.from_bytes(plain[:2], "little")
 print("PASS: manifest, identity, UFW CRCs, app bytes/slot, embedded RAM loader")
+
+if m6:
+    def descriptor(offset):
+        head = plain[offset:offset+32]
+        assert crc_hqx(head[2:], 0) == int.from_bytes(head[:2], "little")
+        return struct.unpack_from("<HII", head, 2)
+
+    area_crc, entry_addr, area_size = descriptor(0)
+    assert entry_addr == 0x2000120 and crc_hqx(plain[32:area_size], 0) == area_crc
+    for offset, expected_name in [(32, b"app.bin"), (64, b"cfg_tool.bin")]:
+        crc, pos, size = descriptor(offset)
+        assert plain[offset+16:].startswith(expected_name + b"\0") and pos+size <= area_size
+        assert crc_hqx(plain[pos:pos+size], 0) == crc
+    cfg_crc, start, size = descriptor(area_size)
+    assert start == 32 and 0x4000 + area_size + size <= 0x80000
+    assert crc_hqx(plain[area_size+32:area_size+size], 0) == cfg_crc
+    assert [descriptor(i)[1:] for i in range(96, 224, 32)] == [
+        (0xa3000, 0x1b000), (0, 0xa3000), (0xbe000, 4096), (0xbf000, 0x40000)]
+    print("PASS: M6 app, config, JLFS directory CRC domains and protected partitions")

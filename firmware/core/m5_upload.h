@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
-enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT };
+enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE };
 static struct {
     uint8_t data[FX_CAPACITY];
     uint32_t id;
@@ -39,6 +39,16 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
         fx_upload.received += len;
         return FX_OK;
     }
+#if COMPUTE_M6
+    if (p[0] == FX_PERSIST) {
+        if (n != 7 || offset != fx_upload.size || offset != fx_upload.received) return FX_ORDER;
+        if (fx_upload.committed) return fx_upload.committed == FX_PERSIST ? FX_OK : FX_ORDER;
+        unsigned rc = store_edit(fx_u32(fx_upload.data+12), fx_upload.data, offset, 0);
+        if (!rc) fx_upload.committed = FX_PERSIST;
+        return rc;
+    }
+    if (fx_upload.committed == FX_PERSIST) return FX_ORDER;
+#endif
     if (p[0] != FX_COMMIT || n != 7 || offset != fx_upload.size ||
         offset != fx_upload.received) return FX_ORDER;
     if (fx_upload.committed) return FX_OK;

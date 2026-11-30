@@ -10,6 +10,9 @@
  * FLASH.bin: the initial flash (1 MiB). --stock: answer with this identity in app mode instead of the app's own
  * OP_PRODUCT (the official firmware), its step 1 being simulated by ota.c. On exit (stdin closed) the flash is written
  * to --dump. */
+#ifndef COMPUTE_M6
+#define COMPUTE_M6 0
+#endif
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
@@ -93,6 +96,7 @@ static void ota_idle(void) { poll_in(1); }
 
 /* ---- flash (step 1: the app may write the OTA area only) ---- */
 static uint32_t bad_writes;
+static const char *cut_dump;
 static int ota_erase(uint32_t off)
 {
     if (!FL_IN(off, 0x1000u, 0xE0000u, 0xE5000u) || (off & 0xFFFu)) { bad_writes++; return -8; }
@@ -130,6 +134,12 @@ static int ldr_prog(uint32_t off, const void *p, uint32_t n)
     uint32_t i;
     const uint8_t *s = p;
     if (!ldr_ok(off, n)) { bad_writes++; return -10; }
+    if (cut_dump) {
+        for (i = 0; i < n/2; ++i) nor[off+i] &= s[i];
+        FILE *f = fopen(cut_dump, "wb");
+        if (!f || fwrite(nor, 1, sizeof nor, f) != sizeof nor || fclose(f)) exit(2);
+        exit(0);
+    }
     for (i = 0; i < n; i++) nor[off + i] &= s[i];
     return 0;
 }
@@ -137,6 +147,10 @@ static uint32_t record_cleared;
 static void ldr_record_clear(void) { record_cleared++; }
 static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; poll_in(0); }
 #include "../firmware/loader/ldr_core.c"
+
+#if COMPUTE_M6
+#include "../firmware/core/m6_image.h"
+#endif
 
 /* ---- the app's identity: OP_PRODUCT inside the decrypted app.bin ---- */
 static char app_id[32];
@@ -156,6 +170,9 @@ static const char *flash_app_id(void)
         if (!memcmp(area + i, "OP-PRODUCT:", 11)) {
             memcpy(app_id, area + i + 11, 20);
             app_id[20] = 0;
+#if COMPUTE_M6
+            if (!strcmp(app_id, "BlackBox_971") && !store_image_layout(area)) return "BAD-LAYOUT";
+#endif
             return app_id;
         }
     return "NO-APP";
@@ -168,7 +185,9 @@ int main(int argc, char **argv)
     int i, mode = 0;                                    /* 0 app, 1 loader */
     if (argc < 2) { fprintf(stderr, "devsim FLASH.bin [--stock ID] [--dump OUT]\n"); return 2; }
     for (i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "--stock") && i + 1 < argc) stock = argv[++i];
+        if (!strcmp(argv[i], "--cut") && i+1 < argc) cut_dump = argv[++i];
+        else if (!strcmp(argv[i], "--resume")) mode = 1;
+        else if (!strcmp(argv[i], "--stock") && i + 1 < argc) stock = argv[++i];
         else if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
     }
     f = fopen(argv[1], "rb");
@@ -176,7 +195,11 @@ int main(int argc, char **argv)
     fclose(f);
     stock0 = stock;                                     /* (a refused update: back to it) */
     cur_id = stock ? stock : flash_app_id();
-    printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : "COMPUTE BlackBox", cur_id);
+    if (mode == 1) {
+        if (ota_rd16(nor+OTA_RES+6) != 0x5441u || ota_rd32(nor+OTA_RES+72) != OTA_AREA) return 2;
+        cur_id = COMPUTE_M6 ? "ota-OpenPocket_901" : "ota-OpenPocket_900";
+        printf("#port OpenPocket Update\n");
+    } else printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : "COMPUTE BlackBox", cur_id);
     fflush(stdout);
     while (!closed) {
         poll_in(20);
@@ -203,14 +226,14 @@ int main(int argc, char **argv)
                 mode = 1;
                 ota_deadline = 0;                       /* the loader is a fresh program: step 1's 2-minute limit is not its own */
                 stock = 0;
-                cur_id = "ota-OpenPocket_900";
+                cur_id = COMPUTE_M6 ? "ota-OpenPocket_901" : "ota-OpenPocket_900";
                 printf("#port OpenPocket Update\n");
             }
         } else {
             int rc = ldr_session();
             printf("#log step2 rc=%d bad=%u records_cleared=%u\n", rc, bad_writes, record_cleared);
             if (rc == 0) {
-                memset(nor + 0xE0000, 0xFF, 0x5000);    /* (the new app's ota_boot_cleanup) */
+                ota_boot_cleanup();
                 mode = 0;
                 cur_id = flash_app_id();
                 printf("#port COMPUTE BlackBox\n#log app %s\n", cur_id);

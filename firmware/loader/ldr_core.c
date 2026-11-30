@@ -19,13 +19,12 @@
  *   2b. reads the whole flash.bin once and checks it against the CRC16 of its
  *      UFW entry (the vendor tools' check), keeping each app sector's CRC16:
  *      a damaged or truncated package is refused before anything is erased;
- *   3. writes ONLY the app area [0x4000, 0x93000), sector by sector, skipping
+ *   3. writes [LDR_APP_LO, LDR_APP_HI), sector by sector, skipping
  *      sectors that are already equal, and verifies each one; a sector that
  *      comes in different from the checked pass is read again, never written;
  *      the flash head (SPL, isd_config) is never written;
  *   4. asks 0xF0000000 ("success"), then invalidates the update record (RAM
- *      and flash: 4K boundary - 256 between 0x93000 and 0xFC000, outside
- *      Felucca's store, where only user data lives) so the SPL boots the new
+ *      and flash, at OTA_RES for M6) so the SPL boots the new
  *      app, and resets.
  * Power loss during 3: the record is still there, the SPL runs the loader
  * again on the next power-on and the host can resume.
@@ -36,7 +35,12 @@
  *   ldr_progress(done, total)  both passes on one scale: the check (2b, flash.bin) then the write (3, the app area)
  * plus the ota.c hooks (frames, time, idle). */
 #define LDR_APP_LO 0x4000u
+#if COMPUTE_M6
+#include "../core/m6_layout.h"
+#define LDR_APP_HI M6_STORE_LO
+#else
 #define LDR_APP_HI 0xA3000u                     /* Pocket X: PRCT [0, 0xA3000) (PocketX_016) */
+#endif
 #define LDR_REC_LO 0xA3000u                     /* update records live above the app area ... */
 #define LDR_REC_HI 0xFF000u                     /* ... and below key_mac (Pocket X); OpenPocket stages at 0xE0000 */
 #define LDR_DATA_LO 0xF0000u                    /* OpenPocket's preset store (px_store.h, copies A and B): */
@@ -122,16 +126,34 @@ static int ldr_head_ok(void)
             app = 1;
         } else if (a < LDR_APP_LO && n > LDR_APP_LO - a)
             return -4;                                   /* the boot loader or its config past 0x4000 (V22's) */
+#if COMPUTE_M6
+        // A second top-level entry covering any writable app/store sector
+        // makes the device layout ambiguous. Require the known last key sector.
+        if (a >= LDR_APP_LO && !ota_memeq(e+16, (const uint8_t *)"app_dir_head", 13) &&
+            (a != 0xff000u || n != 0x1000u || !ota_memeq(e+16, (const uint8_t *)"key_mac", 8)))
+            return -4;
+        if (ota_rd16(e+14))
+            return app && a == 0xff000u && n == 0x1000u ? 0 : -5;
+#else
         if (ota_rd16(e + 14))
             break;                                       /* the last entry */
+#endif
     }
+#if COMPUTE_M6
+    return -5;
+#else
     return app ? 0 : -5;                                 /* no app area in the head */
+#endif
 }
 
 /* the update records (4K boundary - 256, between LDR_REC_LO and LDR_REC_HI, outside the user data): erased, so the SPL
  * boots the app on the next power-on (4. after a write; 1b. after a refusal: the device's own app, untouched) */
 static void ldr_records_erase(void)
 {
+#if COMPUTE_M6
+    // COMPUTE stages its RAM loader at OTA_AREA. Only its record can be ours.
+    ldr_erase(OTA_RES & ~0xfffu);
+#else
     uint32_t s;
     for (s = LDR_REC_HI; s > LDR_REC_LO; s -= 0x1000u) {   /* flash records: 4K boundary - 256 */
         uint8_t r[80];
@@ -146,6 +168,7 @@ static void ldr_records_erase(void)
         if (ota_rd16(r + 6) == 0x5441u && ota_rd16(r) && ota_rd16(r) == ota_crc16(r + 2, 78, 0))
             ldr_erase(s - 0x1000u);
     }
+#endif
 }
 
 /* 2b. flash.bin [0, fl_size) from the host, before any erase: its CRC16 must be the UFW entry's (want); sc gets
@@ -177,6 +200,12 @@ static int ldr_session(void)
     /* 1. UFW header + entry list (ota.c; it leaves the entries decoded in hdr) */
     if ((rc = ota_ufw(hdr, &fl_off, &fl_size, &ota_off, &ota_len)) != 0)
         return rc;
+#if COMPUTE_M6
+    // Only COMPUTE's exact staging record belongs to this update path.
+    if (fl_size != LDR_APP_HI || ldr_fread(OTA_RES, sec, 80) ||
+        ota_rd16(sec) != ota_crc16(sec+2, 78, 0) || ota_rd16(sec+6) != 0x5441u ||
+        ota_rd32(sec+72) != OTA_AREA) return -3;
+#endif
     if (!fl_off || fl_size < LDR_APP_HI || fl_size > LDR_FL_MAX)
         return -3;
     for (i = 0; i < ota_rd16(hdr + 8); i++)

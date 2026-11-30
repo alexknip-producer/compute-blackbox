@@ -109,17 +109,17 @@ def sdk_files(sdk, flat=None):
     return out
 
 
-def app_area(app, cfg_tool, eq, key=KEY):
+def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
     """the app area [0x4000, ...) as the SPL reads it, SFC-encrypted (relative offsets from 0x4000)"""
-    if len(app) > APP_SLOT:
-        raise SystemExit(f"pxpkg: app is {len(app)} B, the slot is {APP_SLOT} B")
-    app = app + b"\xFF" * (APP_SLOT - len(app))
-    blk = 0x120 + APP_SLOT + len(cfg_tool)
+    if len(app) > slot:
+        raise SystemExit(f"pxpkg: app is {len(app)} B, the slot is {slot} B")
+    app = app + b"\xFF" * (slot - len(app))
+    blk = 0x120 + slot + len(cfg_tool)
     area = bytearray(b"\xFF" * blk)
-    area[0x120:0x120 + APP_SLOT] = app
-    area[0x120 + APP_SLOT:blk] = cfg_tool
-    ents = [entry(crc16(app), 0x120, APP_SLOT, 0x82, 0xFF, 0, "app.bin"),
-            entry(crc16(cfg_tool), 0x120 + APP_SLOT, len(cfg_tool), 0x82, 0xFF, 0, "cfg_tool.bin")]
+    area[0x120:0x120 + slot] = app
+    area[0x120 + slot:blk] = cfg_tool
+    ents = [entry(crc16(app), 0x120, slot, 0x82, 0xFF, 0, "app.bin"),
+            entry(crc16(cfg_tool), 0x120 + slot, len(cfg_tool), 0x82, 0xFF, 0, "cfg_tool.bin")]
     ents += [entry(0xFFFF, a, n, fl, rs, ix, nm) for a, n, fl, rs, ix, nm in REGIONS]
     area[32:32 + 32 * len(ents)] = b"".join(ents)
     area[0:32] = entry(crc16(area[32:blk]), 0x02000120, blk, 0x83, 0xFF, 0, "app_area_head")
@@ -128,15 +128,17 @@ def app_area(app, cfg_tool, eq, key=KEY):
     cfg = entry(crc16(cfg_body), 0x20, 0x20 + len(cfg_body), 0x83, 0xFF, 1, "cfg") + cfg_body
     region = bytearray(area + cfg)
     sfc(region, 0, len(region), 0, key)
-    if 0x4000 + len(region) > AREA_END:
-        raise SystemExit(f"pxpkg: app area ends at 0x{0x4000 + len(region):x}, past 0x{AREA_END:x}")
+    if 0x4000 + len(region) > end:
+        raise SystemExit(f"pxpkg: app area ends at 0x{0x4000 + len(region):x}, past 0x{end:x}")
     return bytes(region)
 
 
-def flash_image(app, sdk, key=KEY):
+def flash_image(app, sdk, key=KEY, m6=False):
+    end = 0x80000 if m6 else AREA_END
+    slot = APP_SLOT - (AREA_END - end)
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"
-    f = bytearray(b"\xFF" * AREA_END)
+    f = bytearray(b"\xFF" * end)
     spl_off = 0xA0
     isd_off = spl_off + len(spl)
     assert isd_off + len(isd) <= 0x4000
@@ -150,7 +152,7 @@ def flash_image(app, sdk, key=KEY):
     for o in range(0, len(head), 32):
         enc(head, o, 32)
     f[0:len(head)] = head
-    region = app_area(app, cfg_tool, eq, key)
+    region = app_area(app, cfg_tool, eq, key, slot, end)
     f[0x4000:0x4000 + len(region)] = region
     return bytes(f)
 
@@ -216,7 +218,7 @@ def with_product(app, product):
     return bytes(a)
 
 
-def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0"):
+def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False):
     outdir.mkdir(parents=True, exist_ok=True)
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
@@ -224,7 +226,7 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         man["label"] = label
     for model in MODELS:
         product = f"{model}_{900 + version}"
-        pkg = ufw(flash_image(with_product(app, product), files), ota, product)
+        pkg = ufw(flash_image(with_product(app, product), files, m6=m6), ota, product)
         filename = f"{name}-{model}.fwsc"
         (outdir / filename).write_bytes(pkg)
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
@@ -244,10 +246,11 @@ def main():
     ap.add_argument("--label", help="display version for the installer")
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
+    ap.add_argument("--m6", action="store_true", help="reserve the M6 LLFX sectors outside flash.bin")
     a = ap.parse_args()
     if not 1 <= a.version <= 99:
         raise SystemExit("pxpkg: --version 1..99")
-    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label, a.name)
+    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label, a.name, a.m6)
 
 
 if __name__ == "__main__":

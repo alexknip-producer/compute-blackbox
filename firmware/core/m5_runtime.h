@@ -88,8 +88,15 @@ static unsigned fx_publish(const FxSetup *next)
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
     fm1_irq_off();
-    if (route.count && (next->enabled & ~fx_live.enabled || next->slot[0] != fx_live.slot[0] ||
-                        next->slot[1] != fx_live.slot[1]) && !m3_admit(m3_load() | LOAD_EFFECTS)) {
+    if (route.count && (next->enabled & ~fx_live.enabled ||
+#if COMPUTE_M6
+                        // Dropping a slot during removal only reduces the workload.
+                        (next->slot[0] && next->slot[0] != fx_live.slot[0]) ||
+                        (next->slot[1] && next->slot[1] != fx_live.slot[1])
+#else
+                        next->slot[0] != fx_live.slot[0] || next->slot[1] != fx_live.slot[1]
+#endif
+                        ) && !m3_admit(m3_load() | LOAD_EFFECTS)) {
         fm1_irq_on();
         return FX_MODE;
     }

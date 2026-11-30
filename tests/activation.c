@@ -291,6 +291,19 @@ int main(void)
     fm1_irq_on();
 #endif
     stop_audio();
+#if COMPUTE_M6
+    reclaim = 0;
+    assert(activate_audio(BOOT_MODE));
+    master_ramp(&master, 75);
+    for (unsigned j = 0; j < 12 * period / 40; ++j) fm1_ticks();
+    require_drained = 1;
+    int mode = store_pause_audio();
+    assert(mode == BOOT_MODE && !amp && !running && masked);
+    store_resume_audio(mode);
+    assert(store_audio_restarted && running && !amp && active_mode == BOOT_MODE);
+    require_drained = 0;
+    stop_audio();
+#endif
     assert(!heap_bytes && opens == closes && enable_checks >= 120);
     puts("PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics");
 }

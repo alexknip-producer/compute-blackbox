@@ -253,6 +253,31 @@ static int activate_audio(unsigned requested)
     return 0;
 }
 
+#if COMPUTE_M6
+static int store_audio_restarted;
+static void store_resume_audio(int mode)
+{
+    if (mode < 0) return;
+    activate_audio((unsigned)mode);
+    store_audio_restarted = 1;
+}
+static int store_pause_audio(void)
+{
+    int mode = active_mode;
+    if (mode < 0) return mode;
+    fm1_irq_off();
+    master_ramp(&master, 0);
+    dma.silent_banks = 0;
+    fm1_irq_on();
+    int drained = wait_silent();
+    if (!drained) ++dma.stats->drain_timeouts;
+    stop_audio();
+    if (drained) return mode;
+    store_resume_audio(mode);
+    return -2;
+}
+#endif
+
 // Returns -1 for an incompatible/unqualified workload without touching the
 // current stream, 0 after a failed activation, and 1 on successful activation.
 static int activate_workload(const Workload *work)

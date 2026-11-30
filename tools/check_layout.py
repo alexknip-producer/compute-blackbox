@@ -5,7 +5,7 @@ import sys
 
 out = Path(sys.argv[1])
 base = 0x02000120
-slot_end = base + 0x9D740
+slot_end = base + (int(sys.argv[2], 0) if len(sys.argv) > 2 else 0x9D740)
 app_ranges = {
     ".text": (base, slot_end), ".ram_text": (0x1C5E000, 0x1C74000),
     ".data": (0x1C08000, 0x1C20000), ".bss": (0x1C08000, 0x1C20000),

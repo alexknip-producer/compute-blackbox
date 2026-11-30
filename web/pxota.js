@@ -14,7 +14,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const MODELS = ["BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
-export const OUR_LOADER = (id) => /^ota-OpenPocket_900$/i.test(id.text);
+export const OUR_LOADER = (id) => /^ota-OpenPocket_90[01]$/i.test(id.text);
+export const matchingLoader = (id, product) => OUR_LOADER(id) &&
+  (id.text === "ota-OpenPocket_901") === (product === "BlackBox_971");
+export const m6SourceOK = (id, product) => product !== "BlackBox_971" ||
+  ["BlackBox_970", "BlackBox_971"].includes(id.text);
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
 // M-VAVE's BlackBox firmware V22 (2026-11-12) and later put the app area at 0x6000, behind a boot loader that runs to
@@ -284,6 +288,10 @@ export class Updater {
       dev.link.close();
       throw fail("layout", `the pedal runs ${dev.id.text}: M-VAVE V22 or later, a flash layout OpenPocket cannot write yet`, dev.id.text);
     }
+    if (!m6SourceOK(dev.id, product)) {
+      dev.link.close();
+      throw fail("layout", "Install the M5 DMA16 build first to use the COMPUTE update staging area.");
+    }
     step("start", dev.id.text);
     dev.link.send(UPGRADE);
     await sleep(this.t.afterUpgrade);
@@ -293,7 +301,7 @@ export class Updater {
       throw fail(s1.lost ? "lost" : "stopped", `the pedal ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
     step("loader");
     await sleep(this.t.afterStep1);
-    const ota = await this.waitFor(OUR_LOADER, this.t.loaderWait);
+    const ota = await this.waitFor(id => matchingLoader(id, product), this.t.loaderWait);
     if (!ota) throw fail("noloader", "the update loader did not appear");
     const s2 = await this.write(ota, image, step);
     if (s2.refused) throw refused(s2.refused);
@@ -329,6 +337,10 @@ export class Updater {
     if (!OUR_LOADER(ota.id) && !opts.official) {
       ota.link.close();
       throw fail("foreign", `the pedal is in the update mode of another firmware (${ota.id.text})`, ota.id.text);
+    }
+    if (OUR_LOADER(ota.id) && !matchingLoader(ota.id, product)) {
+      ota.link.close();
+      throw fail("layout", "Select the same firmware package that started this update.");
     }
     const step = onStep || (() => {});
     const s = await this.write(ota, image, step);

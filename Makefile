@@ -75,3 +75,20 @@ m5-accept: m5-dma-bench kentaur
 	$(CC) -DBOOT_MODE=$${profile%:*} -std=c11 -O2 -shared -fPIC -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c tests/m5_pedal.c -lm -o build/host/m5-pedal-$${profile#*:}.so; \
 	DMA_FRAMES=$${profile#*:} node tests/m5_accept.mjs; \
 	done
+
+.PHONY: m6-dev m6-accept
+m6-dev:
+	sh tools/build.sh m6
+	python3 tests/package.py build/m6-store-01
+
+M6_MODEL = -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -DCOMPUTE_M6=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host
+M6_AUDIO = firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c
+m6-accept: m6-dev m5-accept
+	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation
+	build/host/m6-activation
+	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/m6_store.c -lz -lm -o build/host/m6-store
+	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin
+	$(CC) $(M6_MODEL) -shared -fPIC $(M6_AUDIO) tests/m5_pedal.c -lm -o build/host/m6-pedal.so
+	PEDAL_MODEL=build/host/m6-pedal.so node tests/m6_accept.mjs
+	node tests/recovery.mjs --working-baseline build/m6-store-01
+	node tests/installer.mjs

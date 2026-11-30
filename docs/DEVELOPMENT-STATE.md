@@ -1,8 +1,48 @@
 # COMPUTE development state
 
+## M6 persistent effects
+
+Experimental default `m6-store-01` targets the 1 MiB Black Box with its application directory at `0x4000`, at 48 kHz / DMA16. The running app reports `BlackBox_971`, and the M6 RAM update loader reports `ota-OpenPocket_901`. The development base was `8303434ddd7b0037393151b5ba692b7637582f7b`. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-01) · [KENTAUR v3](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
+
+### Flash ownership and supported updates
+
+All ranges below are half-open physical byte offsets. Erase commands operate on aligned 4096-byte sectors. A page program can clear bits within one 256-byte page. The retained SPL maps the application directory at CPU address `0x02000000`. The M6 linker, directory, package length and RAM loader each bound the firmware payload below the effect store.
+
+| Physical range | Owner and write policy |
+|---|---|
+| `00000–04000` | Device flash head, SPL, chip key and configuration. The loader reads the device head and key before writing. Factory V22+ has its app at `06000` and is refused. |
+| `04000–80000` | M6 firmware update window. It holds the JLFS directory, shortened app.bin, cfg_tool.bin and nested cfg. Their CRC domains end inside this window. |
+| `80000–90000` | M6 LLFX catalog and data. The previous M5 app.bin descriptor owned `04120–A1860`, and its loader updated this whole span. M6 explicitly releases these 16 sectors from the executable file. Neither firmware update stage writes them. |
+| `90000–A3000` | Remainder of the old COMPUTE application region. M6 leaves it untouched. |
+| `A3000–BE000`, `BE000–BF000` | COMPUTE VM and BTIF descriptors. Factory V21 also uses `BA000–BD000` for EXT_RESERVED/usr. M6 preserves these regions. |
+| `BF000–FF000` | Stock V21 pd40j and the COMPUTE USR descriptor. Stock stores amp models, cabinets, presets and globals here. The inherited COMPUTE OTA window **E0000–E5000** overlaps the stock sound bank. On a running M5 or M6 this is already update scratch. The supported update reuses precisely those five sectors. Other bytes in this range are protected. |
+| `FF000–100000` | Factory key_mac. No erase or program. |
+
+The M6 packager moves both configuration files forward and shrinks the padded executable slot to `0x7A740`. The flash.bin entry ends at `0x80000`. The new loader requires that exact length, checks the staged record at `0xE4F00`, verifies the image CRC and restricts application writes to `[0x4000,0x80000)`. Its cleanup erases the sector of that specific record. The app checks the JEDEC capacity and the installed JLFS extents before enabling effect storage. The flash driver accepts LLFX writes only inside the store via the storage entry points. [FWSC packager](../tools/pxpkg.py) · [RAM loader](../firmware/loader/ldr_core.c) · [Running updater](../firmware/usb/update.h) · [Stock V21 file ownership](https://github.com/alexknip-producer/pitschmaschine/blob/fc2443d3aec6a6c734499fff5af0f26485000a82/docs/STOCK-FIRMWARE.md#104-what-the-stock-firmware-keeps-in-the-flash)
+
+Use M5 → M6 or M6 → M6 through the COMPUTE updater. From an older supported factory image, select M5 first. Resume an interrupted M6 update using its matching package. A deliberate rollback to a pre-M6 image reinstates the longer executable slot and overwrites installed effects.
+
+### Catalog and audio
+
+Four independent catalog positions each own two 8 KiB copies. A copy begins with a 32-byte header containing its generation, the inverse generation, module ID, version, image length, LLFX CRC and header CRC. Install or replacement writes the inactive copy, reads back and validates the entire LLFX, then writes and verifies the header fields. A final four-byte program seals that generation. Deletion uses the same protocol with an empty record. Startup selects the newest sealed generation in each pair. The previous copy stays intact throughout a change. The last page of every sector is excluded from module data to avoid the SPL update-record location. An unreadable store yields RAW THRU, and a damaged module is excluded from playback. USB firmware recovery and temporary RAM loading remain available.
+
+During physical SPI NOR access the AC791N driver disables SFC/XIP and masks interrupts around each command. The linked RAM routines occupy `0x01C5E000–0x01C5EB20`. Disassembly shows no calls from that section and its branch targets stay inside RAM. The normal audio callback runs from XIP. Foreground storage operations fade Master down, wait for both DMA halves to contain silence and for the serializer to drain, disable PA9 and close ALNK. Startup and resume require healthy DMA progress before PA9 is enabled and gain ramps back. The fade/drain timeout aborts the edit. Command execution time and audible transients require pedal measurements. [NOR driver](../firmware/hardware/bsp/fm1_flash.h) · [Audio transition](../firmware/hardware/audio.h)
+
+### Acceptance
+
+- The NOR model exercised four torn erase/program patterns at every command of first install (14 commands), full 4096-byte replacement (20) and removal (4), for 152 interruptions. Each fresh mount recovered the expected old or new file or tombstone. Neighboring catalog positions and all bytes outside the store remained intact. Full storage, stale removal, retry, corrupt file repair and read failure passed.
+- The USB-MIDI model upgraded a module by ID, loaded KENTAUR from flash into M5 executable SRAM after clearing volatile state, exercised the native audio path, PARA, DOWN bypass and tuner, then verified exact signed 24-bit RAW THRU after removal and restart. Dropped install and remove acknowledgements were retried. The headless Chromium installer ran against that model with the published and local LLFX.
+- The actual stage-one updater and RAM loader core installed M6 over M5. A model reporting BlackBox_970 with a physical app directory at 0x6000 was refused before any application erase. An interrupted M6 reinstall resumed over MIDI with a populated catalog. Readback matched every byte of the installed effect store, SPL, protected user data and key sector. M6 also preserved a CRC-valid update-record look-alike in protected VM. A separate rollback restored the working dma-start image. Historical M5 tests passed for all three DMA profiles.
+- Reproduce with `make m6-accept installer-check` and, with Playwright and Chromium, `python3 tests/m6_browser.py`. Physical M6 installation, cold standalone audio, PARA, foot bypass, write interruption on silicon, and post-removal cold RAW THRU await the pedal trial. The M5 readings below remain the hardware evidence for DMA16. Adaptive DMA qualification stays in M2.
+
+| Artifact | SHA-256 |
+|---|---|
+| M6 FWSC | `1106acf2f20a64e39a1cd0abfcd74b62902fabc930aca6d1c79dbb5dcea400e8` |
+| KENTAUR.llfx | `e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9` |
+
 ## M5 DMA diagnostics
 
-The installer defaults to `m5-dma16-01`. The companion builds `m5-dma32-01` and `m5-dma64-01` start directly in their respective 48 kHz profiles. Each processes the released KENTAUR in consecutive 16-frame stereo slices within the current hardware half. Each image uses a fixed DMA size during playback. Reproduce the three images and loader, audio and timing tests with `make m5-accept`.
+The M5 installer default was `m5-dma16-01`. The companion builds `m5-dma32-01` and `m5-dma64-01` start directly in their respective 48 kHz profiles. Each processes the released KENTAUR in consecutive 16-frame stereo slices within the current hardware half. Each image uses a fixed DMA size during playback. Reproduce the three images and loader, audio and timing tests with `make m5-accept`.
 
 On Master, turn PARA to **CPU usage** and press. Press PARA again to start a fresh timing run. HOME returns to Master. The run reset keeps the audio route, effect histories, lifetime fault count and workload admission history. The LCD shows the hardware DMA size and rate, CPU0/CPU1, peak service time, estimated minimum gap and faults since reset. The timing display refreshes once a second. A dash means the meter is waiting for a complete observation.
 

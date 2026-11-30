@@ -24,6 +24,9 @@ static char *number(char *out, unsigned value);
 #endif
 #include "m3_panel.h"
 #if COMPUTE_M5
+#if COMPUTE_M6
+#include "m6_effects.h"
+#endif
 #include "m5_upload.h"
 #endif
 #endif
@@ -131,6 +134,9 @@ static void run(void)
 #endif
     update_init();
     fm1_irq_enable_all();
+#if COMPUTE_M6
+    unsigned installed_size = store_boot_read();
+#endif
     unsigned request = BASELINE;
 #if COMPUTE_BENCH
     request = BOOT_MODE;
@@ -142,6 +148,9 @@ static void run(void)
     // Original baseline remains the startup route until qualification exists.
     if (activate_workload(&raw_work) < 0) activate_audio(BASELINE);
     if (active_mode >= 0) request = (unsigned)active_mode;
+#endif
+#if COMPUTE_M6
+    store_boot_play(installed_size);
 #endif
     uint32_t started = usb_ms;
     int shown_mode = -2;
@@ -179,6 +188,14 @@ static void run(void)
         fm1_wdt_feed();
         update_service();
         uint32_t now = usb_ms;
+#if COMPUTE_M6
+        if (store_audio_restarted) {
+            store_audio_restarted = 0;
+            started = now;
+            seen_audio = audible = 0;
+            last_block = 0;
+        }
+#endif
 #if !COMPUTE_M3
         if (FM1_PR(FM1_PA, FM1_IN) & home) {
 #if COMPUTE_BENCH

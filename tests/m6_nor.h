@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Included by the host pedal. Each fault stops the production writer at a NOR
+// command, with none, some, or all of the requested bit transitions completed.
+#include "../firmware/core/m6_effects.h"
+static uint8_t nor[0x100000];
+static unsigned mutations, cut_at, fraction, fail_read, paused;
+static int store_pause_audio(void) { assert(!paused); paused = 1; return BOOT_MODE; }
+static void store_resume_audio(int mode) { assert(paused && mode == BOOT_MODE); paused = 0; }
+static void nor_range(unsigned a, unsigned n)
+{
+    assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);
+}
+static int store_read(uint32_t a, void *p, unsigned n)
+{
+    nor_range(a, n);
+    if (fail_read) return -1;
+    memcpy(p, nor+a, n);
+    return 0;
+}
+static int nor_command(unsigned a, const uint8_t *src, unsigned n)
+{
+    nor_range(a, n);
+    unsigned cut = ++mutations == cut_at;
+    for (unsigned i = 0; i < n; ++i) {
+        uint8_t mask = !cut || fraction == 3 ? 255 : fraction == 0 ? 0 :
+            fraction == 1 ? (i < n/2 ? 255 : 0) : ((i & 1) ? 0x55 : 0xaa);
+        if (src) nor[a+i] &= (uint8_t)(src[i] | ~mask);
+        else nor[a+i] |= mask;
+    }
+    return cut ? -1 : 0;
+}
+static int store_erase(uint32_t a)
+{
+    assert(!(a & 4095));
+    return nor_command(a, NULL, 4096);
+}
+static int store_program(uint32_t a, const void *p, unsigned n)
+{
+    const uint8_t *src = p;
+    while (n) {
+        unsigned part = 256 - (a & 255);
+        if (part > n) part = n;
+        if (nor_command(a, src, part)) return -1;
+        a += part;
+        src += part;
+        n -= part;
+    }
+    return 0;
+}

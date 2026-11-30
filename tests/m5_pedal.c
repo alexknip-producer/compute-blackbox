@@ -3,11 +3,18 @@
 #define main m4_panel_regression
 #include "panel.c"
 #undef main
+#if COMPUTE_M6
+#include "m6_nor.h"
+#endif
 #include "../firmware/core/m5_upload.h"
 #include "../firmware/core/m5_cpu.h"
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
+#if COMPUTE_M6
+#define FELUCCA_ID "BlackBox_971"
+#else
 #define FELUCCA_ID "BlackBox_970"
+#endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "../firmware/hardware/bsp/usb.c"
 #include "../firmware/hardware/bsp/ota.c"
@@ -29,6 +36,12 @@ void model_init(LlfxProcess *(*bind)(const uint8_t *, unsigned, unsigned))
     gpio[FM1_PH][FM1_IN] = 0x50;
     panel_init();
     usb.config = 1;
+#if COMPUTE_M6
+    store_supported = 1;
+    paused = 1;
+    assert(store_boot_read() == 0);
+    paused = 0;
+#endif
 }
 
 unsigned model_wire(const uint8_t *in, unsigned size, uint8_t *reply)
@@ -45,7 +58,7 @@ unsigned model_wire(const uint8_t *in, unsigned size, uint8_t *reply)
         unsigned pkt = sx_out_q[so_r++ % SXQ];
         unsigned cin = pkt & 15;
         unsigned count = cin == 4 || cin == 7 ? 3 : cin-4;
-        for (unsigned j = 0; j < count; ++j) { assert(len < 64); reply[len++] = pkt >> (8+8*j); }
+        for (unsigned j = 0; j < count; ++j) { assert(len < 192); reply[len++] = pkt >> (8+8*j); }
     }
     return len;
 }
@@ -162,3 +175,29 @@ void model_cpu_screen(void)
     assert(page == PLAY);
     dma.stats = NULL;
 }
+
+#if COMPUTE_M6
+void model_damage(void)
+{
+    assert(catalog[0].head.id);
+    nor[store_base(0, catalog[0].bank) + DATA_START + 64] ^= 1;
+}
+void model_read_failure(unsigned fail) { fail_read = fail; }
+void model_cold(void)
+{
+    fx_live = (FxSetup){0};
+    memset(_llfx_banks, 0, sizeof _llfx_banks);
+    memset(fx_instances, 0, sizeof fx_instances);
+    memset(&fx_upload, 0, sizeof fx_upload);
+    memset(store_readback, 0, sizeof store_readback);
+    memset(catalog, 0, sizeof catalog);
+    store_ready = 0;
+    guitar_route = (EffectRoute){0};
+    page = PLAY;
+    service = GATE_SERVICE;
+    paused = 1;
+    unsigned n = store_boot_read();
+    paused = 0;
+    store_boot_play(n);
+}
+#endif

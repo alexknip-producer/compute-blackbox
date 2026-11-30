@@ -12,7 +12,7 @@ import tempfile
 import traceback
 from pi32_model import translate
 
-pedal = ct.CDLL(str(Path("build/host/m5-pedal-" + os.environ.get("DMA_FRAMES", "16") + ".so").resolve()))
+pedal = ct.CDLL(str(Path(os.environ.get("PEDAL_MODEL", "build/host/m5-pedal-" + os.environ.get("DMA_FRAMES", "16") + ".so")).resolve()))
 root = tempfile.TemporaryDirectory()
 bind_type = ct.CFUNCTYPE(ct.c_void_p, ct.c_void_p, ct.c_uint, ct.c_uint)
 block_type = ct.c_int32 * 32
@@ -167,9 +167,33 @@ for command in sys.stdin:
     op, *args = command.strip().split()
     if op == "wire":
         msg = bytes.fromhex(args[0])
-        reply = (ct.c_ubyte*64)()
+        reply = (ct.c_ubyte*192)()
         n = pedal.model_wire(msg, len(msg), reply)
         result = bytes(reply[:n]).hex()
+    elif op == "damage":
+        pedal.model_damage()
+        result = True
+    elif op == "readfail":
+        pedal.model_read_failure(int(args[0]))
+        result = True
+    elif op == "cold":
+        pedal.model_cold()
+        result = pedal.model_mask()
+    elif op == "coldplay":
+        pedal.model_screen(b"KENTAUR / DRIVE", b"1  Active", b"GAIN 45")
+        assert [pedal.model_value(0,i) for i in range(4)] == [45,50,50,100]
+        dry = [-8388608,8388607] * 16
+        assert block(dry) != dry
+        pedal.model_parameter(0, 60)
+        pedal.model_foot(8)
+        assert pedal.model_mask() == 0 and block(dry) == dry
+        pedal.model_foot(8)
+        pedal.model_tuner()
+        result = True
+    elif op == "raw":
+        dry = [-8388608,8388607,-1,1]*8
+        assert not pedal.model_mask() and block(dry) == dry
+        result = True
     elif op == "probe":
         assert block([10000]*32) == [5000]*32
         for i,v in enumerate([75,20,30]): pedal.model_parameter(i,v)

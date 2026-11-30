@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-// Publish the newest build first. All packages report BlackBox_970.
+// Publish the newest build first.
 const builds = [
+  { version: "m6-store-01", title: "Experimental M6 · Installed effects · 48 kHz / DMA16", digest: "990e7062c5bc53752a28fcd5d3d4ddf633d18b9bec6fb740f10b3722afbe5229" },
   { version: "m5-dma16-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA16", digest: "615b81c26afe714bdfe935f55b0ebea04081fe01f28ddc80dea552abd7d9b76f" },
   { version: "m5-dma32-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA32", digest: "c2799aea358770d490deee9c5e5637832b8d7381635c9dcd31c3b60e588f3846" },
   { version: "m5-dma64-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA64", digest: "04139d1b05c0740566468bfc41ebc3674cd2a674efdafe7e61d54b91b2e05c34" },

@@ -10,8 +10,16 @@ od=$tc/common/bin/objdump
 m3=0
 m4=0
 m5=0
+m6=0
+version=70
+slot=0x9D740
+package_flags=
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
+    m6)
+        test "$#" -eq 1
+        id=m6-store-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
+        version=71; slot=0x7A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
         case "${2:-16}" in
@@ -34,7 +42,7 @@ case "${1:-default}" in
         test "$#" -eq 2
         id=bench-$1-$2; b=build/$id; bench=1; trace=0
         if [ "$1" = trace ]; then trace=1; fi ;;
-    *) echo "Expected default, perf, trace, m3, m3-trace m4 or m5" >&2; exit 2 ;;
+    *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5 or m6" >&2; exit 2 ;;
 esac
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
@@ -49,7 +57,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -70,7 +78,7 @@ if [ "$m4" = 1 ]; then
     compile -c firmware/audio/effect_route.c -o "$b/effect_route.o"
     service_obj="$service_obj $b/effect_route.o"
 fi
-"$ld" --gc-sections -e _start -T firmware/app.ld -Map "$b/compute.map" \
+"$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
@@ -79,11 +87,11 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.2.bin"
 # Match the reference loader compilation independently of the app's CPU/FPU flags.
 "$cc" -target pi32v2 -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
 "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
-    -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
+    -DCOMPUTE_M6=$m6 -I"$bsp" -c firmware/loader/loader.c -o "$b/loader.o"
 "$ld" --gc-sections -e _start -T firmware/loader/loader.ld "$b/loader-start.o" "$b/loader.o" -o "$b/loader.elf"
 "$oc" -O binary -j .text "$b/loader.elf" "$b/loader.bin"
 "$od" -h "$b/compute.elf" > "$b/app-sections.txt"
 "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
-python3 tools/check_layout.py "$b"
+python3 tools/check_layout.py "$b" "$slot"
 python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
-python3 tools/pxpkg.py "$b/COMPUTE-0.2.2.bin" "$b/ota.bin" "$b" --version 70 --label "COMPUTE 0.2.2 $id" --name "COMPUTE-0.2.2-$id" --sdk-files "$sdk/packager"
+python3 tools/pxpkg.py "$b/COMPUTE-0.2.2.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --label "COMPUTE 0.2.2 $id" --name "COMPUTE-0.2.2-$id" --sdk-files "$sdk/packager"

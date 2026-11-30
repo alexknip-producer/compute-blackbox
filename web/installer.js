@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js?v=port-identity-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m5-dma-01";
+import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-store-01";
 
-import { upload } from "./llfx.js";
+import { upload, installedEffects, removeEffect } from "./llfx.js?v=m6-store-01";
 import { sha256hex } from "./pxpkg.js";
 
 const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
@@ -27,6 +27,7 @@ function progress(kind, n) {
 
 const picker = $("firmware-version");
 let access, updater, device, build;
+let catalog = null;
 let writing = false, probing = false, selection = 0;
 
 function log(text) {
@@ -39,14 +40,20 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
-  $("load-effect").disabled = writing || probing || id?.text !== "BlackBox_970";
+  const persistent = id?.text === "BlackBox_971";
+  $("load-effect").disabled = writing || probing || !(persistent || id?.text === "BlackBox_970");
+  $("persist-effect").disabled = writing || probing || !persistent;
+  $("installed-effects").hidden = !persistent;
+  $("effect-list").disabled = writing || probing || !catalog?.length;
+  $("remove-effect").disabled = writing || probing || !persistent || !catalog?.length;
   for (const control of ["effect-slot", "effect-route", "effect-file"]) $(control).disabled = writing;
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
-  $("install").disabled = writing || probing || !build || id?.model !== "BlackBox" || blocked;
+  $("m6-bridge").hidden = !id || loader || blocked || m6SourceOK(id, build?.product);
+  $("install").disabled = writing || probing || !build || id?.model !== "BlackBox" || blocked || !m6SourceOK(id, build?.product);
   $("resume").hidden = !loader;
-  $("resume").disabled = writing || probing || !build || !loader || !OUR_LOADER(id);
+  $("resume").disabled = writing || probing || !build || !loader || !matchingLoader(id, build?.product);
   if (device) {
     $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
     $("d-fw").textContent = id.text;
@@ -72,9 +79,29 @@ async function loadManifest() {
   }
   render();
 }
+function showCatalog(entries) {
+  catalog = entries;
+  const list = $("effect-list");
+  list.replaceChildren();
+  for (const item of entries || []) {
+    const label = item.damaged ? "Damaged effect " + item.id : item.name;
+    list.add(new Option(label + " · v" + item.version, String(item.id)));
+  }
+  if (!entries?.length) list.add(new Option(entries ? "No installed effects" : "Catalog unavailable", ""));
+}
+async function selectedLink(selected) {
+  const dev = await updater.find(id => id.text === selected.id.text);
+  if (dev && dev.link.input.id === selected.inputId && dev.link.output.id === selected.outputId) return dev.link;
+  dev?.link.close();
+  device = null;
+  $("state").textContent = "Check USB connection";
+  throw new Error("Reconnect the selected pedal.");
+}
+
 async function connect() {
   if (probing || writing) return;
   probing = true;
+  showCatalog(null);
   $("effect-status").textContent = "";
   device = null;
   render();
@@ -95,6 +122,12 @@ async function connect() {
     }
     device = await updater.identify();
     $("state").textContent = device ? "Connected" : "Pedal not found";
+    if (device?.id.text === "BlackBox_971") {
+      const link = await selectedLink(device);
+      try { showCatalog(await installedEffects(link)); }
+      catch (error) { $("effect-status").textContent = error.message; }
+      finally { link.close(); }
+    }
     log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
   } catch (error) {
     $("state").textContent = "MIDI error";
@@ -104,20 +137,30 @@ async function connect() {
     render();
   }
 }
-async function loadEffect() {
-  if (writing || probing || device?.id.text !== "BlackBox_970") return;
+async function effectAction(action) {
+  if (writing || probing || !device) return;
+  const persistent = action !== "ram";
+  if (persistent && device.id.text !== "BlackBox_971") return;
   const selected = device;
   const file = $("effect-file").files[0];
   const slot = Number($("effect-slot").value);
   const parallel = $("effect-route").value === "parallel";
+  const entry = catalog?.find(item => String(item.id) === $("effect-list").value);
   const status = $("effect-status");
-  let dev;
+  let link;
   writing = true;
   render();
   try {
+    link = await selectedLink(selected);
+    if (action === "remove") {
+      if (!entry) throw new Error("Select an installed effect.");
+      await removeEffect(link, entry);
+      status.textContent = "Effect removed.";
+      return;
+    }
     let bytes;
     if (file) {
-      if (file.size < 68 || file.size > 4096) throw new Error("M5 accepts LLFX files from 68 to 4096 bytes.");
+      if (file.size < 68 || file.size > 4096) throw new Error("COMPUTE accepts LLFX files from 68 to 4096 bytes.");
       bytes = new Uint8Array(await file.arrayBuffer());
     } else {
       status.textContent = "Checking KENTAUR.llfx…";
@@ -126,24 +169,25 @@ async function loadEffect() {
       bytes = new Uint8Array(await response.arrayBuffer());
       if (await sha256hex(bytes) !== kentaurDigest) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
     }
-    status.textContent = "Connecting to the pedal…";
-    dev = await updater.find(id => id.text === selected.id.text);
-    if (!dev || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
-      device = null;
-      $("state").textContent = "Check USB connection";
-      throw new Error("Reconnect the selected pedal.");
-    }
-    status.textContent = "Loading into slot " + slot + "…";
-    await upload(dev.link, bytes, slot, parallel);
-    status.textContent = (file?.name || "KENTAUR.llfx") + " loaded in slot " + slot + ".";
+    status.textContent = persistent ? "Installing effect…" : "Loading into slot " + slot + "…";
+    await upload(link, bytes, slot, parallel, persistent);
+    status.textContent = (file?.name || "KENTAUR.llfx") +
+      (persistent ? " installed on the pedal." : " loaded in slot " + slot + ".");
   } catch (error) {
     status.textContent = "Load stopped. " + error.message;
   } finally {
-    if (dev?.link.lost) {
+    if (persistent) {
+      showCatalog(null);
+      if (link && !link.lost) {
+        try { showCatalog(await installedEffects(link)); }
+        catch (error) { status.textContent += " Catalog unavailable. " + error.message; }
+      }
+    }
+    if (link?.lost) {
       device = null;
       $("state").textContent = "Check USB connection";
     }
-    dev?.link.close();
+    link?.close();
     log(status.textContent);
     writing = false;
     render();
@@ -152,7 +196,8 @@ async function loadEffect() {
 async function install(resume) {
   if (writing || probing || !device || !build) return;
   const selected = device;
-  if (!confirm((resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
+  const legacy = device.id.text === "BlackBox_971" && build.product !== "BlackBox_971";
+  if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
   writing = true;
   render();
   $("msg").textContent = "";
@@ -165,7 +210,7 @@ async function install(resume) {
       throw new Error("The device changed. Reconnect the pedal.");
     }
     if (resume) {
-      if (!OUR_LOADER(dev.id)) { dev.link.close(); throw new Error("Unknown update loader"); }
+      if (!matchingLoader(dev.id, build.product)) { dev.link.close(); throw new Error("Unknown update loader"); }
       dev.link.close();
       if (!await updater.resume(build.image, build.product, progress)) throw new Error("Update loader disconnected");
     } else {
@@ -182,7 +227,9 @@ async function install(resume) {
 }
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
-$("load-effect").onclick = loadEffect;
+$("load-effect").onclick = () => effectAction("ram");
+$("persist-effect").onclick = () => effectAction("install");
+$("remove-effect").onclick = () => effectAction("remove");
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");

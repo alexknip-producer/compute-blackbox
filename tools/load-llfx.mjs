@@ -15,7 +15,7 @@ async function main(args) {
   const midi = (await import("@julusian/midi")).default;
   const access = nodeMidiAccess(midi);
   try {
-    const device = await new Updater(access).find(id => id.text === "BlackBox_970");
+    const device = await new Updater(access).find(id => ["BlackBox_970", "BlackBox_971"].includes(id.text));
     if (!device) throw new Error("Running COMPUTE pedal not found on USB-MIDI");
     try {
       await upload(device.link, bytes, Number(slotText), topology === "parallel");

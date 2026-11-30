@@ -7,8 +7,18 @@
 #define FELUCCA_USB_MANUFACTURER "COMPUTE"
 #endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+#if COMPUTE_M6
+#include "../core/m6_layout.h"
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI))
+#else
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
-static const volatile char product[32] __attribute__((used, aligned(4))) = "OP-PRODUCT:BlackBox_970";
+#endif
+static const volatile char product[32] __attribute__((used, aligned(4))) =
+#if COMPUTE_M6
+    "OP-PRODUCT:BlackBox_971";
+#else
+    "OP-PRODUCT:BlackBox_970";
+#endif
 #define FELUCCA_ID_PTR ((const char *)product + 11)
 #include "fm1_timer.h"
 #include "fm1_flash.h"
@@ -65,10 +75,16 @@ static void ota_idle(void) { fm1_wdt_feed(); }
 static int ota_erase(uint32_t off)
 {
     uint32_t ticks;
+#if COMPUTE_M6
+    if (!FL_IN(off, 0x1000u, FL_OTA_LO, FL_OTA_HI)) return -1;
+#endif
     return fl_erase4k(off, &ticks);
 }
 static int ota_prog(uint32_t off, const void *p, uint32_t n)
 {
+#if COMPUTE_M6
+    if (!FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)) return -1;
+#endif
     return fl_write(off, p, n);
 }
 static int ota_fread(uint32_t off, void *p, uint32_t n)
@@ -86,6 +102,25 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
     }
     return 0;
 }
+#if COMPUTE_M6
+static int store_read(uint32_t addr, void *p, unsigned n)
+{
+    if (!FL_IN(addr, n, M6_STORE_LO, M6_STORE_HI)) return -1;
+    return ota_fread(addr, p, n);
+}
+static int store_program(uint32_t addr, const void *p, unsigned n)
+{
+    if (!FL_IN(addr, n, M6_STORE_LO, M6_STORE_HI)) return -1;
+    return fl_write(addr, p, n);
+}
+static int store_erase(uint32_t addr)
+{
+    if (!FL_IN(addr, M6_SECTOR, M6_STORE_LO, M6_STORE_HI)) return -1;
+    uint32_t ticks;
+    fm1_wdt_feed();
+    return fl_erase4k(addr, &ticks);
+}
+#endif
 static void ota_show(uint32_t step, int32_t code)
 {
     (void)code;
@@ -113,11 +148,17 @@ static void recovery(void)
     fm1_delay_ms(30);
     fm1_enter_uboot();
 }
+#if COMPUTE_M6
+#include "../core/m6_image.h"
+#endif
 static void update_init(void)
 {
     uint32_t id = FL_FAR(fl_jedec_ram)();
     flash_ok = (id & 0xff) == 0x14;
     if (flash_ok) ota_boot_cleanup();
+#if COMPUTE_M6
+    store_supported = flash_ok && store_image_layout(fm1_xip_ptr(0x4000));
+#endif
     fm1_irq_off();
     usb_start();
     fm1_timer5_start(isr_timer5, 2);

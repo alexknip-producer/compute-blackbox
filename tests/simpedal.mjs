@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 const SIM = process.env.DEVSIM || join(fileURLToPath(new URL("..", import.meta.url)), "build", "devsim");
 
 // a fake WebMIDI access over one simulated pedal: its port pair is renamed when the device re-enumerates
-export function simAccess(args) {
-  const child = spawn(SIM, args, { stdio: ["pipe", "pipe", "inherit"] });
+export function simAccess(args, executable = SIM) {
+  const child = spawn(executable, args, { stdio: ["pipe", "pipe", "inherit"] });
   const log = [];
   const access = { inputs: new Map(), outputs: new Map() };
   let port = null, buf = "", readyFn;

@@ -110,12 +110,21 @@ static uint32_t ota_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_
     return o;
 }
 
+#if COMPUTE_M6 && !defined(FELUCCA_LOADER)
+#define OTA_REPLY_MAX 144u
+static uint8_t ota_msg[7 + OTA_REPLY_MAX], ota_wire[2 + ((7 + OTA_REPLY_MAX)*8+6)/7];
+#else
+#define OTA_REPLY_MAX 32u
 static uint8_t ota_msg[8 + 32], ota_wire[2 + 48];
+#endif
 static uint8_t ota_dec[OTA_FRAME_MAX];           /* decoded host message */
 
-static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)   /* n <= 32 */
+static int ota_send_msg(uint32_t cmd, const uint8_t *body, uint32_t n)
 {
     uint32_t i, s = 0, w;
+#if COMPUTE_M6 && !defined(FELUCCA_LOADER)
+    if (n > OTA_REPLY_MAX) return -1;
+#endif
     ota_msg[0] = 0;
     ota_msg[1] = 0x59;
     ota_msg[2] = (uint8_t)cmd;

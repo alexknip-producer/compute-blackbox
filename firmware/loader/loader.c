@@ -17,13 +17,22 @@
 #define FELUCCA_USB_PID 0x0002
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
+#if COMPUTE_M6
+#define FELUCCA_ID "ota-OpenPocket_901"
+#else
 #define FELUCCA_ID "ota-OpenPocket_900"   /* hosts look for "ota-" */
+#endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "fm1_time.h"
 #include "fm1_sys.h"
 /* the loader may write the app area and erase update records (above the app area); never the head [0, 0x4000)
  * nor the key_mac sector 0xFF000 */
+#if COMPUTE_M6
+#include "../core/m6_layout.h"
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, M6_STORE_LO) || FL_IN(off, n, 0xe4000u, 0xe5000u))
+#else
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, 0x4000u, 0xA3000u) || FL_IN(off, n, 0xA3000u, 0xFF000u))
+#endif
 #include "fm1_flash.h"
 #include "libc.c"
 #include "usb.c"

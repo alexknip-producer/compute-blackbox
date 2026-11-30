@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Updater, IS_OTA, OUR_LOADER, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
+import { Updater, IS_OTA, matchingLoader, m6SourceOK, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
 import { latestPublicVersion } from "../web/catalog.js";
 import { verifyPackage } from "../web/pxpkg.js";
 
@@ -119,9 +119,10 @@ async function rescue(args, given, access, t, say) {
         const want = pkgs[dev.id.model];
         if (IS_OTA(dev.id)) {
           if (!given) throw refuse(`the pedal is in update mode (${dev.id.text}), which does not tell its model: add --package FILE to finish the update. Nothing was sent.`);
-          if (!OUR_LOADER(dev.id)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes an OpenPocket update. Nothing was sent.`);
+          if (!matchingLoader(dev.id, given.product)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes an OpenPocket update. Nothing was sent.`);
           say(`it is in update mode (${dev.id.text}); a real rescue would finish the update with ${given.product}.`);
-        } else if (!want) throw refuse(`wrong model: the pedal is a ${dev.id.text}, no package given for it. Nothing was sent.`);
+        } else if (want && !m6SourceOK(dev.id, want.product)) throw refuse("Install M5 DMA16 before M6 on this pedal.");
+        else if (!want) throw refuse(`wrong model: the pedal is a ${dev.id.text}, no package given for it. Nothing was sent.`);
         say(`dry run ok: a rescue would install ${want ? want.product : given.product} on ${dev.id.text}. Nothing was written.`);
         return 0;
       }
@@ -183,6 +184,7 @@ export async function main(argv, { access, say = console.log, timing } = {}) {
     if (pkg.model !== dev.id.model) throw refuse(`wrong model: the pedal is a ${dev.id.text}, the package is ${pkg.product}. Nothing was sent.`);
 
     if (NEW_LAYOUT(dev.id)) throw refuse("Unsupported BlackBox factory V22+ flash layout.");
+    if (!m6SourceOK(dev.id, pkg.product)) throw refuse("Install M5 DMA16 before M6 on this pedal.");
     if (args.dryRun) { say(`dry run ok: would update ${dev.id.text} -> ${pkg.product}. Nothing was written.`); return 0; }
 
     say(`updating ${dev.id.text} -> ${pkg.product}: do not unplug the pedal`);

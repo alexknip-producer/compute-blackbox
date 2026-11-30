@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The SPL maps physical 0x4000 at XIP 0x02000000. Check the installed
+// directory and the extent of its nested cfg before enabling the store.
+static int store_descriptor(const uint8_t *p, const char *name, unsigned n)
+{
+    return ota_rd16(p) == ota_crc16(p+2, 30, 0) && !memcmp(p+16, name, n+1);
+}
+static int store_image_layout(const uint8_t *area)
+{
+    const unsigned limit = M6_STORE_LO - 0x4000u;
+    const uint8_t *app = area+32, *tool = area+64;
+    unsigned end = ota_rd32(area+8);
+    if (!store_descriptor(area, "app_area_head", 13) || ota_rd32(area+4) != 0x02000120u ||
+        !store_descriptor(app, "app.bin", 7) || ota_rd32(app+4) != 0x120u ||
+        ota_rd32(app+8) != 0x7a740u || end < 0x120u + 0x7a740u || end > limit-32u ||
+        !store_descriptor(tool, "cfg_tool.bin", 12) || ota_rd32(tool+4) != 0x120u + 0x7a740u ||
+        ota_rd32(tool+8) != end - ota_rd32(tool+4)) return 0;
+    const uint8_t *cfg = area+end;
+    return store_descriptor(cfg, "cfg", 3) && ota_rd32(cfg+4) == 32 &&
+           ota_rd32(cfg+8) >= 64 && ota_rd32(cfg+8) <= limit-end;
+}

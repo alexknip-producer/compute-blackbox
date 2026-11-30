@@ -2,7 +2,7 @@
  * Derived from felucca-bsp / OpenPocket app.ld.
  * Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments */
 MEMORY {
-    XIP (rx) : ORIGIN = 0x02000120, LENGTH = 0x9D740
+    XIP (rx) : ORIGIN = 0x02000120, LENGTH = DEFINED(APP_SIZE) ? APP_SIZE : 0x9D740
     RAM (rw) : ORIGIN = 0x01C08000, LENGTH = 96K
     RAMTEXT (rx) : ORIGIN = 0x01C5E000, LENGTH = 0x16000
     NOINIT (rw) : ORIGIN = 0x01C7C000, LENGTH = 0x3D50

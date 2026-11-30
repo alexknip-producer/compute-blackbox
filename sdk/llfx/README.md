@@ -1,6 +1,6 @@
 # LLFX SDK 1.0
 
-M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears both slots.
+M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
 ## Build and load KENTAUR
 
@@ -33,6 +33,12 @@ node tools/load-llfx.mjs "build/modules/KENTAUR.llfx" 2 parallel
 ```
 
 Turn PARA to select a parameter. Press, turn to adjust, then press to return to selection. DOWN toggles the selected slot on release. UP selects the other occupied slot on the effect screen. HOME returns to Master, where PARA can reopen either slot. Hold both feet for 0.7 seconds to tune silently. The detector reads RAW INPUT and exiting restores the route. Full bypass, with gate off and Master settled at 50%, passes exact signed 24-bit PCM.
+
+## Install or remove an effect on M6
+
+Connect the running M6 pedal in the browser installer. **Install effect to pedal** validates the bundled KENTAUR or the selected local LLFX and stores it under its module ID. Installing the same ID replaces that catalog entry. Four distinct IDs fit, each up to 4096 bytes. The browser reads names and versions from the pedal on connect and after each change. Select an entry and press **Remove** to delete it. A damaged entry can be removed or repaired by reinstalling its module.
+
+With a single installed KENTAUR, power-up selects slot 1 and opens the effect screen with its four metadata defaults. If several modules are installed, the lowest numbered playable catalog entry starts in slot 1. An empty catalog starts in RAW THRU. **Load effect to RAM** still replaces the selected live slot temporarily. Installed files survive supported M6 firmware updates. Downgrading to an older firmware erases the M6 catalog. [Flash layout and software acceptance](../../docs/DEVELOPMENT-STATE.md#m6-persistent-effects)
 
 ## File format
 
@@ -73,6 +79,12 @@ Native modules execute with firmware privileges. Install code from a trusted sou
 Use the running firmware's USB-MIDI port. Each message uses the existing M-UPGRADE envelope `F0 pack7(00 59 cmd length24 body checksum) F7`. Length is little-endian. Pack7 emits successive seven-bit groups least-significant first. Checksum is the bytewise complement of the body sum modulo 256. Request command is 0x48 and reply command is 0x49.
 
 All requests begin with an operation byte, nonzero u32 transaction ID and u16 argument. BEGIN (1) carries the total size as its argument, then zero-based slot and topology (0 serial, 1 parallel). WRITE (2) carries a contiguous file offset and 1–256 payload bytes. COMMIT (3) carries total size and ends at the common header. The eight-byte reply echoes the seven-byte request header plus one status byte. Status codes 0–6 mean success, format, ABI/profile, bounds, CRC, sequence and mode/load respectively. Wait for the matching reply to each request. Identical retries of a chunk or successful commit are idempotent. A new transaction ID supersedes an incomplete transfer.
+
+## Persistent transfer protocol
+
+The M6 application reports `BlackBox_971`. Use the same BEGIN and WRITE messages as a RAM transfer. To install, send PERSIST (4) in place of COMMIT with the same transaction ID and total size. A success acknowledges a verified persistent copy. Installation tries the new image in live slot 1 using the serial route. The directory can still be updated if live workload admission is unavailable.
+
+LIST (5) takes a fresh transaction ID, argument zero and no payload. Its reply contains the common eight bytes followed by zero to four 33-byte records in catalog order. Each record contains the LE32 module ID, version and catalog generation, one damage flag, and a 20-byte NUL-terminated display-name field. A flagged file is excluded from boot selection. REMOVE (6) takes argument zero followed by the LE32 module ID and generation from LIST. Repeating a removal of an absent ID succeeds. A stale generation on a present ID returns sequence error. Read LIST again after an ambiguous response or reconnect. Status 7 means the catalog is full and status 8 indicates unavailable storage or a flash I/O error.
 
 ## Reproduce acceptance
 
