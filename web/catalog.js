@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-cab-02", title: "Experimental M8 · m8-cab-02 · CAB IR v6", digest: "7ab0bf6147564f7d7a27021b2614282a14793994cb2106e29052d21be7e61b14" },
   { version: "m8-usb-01", title: "Experimental M8 · m8-usb-01 · MINIMAL USB duplex", digest: "da8125d45ed478fc49b3b0e8e06c376697db302e29f310b252e6aab9ba65e5c6" },
   { version: "m8-category-01", title: "Experimental M8 · m8-category-01 · Effect categories", digest: "de52bd4a25fb332eb587b612ddf6a47e2c639f24923e4c3db59b35ff0d5fc81a" },
   { version: "m8-asrc-01", title: "Experimental M8 · m8-asrc-01 · Long CAB and USB duplex", digest: "6efd3313d4e86750a512715a3dc918739ef5ba67c14a01f5a91a77b7af320386" },
