@@ -68,6 +68,14 @@
       "sha256": "6284bacc82d56bc10d48ece4bd17f90601c76263f656fbbd346abee8ca4f9e68"
     },
     {
+      "id": 1414679878,
+      "version": 1,
+      "name": "TRIANGLE MUFF",
+      "category": "Drive",
+      "file": "pedal-effects-v1/triangle-muff.llfx",
+      "sha256": "a7ea1e6923b105863ba90780e6c8f1e20c4ae20611c44fe7440f1e8840880751"
+    },
+    {
       "id": 1397838664,
       "version": 1,
       "name": "SQUASH",
