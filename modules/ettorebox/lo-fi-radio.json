@@ -1,0 +1,14 @@
+{
+  "id": "0x45420305",
+  "version": 1,
+  "name": "LO-FI RADIO",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 68,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DRIVE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

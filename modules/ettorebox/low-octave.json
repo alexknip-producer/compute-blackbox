@@ -1,0 +1,16 @@
+{
+  "id": "0x45420205",
+  "version": 1,
+  "name": "LOW OCTAVE",
+  "category": "PIT",
+  "abi_minor": 4,
+  "state_bytes": 620,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RANGE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "OCT -1", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DRY", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "GROWL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "COMP", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

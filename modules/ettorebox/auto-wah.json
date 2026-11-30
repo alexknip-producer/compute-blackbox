@@ -1,0 +1,15 @@
+{
+  "id": "0x45420301",
+  "version": 1,
+  "name": "AUTO WAH",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 40,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RATE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RESO", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "CENTER", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

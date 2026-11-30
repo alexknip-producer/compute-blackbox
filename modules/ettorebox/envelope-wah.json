@@ -1,0 +1,15 @@
+{
+  "id": "0x45420300",
+  "version": 1,
+  "name": "ENVELOPE WAH",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 40,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SENS", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "RESO", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "RANGE", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "DECAY", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 8}
+  ]
+}

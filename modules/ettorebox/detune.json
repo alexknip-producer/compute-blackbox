@@ -1,0 +1,13 @@
+{
+  "id": "0x45420204",
+  "version": 1,
+  "name": "DETUNE",
+  "category": "PIT",
+  "abi_minor": 4,
+  "state_bytes": 8320,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "CENTS", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 45, "step": 1, "bits": 8}
+  ]
+}

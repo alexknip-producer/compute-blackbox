@@ -1,0 +1,15 @@
+{
+  "id": "0x45420306",
+  "version": 1,
+  "name": "SQUARE SYNTH",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 80,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SWEEP", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RESO", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SUB", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

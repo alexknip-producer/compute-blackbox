@@ -256,3 +256,15 @@ cab-host-test: m8-test cab-ir
 abi14-test: m8-test ritmik-test
 	$(CC) $(M6_MODEL) -DCOMPUTE_ABI14_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(RITMIK_SRC)/amp.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/abi14
 	build/host/abi14 build/modules/pedal-effects/ritmik-amp.llfx
+
+ETTORE_SRC := modules/ettorebox
+ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(wildcard $(ETTORE_SRC)/*.json))
+.PHONY: ettorebox ettorebox-test
+pedal-effects: ettorebox
+ettorebox: $(ETTORE_PACKAGES)
+
+build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcard $(ETTORE_SRC)/*.h) modules/digital-delay/side.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+ettorebox-test: ettorebox
+	python3 tests/ettorebox.py

@@ -1,0 +1,38 @@
+"""Rebuild/compare published LLFX, then exercise isolated DSP states and DMA boundaries."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+modules = root / "modules/ettorebox"
+
+
+def check(spec_path, work):
+    stem = spec_path.stem
+    spec = json.loads(spec_path.read_text())
+    package = stem + ".llfx"
+    assert (root / "build/modules/ettorebox" / package).read_bytes() == (
+        root / "web/modules/ettorebox" / package).read_bytes(), package
+    wet = spec.get("async_wet", {}).get("block_frames", 0)
+    exe = Path(work) / stem
+    subprocess.run([
+        os.environ.get("CC", "cc"), "-std=c11", "-O1", "-Wall", "-Werror",
+        "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
+        "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={wet}",
+        f'-DMODULE_SOURCE="{spec_path.with_suffix(".c")}"',
+        f'-DSTATE_BYTES={spec["state_bytes"]}', f"-DWET={int(bool(wet))}",
+        f'-DTRACKED={int(stem in ("mono-synth","tape-flute"))}',
+        f'-DAMP={int(spec["category"]=="AMP")}', f'-DPAD={int(stem=="pad")}',
+        "-I", root / "sdk/llfx", root / "tests/ettorebox_host.c", "-lm", "-o", exe,
+    ], check=True)
+    subprocess.run([exe], check=True)
+
+
+if __name__ == "__main__":
+    specs = sorted(modules.glob("*.json"))
+    with tempfile.TemporaryDirectory() as work, ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda p: check(p, work), specs))
+    print(f"PASS {len(specs)} published EttoreBox DSP modules")

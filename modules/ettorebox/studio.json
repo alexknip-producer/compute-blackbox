@@ -1,0 +1,15 @@
+{
+  "id": "0x45420101",
+  "version": 1,
+  "name": "STUDIO",
+  "category": "CMP",
+  "abi_minor": 4,
+  "state_bytes": 32,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SUSTAIN", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
+    {"name": "ATTACK", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "0x45420102",
+  "version": 1,
+  "name": "OPTO LA-2",
+  "category": "CMP",
+  "abi_minor": 4,
+  "state_bytes": 28,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "COMPRESS", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}
