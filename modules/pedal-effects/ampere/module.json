@@ -1,0 +1,52 @@
+{
+  "id": "0x414d5034",
+  "version": 1,
+  "name": "Ampere Distiortion",
+  "category": "DRIVE",
+  "abi_minor": 4,
+  "state_bytes": 68,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "Gain",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1
+    },
+    {
+      "name": "Bass",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Tone",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Volume",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "step": 1
+    },
+    {
+      "name": "Dry Level",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    }
+  ],
+  "lcd_name": "AMPERE"
+}
