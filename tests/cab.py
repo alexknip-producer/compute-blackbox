@@ -36,6 +36,7 @@ def checked(image):
 folder = ROOT/"build/modules/cab"
 pkg = checked((folder/"CAB-IR.llfx").read_bytes())
 assert pkg[:8] == b"LLFX\x01\x01\x03\x01" and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
+assert struct.unpack_from("<3HB",pkg,64+8) == (0,7,0,1)  # Cabinet min, max, default and step
 assert pkg[32:36] == bytes((4,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
 head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
 magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
@@ -152,6 +153,7 @@ def suite(dll):
         errors = []
         for long in (0,1):
             out,_ = run(dll,asset,stereo,long)
+            assert out[::2] == out[1::2]
             expected = [0]*len(out)
             for k,h in enumerate(taps[:n if long else 512]):
                 for ch in (0,1):
@@ -181,7 +183,7 @@ def suite(dll):
     taps = [0.]*8192
     for k in (0,31,32,33,511,512,513,639,640,8191):
         taps[k] = rng.uniform(-.35,.35)
-    asset = ir.encode(taps,31,"Test")
+    asset = ir.encode(taps,7,"Test")
     sparse = [(k,v) for k,v in enumerate(taps) if v]
     expected = oracle(stereo,sparse,145,110)
     a,wet = run(dll,asset,stereo,1,volume=145,lowcut=110,delay=True)
@@ -193,7 +195,7 @@ def suite(dll):
     # the correct time without replaying the lost input or its delayed tap.
     impulses = [0]*(2*11520); impulses[0]=1000000; impulses[4*128]=impulses[4*128+1]=500000
     taps = [0.]*8192; taps[-1]=.5
-    recovered,_ = run(dll,ir.encode(taps,31,"Gap"),impulses,1,skipped={1})
+    recovered,_ = run(dll,ir.encode(taps,7,"Gap"),impulses,1,skipped={1})
     assert abs(recovered[2*(8191+256)]-250000)<100 and not any(recovered[:2*8191])
     assert abs(recovered[2*8191])<100
     print("PASS DMA8/16 output, Delay co-scheduling, 8192nd tap, Low Cut, Volume and worker reset")

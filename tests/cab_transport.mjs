@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
+import {crc32} from "node:zlib";
 import {readFile} from "node:fs/promises";
 import {pack7, unpack7} from "../web/pxota.js";
 import {uploadImpulse,removeImpulse,effectCapabilities} from "../web/llfx.js";
@@ -37,6 +38,19 @@ await uploadImpulse(compatible,file);
 assert.deepEqual(compatible.ops.slice(0,2),[9,1]);
 assert.equal(compatible.ops.at(-1),11);
 assert.deepEqual(Buffer.from(compatible.received),file);
+const custom = Buffer.from(file);
+for (const slot of [7,8]) {
+  custom.writeUInt16LE(slot,6);
+  custom.writeUInt32LE(crc32(custom.subarray(0,-4)),custom.length-4);
+  const device = pedal(3);
+  if (slot === 7) {
+    await uploadImpulse(device,custom);
+    assert.deepEqual(Buffer.from(device.received),custom);
+  } else {
+    await assert.rejects(uploadImpulse(device,custom), /CAB IR supports slots 0–7/);
+    assert.deepEqual(device.ops,[]);
+  }
+}
 const old = pedal(1);
 await assert.rejects(uploadImpulse(old,file), /ABI 1.3/);
 assert.deepEqual(old.ops,[9]);

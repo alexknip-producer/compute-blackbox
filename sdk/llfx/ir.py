@@ -86,7 +86,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("wav", type=Path)
     cli.add_argument("output", type=Path)
-    cli.add_argument("--slot", type=int, required=True)
+    cli.add_argument("--slot", type=int, choices=range(8), required=True, help="CAB IR library slot (0–7)")
     cli.add_argument("--name")
     args = cli.parse_args()
     image = encode(cabinet_taps(samples(args.wav)), args.slot, args.name or args.wav.stem)

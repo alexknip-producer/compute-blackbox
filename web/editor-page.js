@@ -1,5 +1,5 @@
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=library-checks-01";
-import { startEditor } from "./editor.js?v=library-checks-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=cab-ir-04";
+import { startEditor } from "./editor.js?v=cab-ir-04";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f";

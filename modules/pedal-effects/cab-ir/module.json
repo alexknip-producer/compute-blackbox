@@ -1,5 +1,5 @@
 {
-  "id": "0x43414231", "version": 3, "name": "CAB IR", "category": "CAB",
+  "id": "0x43414231", "version": 4, "name": "CAB IR", "category": "CAB",
   "abi_minor": 3, "sample_rate": 48000, "state_bytes": 4624, "latency_frames": 0,
   "split": {
     "tail": "tail.c", "state_bytes": 32508, "block_frames": 128, "return_blocks": 4,
@@ -7,7 +7,7 @@
     "constants": "fft.f32"
   },
   "parameters": [
-    {"name":"Cabinet", "min":0, "max":31, "default":0, "step":1},
+    {"name":"Cabinet", "min":0, "max":7, "default":0, "step":1},
     {"name":"Volume", "min":0, "max":200, "default":100, "step":1},
     {"name":"Low Cut", "min":0, "max":400, "default":0, "step":1},
     {"name":"Long", "min":0, "max":1, "default":0, "step":1}
