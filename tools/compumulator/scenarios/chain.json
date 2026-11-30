@@ -1,0 +1,16 @@
+{
+  "modules": ["../../../web/modules/pedal-effects-v1/KENTAUR.llfx",
+              "../../../web/modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx"],
+  "dma":16,
+  "parameters":{"1":{"TIME":120,"FDBK":60}},
+  "mappings":[[21,1,8]],
+  "events":[
+    {"frame":1000,"expect":{"fx_live.enabled":3}},
+    {"frame":12000,"cc":21,"value":0},
+    {"frame":13500,"expect":{"fx_live.enabled":1}}
+  ],
+  "tail_frames":48000,
+  "require_cpu1_jobs":true,
+  "require_execution":["KENTAUR.llfx","DIGITAL-DELAY-TEMPO.llfx"],
+  "pcm":[{"start":14000,"end":17000,"min_rms":50}]
+}

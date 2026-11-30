@@ -44,6 +44,12 @@ static void usb_dma_trial(unsigned frames, unsigned rate, unsigned directions, i
     uint32_t pc_sample = 0x2100f100u;
     unsigned in_frames = 0, cpu1_batches = 0, calls_before = calls8+calls16, passes = 0;
     unsigned missed = wet.misses, waits = foreground_waits;
+    int cpu1_reserved = with_wet;
+#if COMPUTE_M7
+    int long_ir = spl.long_on;
+    unsigned split_misses = spl.misses, drops = spl.drops, overruns = spl.overruns;
+    cpu1_reserved |= long_ir;
+#endif
     unsigned under = usb_audio.capture.underruns + usb_audio.playback.underruns;
     unsigned over = usb_audio.capture.overruns + usb_audio.playback.overruns;
     unsigned midi = mi_w;
@@ -97,7 +103,15 @@ static void usb_dma_trial(unsigned frames, unsigned rate, unsigned directions, i
         }
     }
     assert(!playback || passes);
-    assert(calls8+calls16 > calls_before && (with_wet ? !cpu1_batches : cpu1_batches > 0));
+    assert(cpu1_reserved ? !cpu1_batches : cpu1_batches > 0);
+#if COMPUTE_M7
+    if (long_ir) {
+        assert(spl.long_on && spl.sequence > 0);
+        assert(spl.misses == split_misses && spl.drops == drops && spl.overruns == overruns);
+    }
+    if (!long_ir || with_wet)
+#endif
+        assert(calls8+calls16 > calls_before);
     assert(wet.misses == missed && foreground_waits == waits && opens == opened);
     assert(in_frames == (capture ? rate*MS/1000 : 0));
     assert(usb_audio.capture.underruns + usb_audio.playback.underruns == under);

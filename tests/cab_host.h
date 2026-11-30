@@ -86,12 +86,32 @@ static int test_cab_host(int argc,char **argv)
     assert(persist_ir(ir,len,2)==FX_CRC);
     ir[len-1]^=1;
     assert(!fx_install(cab,n,order,0));
+    if (argc==6) {
+        assert(!strcmp(argv[5],"duplex"));
+        // With no wet owner, an idle mailbox between CAB phases still belongs to DSP.
+        FxInstance *cab_only=fx_live.slot[order];
+        fx_put(cab_only->image,cab_only->value,3,1);
+        split_service();
+        assert(spl.long_on && !wet.owner);
+        for (unsigned frames=8;frames<=16;frames*=2)
+            for (unsigned rate=44100;rate<=48000;rate+=3900)
+                usb_dma_trial(frames,rate,LOAD_IN|LOAD_OUT,0);
+        return 0;
+    }
     assert(!fx_install(delay_file,delay_size,1-order,0));
     FxInstance *c=fx_live.slot[order];
     assert(c->head && c->tail && c->state && wet.owner==fx_live.slot[1-order]);
     mode_is(8);
     fx_put(c->image,c->value,3,1);
+    require_drained=0; // A stalled driver can only be closed while muted.
+    no_events=1; // Stall the drain before the first IR read.
     split_service();
+    assert(!spl.bound && !running && !store_audio_restarted);
+    require_drained=1;
+    no_events=0;
+    clock_ticks+=1000000u*FM1_TICKS_PER_US;
+    store_recover_audio();
+    split_service(); // Same owner, slot and library revision.
     assert(spl.bound && spl.long_on && spl.state_size==32508);
     assert(((uintptr_t)spl.state%16)==0);
     mode_is(8);
@@ -148,6 +168,13 @@ static int test_cab_host(int argc,char **argv)
     unsigned gen=spl.ir_generation;
     no_events=0; next_event=clock_ticks+period;
     assert(!persist_ir(ir,len,3));
+    fail_read_after=2; // The first NOR sector contains the changed IR name.
+    split_service();
+    assert(!fail_read_after && spl.bound && spl.ir_generation==gen && split_memory()->ir[20]!='R');
+    unsigned reads_wait=foreground_waits;
+    split_service();
+    assert(foreground_waits==reads_wait && spl.ir_generation==gen);
+    run_periods((250000u*FM1_TICKS_PER_US)/period+2);
     split_service();
     assert(spl.bound && spl.ir_generation!=gen && split_memory()->ir[20]=='R');
     unsigned pauses=foreground_waits;

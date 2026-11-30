@@ -1,0 +1,13 @@
+{
+  "dma": 16,
+  "overclock": "on",
+  "presets": [{"index": 1, "overclock": "off"}],
+  "events": [
+    {"frame": 256, "expect": {"clock_domain": 396, "llp_active": 0}},
+    {"frame": 2400, "preset": 1},
+    {"frame": 11500, "expect": {"clock_domain": 360, "llp_active": 1}}
+  ],
+  "modules": ["../../../build/modules/pedal-effects/polyharm.llfx"],
+  "transitions": [{"start": 2400, "end": 3200, "allow": ["masked"]}],
+  "require_execution": ["polyharm.llfx"]
+}

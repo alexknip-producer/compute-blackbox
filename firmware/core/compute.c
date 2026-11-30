@@ -279,6 +279,9 @@ static void run(void)
 #endif
         fm1_wdt_feed();
         update_service();
+#if COMPUTE_M6
+        store_recover_audio();
+#endif
 #if COMPUTE_ADAPTIVE
         adaptive_service();
 #endif

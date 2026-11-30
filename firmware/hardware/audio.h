@@ -343,16 +343,27 @@ static int activate_audio(unsigned requested)
 }
 
 #if COMPUTE_M6
-static int store_audio_restarted;
-static void store_resume_audio(int mode)
+static uint8_t store_audio_restarted;
+static int8_t resume_mode = -1;
+static uint32_t resume_failed_at;
+static int store_resume_audio(int mode)
 {
-    if (mode < 0) return;
-#if COMPUTE_ADAPTIVE
-    start_audio((unsigned)mode);
-#else
-    activate_audio((unsigned)mode);
-#endif
-    store_audio_restarted = 1;
+    if (mode < 0) return mode == -1 && resume_mode < 0;
+    // A transient driver failure gets one more attempt at the original DMA.
+    // start_audio tears down a failed epoch and retains its diagnostic.
+    store_audio_restarted = start_audio(mode) || start_audio(mode);
+    resume_mode = store_audio_restarted ? -1 : mode;
+    if (!store_audio_restarted) resume_failed_at = fm1_ticks();
+    return store_audio_restarted;
+}
+// Only a previously running Flash/rollback epoch arms recovery. Keep the
+// driver error visible and retry off the audio path if the device recovers.
+static void store_recover_audio(void)
+{
+    if (resume_mode < 0) return;
+    if (active_mode >= 0) resume_mode = -1;
+    else if (fm1_ticks()-resume_failed_at >= 1000000u*FM1_TICKS_PER_US)
+        store_resume_audio(resume_mode);
 }
 #if COMPUTE_M7
 static int park_preset_audio(void)

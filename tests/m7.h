@@ -571,6 +571,16 @@ static int test_presets(unsigned k)
     assert(!llp_scene((llp_edit.scene+1)%4) && clock_changes==recall_changes);
     assert(!editor_action(ED_OVERCLOCK,(uint8_t[]){OC_OFF},1));
     assert(!llp_save(0,0) && !llp_apply(0) && clock_domain==360);
+    // Flash commits the new preset even when both I2S reopen attempts fail.
+    int restore_mode=active_mode;
+    unsigned writes_before=mutations;
+    fail_open=2;
+    assert(llp_save(3,0)==FX_MODE && llp_active==3 && mutations>writes_before);
+    assert(active_mode==-1 && !store_audio_restarted && !strcmp(audio_stop_reason,"I2S open failed"));
+    clock_ticks+=1000000u*FM1_TICKS_PER_US;
+    store_recover_audio();
+    assert(store_audio_restarted && active_mode==restore_mode && !llp_apply(3));
+    assert(!llp_apply(0));
     test_full_bank(file);
     puts("PASS LLP2 export/import, LLP1 upgrade, CRC, stale write and retry");
     puts("PASS LLP boot, duplicate instances, four bypass masks, wet tail ownership, MIDI learn/PC, panel, copy, failed activation, missing/reinstalled LLFX and torn NOR commits");

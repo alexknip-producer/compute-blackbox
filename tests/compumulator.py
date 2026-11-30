@@ -1,0 +1,131 @@
+"""Boot production pi32v2 binaries, exercise actual IRQs and compare repeat runs."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOL = ROOT / "tools/compumulator.sh"
+sys.path.insert(0, str(ROOT / "tools/compumulator"))
+import pcm
+
+PACKAGE = Path(sys.argv[1])
+FW = PACKAGE / next(
+    p["file"]
+    for p in json.loads((PACKAGE / "manifest.json").read_text())["packages"]
+    if p["model"] == "BlackBox"
+)
+WET = ROOT / "tools/compumulator/scenarios/wet.json"
+DELAY = ROOT / "build/modules/DIGITAL-DELAY-TEMPO.llfx"
+
+
+def command(*args, status=0):
+    rc = subprocess.run([str(TOOL), *map(str, args)]).returncode
+    assert rc == status, (rc, args)
+
+
+def run(folder, *args, status=0):
+    command("run", "--firmware", FW, "--out", folder, *args, status=status)
+    return json.loads((folder / "report.json").read_text())
+
+
+def main():
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
+        dest = Path(tmp)
+        di = dest / "di.wav"
+        pcm.wav(di, pcm.probe())
+        args = ("--input", di, "--scenario", WET, "--module", DELAY)
+        fast = run(dest / "fast", "--dma", 8, *args)
+        assert fast["clock_mhz"] == fast["after"]["clock_actual_mhz"] == 360
+        assert min(fast["instructions"]) > 0
+        assert fast["last_dma_frames"] == 8 and fast["irqs"] == 1500
+        assert fast["rx_address"] != fast["tx_address"] and fast["peak_pcm24"] > 1000
+        assert fast["after"]["fm1_cpu1_mb.jobs"] > fast["before"]["fm1_cpu1_mb.jobs"]
+        args = (*args, "--mode", "strict", "--dma", 16)
+        ref = run(dest / "strict", *args)
+        other = run(dest / "repeat", *args)
+        assert ref == other
+        assert (dest / "strict/blocks.jsonl").read_bytes() == (dest / "repeat/blocks.jsonl").read_bytes()
+        assert ref["last_dma_frames"] == 16 and ref["irqs"] == 750 and ref["minimum_slack_us"] > 0
+        assert ref["after"]["llp_edit.scene"] == 0
+        command("compare", dest / "strict/report.json", dest / "repeat/report.json", "--exact-pcm")
+        boost = run(dest / "boost", "--mhz", 396, *args)
+        assert boost["after"]["clock_actual_mhz"] == 396 and boost["irqs"] == ref["irqs"]
+        assert boost["output_sha256"] == ref["output_sha256"]
+        assert boost["cpu0_irq_percent"] < ref["cpu0_irq_percent"]
+
+        def wet_time(report):
+            return next(
+                row["sampled_us"] for row in report["profile"][1] if row["function"] == "LLFX/" + DELAY.name
+            )
+
+        assert wet_time(boost) < wet_time(ref)
+        switch = run(
+            dest / "clock",
+            "--scenario",
+            ROOT / "tools/compumulator/scenarios/overclock.json",
+            "--module",
+            ROOT / "build/modules/pedal-effects/polyharm.llfx",
+            "--mode",
+            "strict",
+        )
+        assert switch["before"]["clock_actual_mhz"] == switch["capture_clock_mhz"] == 396
+        assert switch["after"]["clock_actual_mhz"] == switch["clock_mhz"] == 360
+        assert [mhz for _, mhz in switch["pll2_transitions"]] == [396, 360]
+        assert (
+            switch["pll2_transitions"][0][0]
+            < switch["capture_start_tick"]
+            < switch["pll2_transitions"][1][0]
+        )
+        usb = run(dest / "usb", "--input", di, "--reamp", "--usb-capture", "--dma", 16, "--mhz", 396)
+        assert usb["after"]["clock_actual_mhz"] == 396 and usb["rate"] == 48000
+        assert usb["usb"]["out_packets"] == usb["usb"]["packets"] == 250
+        assert usb["peak_pcm24"] > 1000 and usb["usb"]["out_packets"] > 0
+        assert usb["usb"]["packets"] > 0 and (dest / "usb/usb.wav").is_file()
+        # Keep the guitar route active while EP4 IN and OUT both stream.
+        library = ROOT / "web/modules/pedal-effects-v1"
+        for with_wet in (False, True):
+            modules = [library / "CAB-IR.llfx"]
+            if with_wet:
+                modules.append(library / "schwarzloch.llfx")
+            scenario = dest / "cab-duplex.json"
+            scenario.write_text(json.dumps({
+                "modules": [str(path) for path in modules],
+                "parameters": {"0": {"Long": 1}},
+                "ir": str(library / "ir/Atlanta.llir"),
+                "require_execution": [path.name for path in modules],
+            }))
+            for frames in (8, 16):
+                for mhz in (360, 396):
+                    r = run(dest / f"cab-{with_wet}-{frames}-{mhz}", "--scenario", scenario,
+                            "--usb-capture", "--usb-playback", "--mode", "strict",
+                            "--dma", frames, "--mhz", mhz)
+                    before, after = r["before"], r["after"]
+                    assert before["spl.long_on"] == after["spl.long_on"] == after["spl.bound"] == 1
+                    assert after["spl.sequence"] > before["spl.sequence"]
+                    assert (after["wet.submitted"] > before["wet.submitted"]) == with_wet
+                    assert after["clock_actual_mhz"] == mhz and r["last_dma_frames"] == frames
+                    assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
+                    assert r["minimum_slack_us"] > 0
+                    for counter in ("spl.misses", "spl.drops", "spl.overruns", "wet.misses"):
+                        assert after[counter] == before[counter], counter
+                    worker = {row["function"] for row in r["profile"][1]}
+                    assert "LLFX/CAB-IR.llfx" in worker
+                    assert worker.isdisjoint({"usb_render_batch", "usb_filter_block", "filter_stereo"})
+        # Actual PCM failure, with the neighboring IRQ/PC observations and WAV excerpt.
+        bad = dest / "bad.json"
+        bad.write_text(json.dumps({"pcm": [{"start": 64, "end": 512, "max_peak": 0}]}))
+        fail = run(dest / "bad", "--input", di, "--scenario", bad, status=1)
+        assert any(
+            "peak" in d["reason"] and d["nearby_blocks"] and (dest / "bad" / d["wav"]).is_file()
+            for d in fail["diagnostics"]
+        )
+    print(
+        "PASS: pi32v2 DMA8/16, CPU1 wet, scene CC, strict repeatability, POLYHARM PLL2 396/360, EP4 reamp, long CAB/duplex with and without SCHWARZLOCH, PCM diagnostics"
+    )
+
+
+if __name__ == "__main__":
+    main()

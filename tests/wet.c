@@ -100,7 +100,7 @@ int main(int argc, char **argv)
     return test_extended_amp(argv[1]);
 #endif
 #ifdef COMPUTE_CAB_TEST
-    assert(argc==5 || argc==7);
+    assert(argc==5 || argc==6 || argc==7);
     return test_cab_host(argc,argv);
 #endif
 #ifdef TEST_AMP_CHAIN

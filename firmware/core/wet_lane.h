@@ -156,7 +156,7 @@ static void wet_boundary(void)
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, sizeof job->params);
         job->params[FX_CONTROL_BYTES] = wet.reset;
 #if COMPUTE_M7
-        job->split=split_offer(wet.frames);
+        job->split=split_offer(wet.frames,1);
 #endif
         if (worker_submit(wet_render, wet.capture)) {
             wet.submitted = wet.sequence;

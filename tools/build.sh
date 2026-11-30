@@ -17,6 +17,8 @@ m7=0
 version=70
 slot=0x9D740
 package_flags=
+m8_id=m8-asrc-01
+if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
     adaptive|wet|m6|m8)
@@ -24,7 +26,7 @@ case "${1:-default}" in
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
-        if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=m8-keys-01; b=build/$id; bench=0; fi
+        if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2

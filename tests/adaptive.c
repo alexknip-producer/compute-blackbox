@@ -520,6 +520,39 @@ int main(int argc, char **argv)
             assert(!store_activate(entry->id, entry->generation, 2, 0));
     }
     assert(fx_live.slot[2] && fx_get(fx_live.slot[2], 0) == 363);
+    // A changed service mask requires a different DMA. Fail its first open
+    // and verify the old graph keeps playing until the unchanged request retries.
+    assert(!fx_publish(&empty) && !set_latency(-1,80));
+    int old_mode=active_mode;
+    unsigned old_services=adaptive_services;
+    gate.enabled=!gate.enabled;
+    unsigned wanted=requested_services();
+    assert(wanted!=old_services);
+    GraphKey pending_key=graph_key(&empty,wanted);
+    GraphTiming *pending=timing_for(&pending_key);
+    pending->faults=1u<<old_mode;
+    fail_open=1;
+    adaptive_service();
+    assert(running && active_mode==old_mode && adaptive_services==old_services && !fail_open);
+    assert(!strcmp(adaptive_reason,"I2S open failed"));
+    unsigned rolled_back=opens;
+    adaptive_service();
+    assert(opens==rolled_back && adaptive_services==old_services);
+    run_periods(SERVICE_RETRY_TICKS/period+2);
+    adaptive_service();
+    assert(running && active_mode!=old_mode && adaptive_services==wanted);
+
+    // Keep a committed Flash result distinct from a failed audio resume.
+    old_mode=active_mode;
+    fail_open=2;
+    assert(store_edit(fx_u32(delay_file+12),delay_file,delay_size,0)==FX_MODE);
+    assert(!running && active_mode==-1 && !store_audio_restarted);
+    assert(!strcmp(audio_stop_reason,"I2S open failed"));
+    store_recover_audio();
+    assert(!running);
+    clock_ticks+=1000000u*FM1_TICKS_PER_US;
+    store_recover_audio();
+    assert(running && store_audio_restarted && active_mode==old_mode && !audio_stop_reason);
     assert(drain_and_stop() && opens == closes && !heap_bytes);
     puts("PASS: DMA8..128, graph and flash restore, fixed limits, USB pin and clock, rollback, PCM and private state");
     return 0;

@@ -3,7 +3,7 @@
 // command, with none, some, or all of the requested bit transitions completed.
 #include "../firmware/core/m6_effects.h"
 static uint8_t nor[0x100000];
-static unsigned mutations, cut_at, fraction, fail_read;
+static unsigned mutations, cut_at, fraction, fail_read, fail_read_after;
 #if COMPUTE_M7
 static int nor_audio_safe(void)
 {
@@ -20,7 +20,7 @@ static int nor_audio_safe(void)
 #else
 static unsigned paused;
 static int store_pause_audio(void) { assert(!paused); paused = 1; return BOOT_MODE; }
-static void store_resume_audio(int mode) { assert(paused && mode == BOOT_MODE); paused = 0; }
+static int store_resume_audio(int mode) { assert(paused && mode == BOOT_MODE); paused = 0; return 1; }
 #endif
 static void nor_range(unsigned a, unsigned n)
 {
@@ -33,7 +33,7 @@ static void nor_range(unsigned a, unsigned n)
 static int store_read(uint32_t a, void *p, unsigned n)
 {
     nor_range(a, n);
-    if (fail_read) return -1;
+    if (fail_read || (fail_read_after && !--fail_read_after)) return -1;
     memcpy(p, nor+a, n);
     return 0;
 }
