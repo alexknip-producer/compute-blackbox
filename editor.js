@@ -36,6 +36,28 @@ function saveFile(bytes,filename) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+function availableUpdates(catalog, installed) {
+  return catalog.filter(row=>installed.some(item=>item.id===row.id && item.version<row.version));
+}
+async function installOnline(link,row,device) {
+  const bytes=await downloadModule(row);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls);
+  await upload(link,bytes,1,false,true);
+}
+export async function updateInstalled(link,catalog,device,status) {
+  // Read under the MIDI lock: another editor may have updated the library since polling.
+  const updates=availableUpdates(catalog,await installedEffects(link));
+  for (const [i,row] of updates.entries()) {
+    status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
+    try {
+      await installOnline(link,row,device);
+    } catch (error) {
+      throw new Error(`Updated ${i}/${updates.length}. Stopped at ${row.name}: ${error.message}`);
+    }
+  }
+  return updates.length ? `Updated ${updates.length} of ${updates.length} modules.` : "All installed modules are up to date.";
+}
+
 // The installer lends its selected MIDI pair exclusively for each transaction.
 export function startEditor(session) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
@@ -51,6 +73,9 @@ export function startEditor(session) {
     $("library-remove").disabled=!ready || !installed.length;
     $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     $("library-install").disabled=!ready || !online.length;
+    const count=availableUpdates(online,installed).length;
+    $("library-update-all").disabled=!ready || !count;
+    $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
     $("library-local").disabled=!ready;
     $("ir-controls").hidden=!selectedDevice?.split || !installed.some(e=>e.id===0x43414231);
     $("ir-install").disabled=!ready || !selectedDevice?.split;
@@ -288,13 +313,13 @@ export function startEditor(session) {
     const device=selectedDevice;
     pending=pending.then(()=>withLink(device,async link=>{
       try {
-        await action(link);
+        const message=await action(link);
         await sync(link,device);
-        status("Applied");
+        status(typeof message==="string" ? message : "Applied");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
         state=null;
-        await sync(link,device);
+        try { await sync(link,device); } catch { /* Poll again after reconnect. */ }
         throw error;
       }
     })).catch(e=>{status(e.message);}).finally(()=>{working=false;controls();});
@@ -425,11 +450,12 @@ export function startEditor(session) {
   }
   $("library-refresh").onclick=refresh;
   $("library-install").onclick=()=>{
-    const e=chosen(); if (e) transact(async link=>{
-      const bytes=await downloadModule(e);
-      checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls);
-      await upload(link,bytes,1,false,true);
-    });
+    const row=chosen(), device=selectedDevice;
+    if (row) return transact(link=>installOnline(link,row,device));
+  };
+  $("library-update-all").onclick=()=>{
+    const catalog=online, device=selectedDevice;
+    return transact(link=>updateInstalled(link,catalog,device,status));
   };
   $("library-local").onclick=()=>{
     const file=$("library-file").files[0];
