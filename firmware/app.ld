@@ -4,6 +4,7 @@
 MEMORY {
     XIP (rx) : ORIGIN = 0x02000120, LENGTH = DEFINED(APP_SIZE) ? APP_SIZE : 0x9D740
     RAM (rw) : ORIGIN = 0x01C08000, LENGTH = 96K
+    DSPPOOL (rw) : ORIGIN = 0x01C20000, LENGTH = 0x3E000
     RAMTEXT (rx) : ORIGIN = 0x01C5E000, LENGTH = 0x16000
     NOINIT (rw) : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
 }
@@ -11,7 +12,8 @@ SECTIONS {
     .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
     .ram_text : { _rt_start = .; *(.ram_text*) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     /* LLFX banks use the contiguous executable SRAM above resident RAM code. */
-    /* Delay histories stay private to each of the two slots and its staged replacement. */
+    .fx_pool (NOLOAD) : { *(.fx_pool) } > DSPPOOL
+    /* LLFX descriptors are independent of the variable-sized DSP histories. */
     .fx_states (NOLOAD) : { *(.fx_states) } > RAMTEXT
     _llfx_banks = ALIGN(., 16);
     _llfx_end = LIBRARY_POOL ? ORIGIN(RAMTEXT) + LENGTH(RAMTEXT) : _llfx_banks + 3 * 4096;

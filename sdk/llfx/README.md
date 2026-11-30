@@ -1,10 +1,20 @@
-# LLFX SDK 1.1
+# LLFX SDK
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
+## Serial-chain build
+
+Select `?version=m6-chain-01` in the installer. Connect the updated pedal and click **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM**. It verifies the three packages and replaces the live route as one operation. Loading a chain is temporary. Individual modules can also be installed in Flash. The serial engine supports 16 slot addresses, with actual capacity set by state memory, executable SRAM and deadline admission. Parallel uses slots 1 and 2. Clear higher occupied RAM slots before selecting Parallel.
+
+Hold MOD while turning PARA to move ten steps per detent in numeric editors. Millisecond parameters move 50 steps. DIGITAL DELAY’s TIME is 20–2000 ms, default 363 ms. The other parameters are FDBK, MIX and TONE. Feedback reaches 0.95 and MIX adds wet to the unity dry signal.
+
+LLFX ABI 1.2 supports wide parameters and variable-sized private state. Set `abi_minor` to 2 in metadata. Each 16-byte parameter descriptor holds an eight-byte NUL-terminated label, little-endian u16 minimum, maximum and default, a u8 step and a u8 unit (0 plain, 1 milliseconds). Process receives consecutive little-endian u16 values. State length combines header offsets 26 (low u16) and 38 (high u16). The state arena is 248 KiB. ABI 1.1 modules keep byte controls.
+
+USB-MIDI operation 9 returns the number of supported serial slots after the status byte. A chain uses BEGIN and WRITE with concatenated complete LLFX files, followed by commit operation 8 with the total byte size. Admission and publication cover all files together. Operation 10 takes a zero-based slot number as the argument and clears that RAM slot.
+
 ## Build and load KENTAUR
 
-The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress softfold`.
+The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress digital-delay softfold`.
 
 Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
 
@@ -26,7 +36,7 @@ npm ci --prefix tools
 node tools/load-llfx.mjs "build/modules/KENTAUR.llfx" 1 serial
 ```
 
-The uploader also accepts the path to a downloaded file. Slot numbers are 1 and 2. A load replaces that slot, initializes its parameters and selects it on the pedal. An upgrade to a higher version of the same ID that appends parameters carries forward compatible positional values. Appended controls use their metadata defaults. The topology argument sets the route for both slots. Serial runs slot 1 then slot 2. Parallel with both slots occupied uses two equal half-gain branches. A single occupied slot runs at unity branch gain.
+The uploader also accepts the path to a downloaded file. On older builds slot numbers are 1 and 2. The serial-chain build accepts slots 1–16. A load replaces that slot, initializes its parameters and selects it on the pedal. An upgrade to a higher version of the same ID that appends parameters carries forward compatible positional values. Appended controls use their metadata defaults. The topology argument applies to the whole route. Serial runs occupied slots in increasing order. Parallel with both slots occupied uses two equal half-gain branches. A single occupied slot runs at unity branch gain.
 
 ```sh
 node tools/load-llfx.mjs "build/modules/KENTAUR.llfx" 2 parallel

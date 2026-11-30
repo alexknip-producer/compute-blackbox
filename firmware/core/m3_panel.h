@@ -21,8 +21,11 @@ static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "
 static unsigned page, service, field, panel_dirty = 1;
 static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
-static volatile uint32_t enc_position;
-static uint32_t enc_seen;
+enum { PH_PARA = (1u<<4) | (1u<<6), PH_MOD = (1u<<7) | (1u<<8) };
+// TIMER5 is the single producer, the foreground the single consumer.
+enum { ENC_QUEUE = 64 };
+static volatile int8_t encoder_events[ENC_QUEUE];
+static volatile uint32_t encoder_read, encoder_write;
 static int shown_note = -2, shown_cents;
 
 // Sample on the 1 ms TIMER5 tick even while the foreground paints the LCD.
@@ -35,13 +38,21 @@ static void panel_encoder_tick(void)
     if ((next ^ enc_last) == 3) enc_partial = 0; // phase skipped
     else enc_partial -= qdec[(enc_last << 2) | next];
     enc_last = next;
-    if (enc_partial == 4) { ++enc_position; enc_partial = 0; }
-    if (enc_partial == -4) { --enc_position; enc_partial = 0; }
+    if (enc_partial == 4 || enc_partial == -4) {
+        int step = enc_partial / 4;
+        // Capture MOD at the detent, even if the LCD delays foreground polling.
+        if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & PH_MOD) step *= 2;
+        if (encoder_write - encoder_read < ENC_QUEUE) {
+            encoder_events[encoder_write % ENC_QUEUE] = step;
+            ++encoder_write;
+        }
+        enc_partial = 0;
+    }
 }
 
 static void panel_init(void)
 {
-    const unsigned push = (1u << 4) | (1u << 6);
+    const unsigned push = PH_PARA | PH_MOD;
     FM1_PR(FM1_PA, FM1_DIR) |= 15;
     FM1_PR(FM1_PA, FM1_DIE) |= 15;
     FM1_PR(FM1_PA, FM1_PU) |= 15;
@@ -128,36 +139,40 @@ static const char *panel_service_name(void)
     if (service == LATENCY_SERVICE) return "LATENCY";
 #endif
     if (service == CPU_SERVICE) return "CPU usage";
-    if (service >= FX_SERVICE) return service == FX_SERVICE ? "Effect 1" : "Effect 2";
+    if (service >= FX_SERVICE) {
+        static char label[18] = "Effect ";
+        number(label+7, service-FX_SERVICE+1);
+        return label;
+    }
     return services[service];
 }
 
-static void panel_effect_turn(int step)
+static void panel_effect_turn(int step, int shifted)
 {
     FxInstance *inst = fx_live.slot[fx_selected];
     unsigned count = inst->image[32];
     if (!count) return;
     if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
     else {
-        const uint8_t *param = fx_param(inst->image, fx_field);
-        int value = inst->value[fx_field] + step * param[15];
-        if (value >= param[12] && value <= param[13]) {
-            fm1_irq_off();
-            inst->value[fx_field] = value;
-            fm1_irq_on();
-        }
+        FxControl c = fx_control(inst->image, fx_field);
+        int value = (int)fx_get(inst, fx_field) + step*(int)c.step*(shifted ? (c.ms ? 50 : 10) : 1);
+        if (value < (int)c.min) value = c.min;
+        if (value > (int)c.max) value = c.max;
+        fm1_irq_off();
+        fx_put(inst->image, inst->value, fx_field, value);
+        fm1_irq_on();
     }
 }
 #else
 #define panel_service_name() services[service]
 #endif
 
-static void panel_turn(int step)
+static void panel_adjust(int step, int shifted)
 {
     if (page == TUNER) return;
 #if COMPUTE_M5
     if (page == CPU_VIEW) return;
-    if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step);
+    if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);
     else if (page == PLAY) {
         do service = wrapped(service, step, SERVICE_COUNT);
         while (service >= FX_SERVICE && !fx_live.slot[service-FX_SERVICE]);
@@ -173,7 +188,8 @@ static void panel_turn(int step)
         } else if (field == LATENCY_MODE) {
             latency_edit = wrapped(latency_edit, step, sizeof latency_modes / sizeof latency_modes[0]);
         } else if ((step > 0 && limit_edit < 90) || (step < 0 && limit_edit > 50)) {
-            limit_edit += step;
+            int v = (int)limit_edit + step*(shifted ? 10 : 1);
+            limit_edit = v < 50 ? 50 : v > 90 ? 90 : v;
         }
     }
 #endif
@@ -195,13 +211,15 @@ static void panel_turn(int step)
             unsigned *value = field == THRESHOLD ? &gate.threshold :
                               field == ATTACK ? &gate.attack : &gate.release;
             unsigned limit = field == THRESHOLD ? GATE_THRESHOLDS : GATE_CHOICES;
-            if (step > 0 && *value + 1 < limit) ++*value;
-            if (step < 0 && *value) --*value;
+            int v = (int)*value + step*(shifted ? 10 : 1);
+            *value = v < 0 ? 0 : (unsigned)v >= limit ? limit-1 : (unsigned)v;
         }
         fm1_irq_on();
     }
     panel_dirty = 1;
 }
+
+static void panel_turn(int step) { panel_adjust(step, 0); }
 
 static void panel_push(void)
 {
@@ -287,7 +305,10 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
             fx_toggle(fx_selected);
             panel_dirty = 1;
         } else if ((page == FX_VIEW || page == FX_EDIT) && (up & FOOT_UP)) {
-            if (fx_live.slot[fx_selected ^ 1]) panel_effect_open(fx_selected ^ 1);
+            for (unsigned i = 1; i < FX_SLOTS; ++i) {
+                unsigned slot = (fx_selected+i) % FX_SLOTS;
+                if (fx_live.slot[slot]) { panel_effect_open(slot); break; }
+            }
         }
 #endif
         else panel_turn(up & FOOT_UP ? 1 : -1);
@@ -297,16 +318,13 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 
 static int panel_poll(void)
 {
-    uint32_t position = enc_position;
-    int32_t delta = (int32_t)(position - enc_seen);
-    enc_seen = position;
-    while (delta) {
-        int step = delta > 0 ? 1 : -1;
-        panel_turn(step);
-        delta -= step;
+    while (encoder_read != encoder_write) {
+        int event = encoder_events[encoder_read % ENC_QUEUE];
+        ++encoder_read;
+        panel_adjust(event > 0 ? 1 : -1, event == 2 || event == -2);
     }
     unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ idle_pa) & 15;
-    if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & ((1u << 4) | (1u << 6))) keys |= KEY_PUSH;
+    if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & PH_PARA) keys |= KEY_PUSH;
     return panel_buttons(keys, fm1_ticks());
 }
 
@@ -452,9 +470,11 @@ static void panel_render(int diagnostics)
     if (page == FX_VIEW || page == FX_EDIT) {
         const FxInstance *inst = fx_live.slot[fx_selected];
         const char *mode = (fx_live.enabled & (1u << fx_selected)) ? "Active" : "Bypassed";
-        char mode_line[] = "1  Bypassed";
-        mode_line[0] += fx_selected;
-        for (unsigned i = 0; (mode_line[3+i] = mode[i]); ++i) {}
+        char mode_line[16];
+        char *end = number(mode_line, fx_selected+1);
+        *end++ = ' ';
+        *end++ = ' ';
+        while ((*end++ = *mode++)) {}
         lcd_text(8, 69, mode_line, WHT, BLK, 1);
         if (inst->image[32]) {
             const uint8_t *param = fx_param(inst->image, fx_field);
@@ -462,7 +482,8 @@ static void panel_render(int diagnostics)
             unsigned i = 0;
             while (param[i]) { line[i] = param[i]; ++i; }
             line[i++] = ' ';
-            number(line+i, inst->value[fx_field]);
+            char *end = number(line+i, fx_get(inst, fx_field));
+            if (fx_control(inst->image, fx_field).ms) memcpy(end, " ms", 4);
             lcd_text(8, 96, line, page == FX_EDIT ? YEL : WHT, BLK, 1);
         }
     }
@@ -476,9 +497,9 @@ static void panel_render(int diagnostics)
     if (page != CPU_VIEW && !diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
         panel_line(196, page == PLAY ? panel_service_name() : page == TUNER ? "Play a note" :
 #if COMPUTE_M5
-                        page == FX_VIEW || page == FX_EDIT ? "Down: bypass   Up: slot" :
+                        page == FX_EDIT ? "MOD + PARA: coarse" : page == FX_VIEW ? "Down: bypass   Up: slot" :
 #endif
-                        page == SETTINGS ? "Turn: select" : "Turn: adjust");
+                        page == SETTINGS ? "Turn: select" : "MOD + PARA: coarse");
 #if COMPUTE_M5
     if (page == PLAY || page == CPU_VIEW) {
         char load_line[24] = "CPU0 ";

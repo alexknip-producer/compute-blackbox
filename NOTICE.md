@@ -28,3 +28,7 @@ The KENTAUR module adapts the circuit and component values documented by Jatin C
 ## MISTRESS LLFX
 
 Adapted from the `mistress_block` and control mappings in pitschmaschine, GPL-3.0-or-later. The original credits Dataforte's Eclectic Mistress, GPL-2.0-or-later. The COMPUTE port adds independent stereo delay history, 8-frame calls, extended range and feedback, and a +6 dB default output. [Pitschmaschine source](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c#L3291) · [Eclectic Mistress source](https://github.com/tristantarrant/eclectic-mistress/tree/ae51ddb642202ca155ca3972e867af46300f8f9f)
+
+## DIGITAL DELAY LLFX
+
+The delay ports the DIGITAL branch of Pitschmaschine’s `rc_delay` and `dly_loop` (GPL-3.0-or-later) to two independent 24 kHz delay lines with a 48 kHz stereo dry path. Its panel MOD input uses the Black Box wiring recorded in the same revision. [DSP source](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c#L4833) · [MOD wiring](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/firmware/openpocket.c#L393)

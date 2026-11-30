@@ -379,7 +379,7 @@ int main(void)
     test_route_size(12, 4);
     puts("PASS: 12 and 16 serial instances, 16 parallel instances (12 + 4), independent state over successive DMA16 blocks");
     for (unsigned reg = FM1_DIR; reg <= FM1_PU; ++reg)
-        assert(gpio[FM1_PA][reg] == 15 && gpio[FM1_PC][reg] == 3 && gpio[FM1_PH][reg] == 0x50);
+        assert(gpio[FM1_PA][reg] == 15 && gpio[FM1_PC][reg] == 3 && gpio[FM1_PH][reg] == (PH_PARA | PH_MOD));
 
     phase(2); phase(3); phase(0); phase(3); // bounce and a skipped phase
     assert(!panel_poll() && service == GATE_SERVICE);

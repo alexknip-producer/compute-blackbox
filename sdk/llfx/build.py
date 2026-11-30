@@ -54,26 +54,33 @@ def build(module, source, output, defines, version):
                         f"-DLLFX_SAMPLE_RATE={rate}", "-c", source, "-o", obj], check=True)
         code, entry = native_text(obj.read_bytes())
 
+    minor = spec.get("abi_minor", 1)
+    if minor not in (1, 2):
+        raise ValueError("unsupported ABI minor")
     params = bytearray()
     for param in spec["parameters"]:
         lo, hi, initial, step = [param[k] for k in ("min", "max", "default", "step")]
-        if not (0 <= lo <= initial <= hi <= 255 and 0 < step <= 255
+        if not (0 <= lo <= initial <= hi <= (65535 if minor == 2 else 255) and 0 < step <= 255
                 and (hi-lo) % step == 0 and (initial-lo) % step == 0):
             raise ValueError("invalid parameter range")
-        params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
+        if minor == 2:
+            unit = {"": 0, "ms": 1}[param.get("unit", "")]
+            params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
+        else:
+            params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
     total = 64 + len(params) + len(code) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
     if (total > 65534 or len(params) > 8*16 or not ident or not version or
-            not 0 <= spec["state_bytes"] <= 4800 or not code or len(code) % 2):
+            not 0 <= spec["state_bytes"] <= (0x3e000 if minor == 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec["name"], 20)
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)
-    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, 1, 1,
-                         total, ident, version, rate, 16, spec["state_bytes"], len(code), entry,
-                         len(params)//16, 1, 1, 0, spec["latency_frames"], 0, display)
+    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
+                         total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
+                         len(params)//16, 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     payload = header + params + code
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))

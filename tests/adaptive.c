@@ -6,7 +6,9 @@
 #include <stdlib.h>
 #include "activation.c"
 #include "llfx.h"
-extern LlfxProcess mistress_process;
+extern LlfxProcess mistress_process, digital_delay_process;
+static uint8_t delay_file[8192];
+static unsigned delay_size;
 static unsigned calls8, calls16, simulated_ticks;
 static uint8_t mistress_file[16384];
 static unsigned mistress_size;
@@ -24,6 +26,9 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
     assert(entry < size);
     if (size == mistress_size-offset-4 && !memcmp(code, mistress_file+offset, size))
         return mistress_process;
+    offset = 64 + delay_file[32]*16;
+    if (size == delay_size-offset-4 && !memcmp(code, delay_file+offset, size))
+        return digital_delay_process;
     return counted_kentaur;
 }
 #define FX_POOL_BYTES 86016
@@ -44,6 +49,7 @@ enum { LCD_FONT_HEIGHT = 20, BLK, WHT, GRN, YEL };
 static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n); }
 #include "../firmware/core/m3_panel.h"
 #include "m6_nor.h"
+#include "../firmware/core/m5_upload.h"
 
 static uint32_t ota_crc16(const uint8_t *bytes, uint32_t size, uint32_t crc)
 {
@@ -84,11 +90,12 @@ static int order_times(const void *a, const void *b)
 static void compare_route(const char *name)
 {
     enum { BLOCKS = 2048 };
-    mode_is(8);
-    printf("%s MINIMAL DMA8 estimated spare %u%%\n", name, adaptive_headroom);
+    printf("%s MINIMAL DMA%u estimated spare %u%%\n", name, dma.mode->frames, adaptive_headroom);
     static int32_t ref[BLOCKS][32], input[BLOCKS][32];
     static FxInstance saved[FX_BANKS], final[FX_BANKS];
     memcpy(saved, fx_instances, sizeof saved);
+    static uint8_t saved_state[FX_STATE], final_state[FX_STATE];
+    memcpy(saved_state, fx_state_pool, FX_STATE);
     uint32_t seed = 12;
     for (unsigned i = 0; i < BLOCKS; ++i)
         for (unsigned j = 0; j < 32; ++j) {
@@ -100,13 +107,18 @@ static void compare_route(const char *name)
         assert(set_latency(trial ? DMA48_8 : DMA48_16, 80) == FX_OK);
         mode_is(frames);
         memcpy(fx_instances, saved, sizeof saved);
+        memcpy(fx_state_pool, saved_state, FX_STATE);
         Master master_ref = {.gain = GAIN_ONE};
         uint64_t samples[2*BLOCKS];
         unsigned count = 0;
         for (unsigned i = 0; i < BLOCKS; ++i) {
             if (!(i % 239))
                 for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
-                    if (fx_live.slot[slot]) fx_live.slot[slot]->value[0] = (i+slot)%101;
+                    if (fx_live.slot[slot]) {
+                        FxInstance *inst = fx_live.slot[slot];
+                        FxControl c = fx_control(inst->image, 0);
+                        fx_put(inst->image, inst->value, 0, c.min + (i+slot)%(c.max-c.min+1));
+                    }
             int32_t out[32];
             for (unsigned j = 0; j < 32; j += 2*frames) {
                 uint64_t start = elapsed_ns();
@@ -119,6 +131,8 @@ static void compare_route(const char *name)
         }
         if (trial) assert(!memcmp(final, fx_instances, sizeof final));
         else memcpy(final, fx_instances, sizeof final);
+        if (trial) assert(!memcmp(final_state, fx_state_pool, FX_STATE));
+        else memcpy(final_state, fx_state_pool, FX_STATE);
         double deadline = frames*1e9/48000;
         qsort(samples, count, sizeof samples[0], order_times);
         uint64_t peak = samples[count-1];
@@ -127,6 +141,7 @@ static void compare_route(const char *name)
                peak*100/deadline, (deadline-peak)/1000.);
     }
     memcpy(fx_instances, saved, sizeof saved);
+    memcpy(fx_state_pool, saved_state, FX_STATE);
     assert(set_latency(-1, 80) == FX_OK);
 }
 // Compare one actual DMA half with immediately consecutive eight-frame calls,
@@ -138,12 +153,17 @@ static void check_half(void)
     int32_t input[2*MAX_FRAMES] = {0}, ref[2*MAX_FRAMES], out[2*MAX_FRAMES];
     Master master_ref = {.gain = GAIN_ONE};
     for (unsigned i = 0; i < words; ++i) input[i] = pcm24(i*108237u);
+    static uint8_t saved[FX_STATE], end[FX_STATE];
+    memcpy(saved, fx_state_pool, FX_STATE);
     memcpy(before, fx_instances, sizeof before);
     m3_transfer(&master_ref, input, ref, words);
+    memcpy(end, fx_state_pool, FX_STATE);
+    memcpy(fx_state_pool, saved, FX_STATE);
     memcpy(after, fx_instances, sizeof after);
     memcpy(fx_instances, before, sizeof before);
     for (unsigned i = 0; i < words; i += 16)
         m3_transfer(&master_ref, input+i, out+i, 16);
+    assert(!memcmp(end, fx_state_pool, FX_STATE));
     assert(!memcmp(out, ref, words*sizeof *out) && !memcmp(after, fx_instances, sizeof after));
 }
 
@@ -167,7 +187,8 @@ static unsigned read_file(const char *path, uint8_t *data, unsigned capacity)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 3);
+    assert(argc == 4);
+    delay_size = read_file(argv[3], delay_file, sizeof delay_file);
     mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);
     unsigned n = read_file(argv[1], fx_transfer, sizeof fx_transfer);
     require_drained = 1;
@@ -199,7 +220,76 @@ int main(int argc, char **argv)
     compare_route("KENTAUR + MISTRESS serial");
     assert(!fx_install(mistress_file, mistress_size, 1, 1));
     compare_route("KENTAUR + MISTRESS parallel");
+    assert(!fx_publish(&empty));
+    assert(!fx_install(delay_file, delay_size, 0, 0));
+    compare_route("DIGITAL DELAY");
+    // Start the one-click upload from a different route. No part of a bad
+    // bundle may publish; the valid transaction can lose its final ACK.
+    FxInstance *original_delay = fx_live.slot[0];
+    uint8_t bundle[16000];
+    memcpy(bundle, fx_transfer, n);
+    memcpy(bundle+n, mistress_file, mistress_size);
+    memcpy(bundle+n+mistress_size, delay_file, delay_size);
+    unsigned total = n+mistress_size+delay_size;
+    assert(fx_serial(bundle, total-1) == FX_FORMAT && fx_live.enabled == 1);
+    assert(!set_latency(DMA48_8, 65));
+    assert(fx_serial(bundle, total) == FX_MODE && fx_live.enabled == 1);
+    assert(!set_latency(-1, 80));
+    uint8_t req[263] = {FX_BEGIN, 9};
+    req[5] = total; req[6] = total >> 8;
+    assert(!fx_request(req, 9));
+    for (unsigned pos = 0; pos < total;) {
+        unsigned count = total-pos > 256 ? 256 : total-pos;
+        req[0] = FX_WRITE; req[5] = pos; req[6] = pos >> 8;
+        memcpy(req+7, bundle+pos, count);
+        assert(!fx_request(req, count+7));
+        pos += count;
+    }
+    req[0] = FX_SERIAL; req[5] = total; req[6] = total >> 8;
+    assert(!fx_request(req, 7) && !fx_request(req, 7));
+    assert(guitar_route.count == 3 && !fx_live.parallel && fx_live.enabled == 7);
+    assert(fx_u32(fx_live.slot[0]->image+12) == fx_u32(bundle+12));
+    assert(fx_u32(fx_live.slot[1]->image+12) == fx_u32(mistress_file+12));
+    FxInstance *delay = fx_live.slot[2];
+    assert(delay == original_delay);
+    assert(fx_u32(delay->image+12) == fx_u32(delay_file+12));
+    assert(fx_install(delay_file, delay_size, 3, 0) == FX_BOUNDS);
+    assert(fx_install(mistress_file, mistress_size, 1, 1) == FX_BOUNDS);
+    compare_route("KENTAUR + MISTRESS + DIGITAL DELAY serial");
+    // GPIO Shift is sampled when the detent completes. Release before poll.
+    panel_effect_open(2);
+    panel_push();
+    assert(fx_get(delay,0) == 363);
+    for (unsigned fast = 0; fast <= 1; ++fast) {
+        const unsigned detent[] = {1,3,2,0};
+        gpio[FM1_PH][FM1_IN] = fast ? PH_MOD : 0;
+        for (unsigned k = 0; k < 4; ++k) {
+            gpio[FM1_PC][FM1_IN] = detent[k];
+            panel_encoder_tick();
+        }
+        gpio[FM1_PH][FM1_IN] = 0;
+        panel_poll();
+        assert(fx_get(delay,0) == (fast ? 414 : 364));
+    }
+    panel_adjust(-1,1);
+    assert(fx_get(delay,0) == 364);
+    for (unsigned i = 0; i < 48; ++i) panel_adjust(1,1);
+    assert(fx_get(delay,0) == 2000);
+    panel_push(); panel_turn(1); panel_push();
+    panel_adjust(-1,1);
+    assert(fx_get(delay,1) == 20);
+    assert(!fx_publish(&empty));
+    // Sparse, longer serial routes and high-numbered slots use the same path.
+    assert(!set_latency(DMA48_64,90));
+    for (unsigned i = 0; i < 4; ++i)
+        assert(!fx_install(bundle,n, i == 3 ? FX_SLOTS-1 : i, 0));
+    assert(guitar_route.count == 4);
+    assert(!fx_publish(&empty));
+    assert(!set_latency(-1,80));
+    assert(!fx_install(bundle, n, 0, 0));
+    assert(!fx_install(mistress_file, mistress_size, 1, 1));
     FxInstance *first = fx_live.slot[0], *second = fx_live.slot[1];
+    memcpy(fx_transfer, bundle, n);
     first->value[0] = 62;
     service = LATENCY_SERVICE;
     page = PLAY;
@@ -311,6 +401,14 @@ int main(int argc, char **argv)
     first->ticks16 = 185 * FM1_TICKS_PER_US;
     assert(fx_publish(&heavy) == FX_MODE && fx_live.slot[0] == first);
     assert(!fx_publish(&empty));
+    assert(!store_edit(fx_u32(delay_file+12), delay_file, delay_size, 0));
+    assert(!fx_publish(&empty));
+    for (unsigned i = 0; i < STORE_SLOTS; ++i) {
+        const StoreEntry *entry = &library.entries[i];
+        if (entry->id == fx_u32(delay_file+12))
+            assert(!store_activate(entry->id, entry->generation, 2, 0));
+    }
+    assert(fx_live.slot[2] && fx_get(fx_live.slot[2], 0) == 363);
     assert(drain_and_stop() && opens == closes && !heap_bytes);
     puts("PASS: DMA8..128, graph and flash restore, fixed limits, USB pin and clock, rollback, PCM and private state");
 }

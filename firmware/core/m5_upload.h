@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
-enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE };
+enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT };
 static struct {
     uint32_t id;
     unsigned size, received, slot, parallel, committed;
@@ -48,13 +48,21 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
     }
     if (fx_upload.committed == FX_PERSIST) return FX_ORDER;
 #endif
-    if (p[0] != FX_COMMIT || n != 7 || offset != fx_upload.size ||
+    if ((p[0] != FX_COMMIT
+#if COMPUTE_ADAPTIVE
+         && p[0] != FX_SERIAL
+#endif
+         ) || n != 7 || offset != fx_upload.size ||
         offset != fx_upload.received) return FX_ORDER;
-    if (fx_upload.committed) return FX_OK;
-    unsigned status = fx_install(fx_transfer, offset, fx_upload.slot, fx_upload.parallel);
+    if (fx_upload.committed) return fx_upload.committed == p[0] ? FX_OK : FX_ORDER;
+    unsigned status =
+#if COMPUTE_ADAPTIVE
+        p[0] == FX_SERIAL ? fx_serial(fx_transfer, offset) :
+#endif
+        fx_install(fx_transfer, offset, fx_upload.slot, fx_upload.parallel);
     if (!status) {
-        fx_upload.committed = 1;
-        panel_effect_open(fx_upload.slot);
+        fx_upload.committed = p[0];
+        panel_effect_open(p[0] == FX_SERIAL ? 0 : fx_upload.slot);
     }
     return status;
 }

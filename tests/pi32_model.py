@@ -30,7 +30,7 @@ def translate(code, entry, work, state_bytes=512):
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,8); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
-    memory = rf'(b?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
+    memory = rf'([bh]?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
     def operand(expr):
         if re.fullmatch(arg, expr):
             return expr
@@ -39,6 +39,8 @@ def translate(code, entry, work, state_bytes=512):
             raise ValueError(expr)
         byte, base, index, shift = m.groups()
         addr = f'({base}+({index or 0}<<{shift or 0}))'
+        if byte == 'h':
+            return f'((int16_t*)mem)[{addr}/2]'
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
     def statement(ins):
         if ins == '[--sp] = {rets, r15-r4}':
@@ -70,7 +72,7 @@ def translate(code, entry, work, state_bytes=512):
         if pair:
             hi, lo, addr = pair.groups()
             return f'{lo} = {operand(addr)}; {hi} = *(&{operand(addr)}+1);'
-        pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+)\]', ins)
+        pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+|\d+)\]', ins)
         if pre:
             dst, base, step = pre.groups()
             return f'{base} += {step}; {dst} = mem[{base}/4];'
@@ -96,7 +98,7 @@ def translate(code, entry, work, state_bytes=512):
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
         ins = ins.split(' <module+')[0].replace(' (u)', '').replace(' (s)', '')
-        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|&=|=) (.+)', ins).groups()
+        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins).groups()
         conv = re.fullmatch(r'(utof|itof|ftoi)\((r\d+)\)(?: \(trunc\))?',rhs)
         if conv:
             kind, a = conv.groups()
@@ -150,6 +152,6 @@ def translate(code, entry, work, state_bytes=512):
     assert decoded == code and parallel is None
     (work/"model.c").write_text('\n'.join(output + ['}']))
     library = work/"model.so"
-    subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-ffp-contract=off", "-O2", "-fPIC", "-shared",
+    subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-ffp-contract=off", "-fno-strict-aliasing", "-O2", "-fPIC", "-shared",
                     "model.c", "-o", library], cwd=work, check=True)
     return ctypes.CDLL(str(library))

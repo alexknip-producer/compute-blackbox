@@ -6,17 +6,20 @@
 #define COMPUTE_M6 0
 #endif
 
-enum { FX_SLOTS = 2, FX_BANKS = FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
-       FX_PARAMS = 8, FX_STATE = COMPUTE_ADAPTIVE ? 4800 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
+enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * FX_SLOTS : FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
+       FX_PARAMS = 8, FX_STATE = COMPUTE_ADAPTIVE ? 0x3e000 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16;
-#endif
+    uint8_t *state;
+    uint8_t value[2 * FX_PARAMS];
+#else
     uint8_t value[FX_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
+#endif
 } FxInstance;
 typedef struct {
     FxInstance *slot[FX_SLOTS];
@@ -24,6 +27,7 @@ typedef struct {
 } FxSetup;
 static FxSetup fx_live;
 #if COMPUTE_ADAPTIVE
+static uint8_t fx_state_pool[FX_STATE] __attribute__((aligned(16), section(".fx_pool")));
 static FxInstance fx_instances[FX_BANKS] __attribute__((section(".fx_states")));
 #else
 static FxInstance fx_instances[FX_BANKS];
@@ -52,6 +56,33 @@ static const uint8_t *fx_param(const uint8_t *image, unsigned index)
     return image + FX_HEADER + index * FX_PARAM_SIZE;
 }
 
+static unsigned fx_state_bytes(const uint8_t *image)
+{
+    return fx_u16(image+26) | fx_u16(image+38) << 16;
+}
+
+typedef struct { unsigned min, max, initial, step, ms; } FxControl;
+static FxControl fx_control(const uint8_t *image, unsigned field)
+{
+    const uint8_t *p = fx_param(image, field);
+    if (image[6] == 2)
+        return (FxControl){fx_u16(p+8), fx_u16(p+10), fx_u16(p+12), p[14], p[15]};
+    return (FxControl){p[12], p[13], p[14], p[15], 0};
+}
+
+static unsigned fx_get(const FxInstance *inst, unsigned field)
+{
+    return inst->image[6] == 2 ? fx_u16(inst->value+2*field) : inst->value[field];
+}
+
+static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
+{
+    if (image[6] == 2) {
+        values[field*2] = value;
+        values[field*2+1] = value >> 8;
+    } else values[field] = value;
+}
+
 static int fx_label(const uint8_t *p, unsigned n)
 {
     if (!*p) return 0;
@@ -75,21 +106,22 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     if (~crc != fx_u32(p+n-4)) return FX_CRC;
     if (p[4] != 1 || p[5] != 1 ||
 #if COMPUTE_ADAPTIVE
-        p[6] != 1 || // ABI 1.1 processes both 8- and 16-frame calls immediately.
+        (p[6] != 1 && p[6] != 2) ||
 #else
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
         fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 || p[35] ||
-        fx_u16(p+38) || fx_u32(p+60)) return FX_ABI;
+        (p[6] < 2 && fx_u16(p+38)) || fx_u32(p+60)) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
-    if (p[32] > FX_PARAMS || fx_u16(p+26) > FX_STATE || (entry & 1) || (code & 1) ||
+    if (p[32] > FX_PARAMS || fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || FX_HEADER + p[32]*FX_PARAM_SIZE + code + 4 != n) return FX_BOUNDS;
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
-        if (!fx_label(v, 12) || v[12] > v[14] || v[14] > v[13] || !v[15] ||
-            (v[13]-v[12]) % v[15] || (v[14]-v[12]) % v[15]) return FX_FORMAT;
+        FxControl c = fx_control(p, i);
+        if (!fx_label(v, p[6] == 2 ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
+            c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
     }
     return FX_OK;
 }
@@ -111,8 +143,11 @@ static unsigned fx_publish(const FxSetup *next)
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
     }
+    if (next->parallel)
+        for (unsigned i = 2; i < FX_SLOTS; ++i)
+            if (next->slot[i]) return FX_BOUNDS;
     int split = next->parallel && next->slot[0] && next->slot[1];
-    EffectBranch branches[2] = {{slots, split ? 1 : 2, split ? EFFECT_UNITY/2 : EFFECT_UNITY},
+    EffectBranch branches[2] = {{slots, split ? 1 : FX_SLOTS, split ? EFFECT_UNITY/2 : EFFECT_UNITY},
                                 {slots + 1, 1, split ? EFFECT_UNITY/2 : 0}};
     EffectRoute route;
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
@@ -145,7 +180,31 @@ static unsigned fx_publish(const FxSetup *next)
 
 // Deduplicate immutable images. The extra code bank and instance are never
 // referenced by the old route while a replacement is being prepared.
-static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+#if COMPUTE_ADAPTIVE
+// First-fit allocation against both the audible and unpublished graphs. No
+// pool metadata needs rollback if validation or deadline admission fails.
+static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
+{
+    uint8_t *base = state ? fx_state_pool : _llfx_banks;
+    unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
+    for (unsigned pos = 0; pos + size <= capacity;) {
+        unsigned advance = pos;
+        for (unsigned i = 0; i < 2*FX_SLOTS; ++i) {
+            FxInstance *inst = i < FX_SLOTS ? fx_live.slot[i] : next->slot[i-FX_SLOTS];
+            if (!inst) continue;
+            const uint8_t *start = state ? inst->state : inst->image;
+            unsigned length = state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
+            unsigned offset = start-base;
+            if (length && pos < offset+length && offset < pos+size && advance < offset+length)
+                advance = offset+length;
+        }
+        if (advance == pos) return base+pos;
+        pos = (advance+15u) & ~15u;
+    }
+    return 0;
+}
+#endif
+static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
 {
     if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
     unsigned status = fx_validate(file, len);
@@ -156,18 +215,38 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
         return status;
     }
 #if COMPUTE_ADAPTIVE
-    FxInstance *current = fx_live.slot[slot];
-    if (current && fx_u32(current->image+8) == len && !memcmp(current->image, file, len)) {
-        FxSetup next = fx_live;
-        next.enabled |= 1u << slot;
-        next.parallel = parallel;
-        return fx_publish(&next);
+    // Reordering an existing delay can keep its history even when a second
+    // delay line would not fit. Never bind one mutable instance twice.
+    for (unsigned offset = 0; offset < FX_SLOTS; ++offset) {
+        FxInstance *current = fx_live.slot[(slot+offset)%FX_SLOTS];
+        if (!current || fx_u32(current->image+8) != len || memcmp(current->image,file,len)) continue;
+        unsigned other = 0;
+        while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
+        if (other < FX_SLOTS) continue;
+        next->slot[slot] = current;
+        next->enabled |= 1u << slot;
+        next->parallel = parallel;
+        return FX_OK;
     }
 #endif
     const uint8_t *image = 0;
     uint8_t *free_bank = 0;
     FxInstance *fresh = 0;
-#if COMPUTE_M6
+#if COMPUTE_ADAPTIVE
+    unsigned used = 0;
+    for (unsigned i = 0; i < 2*FX_SLOTS; ++i) {
+        FxInstance *inst = i < FX_SLOTS ? fx_live.slot[i] : next->slot[i-FX_SLOTS];
+        if (!inst) continue;
+        used |= 1u << (inst - fx_instances);
+        if (!image && fx_u32(inst->image+8) == len && !memcmp(inst->image, file, len))
+            image = inst->image;
+    }
+    for (unsigned i = 0; i < FX_BANKS; ++i)
+        if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
+    uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
+    if (!image) free_bank = fx_room(next, len, 0);
+    if (!fresh || !state || (!image && !free_bank)) return FX_BOUNDS;
+#elif COMPUTE_M6
     for (unsigned i = 0; i < FX_BANKS; ++i)
         if (fx_live.slot[0] != &fx_instances[i] && fx_live.slot[1] != &fx_instances[i])
             fresh = &fx_instances[i];
@@ -210,19 +289,22 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
         image = free_bank;
     }
     memset(fresh, 0, sizeof *fresh);
+#if COMPUTE_ADAPTIVE
+    fresh->state = state;
+#endif
     fresh->image = image;
     fresh->process = FX_BIND(fx_param(image, image[32]), fx_u16(image+28), fx_u16(image+30));
-    for (unsigned i = 0; i < image[32]; ++i) fresh->value[i] = fx_param(image, i)[14];
+    for (unsigned i = 0; i < image[32]; ++i) fx_put(image, fresh->value, i, fx_control(image,i).initial);
     // A revision that appends controls keeps compatible positional values.
     // New controls retain their declared defaults (KENTAUR MIX starts at 100).
     FxInstance *old = fx_live.slot[slot];
     if (old && fx_u32(old->image+12) == fx_u32(image+12) &&
         fx_u32(old->image+16) < fx_u32(image+16) && old->image[32] < image[32]) {
         for (unsigned i = 0; i < old->image[32]; ++i) {
-            const uint8_t *param = fx_param(image,i);
-            unsigned v = old->value[i];
-            if (v >= param[12] && v <= param[13] && (v-param[12]) % param[15] == 0)
-                fresh->value[i] = v;
+            FxControl c = fx_control(image,i);
+            unsigned v = fx_get(old, i);
+            if (v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
+                fx_put(image, fresh->value, i, v);
         }
     }
 #if COMPUTE_ADAPTIVE
@@ -232,8 +314,8 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
     unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
         // This prepared instance is unpublished until admission succeeds.
-        memset(fresh->state, 0, fx_u16(image+26));
-        uint8_t params[FX_PARAMS];
+        memset(fresh->state, 0, fx_state_bytes(image));
+        uint8_t params[sizeof fresh->value];
         memcpy(params, fresh->value, sizeof params);
         unsigned peak = (known ? 40u : 60u) * FM1_TICKS_PER_US * frames / 16;
         for (unsigned pass = 0; pass < 3; ++pass) {
@@ -242,8 +324,8 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
                 signal[i] = ((int)i - (int)frames) * 450000;
             if (pass == 1)
                 for (unsigned i = 0; i < image[32]; ++i) {
-                    const uint8_t *param = fx_param(image, i);
-                    params[i] = params[i] == param[13] ? param[12] : param[13];
+                    FxControl c = fx_control(image, i);
+                    fx_put(image, params, i, fx_get(fresh,i) == c.max ? c.min : c.max);
                 }
             CpuStamp begin = cpu_stamp();
             fresh->process(fresh->state, params, signal, frames);
@@ -257,14 +339,39 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
         if (frames == 8) fresh->ticks8 = peak;
         else fresh->ticks16 = peak;
     }
-    memset(fresh->state, 0, fx_u16(image+26));
+    memset(fresh->state, 0, fx_state_bytes(image));
 #endif
-    FxSetup next = fx_live;
-    next.slot[slot] = fresh;
-    next.enabled |= 1u << slot;
-    next.parallel = parallel;
-    return fx_publish(&next);
+    next->slot[slot] = fresh;
+    next->enabled |= 1u << slot;
+    next->parallel = parallel;
+    return FX_OK;
 }
+
+static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+{
+    FxSetup next = fx_live;
+    unsigned rc = fx_stage(&next, file, len, slot, parallel);
+    return rc ? rc : fx_publish(&next);
+}
+
+#if COMPUTE_ADAPTIVE
+// A serial-chain upload concatenates self-sized LLFX files in playing order.
+static unsigned fx_serial(const uint8_t *data, unsigned size)
+{
+    FxSetup next = {.enabled = 0};
+    unsigned slot = 0;
+    while (size) {
+        if (size < FX_HEADER || slot >= FX_SLOTS) return FX_BOUNDS;
+        unsigned len = fx_u32(data+8);
+        if (len < FX_HEADER+4 || len > size) return FX_FORMAT;
+        unsigned rc = fx_stage(&next, data, len, slot++, 0);
+        if (rc) return rc;
+        data += len;
+        size -= len;
+    }
+    return slot ? fx_publish(&next) : FX_FORMAT;
+}
+#endif
 
 static unsigned fx_toggle(unsigned slot)
 {

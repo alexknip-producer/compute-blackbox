@@ -6,6 +6,22 @@ static int store_service(const uint8_t *p, unsigned decoded)
     if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
     memcpy(reply, p, 7);
     unsigned n = 8;
+#if COMPUTE_ADAPTIVE
+    if (p[0] == FX_SLOT_COUNT && decoded == 14 && fx_u32(p+1) && !fx_u16(p+5)) {
+        reply[7] = FX_OK;
+        reply[n++] = FX_SLOTS;
+    } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {
+        unsigned slot = fx_u16(p+5);
+        reply[7] = FX_BOUNDS;
+        if (slot < FX_SLOTS) {
+            FxSetup next = fx_live;
+            next.slot[slot] = 0;
+            next.enabled &= ~(1u << slot);
+            reply[7] = fx_live.slot[slot] ? fx_publish(&next) : FX_OK;
+            if (!reply[7]) panel_select_remaining();
+        }
+    } else
+#endif
     if (p[0] == FX_LIST && decoded == 14 && fx_u32(p+1)) {
         reply[7] = store_ready ? FX_OK : FX_IO;
         if (store_ready) {

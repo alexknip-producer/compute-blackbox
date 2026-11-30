@@ -14,6 +14,7 @@ Params = ct.c_uint8 * 8
 def module(path, work):
     blob = Path(path).read_bytes()
     size, _, entry = struct.unpack_from("<HHH", blob, 26)
+    size |= int.from_bytes(blob[38:40], "little") << 16
     # The original runner modeled a 512-byte state slab. Round up here so
     # any last word of module state is addressable.
     work.mkdir()
@@ -67,6 +68,26 @@ def test_mistress(module):
           f"successive echo ratio {peaks[1]/peaks[0]:.4f}, opposite channel silent")
 
 
+def test_delay(module):
+    process, State = module
+    for ms in (20, 21, 363, 2000):
+        params = Params(ms & 255, ms >> 8, 0, 0, 100, 0, 50, 0)
+        echoes = []
+        state = State()
+        for i in range(0, 48*ms+16, 8):
+            pcm = [0]*16
+            if i == 0:
+                pcm[0] = 1048576
+            out = call(process, state, params, pcm)
+            assert not any(out[1::2])
+            if i == 0:
+                assert out[0] == pcm[0]
+                out[0] = 0
+            echoes.extend((i+k, v) for k, v in enumerate(out[::2]) if v)
+        assert echoes == list(zip(range(ms*48+1, ms*48+6), [301465, 602931, 262144, -78643, -39321]))
+    print("Packaged DIGITAL DELAY: impulse at 20/21/363/2000 ms, 1 ms = 48 frames, unity dry and isolated channels")
+
+
 def mixed_route(kentaur, mistress, parallel):
     # Render the two installed package entries with separate state for each
     # hardware size. Equal branch gain uses signed truncation as in M4.
@@ -103,5 +124,6 @@ if __name__ == "__main__":
         mistress = module("build/modules/MISTRESS.llfx", root/"mistress")
         compare(old, kentaur)
         test_mistress(mistress)
+        test_delay(module("build/modules/DIGITAL-DELAY.llfx", root/"delay"))
         for parallel in (False, True):
             mixed_route(kentaur, mistress, parallel)

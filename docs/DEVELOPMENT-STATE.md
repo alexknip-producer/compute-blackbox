@@ -1,5 +1,13 @@
 # COMPUTE development state
 
+## Experimental serial-chain build m6-chain-01
+
+Open the installer with `?version=m6-chain-01` and connect the updated Black Box. **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM** activates all three in order. MOD shifts numerical PARA edits across the firmware. TIME moves by 1 ms or by 50 ms with MOD. The other numeric controls move by one or ten steps. Individual modules retain their existing Flash installation path.
+
+The native register model selected DMA8 for DIGITAL DELAY and DMA16 for the trio, with estimated deadline margins of 55% and 31% respectively. Both produced identical PCM and state in DMA8 and DMA16. Four serial KENTAUR instances passed admission in FIXED 64 / 90%. A second 2-second stereo delay exceeded the 248 KiB state pool and the prior graph stayed live. Chromium exercised one-click load, clearing slot 3 and reloading through Web MIDI against the firmware model. The individual delay restored from Flash with its 363 ms default. Three parallel slots were refused. A rejected serial bundle left the previous routing intact, and retrying a successful commit preserved it.
+
+The packaged pi32v2 delay was exercised at 20, 21, 363 and 2000 ms. Each additional millisecond moved the echo by 48 frames. Pair averaging and reconstruction put the first nonzero wet sample one frame after the nominal tap. The dry impulse came through immediately with unity gain and the opposite channel stayed silent. Physical MOD operation, delay tails during edits and sustained target deadlines with the trio still require a Black Box.
+
 ## Experimental latency build m6-latency-01
 
 The 48 kHz build starts in MINIMAL on each boot. Open LATENCY from Master, push to edit MODE, turn PARA and push to apply. FIXED exposes DSP LIMIT from 50 to 90% in 1% steps, initially 80%. MINIMAL reserves 30% and considers DMA8/16/32/64/128. USB capture or playback pins the current size during automatic admission. A graph or USB alternate setting that exceeds the pinned budget is refused. Three pressure events separated by fewer than 32 clean blocks queue a foreground decision. A pinned stream keeps its size and displays a warning. The CPU page shows peak service load and free time against the smaller of the nominal period and the shortest observed IRQ interval. DMA8 and DMA128 carry the experimental flag. [Firmware and manifest](../web/firmware/m6-latency-01/) · [ABI 1.1 modules](../web/modules/m6-latency-01/)

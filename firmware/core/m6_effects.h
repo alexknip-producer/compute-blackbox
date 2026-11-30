@@ -23,6 +23,16 @@ static void store_boot_play(unsigned n)
     if (n && !fx_install(fx_transfer, n, 0, 0)) panel_effect_open(0);
 }
 
+static void panel_select_remaining(void)
+{
+    if (fx_live.slot[fx_selected]) return;
+    for (unsigned i = 0; i < FX_SLOTS; ++i) {
+        if (fx_live.slot[i]) { panel_effect_open(i); return; }
+    }
+    service = GATE_SERVICE;
+    panel_home();
+}
+
 static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
 {
     if (!store_supported) return FX_IO;
@@ -47,10 +57,7 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
                 next.enabled &= ~(1u << i);
             }
         }
-        if (!fx_publish(&next) && !next.slot[fx_selected]) {
-            if (next.slot[fx_selected ^ 1]) panel_effect_open(fx_selected ^ 1);
-            else { service = GATE_SERVICE; panel_home(); }
-        }
+        if (!fx_publish(&next)) panel_select_remaining();
     }
     return FX_OK;
 }
