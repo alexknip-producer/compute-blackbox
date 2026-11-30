@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-pitch-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-stage-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js";
 const $ = id => document.getElementById(id);
