@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-chain-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-wet-01";
 
-import { upload, uploadSerial, clearSlot, serialSlotCount, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-chain-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-wet-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
 const chainModules = [
   ["modules/m6-latency-01/KENTAUR.llfx", latencyKentaurDigest],
   ["modules/m6-latency-01/MISTRESS.llfx", "1a58ecd92941d56209b6bc63e6def029b0bbaf2d917b5c00778ddeae1ec7f9dd"],
-  ["modules/m6-chain-01/DIGITAL-DELAY.llfx", "48ad673c583ef4667bc6e8f3472049adc09dea478cd531a51bdfc01f64e5b848"],
 ];
+const syncDelay = ["modules/m6-chain-01/DIGITAL-DELAY.llfx", "48ad673c583ef4667bc6e8f3472049adc09dea478cd531a51bdfc01f64e5b848"];
+const wetDelay = ["modules/m6-wet-01/DIGITAL-DELAY.llfx", "904574b5a2f049ae08c6200acd901105c53a2e9f409f15dcc6c39f4d8dc02885"];
 const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -49,6 +50,8 @@ function render() {
   picker.disabled = writing;
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
+  $("delay-file").hidden = !["m6-wet-01", "m6-chain-01"].includes(picker.value) && slots < 3;
+  $("delay-file").href = (device ? device.wet : picker.value === "m6-wet-01") ? wetDelay[0] : syncDelay[0];
   const selector = $("effect-slot");
   if (selector.options.length !== slots) {
     const keep = Number(selector.value) || 1;
@@ -58,7 +61,7 @@ function render() {
   $("clear-slot").hidden = slots < 3;
   $("clear-slot").disabled = writing || probing || slots < 3;
   $("load-chain").disabled = writing || probing || slots < 3;
-  $("load-chain").hidden = slots < 3 && picker.value !== "m6-chain-01";
+  $("load-chain").hidden = slots < 3 && !["m6-wet-01", "m6-chain-01"].includes(picker.value);
   if (Number(selector.value) > 2) $("effect-route").value = "serial";
   $("load-effect").disabled = writing || probing || !(persistent || id?.text === "BlackBox_970");
   $("persist-effect").disabled = writing || probing || !persistent;
@@ -84,11 +87,11 @@ function render() {
 }
 async function loadManifest() {
   const token = ++selection;
-  const latency = ["m6-latency-01", "m6-chain-01"].includes(picker.value);
+  const latency = ["m6-latency-01", "m6-chain-01", "m6-wet-01"].includes(picker.value);
   $("bundled-effect").href = latency ? "modules/m6-latency-01/KENTAUR.llfx" : "modules/m5-kentaur-01/KENTAUR.llfx";
   $("bundled-fold").href = latency ? "modules/m6-latency-01/SOFT-FOLD.llfx" : "modules/m6-store-02/SOFT-FOLD.llfx";
   $("mistress-file").hidden = !latency;
-  $("delay-file").hidden = picker.value !== "m6-chain-01" && !(device?.slots > 2);
+
   build = null;
   $("pkgver").textContent = "Checking SHA-256…";
   $("msg").textContent = "";
@@ -152,7 +155,7 @@ async function connect() {
     if (hasStore(device?.id)) {
       const link = await selectedLink(device);
       try {
-        if (device.id.text === "BlackBox_972") device.slots = await serialSlotCount(link);
+        if (device.id.text === "BlackBox_972") Object.assign(device, await effectCapabilities(link));
         showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
       }
       catch (error) { $("effect-status").textContent = error.message; }
@@ -190,7 +193,7 @@ async function effectAction(action) {
     if (action === "chain") {
       if (!(selected.slots >= 3)) throw new Error("Install the experimental serial-chain firmware first.");
       status.textContent = "Verifying KENTAUR, MISTRESS and DIGITAL DELAY…";
-      const files = await Promise.all(chainModules.map(async ([path, digest]) => {
+      const files = await Promise.all([...chainModules, selected.wet ? wetDelay : syncDelay].map(async ([path, digest]) => {
         const response = await fetch(path);
         if (!response.ok) throw new Error("Could not download " + path);
         const bytes = new Uint8Array(await response.arrayBuffer());
@@ -224,7 +227,7 @@ async function effectAction(action) {
       const response = await fetch($("bundled-effect").href);
       if (!response.ok) throw new Error("Could not download KENTAUR.llfx.");
       bytes = new Uint8Array(await response.arrayBuffer());
-      if (await sha256hex(bytes) !== (["m6-latency-01", "m6-chain-01"].includes(picker.value) ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
+      if (await sha256hex(bytes) !== (["m6-latency-01", "m6-chain-01", "m6-wet-01"].includes(picker.value) ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
     }
     status.textContent = persistent ? "Installing effect…" : "Loading into slot " + slot + "…";
     await upload(link, bytes, slot, parallel, persistent);

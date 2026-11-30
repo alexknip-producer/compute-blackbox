@@ -32,11 +32,13 @@ function transaction() {
   return (op, n) => [op, ...token, n & 255, n >> 8];
 }
 
-export async function serialSlotCount(link) {
+export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
-    return data.length === 1 && data[0] >= 3 && data[0] <= 16 ? data[0] : 2;
-  } catch { return 2; } // Earlier BlackBox_972 firmware has two slots.
+    if (data[0] >= 3 && data[0] <= 16)
+      return {slots: data[0], wet: !!(data[1] & 1)};
+  } catch { /* Earlier firmware has no capability query. */ }
+  return {slots: 2, wet: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
 async function transfer(link, file, slot, parallel, commit) {
