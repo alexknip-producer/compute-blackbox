@@ -7,9 +7,8 @@ const chainModules = [
   ["modules/m6-latency-01/KENTAUR.llfx", latencyKentaurDigest],
   ["modules/m6-latency-01/MISTRESS.llfx", "1a58ecd92941d56209b6bc63e6def029b0bbaf2d917b5c00778ddeae1ec7f9dd"],
 ];
-const syncDelay = ["modules/m6-chain-01/DIGITAL-DELAY.llfx", "48ad673c583ef4667bc6e8f3472049adc09dea478cd531a51bdfc01f64e5b848"];
-const wetDelay = ["modules/m6-wet-01/DIGITAL-DELAY.llfx", "904574b5a2f049ae08c6200acd901105c53a2e9f409f15dcc6c39f4d8dc02885"];
-const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
+const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "5ac1b47d902c864f5d67547edc93f490016d9b09ba5e8bd46ea2466563e19820"];
+const supportsTempoDelay=d=>d?.wet && d.extended && d.hostControls;
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js";
 let device, catalog, probing=false, writing=false;
@@ -40,13 +39,14 @@ function render(){
   }
   $("quick-loader").hidden=!device || !!device.editor;
   const latency=latencyBuild();
-  $("bundled-effect").href=latency ? chainModules[0][0] : "modules/m5-kentaur-01/KENTAUR.llfx";
-  $("mistress-file").hidden=!latency;
-  $("bundled-fold").href=latency ? "modules/m6-latency-01/SOFT-FOLD.llfx" : "modules/m6-store-02/SOFT-FOLD.llfx";
+  const canLoad=latency || !!$("effect-file").files?.length;
+  $("bundled-effect").hidden=$("bundled-fold").hidden=$("mistress-file").hidden=!latency;
+  $("legacy-file-note").hidden=latency;
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
-  $("delay-file").hidden = slots < 3;
-  $("delay-file").href = device?.wet ? wetDelay[0] : syncDelay[0];
+  const includeDelay=supportsTempoDelay(device);
+  $("delay-file").hidden=!includeDelay;
+  $("load-chain").textContent=includeDelay ? "Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM" : "Load KENTAUR → MISTRESS to RAM";
   const selector = $("effect-slot");
   if (selector.options.length !== slots) {
     const keep = Number(selector.value) || 1;
@@ -58,8 +58,8 @@ function render(){
   $("load-chain").disabled = writing || probing || slots < 3;
   $("load-chain").hidden = slots < 3;
   if (Number(selector.value) > 2) $("effect-route").value = "serial";
-  $("load-effect").disabled = writing || probing || !(persistent || id?.text === "BlackBox_970");
-  $("persist-effect").disabled = writing || probing || !persistent;
+  $("load-effect").disabled = writing || probing || !canLoad || !(persistent || id?.text === "BlackBox_970");
+  $("persist-effect").disabled = writing || probing || !canLoad || !persistent;
   $("installed-effects").hidden = !persistent;
   $("effect-list").disabled = writing || probing || !catalog?.length;
   $("activate-effect").hidden = id?.text !== "BlackBox_972";
@@ -134,8 +134,10 @@ async function effectAction(action) {
         }
         if (action === "chain") {
           if (!(selected.slots >= 3)) throw new Error("Install the experimental serial-chain firmware first.");
-          status.textContent = "Verifying KENTAUR, MISTRESS and DIGITAL DELAY…";
-          const files = await Promise.all([...chainModules, selected.wet ? wetDelay : syncDelay].map(async ([path, digest]) => {
+          const includeDelay=supportsTempoDelay(selected);
+          const chain=includeDelay ? [...chainModules,tempoDelay] : chainModules;
+          status.textContent = "Verifying serial chain…";
+          const files = await Promise.all(chain.map(async ([path, digest]) => {
             const response = await fetch(path);
             if (!response.ok) throw new Error("Could not download " + path);
             const bytes = new Uint8Array(await response.arrayBuffer());
@@ -144,7 +146,7 @@ async function effectAction(action) {
           }));
           status.textContent = "Loading serial chain to RAM…";
           await uploadSerial(link, files);
-          status.textContent = "Active in RAM: KENTAUR → MISTRESS → DIGITAL DELAY.";
+          status.textContent = includeDelay ? "Active in RAM: KENTAUR → MISTRESS → DIGITAL DELAY." : "Active in RAM: KENTAUR → MISTRESS.";
           return;
         }
         if (action === "activate") {
@@ -165,11 +167,12 @@ async function effectAction(action) {
           if (file.size < 68 || file.size > limit) throw new Error("This pedal accepts LLFX files from 68 to " + limit + " bytes.");
           bytes = new Uint8Array(await file.arrayBuffer());
         } else {
+          if (!latencyBuild()) throw new Error("Select a local LLFX compatible with this firmware.");
           status.textContent = "Checking KENTAUR.llfx…";
           const response = await fetch($("bundled-effect").href);
           if (!response.ok) throw new Error("Could not download KENTAUR.llfx.");
           bytes = new Uint8Array(await response.arrayBuffer());
-          if (await sha256hex(bytes) !== (latencyBuild() ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
+          if (await sha256hex(bytes) !== latencyKentaurDigest) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
         }
         status.textContent = persistent ? "Installing effect…" : "Loading into slot " + slot + "…";
         await upload(link, bytes, slot, parallel, persistent);
@@ -200,6 +203,7 @@ async function effectAction(action) {
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 $("effect-slot").onchange = render;
+$("effect-file").onchange = render;
 $("clear-slot").onclick = () => effectAction("clear");
 $("load-chain").onclick = () => effectAction("chain");
 $("load-effect").onclick = () => effectAction("ram");

@@ -27,15 +27,6 @@
       "variant": "CPU1 wet · tempo sync"
     },
     {
-      "id": 1145326681,
-      "version": 2,
-      "name": "DIGITAL DELAY",
-      "category": "Delay",
-      "file": "pedal-effects-v1/DIGITAL-DELAY-WET.llfx",
-      "sha256": "904574b5a2f049ae08c6200acd901105c53a2e9f409f15dcc6c39f4d8dc02885",
-      "variant": "CPU1 wet"
-    },
-    {
       "id": 1380275780,
       "version": 1,
       "name": "REVERSE DELAY",
@@ -66,6 +57,14 @@
       "category": "Drive",
       "file": "pedal-effects-v1/SOFT-FOLD.llfx",
       "sha256": "6284bacc82d56bc10d48ece4bd17f90601c76263f656fbbd346abee8ca4f9e68"
+    },
+    {
+      "id": 1414679878,
+      "version": 1,
+      "name": "TRIANGLE MUFF",
+      "category": "Drive",
+      "file": "pedal-effects-v1/triangle-muff.llfx",
+      "sha256": "a7ea1e6923b105863ba90780e6c8f1e20c4ae20611c44fe7440f1e8840880751"
     },
     {
       "id": 1397838664,

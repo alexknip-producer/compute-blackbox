@@ -6,8 +6,8 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | --- | --- |
 | Amp | [RITMIK AMP v3](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Cabinet | [CAB](CAB.llfx) |
-| Delay | [DIGITAL DELAY v3 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
-| Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
+| Delay | [DIGITAL DELAY v3 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
+| Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
 | Glitch | [GLITSCHMASCHINE v3](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
@@ -15,7 +15,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 
-Digital Delay v2 and the eight reverbs use the CPU1 wet worker.
+Digital Delay v3 requires tempo-capable firmware (`m8-tempo-01` or later). It and the eight reverbs use the CPU1 wet worker.
 
 CAB uses ABI 1.3 and takes a cabinet impulse in a separate slot. The editor can install each of the six supplied IRs. [Impulse files](ir/) · [CAB controls and WAV import](../../../modules/pedal-effects/cab/README.md)
 
