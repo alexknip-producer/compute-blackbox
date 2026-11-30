@@ -75,7 +75,7 @@ def build(module, source, output, defines, version):
     if len(set(p["unit"] for p in native)) != len(native):
         raise ValueError("duplicate native control")
     for p in native:
-        if (spec.get("abi_minor", 1) < 2 or p["min"] or p["max"] != native_units[p["unit"]]
+        if (spec.get("abi_minor", 1) < 2 or p["min"] or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
                 or p["step"] != 1 or "choices" in p):
             raise ValueError("invalid native control descriptor")
     if native:

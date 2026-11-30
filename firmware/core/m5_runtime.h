@@ -170,6 +170,8 @@ static const char *fx_choice(const uint8_t *image, unsigned field, unsigned valu
     static const char tail_names[2][12]={"Off","On"};
     unsigned unit=fx_control(image,field).unit;
     if (unit==LLFX_UNIT_SYNC && value<19) return divisions[value].label;
+    static const char modes[3][12]={"OFF","ON","TAP"};
+    if (unit==LLFX_UNIT_RETRIG && fx_control(image,field).max==2 && value<3) return modes[value];
     if ((unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_HOLD || unit==LLFX_UNIT_RETRIG) && value<2) return tail_names[value];
     if (image[6]!=4) return 0;
     const uint8_t *d=fx_param(image,field);
@@ -399,7 +401,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
             if (tails || p[33]!=3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
         } else if (c.unit>=LLFX_UNIT_SYNC) {
             unsigned mask=1u<<(c.unit-LLFX_UNIT_SYNC);
-            if (p[33]!=3 || (native & mask) || c.min || c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) ||
+            if (p[33]!=3 || (native & mask) || c.min || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
                 c.step!=1 || (p[6]==4 && fx_u16(v+22))) return FX_FORMAT;
             native|=mask;
         } else if (tails) return FX_FORMAT;

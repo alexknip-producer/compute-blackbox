@@ -365,3 +365,8 @@ build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/to
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
+
+STUTTER_SRC := $(PEDAL_FX)/stutter
+pedal-effects: build/modules/pedal-effects/stutter.llfx
+build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
