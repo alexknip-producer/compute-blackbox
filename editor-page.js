@@ -1,15 +1,15 @@
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=levels-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=tails-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
-import { startEditor } from "./editor.js?v=levels-01";
+import { startEditor } from "./editor.js?v=tails-01";
 import { sha256hex } from "./pxpkg.js";
 
-const latencyKentaurDigest = "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f";
+const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
 const chainModules = [
   ["modules/pedal-effects-v1/KENTAUR.llfx", latencyKentaurDigest],
   ["modules/pedal-effects-v1/MISTRESS.llfx", "f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"],
 ];
-const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "f47d1c7ba650c31031c4aaaa7b12993d1a53a35980c56151ee8ed1bdb81fcf48"];
-const supportsTempoDelay=d=>d?.wet && d.extended && d.hostControls && d.levels;
+const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "48c3bd0fe3a7bca7c43fba649eb0c554eb7d515fe14b0f953a0f13ed9079fa36"];
+const supportsTempoDelay=d=>d?.wet && d.extended && d.hostControls && d.levels && d.tails;
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
