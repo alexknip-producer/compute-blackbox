@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// DSP adapted from OpenPocket and EttoreBox, engine/px_dsp.c. See README.md.
+#include "dsp.h"
+
+typedef struct {
+    float mod_ph;
+    float mod_inc;
+    float mod_depth;
+    float trem_g;
+    float trem_att;
+    float trem_rel;
+    uint8_t initialized, last[2];
+} px_engine;
+
+INLINE void configure(px_engine *e, const uint8_t *q)
+{
+    const float sr = 48000.f;
+    float r = f01(q[0]);
+    float hz = 1.0f + r * r * 9.0f;
+    e->mod_inc = hz / sr;
+    e->mod_depth = f01(q[1]);
+    e->trem_att = onepole_k(sr, 0.005f);
+    e->trem_rel = onepole_k(sr, 0.2f - (hz - 1.0f) * 0.0167f);
+}
+
+INLINE float process_sample(px_engine *e, float x, float *side)
+{
+    e->mod_ph = wrap1(e->mod_ph + e->mod_inc);
+    float l = lfo_sin(e->mod_ph);
+    float tg = 1.0f - e->mod_depth * (0.5f + 0.5f * l);
+    e->trem_g += (tg - e->trem_g) * (tg < e->trem_g ? e->trem_att : e->trem_rel);
+    x *= e->trem_g;
+    return x;
+}
+
+#define CONTROL_COUNT 2
+#define OUTPUT_GAIN 1.5867189190f
+#include "process.h"

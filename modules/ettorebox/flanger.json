@@ -1,0 +1,16 @@
+{
+  "id": "0x45420802",
+  "version": 1,
+  "name": "FLANGER",
+  "category": "MOD",
+  "abi_minor": 4,
+  "state_bytes": 4132,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RATE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MANUAL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "FDBK", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

@@ -29,6 +29,15 @@
       "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba"
     },
     {
+      "id": 1161955585,
+      "version": 1,
+      "name": "ANALOG BBD",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/analog-bbd.llfx",
+      "sha256": "68403eaa7f324484e6e72606c8919c07990feb1c459b1048e1f50d70f679583a"
+    },
+    {
       "id": 1145326681,
       "version": 4,
       "name": "DIGITAL DELAY",
@@ -39,6 +48,33 @@
       "variant": "CPU1 wet · tempo sync"
     },
     {
+      "id": 1161955591,
+      "version": 1,
+      "name": "DUAL TAP",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/dual-tap.llfx",
+      "sha256": "e8ddf723f36380524aaffbeb8bcdd6a461ed575821b2a598f3362c4baa18fafc"
+    },
+    {
+      "id": 1161955590,
+      "version": 1,
+      "name": "LO-FI",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/lo-fi.llfx",
+      "sha256": "70110c4bd0e4595fcdf92df1661feac434cc681d1ff6062b92964f11032ec201"
+    },
+    {
+      "id": 1161955586,
+      "version": 1,
+      "name": "MEMORY MAN",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/memory-man.llfx",
+      "sha256": "2908b1a5c89d0fca9a1040aa7d0b062e814cec4577c230abd8c052fede9f0c61"
+    },
+    {
       "id": 1380275780,
       "version": 2,
       "name": "REVERSE DELAY",
@@ -46,6 +82,24 @@
       "panelButton": "DLY",
       "file": "pedal-effects-v1/reverse-delay.llfx",
       "sha256": "90265690502da22ff432543c7d8d377efcc94c742a97ae57e561103ed4f48517"
+    },
+    {
+      "id": 1161955588,
+      "version": 1,
+      "name": "SPACE ECHO",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/space-echo.llfx",
+      "sha256": "8f9982368f980c3181a14951153b273fc175104fa7c11bd096d377da05eb76ad"
+    },
+    {
+      "id": 1161955587,
+      "version": 1,
+      "name": "TAPE EP-3",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/tape-ep-3.llfx",
+      "sha256": "3f5805409241537fe37a7a077f6fd8d89c58e20d440eed97a0f0ae112f8fc63e"
     },
     {
       "id": 1263292238,
@@ -174,6 +228,15 @@
       "sha256": "07125447eec01b327fca32e3a06da739a5701684b711a6a077882d9f838c40d9"
     },
     {
+      "id": 1161955335,
+      "version": 1,
+      "name": "BIAS TREMOLO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/bias-tremolo.llfx",
+      "sha256": "77ddf34f1e754abbb25fdffc4cf5103710f71c983a6cf8151213b0db48575468"
+    },
+    {
       "id": 1128612680,
       "version": 1,
       "name": "CE CHORUS",
@@ -192,6 +255,24 @@
       "sha256": "85fe1b34c33a49bdc152b64fae6a1b80f7ff4584f88d8f67e58818849db8860c"
     },
     {
+      "id": 1161955330,
+      "version": 1,
+      "name": "FLANGER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/flanger.llfx",
+      "sha256": "c2d0895160dd022f549cac227de9161f97a1dac032a17868d172d12c71da6803"
+    },
+    {
+      "id": 1161955336,
+      "version": 1,
+      "name": "HARMONIC TREM",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/harmonic-trem.llfx",
+      "sha256": "2b363b93984c64c0335b81c2cebea16bf2da1c4c053bd41079d1785772f36683"
+    },
+    {
       "id": 1296651092,
       "version": 2,
       "name": "MISTRESS",
@@ -201,6 +282,15 @@
       "sha256": "f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"
     },
     {
+      "id": 1161955334,
+      "version": 1,
+      "name": "OPTO TREMOLO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/opto-tremolo.llfx",
+      "sha256": "7f577d52557ff4b5cbca0040716e0a55237185f363aa5aa6da48285f87d75128"
+    },
+    {
       "id": 1346910512,
       "version": 1,
       "name": "PHASE 90",
@@ -208,6 +298,15 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "5e45b81547632ff0a075264aba8bdb57fe04c933208022799e123bb9d4ebc1f7"
+    },
+    {
+      "id": 1161955337,
+      "version": 1,
+      "name": "ROTARY",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/rotary.llfx",
+      "sha256": "bfe7d44d3ab7ca98749b740b683cd173090060c7dd625fedce5b53b2272fb984"
     },
     {
       "id": 1398034254,
@@ -226,6 +325,15 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/uni-vibe.llfx",
       "sha256": "3196e6c3020723d7a6ad9fdf83b95da32071c4c3f20a04bc2ce37fa2547be7c4"
+    },
+    {
+      "id": 1161955338,
+      "version": 1,
+      "name": "VIBRATO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/vibrato.llfx",
+      "sha256": "31f10251decafa37fb87ebcdbb6aa04ddf609d331f36d214a67878fda8d5c4f3"
     },
     {
       "id": 1161953796,
