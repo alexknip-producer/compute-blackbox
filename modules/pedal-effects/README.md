@@ -1,6 +1,6 @@
 # LLFX pedal effects
 
-The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), 21 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
@@ -13,6 +13,7 @@ The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMI
 | Uni-Vibe | Speed, intensity, mix |
 | Squash | Sustain, attack, level. A linked stereo detector applies the same gain to both channels. |
 | Muff Pro | Sustain, filter, level, parallel mix. The 54.3 Green Russian Muff circuit retains both diode stages, the RAT output filter and 4× oversampling. Mono guitar uses one processing path until the channels diverge. |
+| [Triangle Muff](../../web/modules/pedal-effects-v1/triangle-muff.llfx) | Sustain, tone, volume. Triangle Standard fuzz with two silicon feedback clippers and the loaded 100 kΩ bass/treble pot. |
 | Reverse Delay | Time (250–1000 ms), feedback, mix. A 24 kHz stereo line reads each window backwards. It uses 192,072 bytes of the shared 248 KiB state arena. |
 | Poly Pitch | The pitchmaschine-v44 Whammy controls. SHIFT 0/25/50/75/100 corresponds to −24/−12/0/+12/+24 semitones. MIX blends dry and shifted sound. GLIDE slews the ratio over 3–603 ms. |
 | Poly Octave | DRY, OCT −1 and OCT +1 independently mix the original and both shifted voices. |

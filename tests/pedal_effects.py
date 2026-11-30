@@ -78,6 +78,49 @@ def church_registers(process, State):
     assert call(process, state, p, src) == src
 
 
+def triangle_response(process, State):
+    # The linear tone stack follows both clippers. Relative fundamental levels
+    # at different pot positions must match the loaded analogue network.
+    def render(hz, sustain, tone, volume=65):
+        state = State()
+        p = (ct.c_uint8 * 17)(sustain, 0, tone, 0, volume)
+        result = []
+        for t in range(0, 11200, 16):
+            pcm = [v for k in range(t, t+16)
+                   for v in (round(8389*math.sin(math.tau*hz*k/48000)), 0)]
+            out = call(process, state, p, pcm)
+            assert not any(out[1::2])
+            result.extend(out[::2])
+        return result
+
+    for hz in (120, 960, 4800):
+        omega = 2j*48000*math.tan(math.pi*hz/48000)
+        r, pot = 1/33000, 1/100000
+        # Common denominator cancels in the ratio to the dark endpoint.
+        low = r*(r+pot+omega*4e-9) + pot*omega*4e-9
+        high = r*pot + (r+pot+omega*10e-9)*omega*4e-9
+        dark = band_power(render(hz, 50, 0), hz)
+        for tone in (50, 100):
+            measured = band_power(render(hz, 50, tone), hz)/dark
+            expected = abs(1+(high/low-1)*tone/100)**2
+            assert abs(10*math.log10(measured/expected)) < .05, (hz, tone)
+    clean, fuzz = [render(960, sustain, 50) for sustain in (0, 100)]
+    assert band_power(clean, 2880) < .00001*band_power(clean, 960)
+    assert band_power(fuzz, 2880) > .01*band_power(fuzz, 960)
+    assert not any(render(120, 100, 50, 0))
+
+    # Compare each output with an isolated channel across the first stereo frame.
+    joined, left, right = State(), State(), State()
+    rng = random.Random(71)
+    p = (ct.c_uint8 * 17)(70, 0, 50, 0, 60)
+    for block in range(80):
+        l = [rng.randrange(-1000000, 1000000) for _ in range(8)]
+        r = l if block < 24 else list(reversed(l))
+        out = call(process, joined, p, [x for pair in zip(l,r) for x in pair])
+        assert out[::2] == call(process, left, p, [x for a in l for x in (a,0)])[::2]
+        assert out[1::2] == call(process, right, p, [x for b in r for x in (0,b)])[1::2]
+
+
 def reverse_grain(process, State, p):
     state = State()
     p[0], p[1], p[2], p[4] = 250, 0, 0, 100
@@ -157,6 +200,8 @@ def check(path, work):
         assert tail_energy > 0, (path.stem, "missing wet return")
     else:
         assert bytes(actual) == bytes(short), path.stem
+    if path.stem == "triangle-muff":
+        triangle_response(native, State)
     if path.stem == "poly-pitch":
         pitch_range(native, State, p)
     if path.stem == "church-organ":
