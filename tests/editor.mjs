@@ -47,6 +47,7 @@ for (const row of rows) {
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cabinet:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
   if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);
     assert.throws(()=>checkModule(bytes,true,true,true,true,false),/Dry.Wet/);
@@ -80,9 +81,9 @@ console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and
 // Exercise paging over actual SysEx frames, including choice names on the last page.
 const {editorSlot,editorState,editorColors,editorEdit,edit}=await import("../web/llfx.js");
 const {pack7,unpack7}=await import("../web/pxota.js");
-const amp=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
-assert.throws(()=>checkModule(amp,true,true,false),/profile/);
-const spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
+let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
+assert.throws(()=>checkModule(image,true,true,false),/profile/);
+let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
 const encode=new TextEncoder();
 const pages=[];
 let answer;
@@ -94,12 +95,13 @@ const link={
     if (d[6]===36) {
       const part=spec.parameters.slice(field,field+4);
       data=new Uint8Array(21+22*part.length);
-      data.set(amp.slice(40,60)); data[20]=spec.parameters.length;
+      data.set(image.slice(40,60)); data[20]=spec.parameters.length;
       const view=new DataView(data.buffer);
       part.forEach((p,k)=>{
         const at=21+22*k;
         data.set(encode.encode(p.name),at);
         [p.min,p.max,p.step,p.default].forEach((value,j)=>view.setUint16(at+12+2*j,value,true));
+        data[at+20]=p.unit==="pitch_st" ? 5 : p.unit==="ms" ? 1 : 0;
         data[at+21]=p.choices?.length || 0;
       });
     } else {
@@ -121,6 +123,18 @@ assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
 assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
+
+for (const [name,manifest] of [["POLYHARM","polyharm/module.json"],["POLY PITCH","poly-pitch.json"]]) {
+  image=await readFile(new URL(rows.find(row=>row.name===name).file,root));
+  spec=JSON.parse(await readFile(new URL("pedal-effects/"+manifest,sources)));
+  const slot=await editorSlot(link,3,17);
+  assert.equal(slot.name,name);
+  if (name==="POLY PITCH") assert(slot.params[0].pitch);
+  else {
+    spec.parameters.forEach((p,i)=>assert.deepEqual(slot.params[i].choices,p.choices));
+    assert(slot.params[5].ms);
+  }
+}
 
 // Extended reads are negotiated. The original 128-byte state remains usable.
 const presetLink={
@@ -158,9 +172,11 @@ await editorEdit(presetLink,17,edit.saveAs,[39,3,...encode.encode("1234567890123
 console.log("PASS old and extended preset state, device palette, slot 40 and atomic Save As request");
 
 // Run the editor batch against a paged pedal directory and the real catalog bytes.
-const {updateInstalled}=await import("../web/editor.js");
+const {updateInstalled,pitchText}=await import("../web/editor.js");
+assert.deepEqual([0,1,25,49,50,51,75,100].map(pitchText),
+  ["-24 ST","-23.52 ST","-12 ST","-0.48 ST","0 ST","+0.48 ST","+12 ST","+24 ST"]);
 globalThis.fetch=fetchPackage;
-const [pitch,harmony,octave]=rows.filter(row=>row.category==="Pitch");
+const [pitch,harmony,octave]=["POLY PITCH","POLYHARM","POLY OCTAVE"].map(name=>rows.find(row=>row.name===name));
 const local={id:1,version:99};
 const directory=[{...pitch,version:pitch.version-1},{...harmony,version:harmony.version-1},
   {...octave,version:octave.version+1},local];
@@ -194,7 +210,7 @@ const store={
   async read() {return response;}
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
-  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true},()=>{});
+  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true},()=>{});
 await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
 assert.deepEqual(written,[pitch.id]);
 commitError=7;

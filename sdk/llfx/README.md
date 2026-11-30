@@ -35,6 +35,8 @@ The CPU1 entry receives one full block of signed 24-bit interleaved stereo, repl
 
 From `m8-wet-01`, declare `dry_db` and `wet_db` as a pair with range 0–67 and step 1. Zero mutes the path. Values 1–67 encode −60 through +6 dB, with unity at 61. For asynchronous effects CPU0 captures the full input, then applies both faders when summing dry and the normalized worker return. Changes ramp over 64 frames. Turning either fader down preserves the feedback history. Synchronous effects apply the same gain law with `levels.h` in their own entry.
 
+From `m8-polyharm-01`, `"unit":"pitch_st"` displays a 0–100 control as −24 through +24 semitones in steps of 48 cents. The module receives the original integer value.
+
 Firmware `m8-tails-01` recognizes a final control with `"unit":"tails"`, range 0–1 and step 1. The panel and editor display Off and On. All library delays and reverbs default to On. Async modules reuse the wet worker's silence window. A synchronous effect declares `sync_tail_ms` (header u16 at offset 62), receives silent input during spillover and must discard its previous history when byte 16 is set on reactivation. Choose a window longer than any possible gap between repeats. In either mode the bypassed guitar passes at unity.
 
 The generic CPU1 mailbox accepts a function and a scalar job argument. A single CPU0 dispatcher submits work without waiting. A wet instance uses it only for a bounded block, so future parallel-chain or heavy-DSP clients can share it. When CPU1 is unavailable the firmware refuses new wet activations and keeps dry running.
@@ -45,7 +47,7 @@ Select `?version=m6-chain-01` in the installer. Connect the updated pedal and cl
 
 Hold MOD while turning PARA to move ten steps per detent in numeric editors. Millisecond parameters move 50 steps. DIGITAL DELAY’s TIME is 20–2000 ms, default 363 ms. DIGITAL DELAY v6 also provides FDBK, TONE, SYNC and independent DRY and WET output levels. Feedback reaches 0.95.
 
-LLFX ABI 1.2 supports wide parameters and variable-sized private state. Set `abi_minor` to 2 in metadata. Each 16-byte parameter descriptor holds an eight-byte NUL-terminated label, little-endian u16 minimum, maximum and default, a u8 step and a u8 unit (0 plain, 1 milliseconds, 2 dry dB, 3 wet dB, 4 Tails). Process receives consecutive little-endian u16 values. State length combines header offsets 26 (low u16) and 38 (high u16). The state arena is 248 KiB. ABI 1.1 modules keep byte controls.
+LLFX ABI 1.2 supports wide parameters and variable-sized private state. Set `abi_minor` to 2 in metadata. Each 16-byte parameter descriptor holds an eight-byte NUL-terminated label, little-endian u16 minimum, maximum and default, a u8 step and a u8 unit (0 plain, 1 milliseconds, 2 dry dB, 3 wet dB, 4 Tails, 5 signed semitones). Process receives consecutive little-endian u16 values. State length combines header offsets 26 (low u16) and 38 (high u16). The state arena is 248 KiB. ABI 1.1 modules keep byte controls.
 
 USB-MIDI operation 9 returns the number of supported serial slots after the status byte. A chain uses BEGIN and WRITE with concatenated complete LLFX files, followed by commit operation 8 with the total byte size. Admission and publication cover all files together. Operation 10 takes a zero-based slot number as the argument and clears that RAM slot.
 

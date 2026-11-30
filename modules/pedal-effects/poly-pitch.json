@@ -1,13 +1,13 @@
 {
   "id": "0x504f4c50",
-  "version": 3,
+  "version": 4,
   "name": "POLY PITCH",
   "category": "PITCH",
   "abi_minor": 2,
   "state_bytes": 16724,
   "latency_frames": 765,
   "parameters": [
-    {"name": "SHIFT", "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "SHIFT", "unit": "pitch_st", "min": 0, "max": 100, "default": 50, "step": 1},
     {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1},
     {"name": "GLIDE", "min": 0, "max": 100, "default": 0, "step": 1}
   ]

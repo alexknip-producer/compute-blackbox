@@ -34,6 +34,18 @@ static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, un
 }
 #ifdef TEST_PITCH_CHAIN
 extern LlfxProcess pitch_process, cab_open_process;
+#ifdef TEST_POLYHARM
+extern LlfxProcess polyharm_process;
+static uint8_t harmony_image[16384];
+static unsigned harmony_bytes;
+static void timed_harmony(void *state,const uint8_t *params,int32_t *pcm,unsigned frames)
+{
+    // cpu_stamp reads the model timer with IRQs masked. Advance the model once
+    // inside the native DSP call so foreground profiling can be preempted.
+    fm1_ticks();
+    polyharm_process(state,params,pcm,frames);
+}
+#endif
 static uint8_t pitch_image[8192], cab_image[16384];
 static unsigned pitch_bytes, cab_bytes, probe_frames, probe_on;
 static void timed_pitch(void *state, const uint8_t *p, int32_t *pcm, unsigned n)
@@ -71,6 +83,10 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
         return ritmik_process;
 #endif
 #ifdef TEST_PITCH_CHAIN
+#ifdef TEST_POLYHARM
+    if (harmony_bytes && size+4==(unsigned)(harmony_image+harmony_bytes-fx_payload(harmony_image)) &&
+        !memcmp(code,fx_payload(harmony_image),size)) return timed_harmony;
+#endif
     if (pitch_bytes && size+4 == (unsigned)(pitch_image+pitch_bytes-fx_payload(pitch_image)) &&
         !memcmp(code,fx_payload(pitch_image),size)) return timed_pitch;
     if (cab_bytes && size+4 == (unsigned)(cab_image+cab_bytes-fx_payload(cab_image)) &&

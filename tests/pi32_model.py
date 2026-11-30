@@ -111,6 +111,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         if multi:
             hi, lo, base = multi.groups()
             return f'{{ unsigned at = {base}/4; {lo} = mem[at]; {hi} = mem[at+1]; }}'
+        descending_load = re.fullmatch(r'\{(r\d+), (r\d+)\} = \[-(r\d+)\]', ins)
+        if descending_load:
+            hi, lo, base = descending_load.groups()
+            return f'{{ unsigned at = {base}/4; {hi} = mem[at-1]; {lo} = mem[at-2]; }}'
         ascending_store = re.fullmatch(r'\[(r\d+)\+\] = \{(r\d+), (r\d+)\}', ins)
         if ascending_store:
             base, hi, lo = ascending_store.groups()

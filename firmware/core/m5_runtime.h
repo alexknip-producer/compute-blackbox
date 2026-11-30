@@ -272,9 +272,11 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_TAILS || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_PITCH_ST || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
-        if (c.unit==LLFX_UNIT_TAILS) {
+        if (c.unit==LLFX_UNIT_PITCH_ST) {
+            if (c.min || c.max!=100 || c.step!=1) return FX_FORMAT;
+        } else if (c.unit==LLFX_UNIT_TAILS) {
             if (!COMPUTE_WET || p[35]>1 || !fx_u16(p+62) || i+1!=p[32] ||
                 c.min || c.max!=1 || c.step!=1) return FX_FORMAT;
         } else if (c.unit>=LLFX_UNIT_DRY) {
@@ -477,11 +479,13 @@ static int fx_profile_pitch(FxInstance *inst)
     else if (id == 0x4841524d) kind = HARMONIZER;
     else if (id == 0x504f4354) kind = OCTAVE;
     else return 0;
-    if (inst->image[6] != 2 || inst->image[32] != (kind == HARMONIZER ? 2 : 3)) return 0;
+    int polyharm=kind==HARMONIZER && inst->image[6]==4 && inst->image[32]==9;
+    if (!polyharm && (inst->image[6]!=2 || inst->image[32]!=(kind==HARMONIZER ? 2 : 3))) return 0;
+    static const uint16_t harmony_max[]={21,100,8,11,22,500,2,100,100};
 
     for (unsigned i = 0; i < inst->image[32]; ++i) {
         FxControl c = fx_control(inst->image, i);
-        if (c.min || c.max != 100 || c.step != 1) return 0;
+        if (c.min || c.max!=(polyharm ? harmony_max[i] : 100) || c.step!=(polyharm && i==5 ? 5 : 1)) return 0;
     }
 
     // Profile each installed binary once per boot, outside the audio IRQ.
@@ -502,14 +506,23 @@ static int fx_profile_pitch(FxInstance *inst)
             for (unsigned at = 0; at < 12288; at += frames, ++block) {
                 // Fill the history at unison, then cross the reported SHIFT
                 // threshold, run at full upward rate, and slew back down.
-                if (kind != OCTAVE && !(at % 2048)) {
+                if (polyharm && !(at%2048)) {
+                    unsigned section=at/2048;
+                    fx_put(inst->image,params,0,section & 1 ? 21 : 0);
+                    fx_put(inst->image,params,1,100);
+                    fx_put(inst->image,params,2,section<2 ? 0 : 1);
+                    fx_put(inst->image,params,4,22);
+                    fx_put(inst->image,params,5,150);
+                    fx_put(inst->image,params,6,section>=4 ? section-3 : 0);
+                    fx_put(inst->image,params,8,100);
+                } else if (!polyharm && kind != OCTAVE && !(at % 2048)) {
                     const uint8_t shift[] = {50, 56, 100, 100, 0, 25};
                     fx_put(inst->image, params, 0, shift[at / 2048]);
                     if (kind == PITCH) fx_put(inst->image, params, 2, at >= 8192 ? 55 : 0);
                 }
                 int32_t signal[EFFECT_FRAMES * SLOTS];
                 for (unsigned i = 0; i < frames; ++i) {
-                    phase += 9973;
+                    phase += polyharm ? (at<8192 ? 286 : 56) : 9973;
                     signal[2*i] = signal[2*i+1] = ((int)(phase & 65535) - 32768) * 64;
                 }
                 unsigned ticks = fx_time_call(inst, params, signal, frames);
@@ -724,6 +737,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         for (unsigned i = 0; i < old->image[32]; ++i) {
             FxControl c = fx_control(image,i);
             unsigned v = fx_get(old, i);
+            if (!i && fx_u32(image+12)==0x4841524d && old->image[32]==2 && image[6]==4)
+                v=v*10u/101u; // The fixed harmonizer stored its ten intervals on a 0..100 knob.
             if (fx_control(old->image,i).unit == c.unit && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }

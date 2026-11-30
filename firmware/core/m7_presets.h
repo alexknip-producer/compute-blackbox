@@ -365,6 +365,8 @@ static unsigned llp_load(unsigned slot, int create_empty)
                     }
                 } else if (saved->id==FX_RITMIK_ID && inst->image[6]==4 && saved->count==8 && (k==0 || k==8))
                     v=k==0 ? saved->parameter[0]>>1 : saved->parameter[0]&1;
+                else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
+                    v=saved->parameter[0]*10u/101u;
                 else if (k<saved->count) v=saved->parameter[k];
                 fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
             }

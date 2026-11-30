@@ -64,3 +64,7 @@ granular engine by the NEBULA and OpenPocket contributors. GPL-3.0-only.
 License: LICENSE.txt
 Upstream: https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a
 Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2
+
+POLYHARM adapts HARMONY from Pitschmaschine and OpenPocket, GPL-3.0-or-later.
+The bundled single-precision logarithm is from OpenPocket X, GPL-3.0-only.
+https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c

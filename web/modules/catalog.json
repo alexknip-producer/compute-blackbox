@@ -453,15 +453,6 @@
       "sha256": "d6151240d209af867b3d9a4a075803301199250f66ed8ee42161298fad758348"
     },
     {
-      "id": 1212240461,
-      "version": 3,
-      "name": "HARMONIZER",
-      "category": "Pitch",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/harmonizer.llfx",
-      "sha256": "4dbe2630b195c01147b9ab8af3fb3225508eac06bfa6fbcf9be12b767e3ea4bc"
-    },
-    {
       "id": 1161953797,
       "version": 1,
       "name": "LOW OCTAVE",
@@ -490,12 +481,21 @@
     },
     {
       "id": 1347374160,
-      "version": 3,
+      "version": 4,
       "name": "POLY PITCH",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly-pitch.llfx",
-      "sha256": "f6bd2ccb114948bb206c4fc1cbfa9efb080b9420a86b09b427e6aefed679ddc3"
+      "sha256": "5ac03462e47c23f9866b0b132a5bef614f2c608f181859e54b879097af5a8e04"
+    },
+    {
+      "id": 1212240461,
+      "version": 4,
+      "name": "POLYHARM",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/polyharm.llfx",
+      "sha256": "7e8cb1da074aab604264e75891d321719112cb2f802193c97201072059850ad4"
     },
     {
       "id": 1095582292,

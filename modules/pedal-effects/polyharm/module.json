@@ -1,0 +1,163 @@
+{
+  "id": "0x4841524d",
+  "version": 4,
+  "name": "POLYHARM",
+  "category": "PITCH",
+  "abi_minor": 4,
+  "state_bytes": 18136,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "INTERVAL",
+      "min": 0,
+      "max": 21,
+      "default": 8,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-OCT",
+        "-5TH",
+        "-4TH",
+        "-3RD",
+        "-m3",
+        "+m3",
+        "+3RD",
+        "+4TH",
+        "+5TH",
+        "+OCT",
+        "+b9",
+        "+9TH",
+        "+b10",
+        "+10TH",
+        "+11TH",
+        "+#11",
+        "+12TH",
+        "+b13",
+        "+13TH",
+        "+b14",
+        "+14TH",
+        "+2OCT"
+      ]
+    },
+    {
+      "name": "LEVEL 1",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SCALE",
+      "min": 0,
+      "max": 8,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "FIXED",
+        "MAJOR",
+        "MINOR",
+        "H.MIN",
+        "DORIAN",
+        "PHRYG",
+        "LYDIAN",
+        "MIXO",
+        "LOCRIAN"
+      ]
+    },
+    {
+      "name": "KEY",
+      "min": 0,
+      "max": 11,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "C",
+        "C#",
+        "D",
+        "D#",
+        "E",
+        "F",
+        "F#",
+        "G",
+        "G#",
+        "A",
+        "A#",
+        "B"
+      ]
+    },
+    {
+      "name": "VOICE 2",
+      "min": 0,
+      "max": 22,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "OFF",
+        "-OCT",
+        "-5TH",
+        "-4TH",
+        "-3RD",
+        "-m3",
+        "+m3",
+        "+3RD",
+        "+4TH",
+        "+5TH",
+        "+OCT",
+        "+b9",
+        "+9TH",
+        "+b10",
+        "+10TH",
+        "+11TH",
+        "+#11",
+        "+12TH",
+        "+b13",
+        "+13TH",
+        "+b14",
+        "+14TH",
+        "+2OCT"
+      ]
+    },
+    {
+      "name": "GLIDE",
+      "min": 0,
+      "max": 500,
+      "default": 0,
+      "step": 5,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "TRACKING",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "FAST",
+        "BASS",
+        "BASS +8 MS"
+      ]
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "LEVEL 2",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}

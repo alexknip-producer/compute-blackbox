@@ -57,7 +57,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef COMPUTE_GLITSCH_TEST
 #include "glitschmaschine_host.h"
 #endif
-#ifdef TEST_PITCH_CHAIN
+#ifdef TEST_POLYHARM
 #include "pitch_host.h"
 #endif
 #ifdef TEST_SCHWARZLOCH
@@ -87,8 +87,8 @@ int main(int argc, char **argv)
     assert(argc == 6);
     return test_schwarzloch_host(argv);
 #endif
-#ifdef TEST_PITCH_CHAIN
-    assert(argc == 5);
+#ifdef TEST_POLYHARM
+    assert(argc == 6);
     return test_pitch_chain(argv);
 #endif
 #ifdef COMPUTE_GLITSCH_TEST

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 static int test_pitch_chain(char **argv)
 {
+    const unsigned knob[]={0,1,25,49,50,51,75,100};
+    const char *labels[]={"-24 ST","-23.52 ST","-12 ST","-0.48 ST","0 ST","+0.48 ST","+12 ST","+24 ST"};
+    for (unsigned i=0;i<sizeof knob/sizeof knob[0];++i) {
+        char text[12];
+        panel_control_text(text,knob[i],LLFX_UNIT_PITCH_ST);
+        assert(!strcmp(text,labels[i]));
+    }
     unsigned k = read_file(argv[1], fx_transfer, sizeof fx_transfer);
     amp_size = read_file(argv[2], amp_file, sizeof amp_file);
     cab_bytes = read_file(argv[3], cab_image, sizeof cab_image);
@@ -57,6 +64,29 @@ static int test_pitch_chain(char **argv)
                     dma.stats->expired, dma.stats->reclaimed, dma.stats->active_reject);
         assert(running && dma.stats->transfers > before && dma.stats->faults == faults);
     }
+    harmony_bytes=read_file(argv[5],harmony_image,sizeof harmony_image);
+    assert(!set_latency(DMA48_8,80));
+    assert(!fx_install(harmony_image,harmony_bytes,3,0));
+    FxInstance *h=fx_live.slot[3];
+    assert(h->process==timed_harmony && llp_category_button(h)==0);
+    assert(!strcmp(fx_choice(h->image,0,fx_get(h,0)),"+5TH"));
+    assert(!strcmp(fx_choice(h->image,4,22),"+2OCT"));
+    assert(!strcmp(fx_choice(h->image,2,8),"LOCRIAN"));
+    assert(!strcmp(fx_choice(h->image,3,10),"A#"));
+    for (unsigned i=0;i<2;++i) {
+        assert(!set_latency(i ? DMA48_16 : DMA48_8,80));
+        assert(!editor_action(ED_PARAM,(uint8_t[]){3,2,1,0},4));
+        assert(!editor_action(ED_PARAM,(uint8_t[]){3,4,22,0},4));
+        assert(!editor_action(ED_PARAM,(uint8_t[]){3,6,i,0},4));
+        unsigned before=dma.stats->faults;
+        for (unsigned block=0;block<16;++block) {
+            run_periods(64);
+            adaptive_service();
+        }
+        assert(running && dma.stats->faults==before);
+    }
+    puts("PASS POLYHARM install, pedal controls, dual-voice AMP/CAB chain at DMA8/16");
+    assert(!fx_install(pitch_image,pitch_bytes,3,0));
     assert(!set_latency(-1, 80));
     mode_is(8);
     // Exhaust all isolated estimates, then inject repeated full-route pressure.

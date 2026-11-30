@@ -118,6 +118,8 @@ def build(module, source, output, defines, version):
         if not (0 <= lo <= initial <= hi <= (65535 if minor >= 2 else 255) and 0 < step <= 255
                 and (hi-lo) % step == 0 and (initial-lo) % step == 0):
             raise ValueError("invalid parameter range")
+        if param.get("unit") == "pitch_st" and (minor < 2 or (lo, hi, step) != (0, 100, 1)):
+            raise ValueError("Continuous pitch requires 0..100 in steps of one")
         if minor == 4:
             width = param.get("bits", max(1, hi.bit_length()))
             if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 128:
@@ -130,11 +132,11 @@ def build(module, source, output, defines, version):
                 offset = len(labels) + 1
                 for choice in choices:
                     labels.extend(label(choice, 12))
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5}[param.get("unit", "")]
             params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))

@@ -221,7 +221,18 @@ static unsigned wrapped(unsigned index, int step, unsigned count)
 #if COMPUTE_M5
 static void panel_control_text(char *out,unsigned value,unsigned unit)
 {
-    if (unit==LLFX_UNIT_DRY || unit==LLFX_UNIT_WET) {
+    if (unit==LLFX_UNIT_PITCH_ST) {
+        int cents=((int)value-50)*48;
+        if (cents<0) { *out++='-'; cents=-cents; }
+        else if (cents) *out++='+';
+        char *end=number(out,cents/100);
+        if (cents%100) {
+            *end++='.';
+            *end++='0'+cents/10%10;
+            *end++='0'+cents%10;
+        }
+        memcpy(end," ST",4);
+    } else if (unit==LLFX_UNIT_DRY || unit==LLFX_UNIT_WET) {
         if (!value) { memcpy(out,"Mute",5); return; }
         if (value<LLFX_LEVEL_UNITY) { *out++='-'; value=LLFX_LEVEL_UNITY-value; }
         else { if (value>LLFX_LEVEL_UNITY) *out++='+'; value-=LLFX_LEVEL_UNITY; }

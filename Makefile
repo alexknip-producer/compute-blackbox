@@ -149,7 +149,7 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-clock-01
+	python3 tests/package.py build/m8-polyharm-01
 
 .PHONY: tempo-delay
 tempo-delay:
@@ -181,6 +181,12 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
+
+POLYHARM_SRC := $(PEDAL_FX)/polyharm
+pedal-effects: build/modules/pedal-effects/polyharm.llfx
+
+build/modules/pedal-effects/polyharm.llfx: $(POLYHARM_SRC)/module.json $(POLYHARM_SRC)/polyharm.c $(POLYHARM_SRC)/yin.h $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 NEBEL_SRC := $(PEDAL_FX)/nebelmaschine
 .PHONY: nebelmaschine nebelmaschine-test
@@ -276,12 +282,14 @@ cab-test: cab-ir cab-open-test
 	node tests/cab_transport.mjs
 
 .PHONY: pitch-test
-pitch-test: m7-test cab-open $(addprefix build/modules/pedal-effects/,poly-pitch.llfx harmonizer.llfx poly-octave.llfx)
+pitch-test: m7-test cab-open $(addprefix build/modules/pedal-effects/,poly-pitch.llfx polyharm.llfx poly-octave.llfx)
 	$(CC) $(M6_MODEL) -Dllfx_process=pitch_process -DLLFX_SAMPLE_RATE=48000 -c $(PEDAL_FX)/poly-pitch.c -o build/host/pitch.o
 	$(CC) $(M6_MODEL) -Dllfx_process=cab_open_process -DLLFX_SAMPLE_RATE=48000 -c $(CAB_OPEN_SRC)/cab.c -o build/host/cab-open.o
-	$(CC) $(M6_MODEL) -DTEST_PITCH_CHAIN -DTEST_AMP_CHAIN -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/pitch.o build/host/cab-open.o build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitch-chain
-	build/host/pitch-chain build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-OPEN.llfx build/modules/pedal-effects/poly-pitch.llfx
+	$(CC) $(M6_MODEL) -Dllfx_process=polyharm_process -DLLFX_SAMPLE_RATE=48000 -c $(POLYHARM_SRC)/polyharm.c -o build/host/polyharm.o
+	$(CC) $(M6_MODEL) -DTEST_PITCH_CHAIN -DTEST_POLYHARM -DTEST_AMP_CHAIN -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/polyharm.o build/host/pitch.o build/host/cab-open.o build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitch-chain
+	build/host/pitch-chain build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-OPEN.llfx build/modules/pedal-effects/poly-pitch.llfx build/modules/pedal-effects/polyharm.llfx
 	python3 tests/pitch_performance.py
+	python3 tests/polyharm.py
 
 .PHONY: cab-host-test
 cab-host-test: m8-test cab-ir

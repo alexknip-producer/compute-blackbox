@@ -15,7 +15,6 @@ files = {
     "RITMIK": ("build/modules/pedal-effects/ritmik-amp.llfx", Params(3,60,50,50,50,50,70,35,0)),
     "CAB": ("build/modules/cab/CAB-OPEN.llfx", Params(0,50,50,50,100)),
     "poly-pitch": (library/"poly-pitch.llfx", Params(50,0,100,0,0)),
-    "harmonizer": (library/"harmonizer.llfx", Params(85,0,70)),
     "poly-octave": (library/"poly-octave.llfx", Params(70,0,50,0,50)),
 }
 signal = [round(72000*math.sin(t*.031)+48000*math.sin(t*.057)) for t in range(32768)]
@@ -28,8 +27,6 @@ changes = [(50,0), (56,0), (100,0), (0,0), (75,45), (100,100), (0,100), (50,0)]
 baseline = {
     "poly-pitch": ("7d04bef414308e20e3983d3043c87fbf4f67f5361cea33e2e54e90b6a8781ff1",
                    (4681, 9127, 15080, 26994, 39815)),
-    "harmonizer": ("d084afbc3dc3868a2f8823c7f102983a7926cd188284ad6fd4a53c1bbc4d684a",
-                   (4554, 8862, 14154, 25066, 37992)),
     "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
                     (8914, 16898, 27968, 50064, 71377)),
     "KENTAUR": ("6796ddbce2a5843eee00e470a7d629d5aef11e7477416cd273a10c0f84bbd3ed",
@@ -48,8 +45,6 @@ def exercise(entries, names, size):
         for name, process, state, knobs in chain:
             if name == "poly-pitch":
                 knobs[0], knobs[4] = shift, glide
-            elif name == "harmonizer":
-                knobs[0] = shift
             process.instructions.value = 0
             pcm = call(process, state, knobs, pcm)
             total += process.instructions.value
@@ -61,7 +56,7 @@ def exercise(entries, names, size):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         entries = {k: module(path, Path(tmp)/k, True) for k,(path,_) in files.items()}
-        for names in [["poly-pitch"], ["harmonizer"], ["poly-octave"], ["KENTAUR","RITMIK","CAB","poly-pitch"]]:
+        for names in [["poly-pitch"], ["poly-octave"], ["KENTAUR","RITMIK","CAB","poly-pitch"]]:
             eight, digest = exercise(entries,names,8)
             sixteen, other = exercise(entries,names,16)
             expected, old_peaks = baseline[names[0]]

@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -95,9 +95,12 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     const [min,max,initial,step]=wide ?
       [v.getUint16(values,true),v.getUint16(values+2,true),v.getUint16(values+4,true),b[values+6]] :
       b.slice(offset+12,offset+16);
-    if (!label(offset,nameWidth) || (wide && b[values+7]>4) || min>initial ||
+    if (!label(offset,nameWidth) || (wide && b[values+7]>5) || min>initial ||
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
-    if (wide && b[values+7]===4) {
+    if (wide && b[values+7]===5) {
+      if (min!==0 || max!==100 || step!==1) throw new Error("Invalid LLFX pitch range");
+      if (!pitchUnits) throw new Error("Pitch display requires firmware m8-polyharm-01 or later");
+    } else if (wide && b[values+7]===4) {
       if (b[35]>1 || !v.getUint16(62,true) || i+1!==b[32] || min!==0 || max!==1 || step!==1)
         throw new Error("Invalid LLFX Tails control");
       tails=true;
