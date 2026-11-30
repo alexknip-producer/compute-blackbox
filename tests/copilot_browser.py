@@ -105,12 +105,21 @@ def run():
         cp("connect").tap()
         expect(cp("status")).to_have_text("USB connected")
         expect(cp("scene-0")).to_have_attribute("aria-pressed", "true")
+        expect(cp("scene-0")).to_have_css("background-color", "rgb(66, 255, 255)")
+        for i in (1, 2, 3):
+            scene = cp("scene-"+str(i))
+            expect(scene).to_have_css("background-color", "rgb(48, 48, 48)")
+            expect(scene).to_have_css("border-top-color", "rgb(119, 119, 119)")
+            expect(scene).to_have_css("color", "rgb(221, 221, 221)")
         expect(cp("name")).to_have_text("Glass")
         cp("scene-2").tap()
         expect(cp("scene-2")).to_have_attribute("aria-pressed", "true")
+        expect(cp("scene-2")).to_have_css("background-color", "rgb(140, 255, 0)")
+        expect(cp("scene-0")).to_have_css("background-color", "rgb(48, 48, 48)")
         assert model.scene == 2
         model.scene = 1
         expect(cp("scene-1")).to_have_attribute("aria-pressed", "true")
+        expect(cp("scene-2")).to_have_css("background-color", "rgb(48, 48, 48)")
         cp("next").tap()
         expect(cp("candidate")).to_contain_text("04 NEON AFTERGLOW")
         assert model.slot == 0 and cp("number").inner_text() == "01"

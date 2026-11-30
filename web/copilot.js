@@ -46,11 +46,10 @@ export function startCopilot({connect,disconnect,openLink}) {
       for (const [i,button] of scenes.entries()) {
         const active=slot && state.scene===i;
         button.disabled=(!ready && !sceneWorking) || !slot;
-        if (play) {
+        if (active) {
           const {css,luma}=tileColor(state.colors[i]);
           button.style.setProperty("--tile",css);
           button.style.setProperty("--on",luma>.18 ? "#000" : "#fff");
-          button.style.setProperty("--tile-ink",luma<.12 ? "#eee" : css);
         } else button.removeAttribute("style");
         button.setAttribute("aria-pressed",String(!!active));
         button.firstElementChild.textContent=active ? "Active" : "Scene";
