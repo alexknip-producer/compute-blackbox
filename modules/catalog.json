@@ -10,6 +10,14 @@
       "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
     },
     {
+      "id": 1128350257,
+      "version": 3,
+      "name": "CAB IR",
+      "category": "Cabinet",
+      "file": "pedal-effects-v1/CAB-IR.llfx",
+      "sha256": "48231246328baceee5cba53f489046d55ad4860680646f217e66f28e83113c8f"
+    },
+    {
       "id": 1128353616,
       "version": 1,
       "name": "CAB OPEN",

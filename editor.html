@@ -75,8 +75,13 @@
     <label>GitHub catalog <select id="library-online"></select></label>
     <output id="library-count"></output>
     <div class="row"><button id="library-refresh">Refresh catalog</button><button id="library-download">Download .llfx</button><button id="library-install">Install / update</button></div>
-    <div id="ir-controls" hidden><label for="ir-file">Cabinet IR</label>
-      <input type="file" id="ir-file" accept=".llir"><button id="ir-install">Install IR</button><output id="ir-timing"></output></div>
+    <div id="ir-controls" hidden><label>Cabinet IR <select id="ir-source">
+      <option value="local">Local .llir file</option>
+      <option>Atlanta</option><option>212modern</option><option>1960A</option>
+      <option>1960V</option><option>Recto</option><option>SVT</option>
+    </select></label>
+      <input type="file" id="ir-file" accept=".llir"><button id="ir-install">Install IR</button><label>Installed impulses <select id="ir-installed"></select></label>
+      <button id="ir-remove" hidden>Delete impulse</button><output id="ir-timing"></output></div>
     <label>Local .llfx <input id="library-file" type="file" accept=".llfx"></label>
     <button id="library-local">Install local file</button>
     <label>Installed on pedal <select id="library-installed"></select></label>
@@ -123,4 +128,4 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="editor-page.js?v=update-all-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m8-ir-01"></script></body></html>

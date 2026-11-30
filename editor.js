@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=cab-open-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-ir-01";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -77,7 +77,10 @@ export function startEditor(session) {
     $("library-update-all").disabled=!ready || !count;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
     $("library-local").disabled=!ready;
-    $("ir-controls").hidden=!selectedDevice?.split || !installed.some(e=>e.id===0x43414231);
+    $("ir-controls").hidden=!selectedDevice?.split;
+    $("ir-remove").hidden=!selectedDevice?.irRemove;
+    $("ir-remove").disabled=!ready || !selectedDevice?.irRemove || !impulses.length;
+    $("ir-installed").disabled=!ready || !impulses.length;
     $("ir-install").disabled=!ready || !selectedDevice?.split;
     $("library-download").disabled=!online.length;
   }
@@ -98,7 +101,7 @@ export function startEditor(session) {
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
-    $("library-installed").replaceChildren(); $("library-space").textContent="";
+    $("ir-installed").replaceChildren(); $("library-installed").replaceChildren(); $("library-space").textContent="";
     $("live-status").textContent="Connect a Black Box running M8.";
   }
   function update(device,blocked) {
@@ -277,6 +280,7 @@ export function startEditor(session) {
     $("live-limit").value=s.limit;
     paintChain(s,slots);
     options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id,e.category]),$("library-installed").value);
+    options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
@@ -293,7 +297,7 @@ export function startEditor(session) {
     const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
     const lib=!state || state.library!==s.library ? await installedEffects(link) : installed;
     if (device.split && (!state || state.library!==s.library))
-      impulses=lib.some(e=>e.id===0x43414231) ? await installedEffects(link,true,12) : [];
+      impulses=await installedEffects(link,true,12);
     const slots=[];
     for (const [i,id] of s.ids.entries()) {
       if (!id) continue;
@@ -465,9 +469,22 @@ export function startEditor(session) {
       await upload(link,bytes,1,false,true);
     });
   };
+  $("ir-remove").onclick=()=>{
+    const e=impulses.find(item=>item.id===Number($("ir-installed").value));
+    if (e && confirm("Delete "+e.name+" from IR slot "+e.id+"? Cabinets using this slot will pass audio through."))
+      return transact(link=>removeImpulse(link,e));
+  };
+  $("ir-source").onchange=()=>{$("ir-file").hidden=$("ir-source").value!=="local";};
   $("ir-install").onclick=()=>transact(async link=>{
-    const file=$("ir-file").files[0];
-    if (!file || file.size>33112) throw new Error("Select a .llir file up to 33112 bytes");
+    const name=$("ir-source").value;
+    let file;
+    if (name==="local") {
+      file=$("ir-file").files[0];
+      if (!file || file.size>33112) throw new Error("Select a .llir file up to 33112 bytes");
+    } else {
+      file=await fetch("modules/pedal-effects-v1/ir/"+encodeURIComponent(name)+".llir");
+      if (!file.ok) throw new Error("Could not download cabinet IR");
+    }
     await uploadImpulse(link,new Uint8Array(await file.arrayBuffer()));
   });
   $("library-download").onclick=async()=>{
