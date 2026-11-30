@@ -52,8 +52,8 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 int main(int argc, char **argv)
 {
 #ifdef COMPUTE_GLITSCH_TEST
-    assert(argc==2);
-    return test_glitschmaschine_host(argv[1]);
+    assert(argc==5);
+    return test_glitschmaschine_host(argv);
 #endif
 #ifdef COMPUTE_ABI14_TEST
     assert(argc==2);

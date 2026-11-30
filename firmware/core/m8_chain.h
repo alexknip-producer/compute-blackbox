@@ -70,10 +70,12 @@ static unsigned chain_swap(unsigned a, unsigned b)
 
 static unsigned chain_add(unsigned entry,unsigned slot)
 {
-    if (!store_ready || entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_ORDER;
+    if (!store_ready) return FX_IO;
+    if (entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_NOT_INSTALLED;
     unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
-    if (slot>=end) return FX_BOUNDS;
-    if (fx_live.slot[slot] || (llp_missing & (1u<<slot)) || store_damaged[entry]) return FX_ORDER;
+    if (slot>=end) return fx_live.parallel ? FX_PARALLEL : FX_BOUNDS;
+    if (store_damaged[entry]) return FX_DAMAGED;
+    if (fx_live.slot[slot] || (llp_missing & (1u<<slot))) return FX_SLOT_USED;
     fx_upload.id=0;
     return store_activate(library.entries[entry].id,library.entries[entry].generation,slot,fx_live.parallel);
 }

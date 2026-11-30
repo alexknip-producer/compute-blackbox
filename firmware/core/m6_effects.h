@@ -50,7 +50,7 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
         if (rc) return rc;
     }
     int mode = store_pause_audio();
-    if (mode == -2) return FX_MODE;
+    if (mode == -2) return FX_AUDIO_BUSY;
     unsigned rc = store_ready ? FX_OK : store_mount();
     if (!rc) rc = store_change(id, file, size, generation);
     store_resume_audio(mode);
@@ -85,7 +85,7 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
         const StoreEntry *e = &library.entries[i];
         if (e->kind || !id || e->id != id || e->generation != generation) continue;
         int mode = store_pause_audio();
-        if (mode == -2) return FX_MODE;
+        if (mode == -2) return FX_AUDIO_BUSY;
         unsigned rc = store_file(i, fx_transfer, NULL);
         store_resume_audio(mode);
         if (rc == FX_DAMAGED) store_damaged[i] = 1;
@@ -100,7 +100,7 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
         if (!rc) panel_effect_open(slot);
         return rc;
     }
-    return FX_ORDER;
+    return FX_NOT_INSTALLED;
 }
 
 static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)

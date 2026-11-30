@@ -85,11 +85,11 @@
     },
     {
       "id": 1196181844,
-      "version": 2,
+      "version": 3,
       "name": "GLITSCHMASCHINE",
       "category": "Glitch",
       "file": "pedal-effects-v1/glitschmaschine.llfx",
-      "sha256": "4fbb48ea4810d0eded05163675ea04547a0f7dba8ad94c8f7dcde44a62bfb6c3"
+      "sha256": "541c9db83c72c9da3aa79220f85841ae91fd0253f00492b5ec4231769cdf92aa"
     },
     {
       "id": 1128612680,

@@ -283,8 +283,8 @@ int main(int argc, char **argv)
     FxInstance *delay = fx_live.slot[2];
     assert(delay == original_delay);
     assert(fx_u32(delay->image+12) == fx_u32(delay_file+12));
-    assert(fx_install(delay_file, delay_size, 3, 0) == FX_BOUNDS);
-    assert(fx_install(mistress_file, mistress_size, 1, 1) == FX_BOUNDS);
+    assert(fx_install(delay_file, delay_size, 3, 0) == FX_STATE_RAM);
+    assert(fx_install(mistress_file, mistress_size, 1, 1) == FX_PARALLEL);
     compare_route("KENTAUR + MISTRESS + DIGITAL DELAY serial");
     // GPIO Shift is sampled when the detent completes. Release before poll.
     panel_effect_open(2);

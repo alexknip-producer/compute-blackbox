@@ -1,12 +1,12 @@
 {
   "id": "0x474C4954",
-  "version": 2,
+  "version": 3,
   "name": "GLITSCHMASCHINE",
   "category": "GLX",
   "abi_minor": 4,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 228608,
+  "state_bytes": 64032,
   "latency_frames": 0,
   "parameters": [
     {
@@ -303,6 +303,18 @@
         "+10 dB",
         "+11 dB",
         "+12 dB"
+      ]
+    },
+    {
+      "name": "CLICKS",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 1,
+      "choices": [
+        "On",
+        "Off"
       ]
     }
   ]

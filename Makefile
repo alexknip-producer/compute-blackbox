@@ -144,7 +144,7 @@ wet-test: wet-delay kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: wet-delay tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-live-11
+	python3 tests/package.py build/m8-load-01
 
 .PHONY: tempo-delay
 tempo-delay:
@@ -190,9 +190,9 @@ glitschmaschine-test: glitschmaschine
 	python3 tests/glitschmaschine.py
 
 .PHONY: glitschmaschine-host-test
-glitschmaschine-host-test: m8-test glitschmaschine
-	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
-	build/host/glitschmaschine build/modules/pedal-effects/glitschmaschine.llfx
+glitschmaschine-host-test: m8-test glitschmaschine cab
+	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DTEST_AMP_CHAIN=1 -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c modules/pedal-effects/cab/head.c modules/pedal-effects/cab/tail.c build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
+	build/host/glitschmaschine build/modules/pedal-effects/glitschmaschine.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB.llfx build/modules/cab/Atlanta.llir
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
 .PHONY: cab cab-test

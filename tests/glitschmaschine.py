@@ -17,7 +17,7 @@ spec = json.loads((src / "module.json").read_text())
 size = spec["state_bytes"]
 State = ct.c_uint8 * size
 Params = ct.c_uint8 * 21
-mode, latch, sync, grain, frame, randomize, shape, density, degrade, destroy, chaos, mute, mix, volume = range(14)
+mode, latch, sync, grain, frame, randomize, shape, density, degrade, destroy, chaos, mute, mix, volume, clicks = range(15)
 down, up = 20, 19
 
 
@@ -128,8 +128,7 @@ def chaos_and_tempo(proc):
 
 
 def compressed_transients(proc):
-    # Capture between storage boundaries. Even the 12-second archive retains
-    # one decision per native stereo frame, including alternating polarities.
+    # Both short and tiled long divisions retain alternating polarities.
     for sync_value, index, length in ((0,20,12288), (1,21,72000)):
         p, s = params(), State()
         p[latch], p[sync], p[grain] = 1, sync_value, index
@@ -177,9 +176,10 @@ def clean_timing(proc,dsp):
     for ch in (0,1):
         assert snr(data[-len(bpm):][ch::2],bpm[ch::2]) > 36
     long = take(1,23,0)
-    assert long[-len(bpm):] == bpm
+    tile = long[:72000]  # 3 seconds = four 750 ms tiles
+    assert len(long)==288000 and long==tile*4 and tile[-len(bpm):]==bpm
     for ch in (0,1):
-        assert snr(data[ch::2],long[ch::2]) > 22
+        assert snr(data[-len(tile):][ch::2],tile[ch::2]) > 36
 
     # A larger allowed random range used to select a different audio codec
     # even on an unchanged roll. Also compare a successful roll to a fixed
@@ -258,12 +258,42 @@ def long_capture(proc):
             proc(s,p,block,16)
             if held:
                 yield block[0],block[1]
-    for _ in run(288000,1500000,-2500000): pass
-    for _ in run(288000,-4500000,5500000): pass
+    for _ in run(48000,7000000,7000000): pass  # outside the capture
+    for _ in run(18000,1500000,-2500000): pass
+    for _ in run(18000,-4500000,5500000): pass
     p[18], p[down] = 2, 1
     for i,(l,r) in enumerate(run(576000*2,0,0,True)):
-        if i % 36000 < 18000: assert l > 1400000 and r < -2300000
+        if i % 2250 < 1125: assert l > 1400000 and r < -2300000
         else: assert l < -4200000 and r > 5100000
+
+
+def splice_switch(proc):
+    # Discontinuous stereo ramp at capture, repeat, and release. Monitor the
+    # actual first sample at each splice and the signal after the 1 ms ramp.
+    for setting in (0,1):
+        p,s=params(),State()
+        p[latch],p[grain],p[clicks] = 1,10,setting  # 384 frames
+        ramp=[v for i in range(384) for v in (i*2048,-i*2048)]
+        feed(proc,s,p,ramp,8)
+        p[18],p[down]=2,1
+        out=feed(proc,s,p,[0,0]*768,8)
+        for offset in (0,768):
+            expected=ramp[-2:] if setting else ramp[:2]
+            assert out[offset:offset+2]==expected
+            assert out[offset+96:offset+128]==ramp[96:128]
+        p[18]=0
+        live=[-1900000,1200000]*64
+        released=feed(proc,s,p,live,8)
+        assert released[:2]==(out[-2:] if setting else live[:2])
+        assert released[96:]==live[96:]
+    # Latch Mute still cuts Dry immediately with the smoother enabled.
+    p,s=params(),State()
+    p[latch],p[mode],p[mix],p[mute],p[clicks]=1,1,0,1,1
+    assert call(proc,s,p,live[:16])==live[:16]
+    p[down]=1
+    assert call(proc,s,p,live[:16])==[0]*16
+    p[down]=2
+    assert call(proc,s,p,live[:16])==live[:16]
 
 
 if __name__ == "__main__":
@@ -285,9 +315,11 @@ if __name__ == "__main__":
         code_size = int.from_bytes(package[28:30],"little")
         native = translate(package[-4-code_size:-4], int.from_bytes(package[30:32],"little"),
                            work,size,21).process
+        assert size <= 64*1024
         timing(dsp)
         for proc in (native,dsp.llfx_process):
             switches(proc)
+            splice_switch(proc)
             sound(proc)
             output_level(proc)
             clean_timing(proc,dsp)

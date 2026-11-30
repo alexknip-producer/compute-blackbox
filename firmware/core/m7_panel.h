@@ -38,10 +38,34 @@ static void llp_panel_turn(int step, int shifted)
     }
 }
 
+static const char *module_result(unsigned rc)
+{
+    switch (rc) {
+    case FX_OK: return "OK";
+    case FX_FORMAT: return "Invalid LLFX file";
+    case FX_ABI: return "LLFX incompatible";
+    case FX_BOUNDS: return "Invalid slot or bounds";
+    case FX_CRC: return "Checksum mismatch";
+    case FX_ORDER: return "Slot or library changed";
+    case FX_MODE: return adaptive_warning ? adaptive_reason : "Audio mode rejected";
+    case FX_FULL: return "Flash storage full";
+    case FX_IO: return "Flash I/O error";
+    case FX_DAMAGED: return "Damaged module";
+    case FX_STATE_RAM: return "Insufficient state RAM";
+    case FX_CODE_RAM: return "Insufficient code RAM";
+    case FX_INSTANCES: return "No free FX instances";
+    case FX_SLOT_USED: return "Slot already occupied";
+    case FX_PARALLEL: return "Parallel: slots 1-2";
+    case FX_NOT_INSTALLED: return "Module missing/changed";
+    case FX_AUDIO_BUSY: return "Audio did not stop";
+    default: return "Unknown load error";
+    }
+}
+
 static void llp_panel_result(unsigned rc)
 {
     llp_message=rc==FX_OK ? "OK" : rc==FX_ORDER ? "Check preset slot" :
-                rc==FX_FULL ? "Preset bank full" : rc==FX_IO ? "Flash error" : "Route unavailable";
+                rc==FX_FULL ? "Preset bank full" : module_result(rc);
     panel_dirty=1;
 }
 
@@ -151,7 +175,7 @@ static void preset_step(int step)
         if (llp_exists(slot)) {
             if ((int)slot!=llp_active) {
                 unsigned rc=llp_apply(slot);
-                if (rc) adaptive_notice("Preset unavailable");
+                if (rc) adaptive_notice(module_result(rc));
                 else if (page!=CHAIN_VIEW) {panel_home(); service=CHAIN_SERVICE;}
                 else chain_panel_open();
             }
@@ -307,7 +331,7 @@ static void chain_panel_push(void)
     }
     if (page==CHAIN_VIEW) {
         chain_level=CH_BLOCKS;
-        chain_message=!rc ? "OK" : rc==FX_FULL ? "Chain full" : "Unavailable";
+        chain_message=module_result(rc);
     }
 }
 
@@ -336,7 +360,8 @@ static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t t
         panel_dirty=1;
     } else if (up & KEY_PUSH) {
         pressed=0;
-        chain_message=fx_toggle(slot) ? "Toggle unavailable" : 0;
+        unsigned rc=fx_toggle(slot);
+        chain_message=rc ? module_result(rc) : 0;
         panel_dirty=1;
     }
     return 1;
@@ -617,7 +642,7 @@ static void direct_push(void)
             }
         }
     }
-    if (rc) direct_message=rc==FX_FULL ? "Insufficient RAM" : "Module unavailable";
+    if (rc) direct_message=module_result(rc);
     panel_dirty=1;
 }
 

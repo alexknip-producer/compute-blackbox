@@ -4,36 +4,34 @@
 #include "llfx.h"
 
 enum { MODE, LATCH, SYNC, GRAIN, FRAME, RANDOM, SHAPE, DENSITY,
-       DEGRADE, DESTROY, CHAOS, MUTE, MIX, VOLUME };
-// One snapshot covers all 12 seconds. Resolution depends only on the age of
-// the input sample at capture. Ring guards hold the neighbouring interpolation
-// points even at the longest division. Each group of eight points uses one
-// flag word and eight packed stereo words.
-enum { NEAR = 2560, MID = 38400, FAR = 576000, PAGE = 16,
-       MID_POINTS = MID/4+8, FAR_POINTS = FAR/16+8,
-       MID_BANK = NEAR*2, FAR_BANK = MID_BANK + MID_POINTS/8*9,
-       WORDS = (FAR_BANK + FAR_POINTS/8*9 + PAGE-1)/PAGE*PAGE,
+       DEGRADE, DESTROY, CHAOS, MUTE, MIX, VOLUME, CLICKS };
+// The 800 ms window covers every MS grain. The recent 53 ms is PCM16;
+// the rest uses the same four-frame stereo cells as v2.
+enum { NEAR = 2560, HISTORY = 38400, PAGE = 16, POINTS = HISTORY/4+8,
+       BANK = NEAR*2, WORDS = (BANK + POINTS/8*9 + PAGE-1)/PAGE*PAGE,
        GROUPS = (WORDS/PAGE + 31)/32, ROOTS = (GROUPS+31)/32 };
 #define INLINE static inline __attribute__((always_inline))
 
 typedef struct { int sum, alternating, magnitude; } Band;
-typedef struct { unsigned key; float coeff[2][5]; } Cell;
+
 typedef struct {
     int16_t live[WORDS], frozen[WORDS];
     uint32_t root[ROOTS], pages[GROUPS];
-    unsigned head[3], anchor[3], active, binding;
+    unsigned head, anchor, pcm_head, pcm_anchor, active, binding;
+    unsigned boundary, fade_left, fade_length;
+    int last_wet[2];
     unsigned count, length, span, phase, skipped;
     int speed;
     uint8_t presses[2];
     uint32_t grain_rng, chaos_rng, density_rng;
-    Band group4[2], group16[2];
-    Cell cache[2];
+    Band group4[2];
+    int fade_from[2];
     int held[2];
     unsigned hold, frame_left, shape;
     float grain_error, frame_error, frame_period, shape_gain;
 } Machine;
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "requires 48 kHz");
-_Static_assert(sizeof(Machine) <= 228608, "LLFX state too small");
+_Static_assert(sizeof(Machine) <= 64032, "LLFX state too small");
 
 INLINE unsigned noise(uint32_t *state)
 {
@@ -144,13 +142,12 @@ INLINE unsigned encode_band(const Band *b, unsigned shift, unsigned *high)
     return pack8((*high ? b->alternating : b->sum) >> shift);
 }
 
-INLINE void write_point(Machine *s, unsigned base, unsigned point,
-                        const Band bands[2], unsigned shift)
+INLINE void write_point(Machine *s, unsigned point, const Band bands[2])
 {
     unsigned left_high, right_high;
-    unsigned l = encode_band(&bands[0],shift,&left_high);
-    unsigned r = encode_band(&bands[1],shift,&right_high);
-    unsigned group = base + (point >> 3)*9, bit = point & 7;
+    unsigned l = encode_band(&bands[0],2,&left_high);
+    unsigned r = encode_band(&bands[1],2,&right_high);
+    unsigned group = BANK + (point >> 3)*9, bit = point & 7;
     unsigned flags = (uint16_t)s->live[group+8];
     flags = (flags & ~(0x101u << bit)) | ((left_high | (right_high << 8)) << bit);
     store_live(s,group+bit,l | (r << 8));
@@ -159,7 +156,7 @@ INLINE void write_point(Machine *s, unsigned base, unsigned point,
 
 INLINE void record(Machine *s, int l, int r)
 {
-    unsigned pos=s->head[0], m=s->head[1], f=s->head[2];
+    unsigned pos=s->pcm_head, m=s->head;
     if (s->active) preserve(s,2*pos);
     s->live[2*pos] = l >> 8;
     s->live[2*pos+1] = r >> 8;
@@ -171,25 +168,11 @@ INLINE void record(Machine *s, int l, int r)
         b->magnitude += __builtin_abs(v);
     }
     if ((m & 3) == 3) {
-        write_point(s,MID_BANK,m >> 2,s->group4,2);
-        for (unsigned ch=0; ch<2; ++ch) {
-            Band *a=&s->group16[ch], *b=&s->group4[ch];
-            a->sum += b->sum;
-            a->alternating += b->alternating;
-            a->magnitude += b->magnitude;
-            b->sum = b->alternating = b->magnitude = 0;
-        }
-        if ((f & 15) == 15) {
-            write_point(s,FAR_BANK,f >> 4,s->group16,4);
-            for (unsigned ch=0; ch<2; ++ch) {
-                Band *b=&s->group16[ch];
-                b->sum = b->alternating = b->magnitude = 0;
-            }
-        }
+        write_point(s,m >> 2,s->group4);
+        for (unsigned ch=0; ch<2; ++ch) s->group4[ch] = (Band){0};
     }
-    s->head[0] = pos+1 == NEAR ? 0 : pos+1;
-    s->head[1] = m+1 == MID_POINTS*4 ? 0 : m+1;
-    s->head[2] = f+1 == FAR_POINTS*16 ? 0 : f+1;
+    s->pcm_head = pos+1 == NEAR ? 0 : pos+1;
+    s->head = m+1 == POINTS*4 ? 0 : m+1;
 }
 
 INLINE void set_shape(Machine *s, unsigned shape)
@@ -202,7 +185,11 @@ INLINE void repeat(Machine *s, const uint8_t *p, unsigned bpm)
 {
     s->length = next_length(period(random_grain(s,p), bpm, 0), &s->grain_error);
     set_shape(s,p[SHAPE]);
-    s->span = 2*s->length;
+    // Halve long divisions until the source fits. Envelope and scheduler
+    // still run for the complete musical division.
+    unsigned fragment = s->length;
+    while (fragment > HISTORY) fragment = (fragment+1)/2;
+    s->span = 2*fragment;
     s->speed = 2;
     s->phase = s->skipped = s->count = 0;
     if (p[CHAOS] && noise(&s->chaos_rng)*100u < ((unsigned)p[CHAOS] << 16)) {
@@ -217,9 +204,9 @@ INLINE void repeat(Machine *s, const uint8_t *p, unsigned bpm)
 
 INLINE void capture(Machine *s)
 {
-    for (unsigned i=0; i<3; ++i) s->anchor[i] = s->head[i];
+    s->anchor = s->head;
+    s->pcm_anchor = s->pcm_head;
     for (unsigned i=0; i<ROOTS; ++i) s->root[i] = 0;
-    s->cache[0].key = s->cache[1].key = 0;
     s->active = 1;
     s->grain_error = .5f;
     s->count = s->length;
@@ -235,9 +222,9 @@ INLINE int erode(int value, unsigned destroy)
     return value < 0 ? -(int)mag : (int)mag;
 }
 
-INLINE void read_point(const Machine *s, unsigned bank, unsigned point, unsigned odd, int v[2])
+INLINE void read_point(const Machine *s, unsigned point, unsigned odd, int v[2])
 {
-    unsigned group = bank + (point >> 3)*9, bit = point & 7;
+    unsigned group = BANK + (point >> 3)*9, bit = point & 7;
     unsigned pair = (uint16_t)load_frozen(s,group+bit);
     unsigned flags = odd ? (uint16_t)load_frozen(s,group+8) >> bit : 0;
     int l=unpack8(pair & 255), r=unpack8(pair >> 8);
@@ -245,53 +232,23 @@ INLINE void read_point(const Machine *s, unsigned bank, unsigned point, unsigned
     v[1] = flags & 256 ? -r : r;
 }
 
-// Fit a polynomial through neighbouring cell averages and remove the box
-// aperture. Cache the coefficients across samples in the same cell. Separate
-// even/odd entries allow native polarity changes without refitting the curve.
-INLINE void prepare_cell(const Machine *s, Cell *cell, unsigned mid,
-                         unsigned bank, unsigned k, unsigned points, unsigned odd)
+// Reconstruct a native sample from three neighbouring four-frame means.
+INLINE int reconstruct(int a, int b, int c, float t)
 {
-    int a[2], b[2], c[2], aa[2], cc[2];
-    read_point(s,bank,k ? k-1 : points-1,odd,a);
-    read_point(s,bank,k,odd,b);
-    read_point(s,bank,k+1 == points ? 0 : k+1,odd,c);
-    if (!mid) {
-        read_point(s,bank,k < 2 ? k+points-2 : k-2,odd,aa);
-        read_point(s,bank,k+2 >= points ? k+2-points : k+2,odd,cc);
-    }
-    float m2 = mid ? 15.f/192.f : 255.f/3072.f;
-    const float m4 = (255.f*761.f)/(240.f*65536.f);
-    for (unsigned ch=0; ch<2; ++ch) {
-        float *q = cell->coeff[ch];
-        float fourth=0.f, third=0.f, second=0.f, first=0.f;
-        // Preserve flat plateaus on both sides of a hard step.
-        if (a[ch]!=b[ch] && b[ch]!=c[ch]) {
-            if (!mid) {
-                fourth = ((aa[ch]+cc[ch])-4*(a[ch]+c[ch])+6*b[ch])*(1.f/24.f);
-                third = ((cc[ch]-aa[ch])-2*(c[ch]-a[ch]))*(1.f/12.f);
-            }
-            second = (a[ch]-2*b[ch]+c[ch])*.5f - (1.f+6.f*m2)*fourth;
-            first = (c[ch]-a[ch])*.5f - (1.f+3.f*m2)*third;
-        }
-        q[0]=b[ch]-m2*second-m4*fourth; q[1]=first; q[2]=second; q[3]=third; q[4]=fourth;
-    }
-    cell->key = bank+k+1;
-}
-
-INLINE int interpolate(const float *q, float t)
-{
-    float v = q[0] + t*(q[1]+t*(q[2]+t*(q[3]+t*q[4])));
+    if (a == b || b == c) return b;
+    float second = (a-2*b+c)*.5f, first = (c-a)*.5f;
+    float v = (b-(15.f/192.f)*second) + t*(first+t*second);
     return v >= 8388607.f ? 8388607 : v <= -8388608.f ? -8388608 : (int)v;
 }
 
 INLINE void playback(Machine *s, const uint8_t *p, int wet[2])
 {
-    unsigned age = s->length - (s->phase >> 1);
+    unsigned age = (s->span - s->phase + 1) >> 1;
     int next = (int)s->phase + s->speed;
     int step = (next >> 1) - (int)(s->phase >> 1);
     int l, r;
     if (age <= NEAR) {
-        unsigned pos = s->anchor[0]+NEAR-age;
+        unsigned pos = s->pcm_anchor+NEAR-age;
         if (pos >= NEAR) pos -= NEAR;
         unsigned word = pos*2;
         const int16_t *src = (saved(s,word) ? s->frozen : s->live) + word;
@@ -302,26 +259,25 @@ INLINE void playback(Machine *s, const uint8_t *p, int wet[2])
             s->frozen[word+1] = erode(r,p[DESTROY]) >> 8;
         }
     } else {
-        unsigned mid = age <= MID, shift = mid ? 2 : 4, width = 1u << shift;
-        unsigned bank = mid ? MID_BANK : FAR_BANK, points = mid ? MID_POINTS : FAR_POINTS;
-        unsigned capacity = points << shift;
-        unsigned pos = s->anchor[mid ? 1 : 2]+capacity-age;
-        if (pos >= capacity) pos -= capacity;
-        unsigned k = pos >> shift, sub = pos & (width-1);
-        Cell *cell = &s->cache[pos & 1];
-        if (cell->key != bank+k+1) prepare_cell(s,cell,mid,bank,k,points,pos&1);
-        float t = (sub+.5f)*(mid ? .25f : .0625f) - .5f;
-        l = interpolate(cell->coeff[0],t);
-        r = interpolate(cell->coeff[1],t);
-        if (p[DESTROY] && ((unsigned)((int)sub+step) >= width || s->count+1 == s->length)) {
-            unsigned word = bank + (k >> 3)*9 + (k & 7);
+        unsigned pos = s->anchor+POINTS*4-age;
+        if (pos >= POINTS*4) pos -= POINTS*4;
+        unsigned k = pos >> 2, sub = pos & 3;
+        int a[2], b[2], c[2];
+        read_point(s,k ? k-1 : POINTS-1,pos&1,a);
+        read_point(s,k,pos&1,b);
+        read_point(s,k+1 == POINTS ? 0 : k+1,pos&1,c);
+        float t = (sub+.5f)*.25f - .5f;
+        l = reconstruct(a[0],b[0],c[0],t);
+        r = reconstruct(a[1],b[1],c[1],t);
+        if (p[DESTROY] && ((unsigned)((int)sub+step) >= 4 || s->count+1 == s->length)) {
+            unsigned word = BANK + (k >> 3)*9 + (k & 7);
             unsigned pair = (uint16_t)load_frozen(s,word);
-            s->cache[0].key = s->cache[1].key = 0;
             preserve(s,word);
             s->frozen[word] = packed(erode(unpack8(pair & 255),p[DESTROY]),
                                      erode(unpack8(pair >> 8),p[DESTROY]));
         }
     }
+    s->boundary = next < 0 || next >= (int)s->span;
     if (next < 0) next += s->span;
     if (next >= (int)s->span) next -= s->span;
     s->phase = (unsigned)next;
@@ -358,6 +314,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     unsigned binding = p[LATCH] ? 1 + p[LATCH]*2 + p[MODE] : 1;
     unsigned foot = p[LATCH] == 1 ? LLFX_FOOT_DOWN : LLFX_FOOT_UP;
     uint8_t presses = llfx_foot_presses(p,foot);
+    unsigned was_active = s->active;
     unsigned changed = binding != s->binding;
     unsigned rebound = changed && s->binding;
     unsigned events = (uint8_t)(presses-s->presses[foot]);
@@ -404,16 +361,36 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             }
             --s->frame_left;
         }
+        unsigned seam = trigger || was_active != s->active || (s->active && s->boundary);
         if (trigger) {
             capture(s);
             trigger = 0;
         }
         int wet[2] = {pcm[0],pcm[1]};
         if (s->active) {
-            if (s->count == s->length) repeat(s,p,bpm);
+            if (s->count == s->length) { repeat(s,p,bpm); seam = 1; }
             playback(s,p,wet);
             ++s->count;
         }
+        was_active = s->active;
+        // Clicks On (zero in legacy presets) keeps the original hard splice.
+        // Smooth only source transitions, before the intentional bitcrusher.
+        if (p[CLICKS]) {
+            if (seam) {
+                unsigned n = s->span/8;
+                s->fade_length = s->fade_left = n < 2 ? 2 : n > 48 ? 48 : n;
+                s->fade_from[0] = s->last_wet[0];
+                s->fade_from[1] = s->last_wet[1];
+            }
+            if (s->fade_left) {
+                float blend = s->fade_left/(float)s->fade_length;
+                for (unsigned ch=0; ch<2; ++ch)
+                    wet[ch] += (int)((s->fade_from[ch]-wet[ch])*blend);
+                --s->fade_left;
+            }
+        } else s->fade_left = 0;
+        s->last_wet[0] = wet[0];
+        s->last_wet[1] = wet[1];
         record(s,pcm[0],pcm[1]);
         if (p[DEGRADE]) {
             if (!s->hold || s->hold > hold_length) {

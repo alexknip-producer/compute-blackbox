@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Exercise GLITSCHMASCHINE through the M8 Flash loader, editor and LLP path.
-static int test_glitschmaschine_host(const char *path)
+static int test_glitschmaschine_host(char **paths)
 {
-    unsigned n = read_file(path,fx_transfer,sizeof fx_transfer);
+    unsigned n = read_file(paths[1],fx_transfer,sizeof fx_transfer);
     assert(!fx_validate(fx_transfer,n));
     memset(nor,0xff,sizeof nor);
     store_supported = require_drained = 1;
@@ -14,7 +14,7 @@ static int test_glitschmaschine_host(const char *path)
     char category[21];
     panel_category(inst->image+40,category);
     assert(!strcmp(category,"GLX") && category_color(category)==0x8fe0);
-    const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112};
+    const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112,1};
     assert(inst->image[32] == sizeof fields);
     assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
     assert(!strcmp(fx_choice(inst->image,13,112),"+12 dB"));
@@ -56,6 +56,47 @@ static int test_glitschmaschine_host(const char *path)
     for (unsigned i=0; i<sizeof fields; ++i) assert(fx_get(inst,i) == fields[i]);
     assert(fx_live.enabled == 1 && !llp_scene(1) && !fx_live.enabled);
     assert(!llp_scene(0) && fx_live.enabled == 1);
+    amp_size=read_file(paths[2],amp_file,sizeof amp_file);
+    assert(!fx_install(amp_file,amp_size,1,0) && fx_live.slot[1]->process==ritmik_process);
+    static uint8_t ir[LIR_MAX],cab[16000];
+    unsigned ir_size=read_file(paths[4],ir,sizeof ir);
+    assert(!persist_ir(ir,ir_size,11));
+    n=read_file(paths[3],cab,sizeof cab);
+    assert(!fx_install(cab,n,2,0));
+    FxInstance *cabinet=fx_live.slot[2];
+    assert(cabinet->head && cabinet->tail);
+    fx_put(cabinet->image,cabinet->value,3,1);
+    split_service();
+    assert(spl.long_on && spl.state && fx_live.enabled==7);
+    mode_is(8);
+    Master unity={.gain=GAIN_ONE,.position=50};
+    int32_t audio[16],output[16];
+    unsigned faults=dma.stats->faults, jobs=completed;
+    int audible=0;
+    for (unsigned i=0;i<1024;++i) {
+        for (unsigned j=0;j<16;++j) audio[j]=((i+j)&31)*3000;
+        m3_transfer(&unity,audio,output,16);
+        run_job();
+        for (unsigned j=0;j<16;++j) audible |= output[j];
+    }
+    assert(audible && completed>jobs && dma.stats->faults==faults && spl.long_on);
+    mode_is(8);
+    // Force an actual state-allocation rejection through the panel's Add path.
+    // The existing three-device route must survive the failed addition.
+    unsigned slot=3;
+    while (fx_room(&fx_live,fx_state_bytes(inst->image),1)) {
+        assert(!fx_install(inst->image,fx_u32(inst->image+8),slot++,0));
+    }
+    chain_panel_open();
+    chain_cursor=slot;
+    chain_level=CH_LIBRARY;
+    chain_choice=0;
+    while (chain_choice<STORE_SLOTS && library.entries[chain_choice].id!=fx_u32(inst->image+12)) ++chain_choice;
+    assert(chain_choice<STORE_SLOTS);
+    chain_panel_push();
+    assert(!fx_live.slot[slot] && !strcmp(chain_message,"Insufficient state RAM"));
+    assert(fx_live.slot[0]==inst && fx_live.slot[2]==cabinet);
+    puts("PASS GLITSCHMASCHINE + RITMIK AMP + long CAB, DMA8 and panel RAM rejection");
     puts("PASS GLITSCHMASCHINE in the M8 model: Flash install, DMA8, editor, preset recall, BPM and scenes");
     return 0;
 }

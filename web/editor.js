@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-live-02";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-load-01";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -356,7 +356,8 @@ export function startEditor(session) {
         rev=current.rev;
         effect=(await installedEffects(link)).find(e=>e.id===id);
       }
-      if (!effect || effect.damaged) throw new Error("Module unavailable");
+      if (!effect) throw new Error("Module missing from the pedal library");
+      if (effect.damaged) throw new Error("Damaged installed module");
       await editorEdit(link,rev,edit.add,[...le32(effect.id),...le32(effect.generation),slot]);
       focusSlot=slot;
       $("tab-sound").click();

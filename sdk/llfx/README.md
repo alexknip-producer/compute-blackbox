@@ -133,7 +133,7 @@ M6 store-02 reports `BlackBox_972`. Use the same BEGIN and WRITE messages as a R
 
 LIST (5) takes a transaction ID, a count of occupied entries to skip and no payload. Start at zero and advance by the record count until a short page. On BlackBox_971 only page zero is supported. Its reply contains the common eight bytes followed by zero to four 33-byte records in catalog order. Each record contains the LE32 module ID, version and catalog generation, one damage flag, and a 20-byte NUL-terminated display-name field. A flagged file is excluded from boot selection. REMOVE (6) takes argument zero followed by the LE32 module ID and generation from LIST. Repeating a removal of an absent ID succeeds. A stale generation on a present ID returns sequence error. Read LIST again after an ambiguous response or reconnect. Status 7 means the catalog is full and status 8 indicates unavailable storage or a flash I/O error.
 
-ACTIVATE (7, BlackBox_972) takes argument zero followed by the LE32 ID and generation, zero-based slot and topology. It validates the stored file and loads it into executable RAM. It supersedes a staged upload. Status 9 means the stored image is damaged.
+ACTIVATE (7, BlackBox_972) takes argument zero followed by the LE32 ID and generation, zero-based slot and topology. It validates the stored file and loads it into executable RAM. It supersedes a staged upload. Status 9 means the stored image is damaged. Starting with m8-load-01, load responses distinguish insufficient state RAM (10), insufficient executable RAM (11), no free instance descriptors (12), an occupied slot (13), a slot outside the parallel pair (14), a missing or replaced module (15), and failure to stop audio for loading (16).
 
 ## Reproduce acceptance
 

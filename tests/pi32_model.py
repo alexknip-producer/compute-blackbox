@@ -203,6 +203,11 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
                 output.append(f'pc_{addr}: tmp_hi = {src_hi}; tmp = {src_lo};')
                 parallel = [f'{hi} = tmp_hi;', f'{lo} = tmp;']
                 continue
+            pair_zero = re.fullmatch(r'(r\d+)_(r\d+) = 0\s+#', ins)
+            if pair_zero:
+                output.append(f'pc_{addr}: ;')
+                parallel = [f'{pair_zero[1]} = {pair_zero[2]} = 0;']
+                continue
             first = statement(ins[:-2].strip())
             add = re.fullmatch(r'(r\d+) (<<|>>|[+*&|^])= (.+);', first)
             if add: first = f'{add[1]} = {add[1]} {add[2]} {add[3]};'

@@ -16,7 +16,10 @@
 enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * FX_SLOTS : FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
        FX_LEGACY_PARAMS = 8, FX_CONTROL_BYTES = 16, FX_CONTROL_BITS = 8*FX_CONTROL_BYTES,
        LLP_BYPASS_CONTROL = 8, FX_RITMIK_ID = 0x5254414d, FX_STATE = COMPUTE_ADAPTIVE ? 0x3e000 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
-enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
+enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE,
+       // 7..9 are the original Flash protocol errors (m6_store.h).
+       FX_STATE_RAM=10, FX_CODE_RAM, FX_INSTANCES, FX_SLOT_USED, FX_PARALLEL,
+       FX_NOT_INSTALLED, FX_AUDIO_BUSY };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
@@ -306,7 +309,7 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     }
     if (next->parallel)
         for (unsigned i = 2; i < FX_SLOTS; ++i)
-            if (next->slot[i]) return FX_BOUNDS;
+            if (next->slot[i]) return FX_PARALLEL;
     int split = next->parallel && next->slot[0] && next->slot[1];
     EffectBranch branches[2] = {{slots, split ? 1 : FX_SLOTS, split ? EFFECT_UNITY/2 : EFFECT_UNITY},
                                 {slots + 1, 1, split ? EFFECT_UNITY/2 : 0}};
@@ -444,8 +447,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         for (unsigned i=0;i<=2*FX_SLOTS+1;++i) {
             FxInstance *inst=fx_reserved(next,i);
             if (inst && (uintptr_t)inst->image+fx_u32(inst->image+8)>limit) {
-                adaptive_notice("CAB: code RAM full");
-                return FX_BOUNDS;
+                return FX_CODE_RAM;
             }
         }
     }
@@ -454,11 +456,12 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     if (!image) free_bank = fx_room(next, len, 0);
 #if COMPUTE_M7
     if (file[35]==2 && free_bank && (uintptr_t)free_bank+len>(uintptr_t)split_memory()) {
-        adaptive_notice("CAB: code RAM full");
-        return FX_BOUNDS;
+        return FX_CODE_RAM;
     }
 #endif
-    if (!fresh || !state || (!image && !free_bank)) return FX_BOUNDS;
+    if (!fresh) return FX_INSTANCES;
+    if (!state) return FX_STATE_RAM;
+    if (!image && !free_bank) return FX_CODE_RAM;
 #elif COMPUTE_M6
     for (unsigned i = 0; i < FX_BANKS; ++i)
         if (fx_live.slot[0] != &fx_instances[i] && fx_live.slot[1] != &fx_instances[i])

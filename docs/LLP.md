@@ -6,7 +6,9 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
 
-The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-live-11/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-live-11/)
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-load-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-load-01/)
+
+When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
 1. Double-tap HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. In PRESETS mode, the footswitches cycle through saved presets and skip empty slots. Tap HOME to enter SCENES. The HOME light stays on, the footswitches cycle through the four scenes, and turning PARA on the live screen selects a preset. Tap HOME again for the effect chain, then once more for Main. A single HOME tap from an effect, picker or settings page returns directly to Main. In the chain, PARA selects blocks and the footswitches select presets. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
