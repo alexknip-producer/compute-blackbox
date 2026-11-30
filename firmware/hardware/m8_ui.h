@@ -201,10 +201,10 @@ static void live_tile(unsigned i,uint16_t color,int active)
 {
     unsigned x=(i%2)*LIVE_TILE_W,y=LIVE_TOP+(i/2)*LIVE_TILE_H;
     unsigned edge=active?3:1, margin=2, inset=margin+edge;
-    uint16_t bg=active ? color : ft_mix(color,BLK,4);
+    uint16_t bg=active ? color : 0x1082;
     unsigned luma=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
-    uint16_t fg=luma>112 ? BLK : WHT;
-    uint16_t border=active ? WHT : ft_mix(color,BLK,7);
+    uint16_t fg=active ? (luma>112 ? BLK : WHT) : 0x8410;
+    uint16_t border=active ? WHT : UI_CARD;
     unsigned w=LIVE_TILE_W,h=LIVE_TILE_H;
     lcd_rect(x,y,w,margin,BLK); lcd_rect(x,y+h-margin,w,margin,BLK);
     lcd_rect(x,y+margin,margin,h-2*margin,BLK); lcd_rect(x+w-margin,y+margin,margin,h-2*margin,BLK);
@@ -238,7 +238,7 @@ static void live_view(void)
     }
     for (unsigned i=0;i<4;++i) {
         int active=llp_active>=0 && llp_edit.scene==i;
-        unsigned key=llp_edit.scene_color[i] | ((unsigned)active<<16);
+        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
         if ((valid&(1u<<i)) && state[i]==key) continue;
         live_tile(i,llp_edit.scene_color[i],active);
         valid|=1u<<i; state[i]=key;
@@ -300,7 +300,8 @@ static void direct_view(void)
     } else {
         const char *label=picker ? (direct_candidate(direct_choice) ? (const char *)library.entries[direct_choice].name : "No modules available") :
                           direct_level==DIRECT_EMPTY ? "+ ADD LLFX" : "Manage FX";
-        line(3,label,NAME,BLK,YEL);
+        uint16_t bg=direct_level==DIRECT_EMPTY ? category_color(direct_key ? button_names[direct_key] : "DRV") : YEL;
+        line(3,label,NAME,BLK,bg);
     }
     line(5,direct_message ? direct_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }

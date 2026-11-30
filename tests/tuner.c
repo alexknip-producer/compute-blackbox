@@ -9,8 +9,9 @@ int main(void)
 {
     for (int note = 28; note <= 88; ++note) {
         for (int cents = -30; cents <= 30; cents += 30) {
-            Tuner tuner = {.note = -1};
-            double hz = 440 * exp2((note - 69 + cents / 100.) / 12);
+            int ref=cents<0 ? TUNE_A4_MIN : cents>0 ? TUNE_A4_MAX : TUNE_A4_DEFAULT;
+            Tuner tuner = {.note = -1, .reference_offset=ref-TUNE_A4_DEFAULT};
+            double hz = ref * exp2((note - 69 + cents / 100.) / 12);
             for (int i = 0; tuner.count < TUNE_WINDOW; i += 16) {
                 int32_t block[32] = {0};
                 for (int j = 0; j < 16; ++j) {

@@ -39,6 +39,9 @@ static volatile unsigned mod_used;
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
 static void preset_step(int step);
+static void tuner_prefs_service(void);
+static uint32_t tuner_adjusted_at;
+static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_BPM, LLP_MIDI_BPM, LLP_FIELDS };
@@ -266,7 +269,17 @@ static void panel_effect_turn(int step, int shifted)
 
 static void panel_adjust(int step, int shifted)
 {
-    if (page == TUNER) return;
+    if (page == TUNER) {
+#if COMPUTE_M7
+        int hz=TUNE_A4_DEFAULT+tuner.reference_offset+step;
+        if (hz>=TUNE_A4_MIN && hz<=TUNE_A4_MAX) {
+            tuner.reference_offset=hz-TUNE_A4_DEFAULT;
+            tuner_adjusted_at=fm1_ticks();
+            panel_dirty=1;
+        }
+#endif
+        return;
+    }
 #if COMPUTE_M5
 #if COMPUTE_M7
     if (page==PLAY && live_mode) { preset_step(step); return; }
@@ -431,9 +444,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static unsigned pending_tap, second_tap;
     if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=270000u*FM1_TICKS_PER_US) {
         pending_tap=0;
-        live_mode^=1;
+        unsigned was_chain=page==CHAIN_VIEW;
+        unsigned was_live=live_mode;
         panel_home();
         service=CHAIN_SERVICE;
+        live_mode=!was_chain && !was_live;
+        if (!was_chain && was_live) chain_panel_open();
     }
 #endif
     if (keys != previous) { previous = keys; return 0; }
@@ -589,7 +605,11 @@ static int panel_poll(void)
     if (ph & PH_MOD) keys|=KEY_MOD;
     keys |= analog_key;
 #endif
-    return panel_buttons(keys, fm1_ticks());
+    int recovery=panel_buttons(keys, fm1_ticks());
+#if COMPUTE_M7
+    if (!recovery && saved_reference_offset!=tuner.reference_offset) tuner_prefs_service();
+#endif
+    return recovery;
 }
 
 static void panel_line(unsigned y, const char *text)
@@ -620,7 +640,7 @@ static void panel_pitch(void)
     const char *status = !m3_available() ? "Mode limit" : !tuning ? "Load limit" :
                          note < 0 ? "Listening" : offset;
     lcd_text(note < 0 ? 58 : 91, 81, status, WHT, BLK, 1);
-    // Reference meter geometry: two horizontal pixels per cent around A4=440.
+    // Reference meter geometry: two horizontal pixels per cent around the calibrated pitch.
     lcd_rect(18, 113, 204, 14, BLK);
     lcd_rect(18, 116, 204, 8, 0x4208);
     lcd_rect(119, 113, 2, 14, WHT);
@@ -678,6 +698,7 @@ static unsigned painted = ~0u;
 static void panel_render(int diagnostics)
 {
     static unsigned last_service = ~0u;
+    static int shown_reference;
     static int last_diagnostics = -1;
 #if COMPUTE_M5
     if ((page==FX_VIEW || page==FX_EDIT) && !fx_live.slot[fx_selected]) panel_home();
@@ -701,7 +722,6 @@ static void panel_render(int diagnostics)
         if (page == TUNER) {
             lcd_rect(8, 46, 224, 21, GRN);
             lcd_text(12, 46, "TUNER", BLK, GRN, 1);
-            lcd_text(143, 46, "A4 = 440", BLK, GRN, 1);
         }
 #if COMPUTE_M5
         else if (page == FX_VIEW || page == FX_EDIT) {
@@ -777,14 +797,29 @@ static void panel_render(int diagnostics)
         }
     }
 #endif
-    if (page == TUNER) panel_pitch();
+    if (page == TUNER) {
+        int hz=TUNE_A4_DEFAULT+tuner.reference_offset;
+        if (changed_page || shown_reference!=hz) {
+            char label[12]="A4 = ";
+            number(label+5,hz);
+            lcd_rect(143,46,89,LCD_FONT_HEIGHT,GRN);
+            lcd_text(143,46,label,BLK,GRN,1);
+            shown_reference=hz;
+        }
+        panel_pitch();
+    }
     if (page == SETTINGS || page == EDIT_VALUE) {
         lcd_rect(8, 69, 151, 59, BLK);
         lcd_text(8, 69, fields[field], WHT, BLK, 1);
         lcd_text(8, 96, panel_value(), page == EDIT_VALUE ? YEL : WHT, BLK, 1);
     }
     if (page != CPU_VIEW && !diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
-        panel_line(196, page == PLAY ? panel_service_name() : page == TUNER ? "Play a note" :
+        panel_line(196, page == PLAY ? panel_service_name() : page == TUNER ?
+#if COMPUTE_M7
+                   "PARA: adjust A4" :
+#else
+                   "Play a note" :
+#endif
 #if COMPUTE_M5
                         page == FX_EDIT ? "MOD + PARA: coarse" : page == FX_VIEW ? "Down: bypass   Up: slot" :
 #endif

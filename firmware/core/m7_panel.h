@@ -101,12 +101,22 @@ _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
 static int prefs_read(uint32_t *word);
 static int prefs_write(uint32_t word);
 
+enum { PANEL_PREFS_TAG=0x43540000 };
+
 static void prefs_load(void)
 {
     uint32_t word;
     if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
     logo_enabled=word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_OFF;
     default_live=word==LIVE_LOGO_ON || word==LIVE_LOGO_OFF;
+    unsigned offset=(word&255u)>>2;
+    tuner.reference_offset=0;
+    if ((word&0xffffff00u)==PANEL_PREFS_TAG && offset<=TUNE_A4_MAX-TUNE_A4_MIN) {
+        logo_enabled=word&1;
+        default_live=(word>>1)&1;
+        tuner.reference_offset=(int)offset+TUNE_A4_MIN-TUNE_A4_DEFAULT;
+    }
+    saved_reference_offset=tuner.reference_offset;
     live_mode=default_live;
 }
 
@@ -115,11 +125,22 @@ static int prefs_save(unsigned logo, unsigned live)
     int mode=llp_pause();
     if (mode==-2) return -1;
     uint32_t word;
-    uint32_t desired=live ? (logo ? LIVE_LOGO_ON : LIVE_LOGO_OFF) : (logo ? UINT32_MAX : LOGO_OFF_MARKER);
+    uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
     int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
-    if (!rc) {logo_enabled=logo; default_live=live;}
+    if (!rc) {logo_enabled=logo; default_live=live; saved_reference_offset=tuner.reference_offset;}
     store_resume_audio(mode);
     return rc;
+}
+
+// Batch encoder detents into one global Flash write, or flush on leaving the tuner.
+static void tuner_prefs_service(void)
+{
+    if (page==TUNER && fm1_ticks()-tuner_adjusted_at<1000000u*FM1_TICKS_PER_US) return;
+    if (prefs_save(logo_enabled,default_live)) {
+        tuner.reference_offset=saved_reference_offset;
+        adaptive_notice("Tuner save failed");
+        panel_dirty=1;
+    }
 }
 
 static void preset_step(int step)
@@ -131,7 +152,8 @@ static void preset_step(int step)
             if ((int)slot!=llp_active) {
                 unsigned rc=llp_apply(slot);
                 if (rc) adaptive_notice("Preset unavailable");
-                else {panel_home(); service=CHAIN_SERVICE;}
+                else if (page!=CHAIN_VIEW) {panel_home(); service=CHAIN_SERVICE;}
+                else chain_panel_open();
             }
             break;
         }
@@ -207,6 +229,7 @@ static int library_choice(unsigned i)
 static void chain_panel_open(void)
 {
     page=CHAIN_VIEW;
+    live_mode=0;
     chain_level=CH_BLOCKS;
     chain_cursor=fx_live.parallel && fx_selected>=2 ? 0 : fx_selected;
     chain_message=0;

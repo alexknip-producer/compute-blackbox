@@ -23,7 +23,7 @@ void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames)
 
 static void set_pitch(Tuner *t, float hz)
 {
-    float ref = 440.f;
+    float ref = TUNE_A4_DEFAULT + t->reference_offset;
     int note = 69;
     const float step = 1.059463094f, half = 1.029302237f;
     while (hz > ref * half) { ref *= step; ++note; }

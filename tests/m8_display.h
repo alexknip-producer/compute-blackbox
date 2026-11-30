@@ -119,6 +119,12 @@ static void test_direct_access(void)
     llp_edit.slot[3].id=42;
     assert(!store_edit(fx_u32(mistress_file+12),mistress_file,mistress_size,0));
     unsigned library_revision=library.revision;
+    // Each empty hardware shortcut supplies its own color, including FX/Drive.
+    static const uint16_t accents[]={0xfe00,0xfb20,0x7d5f,0x47ff,0x8fe0,0xcc4a};
+    for (unsigned i=0;i<BUTTON_NONE;++i) {
+        direct_key=i; direct_page(DIRECT_EMPTY); frame(3900,50);
+        assert(!strcmp(glass[1][0].text,button_names[i]) && framebuffer[row_y[3]][0]==accents[i]);
+    }
     keys_at(KEY_CAB,4000); keys_at(0,4040);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
     frame(4100,50); assert(!strcmp(glass[3][0].text,"+ ADD LLFX"));
@@ -213,6 +219,11 @@ static void test_display(void)
     assert(live_mode && page==PLAY); panel_lights(340); assert(!(leds_byte&1));
     unsigned peak=frame(350,50);
     assert(ui_screen==LIVE_SCREEN && peak<=12000);
+    for (unsigned i=0;i<4;++i) {
+        unsigned x=(i%2)*LIVE_TILE_W+8, y=LIVE_TOP+(i/2)*LIVE_TILE_H;
+        assert(framebuffer[y+6][x]==(i==current_scene ? llp_edit.scene_color[i] : 0x1082));
+        assert(framebuffer[y+2][x]==(i==current_scene ? WHT : UI_CARD));
+    }
     check_frame(360,50);
     ui_pixels=0; frame(370,70); assert(!ui_pixels);
     keys_at(FOOT_UP,400); keys_at(0,450);
@@ -223,10 +234,13 @@ static void test_display(void)
     panel_turn(1); assert(llp_active!=(int)preset);
     panel_turn(-1); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
-    panel_lights(940); assert(!live_mode && (leds_byte&1));
+    panel_lights(940); assert(!live_mode && (leds_byte&1) && page==CHAIN_VIEW && chain_level==CH_BLOCKS);
     keys_at(FOOT_UP,1000); keys_at(0,1050); assert(llp_active!=(int)preset);
     keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
-    keys_at(KEY_HOME,1200); keys_at(KEY_HOME,1910); keys_at(0,1940);
+    assert(page==CHAIN_VIEW);
+    keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
+    assert(page==PLAY && !live_mode);
+    keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);
     assert(page==SETTINGS_HUB && !live_mode);
     panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
     panel_turn(1); panel_turn(1); panel_push();
@@ -248,7 +262,22 @@ static void test_display(void)
     assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON);
     keys_at(FEET,2800); keys_at(FEET,3510); keys_at(0,3550);
     assert(page==TUNER);
-    panel_home();
+    assert(tuner.reference_offset==0);
+    for (unsigned i=0;i<60;++i) panel_turn(-1);
+    assert(TUNE_A4_DEFAULT+tuner.reference_offset==TUNE_A4_MIN);
+    for (unsigned i=0;i<60;++i) panel_turn(1);
+    assert(TUNE_A4_DEFAULT+tuner.reference_offset==TUNE_A4_MAX);
+    tuner_prefs_service(); assert(!saved_reference_offset);
+    panel_home(); tuner_prefs_service();
+    tuner.reference_offset=0;
+    int paused_mode=store_pause_audio();
+    prefs_load();
+    store_resume_audio(paused_mode);
+    assert(TUNE_A4_DEFAULT+tuner.reference_offset==TUNE_A4_MAX);
+    panel_open_tuner();
+    while (tuner.reference_offset) panel_turn(-1);
+    panel_home(); tuner_prefs_service();
+    assert(!saved_reference_offset);
     assert(!llp_scene(current_scene));
     lcd_rect(120,25,120,24,BLK); // scratch area for the reference status glyph
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
