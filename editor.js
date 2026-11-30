@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-tempo-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-live-02";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -280,7 +280,7 @@ export function startEditor(session) {
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
-    if (file?.size!==448) {status("Select a 448-byte LLP1 preset.");return;}
+    if (![448,456].includes(file?.size)) {status("Select an LLP preset file.");return;}
     if (names[slot]!==null && !confirm("Replace saved preset "+(slot+1)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
   };
