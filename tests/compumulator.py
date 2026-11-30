@@ -123,6 +123,24 @@ def main():
         assert r["after"]["adaptive_services"] == 12 and not r["after"]["adaptive_warning"]
         assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
         assert r["after"]["usb_audio.capture.rate"] == r["after"]["usb_audio.playback.rate"] == 44100
+        # POLYHARM formerly pushed this preset past the executable arena.
+        heavy.write_text(json.dumps(dsp_scenario("full-harm", 8)))
+        r = run(dest / "cab-sram", "--scenario", heavy, "--mode", "strict",
+                "--usb-playback", "--usb-capture", "--mhz", 360)
+        after = r["after"]
+        assert after["fx_live.enabled"] == 63 and after["spl.long_on"] == 1
+        assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
+        assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
+        images = {m["image_address"]: m for m in r["module_ranges"]}
+        leases = [(after["spl.buffers"], 44376), (after["spl.state"], after["spl.state_size"])]
+        for slot in range(6):
+            image = images[after[f"slot{slot}.image"]]
+            leases.append((after[f"slot{slot}.state"], image["state_bytes_per_instance"]))
+        end = 0x01c20000  # DSPPOOL in firmware/app.ld
+        for address, size in sorted(leases):
+            assert end <= address and address % 16 == 0 and size > 0
+            end = address + size
+        assert end <= 0x01c20000 + 0x3e000
         # Actual PCM failure, with the neighboring IRQ/PC observations and WAV excerpt.
         bad = dest / "bad.json"
         bad.write_text(json.dumps({"pcm": [{"start": 64, "end": 512, "max_peak": 0}]}))

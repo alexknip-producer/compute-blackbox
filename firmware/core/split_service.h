@@ -6,7 +6,7 @@
 static unsigned split_load_ir(unsigned i, unsigned slot)
 {
     const StoreEntry *entry=&library.entries[i];
-    uint8_t *ir=split_memory()->ir;
+    uint8_t *ir=spl.buffers->ir;
     uint8_t *stage=spl.bound ? fx_room(&fx_live,entry->size,0) : 0;
     unsigned rc=store_file(i,stage ? stage : ir,0);
     if (!rc) {
@@ -32,10 +32,11 @@ static void split_service(void)
     static uint32_t revision, failed_at;
     _Static_assert(STORE_SLOTS<=UINT8_MAX,"IR directory index");
     FxInstance *inst=spl.owner;
-    if (!inst && !spl.state && !spl.job_owner) { target=0; return; }
+    if (!inst && !spl.state && !spl.job_owner && (spl.resident || !spl.buffers)) { target=0; return; }
 
     fm1_irq_off();
     split_reap();
+    if (!spl.resident && !spl.running) spl.buffers=0;
     if (!spl.long_on && !spl.running) {
         spl.state=0;
         spl.state_size=0;
@@ -101,6 +102,9 @@ static void split_service(void)
     if (spl.running) return;
     unsigned size=fx_u32(d+4);
     uint8_t *state=fx_room(&fx_live,size,1);
+    // A large delay line can fill the state arena. Only the CAB tail may
+    // borrow spare image RAM, and remains pinned there until CPU1 is done.
+    if (!state) state=fx_find_room(&fx_live,size,0,1);
     if (!state) {
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);

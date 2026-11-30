@@ -467,13 +467,20 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #include "adaptive_dma.h"
 #endif
 
+#if COMPUTE_M7
+static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
+#endif
+
 static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
-    unsigned split_count=0;
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if ((next->enabled & (1u<<i)) && split_effect(next->slot[i])) ++split_count;
+    unsigned split_count=0, resident=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (!split_effect(next->slot[i])) continue;
+        resident=1;
+        if (next->enabled & (1u<<i)) ++split_count;
+    }
     if (split_count>1) { adaptive_notice("CAB lane occupied"); return FX_MODE; }
 #endif
     unsigned count = 0;
@@ -500,8 +507,24 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_M7
+    // The full candidate graph is known. Reserve one shared workspace for
+    // all CAB instances, including bypassed ones, before publishing it.
+    int claim=resident && !spl.buffers;
+    if (claim) {
+        uint8_t *room=fx_find_room(next,sizeof(SplitBuffers),1,1);
+        if (!room) room=fx_find_room(next,sizeof(SplitBuffers),0,1);
+        if (!room) return FX_STATE_RAM;
+        spl.buffers=(SplitBuffers *)room;
+    }
+#endif
     unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, hold_dma);
-    if (status) return status;
+    if (status) {
+#if COMPUTE_M7
+        if (claim) spl.buffers=0;
+#endif
+        return status;
+    }
     fx_route_bank ^= 1;
 #else
     (void)hold_dma;
@@ -561,40 +584,66 @@ static unsigned fx_reserved_count(void)
     return 2*FX_SLOTS;
 #endif
 }
-static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
+// Images and ordinary effect states grow from the bottom. Place the
+// shared split workspace high to leave a contiguous range for later loads.
+// Advance past *all* overlapping leases, including the previous graph and
+// an outstanding worker, before trying another aligned address.
+static int fx_overlap(uintptr_t pos, unsigned size, const void *ptr, unsigned length)
 {
-    uint8_t *base = state ? fx_state_pool : _llfx_banks;
-    unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
+    uintptr_t at=(uintptr_t)ptr;
+    return length && pos<at+length && at<pos+size;
+}
+
+static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
+{
+    uintptr_t base=(uintptr_t)(state ? fx_state_pool : _llfx_banks);
+    uintptr_t end=base+(state ? sizeof fx_state_pool : FX_POOL_BYTES);
+    if (size>end-base) return 0;
+    uintptr_t pos=high ? ((end-size) & ~(uintptr_t)15) : base;
+    unsigned count=fx_reserved_count();
+    while (pos>=base && pos<=end-size) {
+        uintptr_t edge=high ? pos+size : pos;
+        unsigned leases=count;
 #if COMPUTE_M7
-    if (!state) {
-        for (unsigned i=0;i<fx_reserved_count();++i)
-            if (split_effect(fx_reserved(next,i))) {
-                capacity=(uintptr_t)split_memory()-(uintptr_t)base;
-                break;
+        leases+=2;
+#endif
+        for (unsigned i=0;i<leases;++i) {
+            const void *ptr;
+            unsigned length;
+#if COMPUTE_M7
+            if (i==count) {
+                ptr=spl.buffers;
+                length=ptr ? sizeof(SplitBuffers) : 0;
+            } else if (i==count+1) {
+                ptr=spl.state;
+                length=spl.state_size;
+            } else
+#endif
+            {
+                FxInstance *inst=fx_reserved(next,i);
+                if (!inst) continue;
+                ptr=state ? inst->state : inst->image;
+                length=state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
             }
-    }
-#endif
-    for (unsigned pos = 0; pos + size <= capacity;) {
-        unsigned advance = pos;
-#if COMPUTE_M7
-        if (state && spl.state) {
-            unsigned at=spl.state-base;
-            if (pos<at+spl.state_size && at<pos+size) advance=at+spl.state_size;
+            if (!fx_overlap(pos,size,ptr,length)) continue;
+            uintptr_t at=(uintptr_t)ptr;
+            if (high && at<edge) edge=at;
+            if (!high && at+length>edge) edge=at+length;
         }
-#endif
-        for (unsigned i = 0; i < fx_reserved_count(); ++i) {
-            FxInstance *inst = fx_reserved(next, i);
-            if (!inst) continue;
-            const uint8_t *start = state ? inst->state : inst->image;
-            unsigned length = state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
-            unsigned offset = start-base;
-            if (length && pos < offset+length && offset < pos+size && advance < offset+length)
-                advance = offset+length;
+        if (high) {
+            if (edge==pos+size) return (uint8_t *)pos;
+            if (edge-base<size) break;
+            pos=(edge-size) & ~(uintptr_t)15;
+        } else {
+            if (edge==pos) return (uint8_t *)pos;
+            pos=(edge+15) & ~(uintptr_t)15;
         }
-        if (advance == pos) return base+pos;
-        pos = (advance+15u) & ~15u;
     }
     return 0;
+}
+static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
+{
+    return fx_find_room(next,size,state,0);
 }
 #endif
 #if COMPUTE_ADAPTIVE
@@ -770,24 +819,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     }
     for (unsigned i = 0; i < FX_BANKS; ++i)
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
-#if COMPUTE_M7
-    if (file[35]==2) {
-        uintptr_t limit=(uintptr_t)split_memory();
-        for (unsigned i=0;i<fx_reserved_count();++i) {
-            FxInstance *inst=fx_reserved(next,i);
-            if (inst && (uintptr_t)inst->image+fx_u32(inst->image+8)>limit) {
-                return FX_CODE_RAM;
-            }
-        }
-    }
-#endif
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
-#if COMPUTE_M7
-    if (file[35]==2 && free_bank && (uintptr_t)free_bank+len>(uintptr_t)split_memory()) {
-        return FX_CODE_RAM;
-    }
-#endif
     if (!fresh) return FX_INSTANCES;
     if (!state) return FX_STATE_RAM;
     if (!image && !free_bank) return FX_CODE_RAM;

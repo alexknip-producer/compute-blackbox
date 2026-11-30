@@ -8,7 +8,7 @@ from pathlib import Path
 
 WATCH = """
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
-adaptive_reason adaptive_warning adaptive_services spl.state_size
+adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 usb_audio.capture.rate usb_audio.playback.rate usb_audio.capture.enabled usb_audio.playback.enabled
@@ -109,7 +109,7 @@ def debug_fields(elf):
                 // 4
             )
             for i in range(count):
-                for member in ["image", "crc"]:
+                for member in ["image", "crc", "state"]:
                     field = next((c for c in instance["children"] if c.get("name") == member), None)
                     if field is not None:
                         fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, 4, field["data_member_location"])

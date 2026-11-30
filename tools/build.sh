@@ -17,7 +17,7 @@ m7=0
 version=70
 slot=0x9D740
 package_flags=
-m8_id=m8-stutter-01
+m8_id=m8-sram-01
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
