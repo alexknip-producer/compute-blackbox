@@ -92,7 +92,7 @@ def prepare(
         *masks,
         0,
         int(parallel),
-        PROFILES.index(dma) + 1,
+        0 if dma == "minimal" else PROFILES.index(dma) + 1,
         90,
         0,
         0,
@@ -120,7 +120,7 @@ def prepare(
                 raise ValueError("preset scene masks must select installed slots")
             struct.pack_into("<4H", next_preset, 416, *masks)
         if "dma" in entry:
-            next_preset[426] = PROFILES.index(entry["dma"]) + 1
+            next_preset[426] = 0 if entry["dma"] == "minimal" else PROFILES.index(entry["dma"]) + 1
         if "overclock" in entry:
             next_preset[434] = (next_preset[434] & 63) | (CLOCK_MODES.index(entry["overclock"]) << 6)
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))
