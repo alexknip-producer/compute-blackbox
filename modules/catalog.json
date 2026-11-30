@@ -616,6 +616,16 @@
       "sha256": "afcce65e00ac6e861419987381bc024b2de9b3c3899cfd0b6daae8c0bc74c291"
     },
     {
+      "id": 1313161815,
+      "version": 3,
+      "name": "NEBELMASCHINE",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/nebelmaschine-v3.llfx",
+      "sha256": "de7b8556314983caf993515cfb093266a638ea91194f94c17228c635f6b06514",
+      "variant": "Dry / Wet"
+    },
+    {
       "id": 1313161804,
       "version": 2,
       "name": "NEBELMASCHINE",
