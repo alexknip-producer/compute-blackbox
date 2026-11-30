@@ -3,20 +3,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0b">
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=library-checks-01">
+<link rel="stylesheet" href="editor.css?v=preset-color-01">
+<link rel="stylesheet" href="copilot.css?v=copilot-01">
 </head>
-<body><main class="wrap">
+<body><main class="wrap" id="editor-view">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
-  <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">LLFX library</button></nav>
+  <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">LLFX library</button><a href="#copilot">Copilot</a></nav>
     <nav><a href="index.html">Firmware installer</a></nav>
   </header>
   <section class="card" id="nomidi" hidden>
-    <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
+    <p class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
   </section>
 
   <section class="device-bar" aria-label="Pedal connection">
@@ -29,19 +30,27 @@
   </section>
 
 
+  <dialog id="save-as-dialog" aria-labelledby="save-as-title">
+    <h2 id="save-as-title">Save preset as</h2>
+    <p id="save-as-target"></p>
+    <label>Name <input id="save-as-name" maxlength="16" autocomplete="off"></label>
+    <label>Color <select id="save-as-color"></select></label>
+    <div class="row"><button id="save-as-cancel" autofocus>Cancel</button><button id="save-as-write">Save</button></div>
+  </dialog>
   <p id="library-status" class="msg" role="status"></p>
   <section class="card" id="live-editor">
 
     <fieldset id="live-controls" disabled>
       <aside class="presets"><h2>Presets</h2>
       <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
-      <div class="row"><button id="live-load">Load preset</button><button id="live-save">Save active</button></div>
+      <div class="row"><button id="live-load">Load preset</button><button id="live-save">Save preset</button></div>
       <details><summary>Manage presets</summary>
-      <div class="row"><button id="live-new">New in slot</button><button id="live-copy">Copy to slot</button></div>
+      <div class="row"><button id="live-new">New empty preset</button><button id="live-copy">Save preset as…</button></div>
       <details><summary>Preset file</summary>
         <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
         <button id="live-import">Write to selected slot</button>
       </details>
+      <label>Preset color <select id="preset-color"></select></label>
       <label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
@@ -129,4 +138,48 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="editor-page.js?v=panel-groups-01"></script></body></html>
+</main>
+<main id="copilot" aria-label="COMPUTE Copilot" hidden>
+  <header class="cp-bar">
+    <h1>COMPUTE <span>/ COPILOT</span></h1>
+    <div class="cp-tools">
+      <button id="cp-full" aria-label="Enter fullscreen" title="Fullscreen" hidden>⛶</button>
+      <a href="#sound" aria-label="Return to editor">Editor</a>
+    </div>
+  </header>
+  <section id="cp-play" aria-label="Performance">
+    <div class="cp-preset">
+      <button id="cp-prev" aria-label="Preview previous preset" disabled>‹</button>
+      <div class="cp-identity">
+        <span id="cp-number">––</span>
+        <span id="cp-name">Connect pedal</span>
+      </div>
+      <button id="cp-next" aria-label="Preview next preset" disabled>›</button>
+    </div>
+    <div id="cp-preview" hidden>
+      <span>Preview <strong id="cp-candidate"></strong></span>
+      <button id="cp-cancel">Cancel</button><button id="cp-load">Load</button>
+    </div>
+    <div class="cp-scenes" role="group" aria-label="Scenes">
+      <button class="cp-scene" id="cp-scene-0" aria-label="Scene A" aria-pressed="false" disabled><span>Scene</span><b>A</b></button>
+      <button class="cp-scene" id="cp-scene-1" aria-label="Scene B" aria-pressed="false" disabled><span>Scene</span><b>B</b></button>
+      <button class="cp-scene" id="cp-scene-2" aria-label="Scene C" aria-pressed="false" disabled><span>Scene</span><b>C</b></button>
+      <button class="cp-scene" id="cp-scene-3" aria-label="Scene D" aria-pressed="false" disabled><span>Scene</span><b>D</b></button>
+    </div>
+  </section>
+  <section id="cp-tuning" aria-label="Tuner" hidden>
+    <div class="cp-tune-info"><h2>Tuner</h2><span id="cp-muted"></span></div>
+    <div id="cp-pitch"><span id="cp-note">––</span><span id="cp-octave"></span></div>
+    <div class="cp-meter" id="cp-meter">
+      <div class="cp-track"><i id="cp-needle" hidden></i></div>
+      <div class="cp-ticks"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div>
+    </div>
+    <div class="cp-reading"><span id="cp-cents"></span><span id="cp-a4"></span></div>
+  </section>
+  <footer class="cp-footer">
+    <span id="cp-status" role="status">Waiting for USB</span>
+    <button id="cp-connect">Connect USB</button>
+    <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
+    <button id="cp-tuner" disabled>Tuner</button>
+  </footer>
+</main><script type="module" src="editor-page.js?v=copilot-01"></script></body></html>

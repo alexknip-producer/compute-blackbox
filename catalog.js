@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-copilot-01", title: "Experimental M8 · m8-copilot-01 · USB Copilot", digest: "78beb4444575e9e179a04f450f66ff12974ce0d8e47e3cdb4c44f9a65afcece1" },
   { version: "m8-groups-01", title: "Experimental M8 · m8-groups-01 · Panel effect groups", digest: "d7d85b4bf5f7434b7b1869d9f22fd4c5460e29cf163f3f1b3a6616ec2a078bcb" },
   { version: "m8-ir-01", title: "Experimental M8 · m8-ir-01 · Cabinet impulse management", digest: "ae93ccbf82590627cc81e2b1531dffed4eabb8d15c63d9af648783aa97150379" },
   { version: "m8-stage-01", title: "Experimental M8 · m8-stage-01 · Color signal chain and Live preset preview", digest: "1f0e4399c45401cd9c2ebf1ffd950fde7336da47254c4d2efd7a8be9b3575892" },

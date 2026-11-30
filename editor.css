@@ -82,3 +82,8 @@
 .package-row input {accent-color:var(--c)}
 .package-row small {color:var(--dim)}
 .package-row button {font-size:.8em}
+
+#save-as-dialog { background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:1.25rem; }
+#save-as-dialog::backdrop { background:rgb(0 0 0 / 65%); }
+#save-as-dialog label { display:block; margin:.65rem 0; }
+#save-as-dialog .row { display:flex; justify-content:flex-end; gap:.6rem; margin-top:1rem; }
