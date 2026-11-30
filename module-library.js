@@ -23,7 +23,7 @@ export function orderedModules(entries,catalog=[]) {
       b.version-a.version || a.id-b.id);
 }
 
-export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/catalog.json";
+export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/main/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
   const request=new URL(url);

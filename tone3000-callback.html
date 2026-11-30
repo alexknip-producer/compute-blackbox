@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>COMPUTE · TONE3000</title>
+<p>Returning to COMPUTE…</p>
+<script>
+const params=new URLSearchParams(location.search);
+history.replaceState(null,"",location.pathname);
+if(window.opener) window.opener.postMessage({type:"compute-tone3000",params:params.toString()},location.origin);
+window.close();
+</script>

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=stutter-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=stutter-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=stutter-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=tone3000-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
+import {prepareCab} from "./cab-wav.js";
+import {selectTone} from "./tone3000.js";
+import {localModule} from "./nam.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -241,6 +244,7 @@ export function startEditor(session) {
     const groupInfo=selected.missing && !category ? "" : " · "+(category || "Effect")+" · Panel "+panelButton(selected.category || category);
     block.style.setProperty("--c",categoryColor(selected.category));
     const widgets=params.map((p,k)=>{
+      if (p.name==="Output Lvl") p={...p,name:"Output Level"};
       const cab=s.ids[i]===0x43414231;
       if (p.pitch || p.level || p.physical || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
@@ -293,6 +297,55 @@ export function startEditor(session) {
       };
       return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
+    const cab=s.ids[i]===0x43414231;
+    const nam=params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM "));
+    if(cab || nam) {
+      const slot=cab ? params.find(p=>p.name==="Cabinet").value : i;
+      const long=cab && !!params.find(p=>p.name==="Long").value;
+      const device=selectedDevice;
+      const sourceKey=(id,gen)=>"compute-tone-source/"+(cab?"ir/":"nam/")+id+"/"+gen;
+      const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
+      const attribution=previous && localStorage.getItem(sourceKey(previous.id,previous.generation));
+      if(attribution) {
+        const t=JSON.parse(attribution);
+        widgets.push(h("a",{href:t.url,target:"_blank",rel:"noopener noreferrer"},
+          ...(t.image?[h("img",{src:t.image,width:32,alt:""})]:[]),t.title+" · @"+t.creator+" · "+t.license+" · TONE3000"));
+      }
+      const browse=async()=>{
+        try {
+          const picked=await selectTone(cab?"ir":"nam",cab ?
+            "Replace IR slot "+slot+" · "+(long?"Long (8192 taps)":"Short (512 taps)")+" · shared across presets" :
+            "Install the capture and load it in NAM slot "+(i+1));
+          if(!picked) return;
+          const bytes=cab ? await prepareCab(picked.file,slot,long) : await localModule([picked.file]);
+          if(selectedDevice!==device || working || locked) throw Error("Pedal connection changed. Select the tone again.");
+          await transact(async link=>{
+            if((await editorState(link)).rev!==s.rev) throw Error("Preset changed. Select the tone again.");
+            let entry;
+            if(cab) {
+              await uploadImpulse(link,bytes);
+              entry=(await installedEffects(link,true,12)).find(e=>e.id===slot);
+            } else {
+              const {id}=checkModule(bytes,device.wet,device.split,device.extended);
+              await upload(link,bytes,i+1,s.parallel,true);
+              entry=(await installedEffects(link)).find(e=>e.id===id);
+              const current=await editorState(link);
+              if(current.active!==s.active || current.scene!==s.scene || current.parallel!==s.parallel ||
+                 (current.ids[i]!==id && current.ids[i]!==s.ids[i]))
+                throw Error("Installed in library. The selected slot changed.");
+              if(current.ids[i]!==id) await activateEffect(link,entry,i+1,s.parallel);
+            }
+            const t=picked.tone;
+            if(entry) localStorage.setItem(sourceKey(entry.id,entry.generation),JSON.stringify({
+              title:t.title,creator:t.user.username,license:t.license,url:t.url,image:t.images?.[0]}));
+            state=null;
+            return "Loaded "+picked.file.name+" · @"+t.user.username+" · Powered by TONE3000";
+          });
+        } catch(error) {status(error.message);}
+      };
+      widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
+        h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
+    }
     const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
@@ -500,15 +553,14 @@ export function startEditor(session) {
   $("library-add").onclick=()=>openAdd(state);
   $("add-apply").onclick=()=>{
     const slot=Number($("add-position").value), source=addSource(), s=addState;
-    const selection=$("add-module").value, file=$("add-file").files[0];
+    const selection=$("add-module").value, files=Array.from($("add-file").files);
     const remote=online.find(row=>row.file===selection), device=selectedDevice;
     $("add-dialog").close();
     transact(async link=>{
       let rev=s.rev;
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
-        if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
-        const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
+        const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
         const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
@@ -589,10 +641,9 @@ export function startEditor(session) {
     });
   };
   $("library-local").onclick=()=>{
-    const file=$("library-file").files[0];
-    if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
+    const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig);
       await upload(link,bytes,1,false,true);
     });
   };
