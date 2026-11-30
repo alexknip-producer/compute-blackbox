@@ -9,7 +9,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Delay | [DIGITAL DELAY v3 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
-| Glitch | [GLITSCHMASCHINE](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
+| Glitch | [GLITSCHMASCHINE v2](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |

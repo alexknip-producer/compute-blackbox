@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-live-02";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=glitch-v2";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -12,7 +12,11 @@ function h(tag,props,...children) {
   return node;
 }
 function options(select,rows,keep) {
-  select.replaceChildren(...rows.map(([label,value])=>new Option(label,String(value))));
+  select.replaceChildren(...rows.map(([label,value,category])=>{
+    const option=new Option(label,String(value));
+    if (category) option.dataset.category=category;
+    return option;
+  }));
   if (rows.some(([,v])=>String(v)===String(keep))) select.value=String(keep);
 }
 
@@ -44,7 +48,7 @@ export function startEditor(session) {
   }
   let focusSlot=0, dragSlot=null;
   const colors={DRV:"#ffc300",DRI:"#ffc300",CAB:"#cc8952",DLY:"#42ffff",MOD:"#7baaff",
-    REV:"#8cff00",AMP:"#ff6500",PIT:"#c563ff",CMP:"#5ab2ff"};
+    GLX:"var(--glitch)",REV:"#8cff00",AMP:"#ff6500",PIT:"#c563ff",CMP:"#5ab2ff"};
   function withLink(device,action,skipBusy=false) {
     return usePedal(async()=>{
       if (device!==selectedDevice) return;
@@ -207,7 +211,7 @@ export function startEditor(session) {
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
     paintChain(s,slots);
-    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id]),$("library-installed").value);
+    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id,e.category]),$("library-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
@@ -315,8 +319,8 @@ export function startEditor(session) {
     const local=source==="local";
     $("add-file").hidden=!local;
     $("add-module").hidden=local;
-    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · v"+e.version,e.id]) :
-      online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]);
+    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · v"+e.version,e.id,e.category]) :
+      online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]);
     options($("add-module"),rows,source==="installed" ? $("library-installed").value : $("library-online").value);
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
@@ -369,7 +373,7 @@ export function startEditor(session) {
     try {
       const list=await moduleCatalog();
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
-      options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]),0);
+      options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]),0);
       $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
       if ($("add-dialog").open && addSource()==="github") sourceOptions();
       status("");
