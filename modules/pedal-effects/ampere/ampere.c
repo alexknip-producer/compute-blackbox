@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ampere Distortion v4. Voltages below are excursions from DC bias.
 // Resistance in kOhm, current in mA; a BE capacitor companion is dt/C.
-#include "../dsp.h"
+#include "../input-rolloff.h"
 #define RCAP(nF) (1.e6f/(48000.f*(nF)))
 #define INPUT_VOLTS 1.f
 #define OUTPUT_COUNTS (8388608.f*.4f)
@@ -13,8 +13,9 @@ typedef struct {
     float branch_r,cap_share,upper_g,feed_g,source_r,feed_ratio;
     float load_ratio,tone_r,tone_g;
     unsigned config;
+    float roll_pole, rolled;
 } Ampere;
-_Static_assert(sizeof(Ampere)==68,"state size");
+_Static_assert(sizeof(Ampere)==76,"state size");
 
 // Emitter-degenerated common-emitter gain with separate cutoff and saturation
 // rails. Half the available swing stays linear before the collector knee.
@@ -50,8 +51,8 @@ INLINE void configure(Ampere *s,const uint8_t *p)
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Ampere *s=state;
-    unsigned key=1u+p[0]+(p[1]<<8)+(p[2]<<16);
-    if (key!=s->config) { configure(s,p); s->config=key; }
+    unsigned key=1u+p[0]+(p[1]<<8)+(p[2]<<16)+((unsigned)p[6]<<24);
+    if (key!=s->config) { configure(s,p); s->roll_pole=input_rolloff_pole(p[6]); s->config=key; }
     // Opposing headroom changes on the D2 feedback and T1 saturation branches.
     // Zero offset reproduces the v1 characteristic on both halves.
     float skew=((int)p[5]-50)*.013f;
@@ -59,6 +60,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     float volume=p[3]*.01f*OUTPUT_COUNTS, dry=p[4]*.01f;
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         float x=llfx_mono(pcm)*(INPUT_VOLTS/8388608.f);
+        x+=s->roll_pole*(s->rolled-x);
+        s->rolled=x;
         // R3 collector feedback appears at the base as R3/(1+|Av|).
         // Together with R4 and R5 this gives roughly 370k at C3.
         float base=x-s->c3;

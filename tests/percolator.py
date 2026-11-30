@@ -8,7 +8,7 @@ from latency_modules import module, call
 with tempfile.TemporaryDirectory() as work:
     process, State = module("web/modules/pedal-effects-v1/percolator.llfx",Path(work)/"model",True)
     def render(size=8, hz=110, amp=1200000, **changes):
-        settings=dict(drive=70,cut=0,bias=50,clip=0,tone=75,volume=60,dry=0)
+        settings=dict(drive=70,cut=0,bias=50,clip=0,tone=75,volume=60,dry=0,roll=0)
         settings.update(changes)
         knobs=(ct.c_uint8*16)(*settings.values())
         state=State()
@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as work:
     def rms(**settings):
         y=render(**settings)[0][4096:]
         return math.sqrt(sum(x*x for x in y)/len(y))
+    render(volume=0,dry=100,roll=100)
+    assert render(roll=75)[0]==render(size=16,roll=75)[0]
+    assert rms(hz=6000,amp=1000,roll=100)<.25*rms(hz=6000,amp=1000,roll=0)
     assert rms(cut=100,hz=40,amp=10000)<.2*rms(hz=40,amp=10000)
     assert rms(tone=100,hz=6000)>3*rms(tone=0,hz=6000)
     assert rms(clip=3,amp=1000000)<7*rms(clip=3,amp=100000)
