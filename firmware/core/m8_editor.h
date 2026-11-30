@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
 enum { ED_PARAM=1, ED_ENABLE, ED_SWAP, ED_REMOVE, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -14,7 +14,7 @@ static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 static uint32_t editor_revision(void)
 {
     llp_capture(&llp_edit);
-    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing};
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm};
     uint32_t hash=editor_hash(2166136261u,stamp,sizeof stamp);
     for (unsigned i=0; i<FX_SLOTS; ++i)
         if (fx_live.slot[i]) hash=editor_hash(hash,&fx_live.slot[i]->crc,4);
@@ -35,6 +35,8 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     if (op==ED_LOAD && n==1 && a<LLP_SLOTS) return llp_apply(a);
     if ((op==ED_SAVE || op==ED_CREATE) && n==1 && a<LLP_SLOTS)
         return llp_save(a,op==ED_CREATE);
+    if (op==ED_MIDI_BPM && n==1) return llp_set_midi_bpm(a);
+    if (op==ED_BPM && n==1) return llp_set_bpm(a);
     if (op==ED_ROUTE && n==1) return chain_route(a);
     if (op==ED_LATENCY && n==2 && a<6) return set_latency(latency_modes[a],v[1]);
     if (op==ED_GATE && n==4 && a<=1 && v[1]<GATE_THRESHOLDS && v[2]<GATE_CHOICES && v[3]<GATE_CHOICES) {
@@ -91,7 +93,10 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         memcpy(out+34,&llp_missing,2);
         preset_name(&llp_edit,(char *)out+36);
         for (unsigned i=0; i<FX_SLOTS; ++i) memcpy(out+53+i*4,&llp_edit.slot[i].id,4);
-        *size=53+4*FX_SLOTS;
+        out[117]=preset_bpm;
+        out[118]=midi_bpm_on;
+        out[119]=master_bpm;
+        *size=120;
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;

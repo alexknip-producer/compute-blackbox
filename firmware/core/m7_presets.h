@@ -4,6 +4,49 @@ static LlpPreset llp_edit __attribute__((section(".fx_states")));
 static int llp_active = -1;
 static unsigned llp_missing, llp_learning, llp_learn_slot, llp_learn_control;
 
+static unsigned preset_bpm=LLFX_DEFAULT_BPM, midi_bpm_on;
+static struct {
+    uint32_t start, last;
+    unsigned active, intervals, bpm;
+} tempo_clock;
+
+static void tempo_update(void)
+{
+    unsigned bpm=midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm;
+    if (master_bpm==bpm) return;
+    fm1_irq_off();
+    master_bpm=bpm;
+    fx_graph_tempo(&fx_live);
+    fm1_irq_on();
+    panel_dirty=1;
+}
+
+// Use USB receipt timestamps even if the foreground drains a batch later.
+static void tempo_clock_idle(uint32_t ms)
+{
+    if (tempo_clock.active && ms-tempo_clock.last>=250) {
+        memset(&tempo_clock,0,sizeof tempo_clock);
+        tempo_update();
+    }
+}
+
+static void tempo_clock_tick(uint32_t ms)
+{
+    tempo_clock_idle(ms);
+    if (!tempo_clock.active) {
+        tempo_clock.active=1;
+        tempo_clock.start=ms;
+    } else if (++tempo_clock.intervals==24) {
+        unsigned elapsed=ms-tempo_clock.start;
+        unsigned bpm=elapsed ? (60000u+elapsed/2)/elapsed : 0;
+        tempo_clock.bpm=bpm>=LLFX_MIN_BPM && bpm<=LLFX_MAX_BPM ? bpm : 0;
+        tempo_clock.start=ms;
+        tempo_clock.intervals=0;
+        tempo_update();
+    }
+    tempo_clock.last=ms;
+}
+
 static void llp_capture(LlpPreset *p)
 {
     p->parallel=fx_live.parallel;
@@ -13,8 +56,8 @@ static void llp_capture(LlpPreset *p)
     p->threshold=gate.threshold;
     p->attack=gate.attack;
     p->release=gate.release;
-    p->send_gated=send_gated;
-    p->reamp=reamp;
+    p->usb_flags=send_gated | (reamp<<1) | (midi_bpm_on<<2);
+    p->bpm=preset_bpm;
     unsigned mask=p->enabled[p->scene] & llp_missing;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=fx_live.slot[i];
@@ -126,14 +169,34 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
     return FX_OK;
 }
 
+static unsigned llp_set_bpm(unsigned bpm)
+{
+    if (bpm<LLFX_MIN_BPM || bpm>LLFX_MAX_BPM) return FX_BOUNDS;
+    preset_bpm=bpm;
+    tempo_update();
+    return FX_OK;
+}
+
+static unsigned llp_set_midi_bpm(unsigned on)
+{
+    if (on>1) return FX_BOUNDS;
+    midi_bpm_on=on;
+    tempo_update();
+    return FX_OK;
+}
+
 static void llp_settings(const LlpPreset *p)
 {
     gate.enabled=p->gate_on;
     gate.threshold=p->threshold;
     gate.attack=p->attack;
     gate.release=p->release;
-    send_gated=p->send_gated;
-    reamp=p->reamp;
+    // Earlier LLP1 records use the last byte for the boolean reamp flag.
+    send_gated=p->usb_flags&1;
+    reamp=p->bpm<=1 ? p->bpm : (p->usb_flags>>1)&1;
+    midi_bpm_on=p->bpm>1 && (p->usb_flags&4);
+    preset_bpm=p->bpm<=1 ? LLFX_DEFAULT_BPM : p->bpm;
+    master_bpm=midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm;
     fixed_mode=latency_modes[p->latency];
     dsp_limit=p->limit;
 }
@@ -202,6 +265,8 @@ static unsigned llp_apply(unsigned slot)
         }
     }
     if (rc) { store_resume_audio(old_mode); return rc; }
+    fx_foot(LLFX_FOOT_UP,0);
+    fx_foot(LLFX_FOOT_DOWN,0);
     llp_active=slot;
     llp_edit=p;
     llp_missing=missing;
@@ -233,6 +298,9 @@ static unsigned llp_scene(unsigned scene)
 
 static int llp_boot(void)
 {
+    master_bpm=preset_bpm=LLFX_DEFAULT_BPM;
+    midi_bpm_on=0;
+    memset(&tempo_clock,0,sizeof tempo_clock);
     llp_edit=(LlpPreset){.scene_cc=80};
     llp_active=-1;
     llp_quiet_frames=-1;

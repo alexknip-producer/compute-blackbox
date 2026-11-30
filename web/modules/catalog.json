@@ -19,6 +19,15 @@
     },
     {
       "id": 1145326681,
+      "version": 3,
+      "name": "DIGITAL DELAY",
+      "category": "Delay",
+      "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
+      "sha256": "5ac1b47d902c864f5d67547edc93f490016d9b09ba5e8bd46ea2466563e19820",
+      "variant": "CPU1 wet · tempo sync"
+    },
+    {
+      "id": 1145326681,
       "version": 2,
       "name": "DIGITAL DELAY",
       "category": "Delay",

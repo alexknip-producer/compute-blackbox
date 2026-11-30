@@ -36,7 +36,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
-        reply[n++] = COMPUTE_M7 ? 7 : 1; // wet, split head/tail with IR library, packed controls
+        reply[n++] = COMPUTE_M7 ? 15 : 1; // wet, split head/tail with IR library, packed controls, host controls
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
 #endif

@@ -142,11 +142,16 @@ wet-test: wet-delay kentaur mistress ritmik-amp
 	python3 tests/wet_module.py
 
 .PHONY: m8 m8-test m7-test
-m8: wet-delay
+m8: wet-delay tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-direct-01
+	python3 tests/package.py build/m8-tempo-01
 
-m8-test: m7-test
+.PHONY: tempo-delay
+tempo-delay:
+	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
+
+m8-test: m7-test tempo-delay
+	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx
 	node tests/editor.mjs
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1

@@ -27,7 +27,7 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16;
     uint8_t *state;
-    uint8_t value[FX_CONTROL_BYTES];
+    uint8_t value[LLFX_PROCESS_BYTES];
 #else
     uint8_t value[FX_LEGACY_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
@@ -38,6 +38,31 @@ typedef struct {
     unsigned enabled, parallel;
 } FxSetup;
 static FxSetup fx_live;
+#if COMPUTE_M7
+static unsigned master_bpm=LLFX_DEFAULT_BPM;
+static void fx_graph_tempo(const FxSetup *g)
+{
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (g->slot[i]) g->slot[i]->value[LLFX_BPM]=master_bpm;
+}
+
+// Called in foreground. Worker mailboxes own their submitted snapshots.
+static void fx_foot(unsigned foot, int pressed)
+{
+    unsigned mask=1u<<foot;
+    fm1_irq_off();
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if (!inst || inst->image[33]!=2) continue;
+        if (!pressed) inst->value[LLFX_FOOT_HELD]&=~mask;
+        else if (fx_live.enabled & (1u<<i)) {
+            inst->value[LLFX_FOOT_HELD]|=mask;
+            ++inst->value[LLFX_FOOT_PRESSES+foot];
+        }
+    }
+    fm1_irq_on();
+}
+#endif
 #if COMPUTE_ADAPTIVE
 static uint8_t fx_state_pool[FX_STATE] __attribute__((aligned(16), section(".fx_pool")));
 static FxInstance fx_instances[FX_BANKS] __attribute__((section(".fx_states")));
@@ -168,7 +193,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && p[33]==2)) || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -481,6 +506,9 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->state = state;
 #endif
     fresh->image = image;
+#if COMPUTE_M7
+    fresh->value[LLFX_BPM]=master_bpm;
+#endif
 #if COMPUTE_M7
     if (image[35]==2) {
 #ifdef FX_BIND_HEAD

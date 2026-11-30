@@ -29,6 +29,8 @@ static const volatile char product[32] __attribute__((used, aligned(4))) =
 #define FELUCCA_ID_PTR ((const char *)product + 11)
 #include "fm1_timer.h"
 #include "fm1_flash.h"
+static volatile uint32_t usb_ms;
+#define MIDI_RX_MS usb_ms
 #include "usb.c"
 #include "ota.c"
 #if COMPUTE_M5
@@ -36,7 +38,6 @@ static const volatile char product[32] __attribute__((used, aligned(4))) =
 #endif
 
 static int flash_ok;
-static volatile uint32_t usb_ms;
 
 #if COMPUTE_TRACE || COMPUTE_M3
 static volatile uint32_t usb_irq_count, usb_irq_max;
@@ -200,12 +201,19 @@ static void update_service(void)
 #if COMPUTE_M7
     uint32_t end=mi_w;
     while (mi_r!=end) {
-        unsigned pkt=midi_in_q[mi_r%MQ];
+        unsigned at=mi_r%MQ, pkt=midi_in_q[at];
+        uint32_t received=midi_in_ms[at];
         RING_PUBLISH();
         ++mi_r;
-        llp_midi(pkt);
+        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received);
+        else llp_midi(pkt);
+    }
+    if (midi_in_overflow) {
+        memset(&tempo_clock,0,sizeof tempo_clock);
+        tempo_update();
     }
     midi_in_overflow=0;
+    tempo_clock_idle(usb_ms);
 #else
     mi_r = mi_w;
 #endif

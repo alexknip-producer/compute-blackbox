@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
 
-The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-direct-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-direct-01/)
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-tempo-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-tempo-01/)
 
 1. Double-tap HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. In PRESETS mode, the footswitches cycle through saved presets and skip empty slots. Tap HOME to enter SCENES. The HOME light stays on, the footswitches cycle through the four scenes, and turning PARA on the live screen selects a preset. Tap HOME again to return to PRESETS. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
@@ -21,6 +21,14 @@ The experimental panel build is available with its manifest. From the repository
 Hold HOME for Settings. Hold FX on the main performance screen for Smart Gate. **Settings → Default Page** opens the selected Chain or Live screen and saves it for startup. Chain is the default. Hold both footswitches together for the tuner. In **Settings → Startup Logo**, push PARA, turn to ON or OFF and push to save. The pedal reads this global setting on startup. An erased preference enables the animation. The setting occupies its own sector at 0x9A000, immediately beyond the LLP bank.
 
 Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. A change to synchronous effects smooths the processed signal over 32 samples. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
+
+## Master BPM and MIDI clock
+
+**Presets → Master BPM** edits the shared tempo from 30 to 250 BPM (default 120). Turn PARA for 1 BPM or hold MOD for steps of 10. **MIDI BPM** is a separate per-preset ON/OFF setting, initially OFF. Both settings are available in the web editor. Save the preset to store them. All four scenes use the same settings.
+
+With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
+
+A short footswitch press changes preset or live scene on release. Holding a single switch for 500 ms passes a hold and release to enabled LLFX with host controls. The two-switch hold still opens the tuner.
 
 ## MIDI
 
@@ -37,7 +45,9 @@ The portable LLP1 file is 448 bytes, little-endian. It starts with ASCII LLP1 an
 | 8 × 4 bytes | MIDI mapping (used, CC, zero-based slot, parameter code: 0–7 for fields 0–7, 8 for bypass, 9–128 for fields 8–127) |
 | 16 × 24 bytes | Instance (32-bit LLFX ID, 16 bytes of control values, one-byte parameter count, one preset-name character, two format bytes). ID zero is an empty slot. |
 | 4 × 2 bytes | Scene enable masks in A/B/C/D order |
-| 12 bytes | Last scene (0–3), parallel flag, latency index (MINIMAL then FIXED 8/16/32/64/128), DSP limit, Gate enabled/threshold/attack/release, MIDI channel (0–15), scene CC, USB send gated, reamp |
+| 12 bytes | Last scene (0–3), parallel flag, latency index (MINIMAL then FIXED 8/16/32/64/128), DSP limit, Gate enabled/threshold/attack/release, MIDI channel (0–15), scene CC, USB flags, manual BPM |
+
+USB flags use bits 0–2 for gated send, reamp and MIDI BPM. Older LLP1 records have a 0 or 1 in the BPM byte for reamp. They recall at 120 BPM with MIDI BPM off.
 
 An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
 

@@ -44,6 +44,7 @@ for (const file of await readdir(sources,{recursive:true})) {
 for (const row of rows) {
   const bytes=await downloadModule(row);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (bytes[33]===2) assert.throws(()=>checkModule(bytes,true,true,true,false),/profile/);
   if (bytes[35]) assert.throws(()=>checkModule(bytes,false),/profile/);
   bytes[40]^=1;
   assert.throws(()=>checkModule(bytes),/CRC/);

@@ -8,6 +8,21 @@ The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, Chu
 
 LLFX 1.4 supports named choices and packs variable-width parameters into the existing 16-byte snapshot. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)
 
+## Preset tempo and footswitch input
+
+Set `"host_controls": true` in the LLFX manifest. The builder emits stereo port profile 2 at header byte 33 and defines `LLFX_HOST_CONTROLS=1`. Capability bit 3 in the pedal's slot-count reply advertises this profile. The process signature and the first 16 parameter bytes are shared with port profile 1. Profile 2 works on CPU0, parallel branches, asynchronous wet jobs and SPL1 head/tail jobs.
+
+| Parameter byte | Meaning |
+|---|---|
+| 16 | Wet discontinuity reset, reserved for synchronous modules |
+| 17 | Effective master tempo, 30–250 whole BPM. Read with `llfx_master_bpm(p)`. |
+| 18 | Held footswitches. Bit 0 is UP, bit 1 is DOWN. Read with `llfx_foot_held(p, foot)`. |
+| 19, 20 | Per-instance UP and DOWN press counters modulo 256. Read with `llfx_foot_presses(p, foot)`. |
+
+A single footswitch held for 500 ms sends a press to each enabled profile-2 instance. Release clears its held bit. Short taps navigate on release. Holding both switches reserves the tuner gesture and releases any hold that already reached an instance. To detect short-lived holds between worker calls, keep the preceding counter in instance state and subtract in unsigned 8-bit arithmetic. Use the held bit for momentary controls. The messages carry no sample timestamps or beat phase. A wet tail retains its captured tempo and receives a released footswitch state. A submitted worker job owns its snapshot until completion.
+
+Digital Delay v3 demonstrates the profile. Build it with `make tempo-delay`. The first four controls retain their layout. SYNC selects free milliseconds (default), a quarter, eighth, dotted eighth or eighth-note triplet. Delay time follows the effective tempo when SYNC selects a division.
+
 ## Split modules and shared impulse responses
 
 ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/pedal-effects/cab/README.md)

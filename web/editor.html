@@ -8,7 +8,7 @@
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=m8-slots-01">
+<link rel="stylesheet" href="editor.css?v=m8-tempo-01">
 </head>
 <body><main class="wrap">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
@@ -41,6 +41,8 @@
         <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
         <button id="live-import">Write to selected slot</button>
       </details>
+      <label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
+      <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
       </details>
       </aside>
@@ -120,4 +122,4 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="editor-page.js?v=m8-slots-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m8-tempo-01"></script></body></html>

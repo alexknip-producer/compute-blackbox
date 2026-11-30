@@ -115,7 +115,7 @@ static void test_full_bank(const uint8_t *bytes)
     unsigned before_open=opens, before_write=mutations;
     request[0]=ED_STATE;
     request[5]=0;
-    assert(!editor_exchange(request,7,reply,&n) && n==117 && !strcmp((char*)reply+36,"Recalled"));
+    assert(!editor_exchange(request,7,reply,&n) && n==120 && reply[117]==preset_bpm && reply[119]==master_bpm && !strcmp((char*)reply+36,"Recalled"));
     assert(before_open==opens && before_write==mutations);
     puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
     puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
@@ -175,6 +175,21 @@ static int test_presets(unsigned k)
     fx_put(a->image,a->value,0,17);
     fx_put(b->image,b->value,0,67);
     fx_put(delay->image,delay->value,0,777);
+    // Manual tempo belongs to the preset even while Clock supplies live BPM.
+    assert(master_bpm==120 && !midi_bpm_on);
+    uint8_t bpm=97, on=1;
+    assert(!editor_action(ED_BPM,&bpm,1) && !editor_action(ED_MIDI_BPM,&on,1));
+    assert(llp_set_bpm(29)==FX_BOUNDS && llp_set_bpm(251)==FX_BOUNDS);
+    uint32_t beat_start=UINT32_MAX-250;
+    for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24);
+    assert(master_bpm==120 && llfx_master_bpm(delay->value)==120 && preset_bpm==97);
+    LlpPreset clocked=llp_edit;
+    llp_capture(&clocked);
+    assert(clocked.bpm==97 && (clocked.usb_flags&4) && llp_valid(&clocked));
+    assert(!llp_set_midi_bpm(0) && master_bpm==97);
+    assert(!llp_set_midi_bpm(1) && master_bpm==120);
+    tempo_clock_idle(beat_start+750);
+    assert(master_bpm==97 && llfx_master_bpm(delay->value)==97);
     gate.threshold=4; gate.enabled=1;
     assert(!set_latency(DMA48_16,77));
     page=PLAY; service=PRESET_SERVICE; panel_push();
@@ -207,6 +222,10 @@ static int test_presets(unsigned k)
     }
     assert(opens==opened && closes==closed && foreground_waits==waited && mutations==written);
     assert(active_mode==DMA48_16 && fixed_mode==DMA48_16);
+    llp_field=LLP_BPM; llp_editing=0; llp_panel_push();
+    llp_panel_turn(1,1); llp_panel_push();
+    assert(master_bpm==107 && delay->value[LLFX_BPM]==107);
+    assert(!llp_set_midi_bpm(0));
     assert(!llp_save(1,0) && llp_bank.selected==1 && llp_bank.used==3);
     llp_field=LLP_COPY_SCENE;
     llp_panel_push();
@@ -215,7 +234,7 @@ static int test_presets(unsigned k)
     assert(llp_edit.scene==0 && llp_edit.enabled[1]==llp_edit.enabled[0]);
     assert(!fx_toggle(1) && !llp_save(1,0));
     llp_midi(0x0000c20c);
-    assert(llp_active==0 && fx_live.enabled==7);
+    assert(llp_active==0 && fx_live.enabled==7 && preset_bpm==97 && midi_bpm_on);
     assert(!llp_scene(1));
     online=0;
     assert(llp_scene(2)==FX_MODE);
@@ -232,6 +251,7 @@ static int test_presets(unsigned k)
     memset(&llp_edit,0,sizeof llp_edit);
     llp_active=-1; llp_missing=0; gate=(SmartGate){0};
     assert(llp_boot() && llp_active==0 && llp_edit.scene==3);
+    assert(master_bpm==97 && midi_bpm_on);
     assert(fixed_mode==DMA48_16 && dsp_limit==77 && gate.enabled && gate.threshold==4);
     assert(fx_live.slot[0] && fx_live.slot[1] && !fx_live.slot[2] && llp_missing==4);
     assert(fx_get(fx_live.slot[0],0)==17 && llp_edit.midi[0].cc==55);

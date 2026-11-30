@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_FIELDS };
-static const char *const llp_labels[]={"Load preset","Scene","Save preset","New from chain","Copy to","MIDI channel","Scene CC","Copy scene to","Name preset"};
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_BPM, LLP_MIDI_BPM, LLP_FIELDS };
+static const char *const llp_labels[]={"Load preset","Scene","Save preset","New from chain","Copy to","MIDI channel","Scene CC","Copy scene to","Name preset","Master BPM","MIDI BPM"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
 static char name_draft[FX_SLOTS+1];
@@ -23,6 +23,12 @@ static void llp_panel_turn(int step, int shifted)
         unsigned n=sizeof letters;
         i=(i+n+step*(shifted ? 10 : 1))%n;
         name_draft[name_at]=letters[i];
+        return;
+    }
+    if (llp_editing && llp_field==LLP_MIDI_BPM) {llp_value^=1; return;}
+    if (llp_editing && llp_field==LLP_BPM) {
+        int value=(int)llp_value+step*(shifted?10:1);
+        llp_value=value<LLFX_MIN_BPM ? LLFX_MIN_BPM : value>LLFX_MAX_BPM ? LLFX_MAX_BPM : value;
         return;
     }
     if (!llp_editing) llp_field=wrapped(llp_field,step,LLP_FIELDS);
@@ -63,13 +69,15 @@ static void llp_panel_push(void)
         llp_editing=1;
         llp_message=0;
         llp_value=(llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
-                  llp_field==LLP_CC ? llp_edit.scene_cc : llp_active<0 ? 0 : (unsigned)llp_active;
+                  llp_field==LLP_MIDI_BPM ? midi_bpm_on : llp_field==LLP_BPM ? preset_bpm : llp_field==LLP_CC ? llp_edit.scene_cc : llp_active<0 ? 0 : (unsigned)llp_active;
         return;
     } else {
         llp_editing=0;
         if (llp_field==LLP_LOAD) rc=llp_apply(llp_value);
         if (llp_field==LLP_COPY) rc=llp_active<0 ? FX_ORDER : llp_save(llp_value,0);
         if (llp_field==LLP_SCENE) rc=llp_scene(llp_value);
+        if (llp_field==LLP_MIDI_BPM) rc=llp_set_midi_bpm(llp_value);
+        if (llp_field==LLP_BPM) rc=llp_set_bpm(llp_value);
         if (llp_field==LLP_CHANNEL) llp_edit.channel=llp_value;
         if (llp_field==LLP_CC) {
             for (unsigned i=0;i<8;++i)
@@ -160,7 +168,7 @@ static void llp_panel_draw(void)
             memcpy(end,name_draft,name_at); end[name_at]=0;
         } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) { text[0]='A'+llp_value; text[1]=0; }
         else {
-            end=number(text,llp_value+(llp_field!=LLP_CC));
+            end=number(text,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
             if (llp_field==LLP_LOAD || llp_field==LLP_COPY)
                 {
                     *end++=' ';
@@ -172,7 +180,7 @@ static void llp_panel_draw(void)
                     else memcpy(end,"free",5);
                 }
         }
-        value=text;
+        value=llp_field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : text;
     }
     panel_line(96,value);
     panel_line(196,llp_editing && llp_field==LLP_NAME ? "# ends name" : "Feet: scene A-D");

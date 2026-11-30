@@ -86,6 +86,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     }
 #endif
     float target = (p[0] + 256u*p[1]) * 24.f;
+#if LLFX_HOST_CONTROLS
+    // The ring runs at 24 kHz. Compute once per wet block.
+    unsigned sync=p[8]&7;
+    if (sync) {
+        float quarter=1440000.f/llfx_master_bpm(p);
+        target=sync==1 ? quarter : sync==2 ? quarter*.5f : sync==3 ? quarter*.75f : quarter*(1.f/3.f);
+    }
+#endif
     float feedback = p[2]*.0095f, mix = p[4]*(8388608.f*.01f);
     if (!s->length || s->tone != p[6]) tone_filter(s, p[6]);
     if (!s->length) s->length = target;

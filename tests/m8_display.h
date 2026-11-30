@@ -177,9 +177,35 @@ static void test_direct_access(void)
     puts("PASS direct FX add, bound/bypassed access, duplicate cycling, replace/remove, preserved library and default Chain/Live recall");
 }
 
+static void test_foot_holds(void)
+{
+    unsigned preset=llp_active, scene=llp_edit.scene;
+    FxSetup saved=fx_live;
+    uint8_t image[64]={[33]=2};
+    FxInstance listener={.image=image}, bypassed={.image=image};
+    fx_live=(FxSetup){.slot={&listener,&bypassed},.enabled=1};
+    panel_home();
+    for (unsigned i=0;i<2;++i) {
+        unsigned key=i ? FOOT_DOWN : FOOT_UP, start=1000*i;
+        live_mode=i;
+        keys_at(key,start); keys_at(key,start+490);
+        assert(!llfx_foot_held(listener.value,i) && !llfx_foot_presses(listener.value,i));
+        keys_at(key,start+510); keys_at(key,start+580);
+        assert(llfx_foot_held(listener.value,i) && llfx_foot_presses(listener.value,i)==1);
+        assert(!llfx_foot_held(bypassed.value,i));
+        keys_at(0,start+620);
+        assert(!llfx_foot_held(listener.value,i) && llp_active==(int)preset && llp_edit.scene==scene);
+    }
+    keys_at(FOOT_UP,2100); keys_at(FEET,2200); keys_at(FOOT_DOWN,2300); keys_at(0,2400);
+    assert(llfx_foot_presses(listener.value,0)==1 && llfx_foot_presses(listener.value,1)==1);
+    assert(llp_active==(int)preset && llp_edit.scene==scene);
+    fx_live=saved; live_mode=0;
+}
+
 static void test_display(void)
 {
     panel_home();
+    test_foot_holds();
     unsigned preset=llp_active, current_scene=llp_edit.scene;
     keys_at(KEY_HOME,0); keys_at(0,60); keys_at(0,340);
     assert(live_mode && page==PLAY); panel_lights(340); assert(!(leds_byte&1));

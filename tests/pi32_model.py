@@ -64,10 +64,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         bit_if = re.fullmatch(r'if \(\((r\d+) & (r\d+|0x[0-9a-f]+)\) != 0\) \{', ins)
         if bit_if:
             return f'if ({bit_if[1]} & {bit_if[2]}) {{'
-        test = re.fullmatch(rf'if \(\(({arg}) & ({arg})\) != 0\) goto -?\d+ <.* : ([a-f0-9]+) >', ins)
+        test = re.fullmatch(rf'if \(\(({arg}) & ({arg})\) (==|!=) 0\) goto -?\d+ <.* : ([a-f0-9]+) >', ins)
         if test:
-            a, mask, target = test.groups()
-            return f'if ({a} & {mask}) goto pc_{target};'
+            a, mask, op, target = test.groups()
+            return f'if (({a} & {mask}) {op} 0) goto pc_{target};'
         store_pair = re.fullmatch(r'd(\[.+\]) = (r\d+)_(r\d+)', ins)
         if store_pair:
             addr, hi, lo = store_pair.groups()
@@ -120,7 +120,9 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
         ins = ins.split(' <module')[0].replace(' (u)', '').replace(' (s)', '')
-        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins).groups()
+        assignment = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins)
+        if not assignment: raise ValueError(ins)
+        lhs, op, rhs = assignment.groups()
         conv = re.fullmatch(r'(utof|itof|ftoi|ftou)\((r\d+)\)(?: \(trunc\))?',rhs)
         if conv:
             kind, a = conv.groups()

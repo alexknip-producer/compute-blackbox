@@ -7,6 +7,17 @@ typedef void LlfxProcess(void *state, const uint8_t *parameters,
                          int32_t *stereo, unsigned frames);
 LlfxProcess llfx_process;
 
+// Port profile 2 (module manifest: "host_controls": true).
+// The first 16 bytes remain parameter values. Byte 16 is the wet reset.
+enum { LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,
+       LLFX_PROCESS_BYTES=21, LLFX_FOOT_UP=0, LLFX_FOOT_DOWN=1,
+       LLFX_MIN_BPM=30, LLFX_MAX_BPM=250, LLFX_DEFAULT_BPM=120 };
+static inline unsigned llfx_master_bpm(const uint8_t *p) { return p[LLFX_BPM]; }
+static inline unsigned llfx_foot_held(const uint8_t *p,unsigned foot)
+{ return (p[LLFX_FOOT_HELD]>>foot)&1u; }
+static inline uint8_t llfx_foot_presses(const uint8_t *p,unsigned foot)
+{ return p[LLFX_FOOT_PRESSES+foot]; }
+
 // ABI 1.4 fields are unsigned absolute values, least-significant bit first.
 static inline unsigned llfx_bits(const uint8_t *values, unsigned bit, unsigned width)
 {

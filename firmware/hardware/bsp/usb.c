@@ -172,10 +172,19 @@ static uint8_t tx_mid;                                  /* 0 between messages, 2
 
 /* MIDI rings: 4-byte USB-MIDI event packets */
 #define MQ 64u
-static uint32_t midi_in_q[MQ], midi_out_q[MQ];
-static uint32_t midi_in_ms[MQ];
+/* RX slots are fully written before mi_w publishes them. */
+#if COMPUTE_M7
+#define MIDI_RX_STORAGE __attribute__((section(".noinit")))
+#else
+#define MIDI_RX_STORAGE
+#endif
+static uint32_t midi_in_q[MQ] MIDI_RX_STORAGE, midi_out_q[MQ];
+static uint32_t midi_in_ms[MQ] MIDI_RX_STORAGE;
 static uint8_t midi_in_source[MQ];                    /* 1 USB, 2 TRS */
-static volatile uint32_t fm1_ms;                    /* also declared by core.h; parser-only host tests */
+#ifndef MIDI_RX_MS
+static volatile uint32_t fm1_ms;
+#define MIDI_RX_MS fm1_ms
+#endif
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
 static volatile uint8_t midi_usb_lost;                  /* consume in the app: release USB input owners */
 static uint32_t usb_retry_ms;
@@ -192,7 +201,7 @@ static int midi_enqueue(uint32_t pkt, uint32_t source)
         return 0;
     }
     midi_in_q[at] = pkt;
-    midi_in_ms[at] = fm1_ms;
+    midi_in_ms[at] = MIDI_RX_MS;
     midi_in_source[at] = (uint8_t)source;
     RING_PUBLISH();
     mi_w++;

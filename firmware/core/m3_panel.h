@@ -391,7 +391,9 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
-    static unsigned held, push_pending;
+    static unsigned held, push_pending, single_foot, foot_held;
+    static uint32_t foot_at;
+    enum { FOOT_HOLD_TICKS=500000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static unsigned pending_tap, second_tap;
     if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=270000u*FM1_TICKS_PER_US) {
@@ -404,6 +406,13 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (keys != previous) { previous = keys; return 0; }
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
+#if COMPUTE_M7
+    // A chord takes ownership until both contacts are released.
+    if ((keys & FEET)==FEET || (keys & ROM_KEYS)==ROM_KEYS || rom_chord) {
+        if (foot_held) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,0);
+        single_foot=foot_held=0;
+    }
+#endif
     if ((keys & ROM_KEYS) == ROM_KEYS) {
 #if COMPUTE_M7
         pending_tap=second_tap=0;
@@ -428,6 +437,21 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         up &= ~FEET;
     }
 #if COMPUTE_M7
+    unsigned released=up & FEET;
+    up &= ~FEET;
+    if (single_foot) {
+        unsigned foot=single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN;
+        if (!foot_held && ticks-foot_at>=FOOT_HOLD_TICKS) {
+            if (page!=TUNER) fx_foot(foot,1);
+            foot_held=1;
+        }
+        if (released & single_foot) {
+            if (foot_held) fx_foot(foot,0);
+            else up |= single_foot;
+            single_foot=foot_held=0;
+        }
+    }
+    if (!foot_chord && (down & FEET)) {single_foot=down & FEET; foot_at=ticks;}
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }

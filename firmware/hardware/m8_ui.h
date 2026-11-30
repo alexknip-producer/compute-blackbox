@@ -310,8 +310,8 @@ static void presets_view(void)
                 *end=0;
             } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) {
                 memcpy(buf,"Scene A",8); buf[6]+=llp_value;
-            } else number(buf,llp_value+(llp_field!=LLP_CC));
-            text=buf;
+            } else number(buf,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
+            text=llp_field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : buf;
         }
         line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }

@@ -27,7 +27,7 @@ typedef struct {
     unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
     unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
     unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
-    uint8_t params[FX_CONTROL_BYTES];
+    uint8_t params[LLFX_PROCESS_BYTES];
     LlfxTailJob job;
     volatile unsigned done, elapsed, finished;
 } SplitLane;

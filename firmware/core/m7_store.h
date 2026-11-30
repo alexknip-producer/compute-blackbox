@@ -13,7 +13,7 @@ typedef struct {
     uint16_t enabled[LLP_SCENES];
     uint8_t scene, parallel, latency, limit;
     uint8_t gate_on, threshold, attack, release;
-    uint8_t channel, scene_cc, send_gated, reamp;
+    uint8_t channel, scene_cc, usb_flags, bpm;
 } LlpPreset;
 typedef struct {
     uint32_t magic, generation, used, selected;
@@ -84,7 +84,7 @@ static int llp_valid(const LlpPreset *p)
     if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
         p->release >= GATE_CHOICES || p->channel >= 16 || p->scene_cc > 127 ||
-        p->send_gated > 1 || p->reamp > 1) return 0;
+        (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || p->usb_flags>7)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
         if (!m->used) continue;
