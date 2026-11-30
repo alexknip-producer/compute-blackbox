@@ -36,8 +36,11 @@ function saveFile(bytes,filename) {
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+function needsUpdate(row,item) {
+  return item && (item.version<row.version || (item.damaged && item.version===row.version));
+}
 function availableUpdates(catalog, installed) {
-  return catalog.filter(row=>installed.some(item=>item.id===row.id && item.version<row.version));
+  return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
@@ -46,7 +49,9 @@ async function installOnline(link,row,device) {
 }
 export async function updateInstalled(link,catalog,device,status) {
   // Read under the MIDI lock: another editor may have updated the library since polling.
-  const updates=availableUpdates(catalog,await installedEffects(link));
+  const installed=await installedEffects(link);
+  if (!installed.length) return "No modules installed on the pedal.";
+  const updates=availableUpdates(catalog,installed);
   for (const [i,row] of updates.entries()) {
     status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
@@ -73,7 +78,7 @@ export function startEditor(session) {
     }
   }
   const status=msg=>{$("library-status").textContent=msg;};
-  let packageControls=[];
+  let packageControls=[], refreshing=false;
   function controls() {
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
@@ -90,12 +95,13 @@ export function startEditor(session) {
       box.checked=!!saved;
       box.indeterminate=!state;
       box.disabled=!ready;
-      updateButton.hidden=!saved || (!saved.damaged && saved.version>=row.version);
+      updateButton.hidden=!needsUpdate(row,saved);
       updateButton.textContent=saved?.damaged ? "Repair" : "Update";
       updateButton.disabled=!ready;
     }
     const count=availableUpdates(online,installed).length;
-    $("library-update-all").disabled=!ready || !count;
+    $("library-refresh").disabled=refreshing || working;
+    $("library-update-all").disabled=!selectedDevice || locked || working || refreshing;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
     $("library-local").disabled=!ready;
     $("ir-controls").hidden=!selectedDevice?.split;
@@ -351,7 +357,13 @@ export function startEditor(session) {
     pending=pending.then(()=>withLink(device,async link=>{
       try {
         const message=await action(link);
-        await sync(link,device);
+        try { await sync(link,device); }
+        catch (error) {
+          if (typeof message!=="string") throw error;
+          state=null;
+          status(message+" Editor sync: "+error.message);
+          return;
+        }
         status(typeof message==="string" ? message : "Applied");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
@@ -521,7 +533,8 @@ export function startEditor(session) {
     return element;
   }
   async function refresh() {
-    $("library-refresh").disabled=true;
+    refreshing=true;
+    controls();
     try {
       const list=await moduleCatalog();
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
@@ -529,14 +542,20 @@ export function startEditor(session) {
       $("library-online").replaceChildren(...online.map(packageRow));
       $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
       if ($("add-dialog").open && addSource()==="github") sourceOptions();
-    } catch(e) {status(e.message);}
-    $("library-refresh").disabled=false;
-    controls();
+      return online;
+    } finally {
+      refreshing=false;
+      controls();
+    }
   }
-  $("library-refresh").onclick=refresh;
+  const refreshCatalog=()=>refresh().catch(e=>status(e.message));
+  $("library-refresh").onclick=refreshCatalog;
   $("library-update-all").onclick=()=>{
-    const catalog=online, device=selectedDevice;
-    return transact(link=>updateInstalled(link,catalog,device,status));
+    const device=selectedDevice;
+    return transact(async link=>{
+      status("Checking GitHub and installed modules…");
+      return updateInstalled(link,await refresh(),device,status);
+    });
   };
   $("library-local").onclick=()=>{
     const file=$("library-file").files[0];
@@ -564,7 +583,7 @@ export function startEditor(session) {
     }
     await uploadImpulse(link,new Uint8Array(await file.arrayBuffer()));
   });
-  refresh();
+  refreshCatalog();
   window.setInterval(poll,1000);
   controls();
   return {update,idle:()=>pending};
