@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=tails-01";
-import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=tails-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=clock-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=clock-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -19,14 +19,21 @@ function categoryColor(name) {
   return colors[name?.toUpperCase().slice(0,3)] || "var(--ink)";
 }
 function options(select,rows,keep) {
-  select.replaceChildren(...rows.map(([label,value,category])=>{
+  const items=[], groups=new Map();
+  for (const [label,value,category] of rows) {
     const option=new Option(label,String(value));
     if (category) {
       option.style.color=categoryColor(category);
       option.style.backgroundColor="#10131a";
-    }
-    return option;
-  }));
+      if (!groups.has(category)) {
+        const group=h("optgroup",{label:category});
+        groups.set(category,group);
+        items.push(group);
+      }
+      groups.get(category).append(option);
+    } else items.push(option);
+  }
+  select.replaceChildren(...items);
   if (rows.some(([,v])=>String(v)===String(keep))) select.value=String(keep);
 }
 
@@ -304,6 +311,8 @@ export function startEditor(session) {
     $("live-midi-bpm").disabled=s.midiBpm===undefined;
     $("live-midi-bpm").checked=!!s.midiBpm;
     $("live-bpm").disabled=s.bpm===undefined;
+    $("live-overclock").disabled=s.overclock===undefined;
+    $("live-overclock").value=s.overclock ?? 0;
     $("live-bpm").value=s.bpm ?? "";
     $("live-name").value=s.name;
     $("live-save").disabled=s.active===255;
@@ -318,13 +327,13 @@ export function startEditor(session) {
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
     paintChain(s,slots);
-    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · "+(e.category || "Effect")+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]),$("library-installed").value);
+    paintInstalled();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
-    const s=await editorState(link,device.presetColors);
+    const s=await editorState(link,device.presetColors,device.overclock);
     if (selectedDevice!==device) return;
     if (device.split && s.ids.includes(0x43414231)) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
@@ -404,6 +413,7 @@ export function startEditor(session) {
   };
   $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
   $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);
   $("preset-color").onchange=()=>send(edit.presetColor,[Number($("preset-color").value)]);
   $("save-as-cancel").onclick=()=>$("save-as-dialog").close();
   $("save-as-write").onclick=()=>{
@@ -451,14 +461,21 @@ export function startEditor(session) {
   const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
   let addState;
   const addSource=()=>$("add-source").value;
-  function sourceOptions() {
+  function installedRows(includeDamaged) {
+    return orderedModules(installed,online).filter(e=>includeDamaged || !e.damaged).map(e=>[
+      (e.damaged?"Damaged · ":"")+e.name+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]);
+  }
+  function paintInstalled() {
+    options($("library-installed"),installedRows(true),$("library-installed").value);
+  }
+  function sourceOptions(keep) {
     const source=addSource();
     const local=source==="local";
     $("add-file").hidden=!local;
     $("add-module").hidden=local;
-    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · "+(e.category || "Effect")+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]) :
-      online.map((e,i)=>[[e.category,"Panel "+e.panelButton,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]);
-    options($("add-module"),rows,source==="installed" ? $("library-installed").value : 0);
+    const rows=source==="installed" ? installedRows(false) :
+      online.map(e=>[[e.name,"v"+e.version,e.variant,"Panel "+e.panelButton].filter(Boolean).join(" · "),e.file,e.category]);
+    options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
   }
@@ -472,17 +489,17 @@ export function startEditor(session) {
     sourceOptions();
     $("add-dialog").showModal();
   }
-  $("add-source").onchange=$("add-file").onchange=sourceOptions;
+  $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
   $("add-cancel").onclick=()=>$("add-dialog").close();
   $("library-add").onclick=()=>openAdd(state);
   $("add-apply").onclick=()=>{
     const slot=Number($("add-position").value), source=addSource(), s=addState;
-    const selection=Number($("add-module").value), file=$("add-file").files[0];
-    const remote=online[selection], device=selectedDevice;
+    const selection=$("add-module").value, file=$("add-file").files[0];
+    const remote=online.find(row=>row.file===selection), device=selectedDevice;
     $("add-dialog").close();
     transact(async link=>{
       let rev=s.rev;
-      let effect=installed.find(e=>e.id===selection);
+      let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
         const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
@@ -538,11 +555,18 @@ export function startEditor(session) {
     controls();
     try {
       const list=await moduleCatalog();
-      online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
+      online=orderedModules(list,list);
+      paintInstalled();
       packageControls=[];
-      $("library-online").replaceChildren(...online.map(packageRow));
+      const sections=new Map();
+      for (const row of online) {
+        if (!sections.has(row.category))
+          sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
+        sections.get(row.category).append(packageRow(row));
+      }
+      $("library-online").replaceChildren(...sections.values());
       $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
-      if ($("add-dialog").open && addSource()==="github") sourceOptions();
+      if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
     } finally {
       refreshing=false;

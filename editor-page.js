@@ -1,6 +1,7 @@
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=tails-01";
+import { orderedModules } from "./module-library.js?v=clock-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=clock-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
-import { startEditor } from "./editor.js?v=tails-01";
+import { startEditor } from "./editor.js?v=clock-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
@@ -73,12 +74,13 @@ function render(){
   $("effect-route").disabled = writing || Number(selector.value) > 2;
 }
 function showCatalog(entries) {
-  catalog = entries;
+  catalog = entries && orderedModules(entries);
   const list = $("effect-list");
   list.replaceChildren();
-  for (const item of entries || []) {
+  for (const item of catalog || []) {
     const label = item.damaged ? "Damaged effect " + item.id : item.name;
-    list.add(new Option(label + " · v" + item.version, String(item.id)));
+    const parts=[item.category==="Effect" ? "" : item.category, label, "v"+item.version];
+    list.add(new Option(parts.filter(Boolean).join(" · "), String(item.id)));
   }
   if (!entries?.length) list.add(new Option(entries ? "No installed effects" : "Catalog unavailable", ""));
 }

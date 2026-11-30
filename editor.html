@@ -8,7 +8,7 @@
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=preset-color-01">
+<link rel="stylesheet" href="editor.css?v=clock-01">
 <link rel="stylesheet" href="copilot.css?v=copilot-04">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -50,6 +50,7 @@
         <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
         <button id="live-import">Write to selected slot</button>
       </details>
+      <label>Overclock on recall <select id="live-overclock" disabled><option value="0">OFF</option><option value="1">AUTO</option><option value="2">ON</option></select></label>
       <label>Preset color <select id="preset-color"></select></label>
       <label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
@@ -179,4 +180,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=tails-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=clock-01"></script></body></html>
