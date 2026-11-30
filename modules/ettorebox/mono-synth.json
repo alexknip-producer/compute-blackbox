@@ -1,0 +1,16 @@
+{
+  "id": "0x45420b04",
+  "version": 1,
+  "name": "MONO SYNTH",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 10040,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "WAVE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "OCTAVE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "CUTOFF", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RESO", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "ENV", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

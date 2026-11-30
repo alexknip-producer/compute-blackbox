@@ -1,0 +1,15 @@
+{
+  "id": "0x45420b08",
+  "version": 1,
+  "name": "ACOUSTIC",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 4292,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "BODY", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "BASS", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "TREBLE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "ROOM", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

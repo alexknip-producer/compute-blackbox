@@ -1,0 +1,14 @@
+{
+  "id": "0x45420b07",
+  "version": 1,
+  "name": "12-STRING",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 8324,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "OCTAVE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DETUNE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

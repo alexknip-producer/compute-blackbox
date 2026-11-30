@@ -1,0 +1,14 @@
+{
+  "id": "0x45420b0a",
+  "version": 1,
+  "name": "BARITONE",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 8812,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "TUNE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

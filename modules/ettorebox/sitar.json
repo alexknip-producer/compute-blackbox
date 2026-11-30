@@ -1,0 +1,15 @@
+{
+  "id": "0x45420b09",
+  "version": 1,
+  "name": "SITAR",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 8540,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "KEY", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8},
+    {"name": "BUZZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SYMPATH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DECAY", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

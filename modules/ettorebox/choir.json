@@ -1,0 +1,16 @@
+{
+  "id": "0x45420b03",
+  "version": 1,
+  "name": "CHOIR",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 12720,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "ATTACK", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "RELEASE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "VOWEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "OCTAVE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DRY", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8}
+  ]
+}

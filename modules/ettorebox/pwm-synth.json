@@ -1,0 +1,16 @@
+{
+  "id": "0x45420b05",
+  "version": 1,
+  "name": "PWM SYNTH",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 284,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "WIDTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RATE", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
+    {"name": "CUTOFF", "min": 0, "max": 100, "default": 55, "step": 1, "bits": 8},
+    {"name": "RESO", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 80, "step": 1, "bits": 8}
+  ]
+}
