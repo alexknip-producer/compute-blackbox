@@ -20,6 +20,7 @@ static const char *adaptive_reason = "Minimum";
 static volatile unsigned adaptive_revision, adaptive_warning;
 static unsigned adaptive_headroom;
 static int fixed_mode = -1, last_stream_mode = -1;
+enum { MINIMAL_DSP_LIMIT = 90 };
 static unsigned dsp_limit = 80;
 static const int latency_modes[] = {-1, DMA48_8, DMA48_16, DMA48_32, DMA48_64, DMA48_128};
 
@@ -75,7 +76,7 @@ static GraphTiming *timing_for(const GraphKey *key)
 typedef struct {
     GraphKey key;
     int mode;
-    unsigned headroom;
+    unsigned headroom, warning;
     const char *reason;
 } DmaDecision;
 
@@ -98,7 +99,7 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
     if (services & LOAD_OUT) service_ticks += 60 * FM1_TICKS_PER_US;
     if (services & LOAD_REAMP) service_ticks += 8 * FM1_TICKS_PER_US;
 
-    if (fixed < 0) limit = 70;
+    if (fixed < 0) limit = MINIMAL_DSP_LIMIT;
     // Include a prospective SET_INTERFACE in the lock before acknowledging it.
     int pinned = fixed;
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
@@ -120,26 +121,33 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
         if (record) {
             if (record->demand[i] > demand) demand = record->demand[i];
             if (record->window[i] && record->window[i] < window) window = record->window[i];
-            if (record->faults & (1u << i)) continue;
-            if (fixed < 0 && (record->budget & (1u << i))) continue;
+            if (fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
         }
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
     }
-    d.mode = select_mode_limit(&work, limit);
-    if (d.mode < 0) {
-        if (pinned >= 0 && record && (record->faults & (1u << pinned))) d.reason = "DMA faults";
-        else if (fixed >= 0) d.reason = "DSP LIMIT exceeded";
-        else if (pinned >= 0) d.reason = "USB DMA locked";
-        else d.reason = "No DMA budget";
+    if (fixed >= 0 && (work.compatible & (1u << fixed))) {
+        d.mode = fixed;
+        d.reason = "Fixed size";
+        if (record && (record->faults & (1u << fixed))) {
+            d.warning = 1;
+            d.reason = "DMA faults";
+        } else if (work.worst_ticks[fixed] > work.shortest_ticks[fixed] * limit / 100) {
+            d.warning = 1;
+            d.reason = "DSP LIMIT exceeded";
+        }
     } else {
-        if (fixed >= 0) d.reason = "Fixed size";
+        d.mode = select_mode_limit(&work, limit);
+        if (fixed >= 0) d.reason = "Wet block limit";
         else if (pinned >= 0) d.reason = "USB DMA locked";
+        else if (d.mode < 0) d.reason = "No DMA budget";
         else if (d.mode != DMA48_8)
             d.reason = record && record->faults ? "Smaller DMA faults" : "Smaller DMA budget";
-        d.headroom = 100 * (work.shortest_ticks[d.mode] - work.worst_ticks[d.mode]) /
-                     work.shortest_ticks[d.mode];
+    }
+    if (d.mode >= 0) {
+        unsigned window = work.shortest_ticks[d.mode], demand = work.worst_ticks[d.mode];
+        if (demand < window) d.headroom = 100 * (window - demand) / window;
     }
     return d;
 }
@@ -166,7 +174,7 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
         if (!*shortest || window < *shortest) *shortest = window;
     }
     if (observing->faults & bit) return;
-    unsigned limit = fixed_mode < 0 ? 70 : dsp_limit;
+    unsigned limit = fixed_mode < 0 ? MINIMAL_DSP_LIMIT : dsp_limit;
     // The interval ending at this block belongs to the preceding callback.
     unsigned timed = paired && dma_meter.previous_service > ticks ? dma_meter.previous_service : ticks;
     if (fault || timed > window * limit / 100) {
@@ -182,11 +190,11 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
     }
 }
 
-static void adaptive_status(const char *reason, unsigned headroom)
+static void adaptive_status(const DmaDecision *d)
 {
-    adaptive_reason = reason;
-    adaptive_headroom = headroom;
-    adaptive_warning = 0;
+    adaptive_reason = d->reason;
+    adaptive_headroom = d->headroom;
+    adaptive_warning = d->warning;
     ++adaptive_revision;
 }
 
@@ -243,6 +251,11 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
                 if (stats[d.mode].faults == before) goto rollback;
                 fm1_irq_off();
                 timing_for(&d.key)->faults |= 1u << d.mode;
+                if (fixed >= 0) {
+                    failure = "DMA faults";
+                    fm1_irq_on();
+                    goto rollback;
+                }
                 d = plan_graph(next, services, fixed, limit);
                 fm1_irq_on();
             }
@@ -270,7 +283,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     serviced_request = services;
     staged_graph = 0;
     adaptive_busy = 0;
-    adaptive_status(d.reason, d.headroom);
+    adaptive_status(&d);
     fm1_irq_on();
     return FX_OK;
 

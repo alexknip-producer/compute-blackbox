@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     assert(wet.owner && wet.frames == 64 && !foreground_waits);
     mode_is(8);
     assert(!set_latency(DMA48_8,80));
-    assert(set_latency(DMA48_128,80) == FX_MODE);
+    assert(set_latency(DMA48_128,80) == FX_MODE && !strcmp(adaptive_reason, "Wet block limit"));
     no_events = 1; // Drive every IRQ slice explicitly on the sample timeline below.
     FxInstance *delay = wet.owner;
     fx_put(delay->image,delay->value,0,20);
@@ -126,6 +126,10 @@ int main(int argc, char **argv)
     assert(!fx_install(delay_file,delay_size,2,0));
     mode_is(8);
     unsigned headroom = adaptive_headroom;
+    assert(!set_latency(DMA48_8,50) && adaptive_warning);
+    assert(!strcmp(adaptive_reason,"DSP LIMIT exceeded") && fx_live.enabled == 7);
+    mode_is(8);
+    assert(!set_latency(-1,80) && !adaptive_warning);
     no_events = 0;
     next_event = clock_ticks + period;
     while (!worker_busy()) m3_transfer(&unity,zeros,out,16);

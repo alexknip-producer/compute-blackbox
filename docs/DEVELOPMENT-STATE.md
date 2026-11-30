@@ -1,5 +1,9 @@
 # COMPUTE development state
 
+## Experimental latency policy · m6-wet-02
+
+MINIMAL tries the smallest compatible size that fits 90% of the shorter of the nominal and observed DMA periods. Repeated runtime pressure still triggers reassessment. USB Audio holds the automatic size while streaming. FIXED applies the requested size even when the estimated peak exceeds DSP LIMIT or the graph previously incurred faults at that size. The LCD shows the warning, and edits to the graph use the same policy. The driver must still start successfully. An active or ringing 64-frame wet lane supports DMA8 through DMA64.
+
 ## Experimental CPU1 wet lane · m6-wet-01
 
 Build with `make wet` and run `make wet-test`. The Digital Delay v2 receives stereo sends in 64-frame jobs. CPU0 renders dry immediately and consumes only the wet result due for that sample window, 128 frames later (2.667 ms at 48 kHz). The audible tap advances 64 half-rate ticks. Feedback keeps its original tap. An unavailable or late job cannot block dry. A dropped send marks the next job for a history reset.

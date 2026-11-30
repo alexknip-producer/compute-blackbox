@@ -233,7 +233,8 @@ int main(int argc, char **argv)
     unsigned total = n+mistress_size+delay_size;
     assert(fx_serial(bundle, total-1) == FX_FORMAT && fx_live.enabled == 1);
     assert(!set_latency(DMA48_8, 65));
-    assert(fx_serial(bundle, total) == FX_MODE && fx_live.enabled == 1);
+    assert(!fx_serial(bundle, total) && fx_live.enabled == 7 && adaptive_warning);
+    mode_is(8);
     assert(!set_latency(-1, 80));
     uint8_t req[263] = {FX_BEGIN, 9};
     req[5] = total; req[6] = total >> 8;
@@ -305,7 +306,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < 32; ++i) panel_turn(-1);
     assert(!strcmp(panel_value(), "50%"));
     panel_push();
-    assert(dsp_limit == 80 && adaptive_warning && !strcmp(adaptive_reason, "DSP LIMIT exceeded"));
+    assert(dsp_limit == 50 && adaptive_warning && !strcmp(adaptive_reason, "DSP LIMIT exceeded"));
     for (unsigned i = 1; i <= 5; ++i) {
         assert(!set_latency(latency_modes[i], 80));
         mode_is(modes[latency_modes[i]].frames);
@@ -317,13 +318,14 @@ int main(int argc, char **argv)
         assert(fx_live.slot[0] == first && fx_live.slot[1] == second && first->value[0] == 62);
     }
     // Policy boundary: 58.5% at DMA8 for the mixed parallel route.
-    assert(set_latency(DMA48_8, 50) == FX_MODE);
-    assert(fixed_mode == DMA48_128 && dsp_limit == 80 && adaptive_warning);
-    assert(!set_latency(DMA48_8, 60));
+    assert(!set_latency(DMA48_8, 50));
+    mode_is(8);
+    assert(fixed_mode == DMA48_8 && dsp_limit == 50 && adaptive_warning);
+    assert(!set_latency(DMA48_8, 60) && !adaptive_warning);
     mode_is(8);
     assert(!fx_toggle(1));
     assert(!set_latency(DMA48_8, 50));
-    assert(fx_toggle(1) == FX_MODE && fx_live.enabled == 1);
+    assert(!fx_toggle(1) && fx_live.enabled == 3 && adaptive_warning);
     unsigned steady = opens;
     simulated_ticks = 2500;
     run_periods(5);
@@ -331,21 +333,22 @@ int main(int argc, char **argv)
     adaptive_service();
     assert(opens == steady && adaptive_warning && fixed_mode == DMA48_8);
     assert(!set_latency(DMA48_8, 90));
-    assert(!fx_toggle(1));
     assert(!set_latency(-1, 80));
 
     usb.up = usb.config = 1;
     uac_defaults();
     assert(set_interface(UAC_AS_IF, 1) == 0x48);
     adaptive_service();
-    assert(set_interface(UAC_ASO_IF, 1) == 0x60); // duplex would exceed the pinned DMA8
+    assert(set_interface(UAC_ASO_IF, 1) == 0x48); // duplex fits the new MINIMAL budget
+    adaptive_service();
     mode_is(8);
+    assert(set_interface(UAC_ASO_IF, 0) == 0x48);
     assert(set_interface(UAC_AS_IF, 0) == 0x48);
     assert(!set_latency(DMA48_32, 80));
     assert(set_interface(UAC_AS_IF, 1) == 0x48);
     assert(set_interface(UAC_ASO_IF, 1) == 0x48);
     adaptive_service();
-    assert(set_latency(-1, 80) == FX_MODE); // pinned DMA32 cannot meet 70% with both
+    assert(!set_latency(-1, 80)); // both directions pin MINIMAL at DMA32
     steady = opens;
     assert(!fx_toggle(1));
     assert(!set_latency(-1, 80));
@@ -387,19 +390,31 @@ int main(int argc, char **argv)
     short_rx = 0;
     adaptive_service();
     mode_is(16);
+    assert(!set_latency(DMA48_8, 80));
+    mode_is(8);
+    assert(adaptive_warning && !strcmp(adaptive_reason, "DMA faults"));
+    assert(!set_latency(-1, 80));
+    mode_is(16);
     fail_open = 1;
     assert(set_latency(DMA48_128, 80) == FX_MODE && fixed_mode < 0);
     mode_is(16);
     FxSetup heavy = {.slot = {first}, .enabled = 1};
-    first->ticks8 = 100 * FM1_TICKS_PER_US;
-    const unsigned cost[] = {169, 176, 180};
+    first->ticks8 = 140 * FM1_TICKS_PER_US;
+    // At DMA16 the graph needs 270 us of 333 us, between the old and new ceilings.
+    first->ticks16 = 200 * FM1_TICKS_PER_US;
+    assert(!fx_publish(&heavy));
+    mode_is(16);
+    const unsigned cost[] = {235, 243, 246};
     for (unsigned i = 0; i < 3; ++i) {
         first->ticks16 = cost[i] * FM1_TICKS_PER_US;
         assert(!fx_publish(&heavy));
         mode_is(32u << i);
     }
-    first->ticks16 = 185 * FM1_TICKS_PER_US;
+    first->ticks16 = 249 * FM1_TICKS_PER_US;
     assert(fx_publish(&heavy) == FX_MODE && fx_live.slot[0] == first);
+    assert(!set_latency(DMA48_8, 90));
+    mode_is(8);
+    assert(adaptive_warning && adaptive_headroom == 0 && !strcmp(adaptive_reason, "DSP LIMIT exceeded"));
     assert(!fx_publish(&empty));
     assert(!store_edit(fx_u32(delay_file+12), delay_file, delay_size, 0));
     assert(!fx_publish(&empty));
