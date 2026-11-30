@@ -90,9 +90,11 @@ static int test_glitschmaschine_host(char **paths)
     chain_panel_open();
     chain_cursor=slot;
     chain_level=CH_LIBRARY;
+    add_menu_open();
     chain_choice=0;
     while (chain_choice<STORE_SLOTS && library.entries[chain_choice].id!=fx_u32(inst->image+12)) ++chain_choice;
     assert(chain_choice<STORE_SLOTS);
+    add_category=chain_choice; picking_category=0;
     chain_panel_push();
     assert(!fx_live.slot[slot] && !strcmp(chain_message,"Insufficient state RAM"));
     assert(fx_live.slot[0]==inst && fx_live.slot[2]==cabinet);

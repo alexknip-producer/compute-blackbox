@@ -409,11 +409,14 @@ static void library_rows(unsigned choice,int direct)
         unsigned i=choice;
         if (step) {
             do i=wrapped(i,step,STORE_SLOTS);
-            while (i!=choice && !(direct ? direct_candidate(i) : library_choice(i)));
+            while (i!=choice && !(direct ? direct_candidate(i) : add_candidate(i)));
             if (i==choice) continue;
         }
         const StoreEntry *entry=&library.entries[i];
-        line(3+step,(const char *)entry->name,step?MEDIUM:NAME,step?UI_DIM:BLK,
+        char category[21];
+        const char *label=(const char *)entry->name;
+        if (picking_category && (!direct || direct_level==DIRECT_ADD)) {add_category_name(i,category); label=category;}
+        line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
              step?BLK:module_color(entry->name));
     }
 }
@@ -459,9 +462,10 @@ static void chain_view(void)
     cell(1,0,47,"IN >",SMALL,UI_DIM,BLK,FLAT);
     cell(1,1,139,desc,MEDIUM,YEL,BLK,FLAT);
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
-    if (chain_level==CH_LIBRARY && library_choice(chain_choice)) {
+    if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
+        line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
         library_rows(chain_choice,0);
-        line(5,"Push: add   2xHOME back",SMALL,UI_DIM,BLK);
+        line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
         return;
     }
     signal_path(slot,1);
@@ -482,7 +486,7 @@ static void direct_view(void)
     int picker=direct_level==DIRECT_ADD || direct_level==DIRECT_REPLACE;
     const char *heading=direct_level==DIRECT_EMPTY ? "EMPTY" :
                         direct_level==DIRECT_MISSING ? "Missing LLFX" :
-                        picker ? (direct_level==DIRECT_ADD ? "Add from library":"REPLACE FX") : "Manage FX";
+                        picker ? (direct_level==DIRECT_ADD ? (picking_category ? "Category" : "Add effect"):"REPLACE FX") : "Manage FX";
     line(0,heading,NAME,WHT,BLK);
     const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
     if (direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD) line(1,origin,MEDIUM,UI_DIM,BLK);
@@ -668,6 +672,7 @@ static void confirmation_view(void)
     const char *accept=confirm_kind==ASK_SAVE_AS ? "Overwrite slot" : confirm_kind==ASK_REPLACE ? "Replace module" :
         confirm_kind==ASK_CREATE ? "Create empty" : confirm_kind==ASK_LOAD ? "Load preset" : "Remove all scenes";
     const char *options[3]={"Cancel",accept,0};
+    if (confirm_kind==ASK_REPLACE) {options[0]=accept; options[1]="Cancel";}
     if (confirm_save) {
         options[0]="Stay";
         options[1]=confirm_kind==ASK_CREATE ? "Save + create" : "Save + load";

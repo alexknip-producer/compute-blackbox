@@ -196,6 +196,7 @@ static void test_direct_access(void)
     keys_at(KEY_PUSH,4100); keys_at(0,4150);
     assert(direct_level==DIRECT_ADD);
     while (library.entries[direct_choice].id!=slot_id(0)) panel_turn(1);
+    panel_push(); assert(!picking_category);
     frame(4170,50); assert(glass[3][0].bg==0xfe00); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
@@ -251,7 +252,7 @@ static void test_direct_access(void)
     assert(direct_level==DIRECT_REPLACE);
     while (library.entries[direct_choice].id!=fx_u32(mistress_file+12)) panel_turn(1);
     panel_push();
-    assert(page==CONFIRM_VIEW && !confirm_choice && slot_id(4)!=fx_u32(mistress_file+12));
+    assert(page==CONFIRM_VIEW && confirm_choice==1 && slot_id(4)!=fx_u32(mistress_file+12));
     panel_turn(1); panel_push();
     assert(page==FX_VIEW && fx_selected==4 && slot_id(4)==fx_u32(mistress_file+12));
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));

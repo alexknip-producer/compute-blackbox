@@ -365,6 +365,52 @@ static int library_choice(unsigned i)
     return i<STORE_SLOTS && store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i];
 }
 
+// One bit for the first installed module in each nonempty category.
+static uint8_t category_heads[(STORE_SLOTS+7)/8] __attribute__((section(".noinit")));
+static unsigned add_category __attribute__((section(".noinit")));
+static uint32_t add_revision __attribute__((section(".noinit")));
+static int picking_category __attribute__((section(".noinit")));
+
+static void add_category_name(unsigned i,char name[21])
+{
+    panel_category(library.entries[i].name,name);
+    if (!name[0]) memcpy(name,"Other",6);
+}
+
+static int same_category(unsigned i,unsigned j)
+{
+    char a[21]={0}, b[21]={0};
+    add_category_name(i,a);
+    add_category_name(j,b);
+    return !memcmp(a,b,sizeof a);
+}
+
+static int category_head(unsigned i)
+{
+    return category_heads[i/8] & (1u<<(i%8));
+}
+
+static unsigned add_menu_open(void)
+{
+    unsigned first=STORE_SLOTS;
+    memset(category_heads,0,sizeof category_heads);
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        if (!library_choice(i)) continue;
+        if (first==STORE_SLOTS) first=i;
+        unsigned j=0;
+        while (j<i && !(category_head(j) && same_category(i,j))) ++j;
+        if (j==i) category_heads[i/8]|=1u<<(i%8);
+    }
+    picking_category=1;
+    add_revision=library.revision;
+    return first;
+}
+
+static int add_candidate(unsigned i)
+{
+    return library_choice(i) && (picking_category ? category_head(i) : same_category(i,add_category));
+}
+
 static void chain_panel_open(void)
 {
     page=CHAIN_VIEW;
@@ -395,9 +441,10 @@ static void chain_panel_turn(int step)
         while (!fx_live.slot[chain_cursor] && chain_field<CH_MOVE);
         break;
     case CH_LIBRARY:
+        if (add_revision!=library.revision) {chain_choice=add_menu_open(); break;}
         for (unsigned i=0;i<STORE_SLOTS;++i) {
             chain_choice=wrapped(chain_choice,step,STORE_SLOTS);
-            if (library_choice(chain_choice)) break;
+            if (add_candidate(chain_choice)) break;
         }
         break;
     case CH_DEST: chain_choice=wrapped(chain_choice,step,fx_live.parallel?2:FX_SLOTS); break;
@@ -412,8 +459,7 @@ static void chain_panel_push(void)
     switch (chain_level) {
     case CH_BLOCKS:
         if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) {
-            chain_choice=0;
-            while (chain_choice<STORE_SLOTS && !library_choice(chain_choice)) ++chain_choice;
+            chain_choice=add_menu_open();
             if (chain_choice==STORE_SLOTS) chain_message="Install LLFX in editor";
             else chain_level=CH_LIBRARY;
         } else if (chain_cursor==CH_ROUTE_ITEM) {
@@ -438,7 +484,12 @@ static void chain_panel_push(void)
         if (chain_field==CH_BYPASS && fx_live.slot[chain_cursor]) rc=fx_toggle(chain_cursor);
         if (chain_field==CH_REMOVE) {confirm_open(ASK_CHAIN_REMOVE,chain_cursor); return;}
         break;
-    case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice,chain_cursor); break;
+    case CH_LIBRARY:
+        if (add_revision!=library.revision) {chain_choice=add_menu_open(); return;}
+        if (!add_candidate(chain_choice)) {chain_message="No modules available"; return;}
+        if (picking_category) {add_category=chain_choice; picking_category=0; return;}
+        rc=chain_add(chain_choice,chain_cursor);
+        break;
     case CH_DEST:
         rc=chain_move(chain_cursor,chain_choice);
         if (!rc) fx_selected=chain_cursor=chain_choice;
@@ -571,7 +622,9 @@ static void chain_panel_back(void)
         panel_home(); in_setup=1; page=SETTINGS_GROUP; service=SETUP_SERVICE;
     } else if (page==LLP_VIEW && llp_editing) { llp_editing=0; panel_dirty=1; }
     else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
-        chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
+        if (chain_level==CH_LIBRARY && !picking_category) {
+            picking_category=1; chain_choice=add_category;
+        } else chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
         chain_message=0;
         panel_dirty=1;
     } else if ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain) {
@@ -763,14 +816,16 @@ static void direct_manage(void)
 
 static int direct_candidate(unsigned i)
 {
-    return i<STORE_SLOTS && library_choice(i) &&
-        (direct_level==DIRECT_ADD || library.entries[i].id!=direct_id || !fx_live.slot[direct_slot]);
+    if (direct_level==DIRECT_ADD) return add_candidate(i);
+    return library_choice(i) &&
+        ( library.entries[i].id!=direct_id || !fx_live.slot[direct_slot]);
 }
 
 static void direct_library(unsigned level)
 {
     direct_page(level);
     direct_revision=library.revision;
+    if (level==DIRECT_ADD) {direct_choice=add_menu_open(); return;}
     direct_choice=0;
     while (direct_choice<STORE_SLOTS && !direct_candidate(direct_choice)) ++direct_choice;
     if (direct_choice==STORE_SLOTS) direct_message="No modules available";
@@ -814,7 +869,8 @@ static void direct_turn(int step)
 
 static void direct_back(void)
 {
-    if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
+    if (direct_level==DIRECT_ADD && !picking_category) {picking_category=1; direct_choice=add_category; panel_dirty=1;}
+    else if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
     else if (direct_level==DIRECT_REPLACE && !quick_replace) direct_page(DIRECT_MANAGE);
     else if ((direct_level==DIRECT_MANAGE || direct_level==DIRECT_REPLACE) && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
         if (fx_live.slot[direct_slot]) {
@@ -846,6 +902,7 @@ static void direct_execute(void)
         if (direct_revision!=library.revision) {direct_library(direct_level); return;}
         if (!direct_candidate(direct_choice)) return;
         if (direct_level==DIRECT_ADD) {
+            if (picking_category) {add_category=direct_choice; picking_category=0; return;}
             if (shortcut_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
             unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
             unsigned i=0;
@@ -930,7 +987,7 @@ static void confirm_open(unsigned kind,unsigned slot)
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=0;
+    confirm_choice=kind==ASK_REPLACE;
     confirm_save=kind<=ASK_CREATE && sound_changed();
     confirm_revision=confirmation_revision();
     llp_message=0;
@@ -984,7 +1041,7 @@ static unsigned request_preset(unsigned kind,unsigned slot)
 
 static unsigned confirm_push(void)
 {
-    if (!confirm_choice) {chain_panel_back(); return FX_OK;}
+    if (confirm_choice==(unsigned)(confirm_kind==ASK_REPLACE)) {chain_panel_back(); return FX_OK;}
     if (confirm_revision!=confirmation_revision()) {
         panel_home();
         service=CHAIN_SERVICE;
