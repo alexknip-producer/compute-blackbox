@@ -1,0 +1,232 @@
+"""Exercise the LLFX entry, including native press counters and both DMA sizes."""
+import ctypes as ct
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import random
+import tempfile
+import subprocess
+
+from latency_modules import call
+from pi32_model import translate
+
+src = Path("modules/pedal-effects/glitschmaschine")
+spec = json.loads((src / "module.json").read_text())
+size = spec["state_bytes"]
+State = ct.c_uint8 * size
+Params = ct.c_uint8 * 21
+mode, latch, sync, grain, frame, randomize, shape, density, degrade, destroy, chaos, mute, mix, volume = range(14)
+down, up = 20, 19
+
+
+def params():
+    p = Params(*(x["default"] for x in spec["parameters"]))
+    p[17] = 120
+    return p
+
+
+def feed(proc, s, p, pcm, block=16):
+    out = []
+    for at in range(0, len(pcm), 2*block):
+        out.extend(call(proc, s, p, pcm[at:at+2*block]))
+    return out
+
+
+def switches(proc):
+    p, s = params(), State()
+    p[latch], p[grain] = 1, 0
+    data = [v for i in range(16) for v in (i*256, i*-512)]
+    # Six-frame capture wraps inside an eight-frame LLFX call.
+    assert call(proc,s,p,data) == data
+    p[18], p[up] = 1, 1
+    assert call(proc,s,p,data) == data
+    p[18], p[down] = 2, 255
+    expected = (data[-12:]*3)[:32]
+    assert call(proc,s,p,[7,-31]*16) == expected
+    p[18] = 0
+    assert call(proc,s,p,data) == data
+    p[mode], p[mute], p[mix] = 1, 1, 0
+    assert call(proc,s,p,data) == data
+    p[down] = 0  # counter wraps even if the hold and release fell between blocks
+    assert call(proc,s,p,data) == [0]*32
+    assert call(proc,s,p,data) == [0]*32
+    p[down] = 1
+    assert call(proc,s,p,data) == data
+    p[latch] = 2
+    assert call(proc,s,p,data) == data
+    p[up] += 1
+    assert call(proc,s,p,data) == [0]*32
+    p[mute] = 0
+    assert call(proc,s,p,data) == data
+
+
+def sound(proc):
+    p, s = params(), State()
+    p[latch], p[grain], p[destroy] = 2, 0, 70
+    input_pair = [1048576,-2097152]
+    call(proc,s,p,input_pair*16)
+    p[18], p[up] = 1, 1
+    repeats = feed(proc,s,p,[0]*96)
+    assert repeats[:12] == input_pair*6
+    assert all(0 <= repeats[i+12] < repeats[i] for i in range(0,72,2))
+    p[18], p[destroy] = 0, 0
+    call(proc,s,p,input_pair*16)
+    p[18], p[up], p[shape] = 1, 2, 100
+    shaped = call(proc,s,p,[0]*32)[::2]
+    assert shaped[0] == shaped[5] == shaped[6] == 0
+    assert 0 < shaped[1] < shaped[2] and shaped[1] == shaped[4]
+    p[18], p[degrade] = 0, 100
+    crushed = call(proc,s,p,[5000000,-5000000]*8 + [0,0]*8)
+    assert crushed == [4194304,-6291456]*16
+    p[mix] = 0
+    assert call(proc,s,p,[17,-31]*16) == [17,-31]*16
+    p[volume] = 0
+    assert call(proc,s,p,[17,-31]*16) == [0]*32
+
+
+def auto(proc):
+    p, s = params(), State()
+    # Frame=48, Grain=96. Each overlapping snapshot must contain live input.
+    p[grain], p[frame], p[density], p[mute], p[mode] = 6, 0, 100, 1, 1
+    words = [v for i in range(500) for v in (i*256,-i*256)]
+    out = feed(proc,s,p,words)
+    assert out[:96] == words[:96]
+    for i in range(48,500):
+        at = (i//48)*48 - 96 + i%48
+        expected = words[2*at:2*at+2] if at >= 0 else [0,0]
+        assert out[2*i:2*i+2] == expected, i
+    p[mix] = 0
+    assert feed(proc,s,p,words) == words  # Latch Mute is ignored in Auto
+    p[density], p[mix] = 0, 100
+    assert feed(proc,s,p,words)[96:] == words[96:]
+
+
+def chaos_and_tempo(proc):
+    p, s = params(), State()
+    p[latch], p[grain], p[chaos] = 2, 0, 100
+    data = [v for i in range(16) for v in (256*(i+1),0)]
+    call(proc,s,p,data)
+    p[18], p[up] = 1, 1
+    stream = feed(proc,s,p,[0,0]*1536)[::2]
+    loops = [stream[i:i+6] for i in range(0,len(stream),6)]
+    assert [0]*6 in loops  # skip
+    assert any(x[0] == x[1] != 0 for x in loops)  # half speed
+    steps = {(x[1]-x[0])//256 % 6 for x in loops}
+    assert {1,2,5} <= steps  # forward, double, reverse
+    assert any(x[0] != data[-12] and x[1]-x[0] == 256 for x in loops)
+
+    p, s = params(), State()
+    p[sync], p[grain], p[frame], p[density] = 1, 0, 0, 100
+    p[17] = 120  # 1/128 triplet = 500 frames
+    feed(proc,s,p,[512,-512]*240)
+    p[17] = 240  # 260 old frames remaining become 130 new frames
+    out = feed(proc,s,p,[1024,-1024]*144)
+    assert out[:260] == [1024,-1024]*130
+    assert out[260:] == [512,-512]*14
+
+
+def compressed_transients(proc):
+    # Capture between storage boundaries. Even the 12-second archive retains
+    # one decision per native stereo frame, including alternating polarities.
+    for sync_value, index, length in ((0,20,12288), (1,21,72000)):
+        p, s = params(), State()
+        p[latch], p[sync], p[grain] = 1, sync_value, index
+        data = [1048576,-1048576,-1048576,1048576]
+        feed(proc,s,p,data*((length+8)//2))
+        p[18], p[down] = 2, 1
+        out = feed(proc,s,p,[0,0]*(length+16))
+        for i in range(0,len(out),4):
+            assert out[i] > 900000 and out[i+1] < -900000
+            assert out[i+2] < -900000 and out[i+3] > 900000
+
+
+def native_comparison(proc, host):
+    p, actual, split, reference = params(), State(), State(), State()
+    rng = random.Random(48)
+    for i in range(2800):
+        if i % 43 == 0:
+            for j, field in enumerate(spec["parameters"]):
+                p[j] = rng.randint(field["min"],field["max"])
+            p[17] = rng.randint(30,250)
+            p[18] = rng.randrange(4)
+            p[up] += p[18] & 1
+            p[down] += p[18] >> 1
+        words = [rng.randint(-8388608,8388607) for _ in range(32)]
+        a = call(proc,actual,p,words)
+        assert a == call(host,reference,p,words), i
+        assert a == feed(proc,split,p,words,8), i
+        assert all(-8388608 <= x <= 8388607 for x in a)
+    assert bytes(actual) == bytes(split) == bytes(reference)
+
+
+def timing(dsp):
+    notes = sorted((Fraction(k,d), f"1/{d}{suffix}") for d in [1,2,4,8,16,32,64,128]
+                   for k,suffix in [(1,""), (Fraction(2,3),"T"), (Fraction(3,2),"D")])
+    for i, (fraction,name) in enumerate(notes):
+        for j in (grain,frame):
+            ms, label = spec["parameters"][j]["choices"][i].split()
+            assert label == name and dsp.duration(i,0,j==frame) == float(ms)*48
+        for bpm in (30,73,120,173,250):
+            for is_frame in (0,1):
+                assert abs(dsp.duration(i,bpm,is_frame) - 48000*240*float(fraction)/bpm) < .04
+    # Check the actual repeat scheduler, with Random using only named divisions.
+    p, s = params(), State()
+    p[grain], p[randomize], p[sync], p[latch], p[17] = 11, 100, 1, 1, 173
+    choices = {int(n*48000*240/173+d) for n,_ in notes for d in (0,1)}
+    lengths = {dsp.advance(s,p) for _ in range(1000)}
+    assert lengths <= choices and len(lengths) >= 22
+    p[grain], p[randomize] = 0, 0
+    s = State()
+    total = sum(dsp.advance(s,p) for _ in range(8192))
+    assert abs(total - 8192*48000*240*float(notes[0][0])/173) < 2
+
+
+def long_capture(proc):
+    # Oldest allowable BPM capture. Two distinct plateaus must survive a full
+    # ring wrap while entirely different live input is being recorded.
+    p, s = params(), State()
+    p[latch], p[sync], p[grain], p[17] = 1, 1, 23, 30
+    block = (ct.c_int32 * 32)()
+    def run(n, l, r, held=False):
+        for _ in range(n//16):
+            block[::2] = [l]*16
+            block[1::2] = [r]*16
+            proc(s,p,block,16)
+            if held:
+                yield block[0],block[1]
+    for _ in run(288000,1500000,-2500000): pass
+    for _ in run(288000,-4500000,5500000): pass
+    p[18], p[down] = 2, 1
+    for i,(l,r) in enumerate(run(576000*2,0,0,True)):
+        if i % 36000 < 18000: assert l > 1400000 and r < -2300000
+        else: assert l < -4200000 and r > 5100000
+
+
+if __name__ == "__main__":
+    package = Path("build/modules/pedal-effects/glitschmaschine.llfx").read_bytes()
+    assert package == Path("web/modules/pedal-effects-v1/glitschmaschine.llfx").read_bytes()
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        wrapper = work/"reference.c"
+        wrapper.write_text('#include "glitschmaschine.c"\n'
+                           'float duration(unsigned i,unsigned bpm,unsigned f){return period(i,bpm,f);}\n'
+                           'unsigned advance(Machine *s,const uint8_t *p){repeat(s,p,p[17]);return s->length;}\n')
+        subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-O2", "-shared", "-fPIC",
+                        "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx",
+                        "-I",src,wrapper,"-o",work/"host.so"],check=True)
+        dsp = ct.CDLL(str(work/"host.so"))
+        dsp.duration.restype = ct.c_float
+        code_size = int.from_bytes(package[28:30],"little")
+        native = translate(package[-4-code_size:-4], int.from_bytes(package[30:32],"little"),
+                           work,size,21).process
+        timing(dsp)
+        for proc in (native,dsp.llfx_process):
+            switches(proc)
+            sound(proc)
+            auto(proc)
+            chaos_and_tempo(proc)
+            compressed_transients(proc)
+        native_comparison(native,dsp.llfx_process)
+        long_capture(dsp.llfx_process)
+    print("PASS GLITSCHMASCHINE timing, freeze, switches, wet processing, Auto, DMA8/16 and native PCM/state")

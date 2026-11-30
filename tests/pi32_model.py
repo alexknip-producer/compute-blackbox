@@ -26,7 +26,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
               'void process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
-              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
+              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, tmp_hi, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
               f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
@@ -47,6 +47,24 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             return 'sp -= 52;'  # Caller-saved context is outside the test ABI.
         if ins in ('rts', '{pc, r15-r4} = [sp++]'):
             return save
+        part = re.fullmatch(r'(r\d+) = (r\d+)\.(b0|l) \(([su])\)', ins)
+        if part:
+            dest, source, width, sign = part.groups()
+            cast = ('u' if sign == 'u' else '') + ('int8_t' if width == 'b0' else 'int16_t')
+            return f'{dest} = ({cast}){source};'
+        extract = re.fullmatch(r'(r\d+) = uextra\((r\d+), p:(\d+), l:(\d+)\)', ins)
+        if extract:
+            dest, source, pos, width = extract.groups()
+            return f'{dest} = ({source} >> {pos}) & {(1 << int(width))-1}u;'
+        unary = re.fullmatch(r'(r\d+) = (abs|clz)\((r\d+)\)', ins)
+        if unary:
+            dest, kind, source = unary.groups()
+            rhs = (f'(int32_t){source} < 0 ? 0u-{source} : {source}' if kind == 'abs'
+                   else f'{source} ? __builtin_clz({source}) : 32')
+            return f'{dest} = {rhs};'
+        bit = re.fullmatch(r'(r\d+) = (r\d+) & \(1 << (r\d+)\)', ins)
+        if bit:
+            return f'{bit[1]} = {bit[2]} & (1u << ({bit[3]} & 31));'
         insert = re.fullmatch(r'(r\d+) <= insert\((r\d+), p:(\d+), l:(\d+)\)', ins)
         if insert:
             dest, source, pos, width = insert.groups()
@@ -61,9 +79,9 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if loop:
             reg, addr = loop.groups()
             return f'if (--{reg}) goto pc_{addr};'
-        bit_if = re.fullmatch(r'if \(\((r\d+) & (r\d+|0x[0-9a-f]+)\) != 0\) \{', ins)
+        bit_if = re.fullmatch(r'if \(\((r\d+) & (r\d+|0x[0-9a-fA-F]+)\) (==|!=) 0\) \{', ins)
         if bit_if:
-            return f'if ({bit_if[1]} & {bit_if[2]}) {{'
+            return f'if (({bit_if[1]} & {bit_if[2]}) {bit_if[3]} 0) {{'
         test = re.fullmatch(rf'if \(\(({arg}) & ({arg})\) (==|!=) 0\) goto -?\d+ <.* : ([a-f0-9]+) >', ins)
         if test:
             a, mask, op, target = test.groups()
@@ -85,10 +103,11 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         zero_pair = re.fullmatch(r'(r\d+)_(r\d+) = 0', ins)
         if zero_pair:
             return f'{zero_pair[1]} = {zero_pair[2]} = 0;'
-        pre_store = re.fullmatch(r'\[\+\+(r\d+)=(-?\d+)\] = (r\d+)', ins)
+        pre_store = re.fullmatch(r'([bh]?)\[\+\+(r\d+)=(-?\d+|r\d+)\] = (r\d+)', ins)
         if pre_store:
-            base, step, src = pre_store.groups()
-            return f'{base} += {step}; mem[{base}/4] = {src};'
+            width, base, step, src = pre_store.groups()
+            loc = operand(f'{width}[{base}]')
+            return f'{base} += {step}; {loc} = {src};'
         post_load = re.fullmatch(r'(r\d+) = (b?)\[(r\d+)\+\+=(\d+)\](?: \(u\))?', ins)
         if post_load:
             dest, width, base, step = post_load.groups()
@@ -98,10 +117,11 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if pre:
             dst, base, step = pre.groups()
             return f'{base} += {step}; {dst} = mem[{base}/4];'
-        byte_pre = re.fullmatch(r'(r\d+) = b\[\+\+(r\d+)=(\d+)\] \(u\)', ins)
+        byte_pre = re.fullmatch(r'(r\d+) = ([bh])\[\+\+(r\d+)=(\d+|r\d+)\] \(u\)', ins)
         if byte_pre:
-            dest, base, step = byte_pre.groups()
-            return f'{base} += {step}; {dest} = ((uint8_t*)mem)[{base}];'
+            dest, width, base, step = byte_pre.groups()
+            loc = operand(f'{width}[{base}]')
+            return f'{base} += {step}; {dest} = (uint16_t){loc};'
         post = re.fullmatch(r'\[(r\d+)\+\+=(\d+)\] = (r\d+)', ins)
         if post:
             base, step, src = post.groups()
@@ -119,8 +139,9 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
                 if unordered: cond += f' || __builtin_isunordered(F({a}),F({b}))'
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
+        unsigned_half = ins.endswith(' (u)') and ' = h[' in ins
         ins = ins.split(' <module')[0].replace(' (u)', '').replace(' (s)', '')
-        assignment = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins)
+        assignment = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|\|=|<<=|>>=|=) (.+)', ins)
         if not assignment: raise ValueError(ins)
         lhs, op, rhs = assignment.groups()
         conv = re.fullmatch(r'(utof|itof|ftoi|ftou)\((r\d+)\)(?: \(trunc\))?',rhs)
@@ -133,7 +154,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if fp:
             a, operator, b = fp.groups()
             return f'{lhs} = U(F({a}) {operator} F({b}));'
-        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\^) ({arg})', rhs)
+        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\||\^) ({arg})', rhs)
         limit = re.fullmatch(rf'([su])(max|min)\(({arg}), ({arg})\)', rhs)
         if calc:
             a, operator, b = calc.groups()
@@ -147,6 +168,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             rhs = f'{cast}{a} {cmp} {cast}{b} ? {a} : {b}'
         else:
             rhs = operand(rhs)
+            if unsigned_half: rhs = f'(uint16_t){rhs}'
         return f'{operand(lhs)} {op} {rhs};'
     decoded = bytearray()
     parallel = None
@@ -164,18 +186,25 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         ins = re.sub(r' # <module[^>]*>', ' #', ins)
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
+            pair_move = re.fullmatch(r'(r\d+)_(r\d+) = (r\d+)_(r\d+)\s+#', ins)
+            if pair_move:
+                hi, lo, src_hi, src_lo = pair_move.groups()
+                output.append(f'pc_{addr}: tmp_hi = {src_hi}; tmp = {src_lo};')
+                parallel = [f'{hi} = tmp_hi;', f'{lo} = tmp;']
+                continue
             first = statement(ins[:-2].strip())
-            add = re.fullmatch(r'(r\d+) ([+&])= (.+);', first)
+            add = re.fullmatch(r'(r\d+) (<<|>>|[+*&|^])= (.+);', first)
             if add: first = f'{add[1]} = {add[1]} {add[2]} {add[3]};'
             m = re.fullmatch(r'(r\d+) = (.+);', first)
             if not m: raise ValueError(first)
-            parallel, rhs = m.groups()
+            dest, rhs = m.groups()
+            parallel = [f'{dest} = tmp;']
             output.append(f'pc_{addr}: tmp = {rhs};')
             continue
         result = statement(ins.strip())
         output.append(f'pc_{addr}: {result}')
         if parallel:
-            output.append(f'{parallel} = tmp;')
+            output.extend(parallel)
             parallel = None
     assert decoded == code and parallel is None
     (work/"model.c").write_text('\n'.join(output + ['}']))

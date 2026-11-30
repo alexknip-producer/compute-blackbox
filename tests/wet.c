@@ -46,8 +46,15 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef COMPUTE_ABI14_TEST
 #include "abi14.h"
 #endif
+#ifdef COMPUTE_GLITSCH_TEST
+#include "glitschmaschine_host.h"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef COMPUTE_GLITSCH_TEST
+    assert(argc==2);
+    return test_glitschmaschine_host(argv[1]);
+#endif
 #ifdef COMPUTE_ABI14_TEST
     assert(argc==2);
     return test_extended_amp(argv[1]);

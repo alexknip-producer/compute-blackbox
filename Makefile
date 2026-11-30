@@ -163,10 +163,10 @@ PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(PEDAL_FX)/*.json))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects ritmik-test
+pedal-effects-test: pedal-effects ritmik-test glitschmaschine-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) ritmik-amp
+pedal-effects: $(PEDAL_LLFX) ritmik-amp glitschmaschine
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -180,6 +180,19 @@ build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_
 
 ritmik-test: ritmik-amp
 	python3 tests/ritmik_amp.py
+
+GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
+.PHONY: glitschmaschine glitschmaschine-test
+glitschmaschine: build/modules/pedal-effects/glitschmaschine.llfx
+build/modules/pedal-effects/glitschmaschine.llfx: $(GLITSCH_SRC)/module.json $(GLITSCH_SRC)/glitschmaschine.c sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(GLITSCH_SRC)/glitschmaschine.c $@
+glitschmaschine-test: glitschmaschine
+	python3 tests/glitschmaschine.py
+
+.PHONY: glitschmaschine-host-test
+glitschmaschine-host-test: m8-test glitschmaschine
+	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
+	build/host/glitschmaschine build/modules/pedal-effects/glitschmaschine.llfx
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
 .PHONY: cab cab-test

@@ -1,0 +1,194 @@
+{
+  "id": "0x474C4954",
+  "version": 1,
+  "name": "GLITSCHMASCHINE",
+  "category": "FX",
+  "abi_minor": 4,
+  "host_controls": true,
+  "sample_rate": 48000,
+  "state_bytes": 228608,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "MOMENTARY",
+        "LATCH"
+      ]
+    },
+    {
+      "name": "LATCH",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "OFF",
+        "LEFT",
+        "RIGHT"
+      ]
+    },
+    {
+      "name": "SYNC",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "MS",
+        "BPM"
+      ]
+    },
+    {
+      "name": "GRAIN",
+      "min": 0,
+      "max": 23,
+      "default": 14,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        ".125 1/128T",
+        ".25 1/128",
+        ".5 1/64T",
+        ".75 1/128D",
+        "1 1/64",
+        "1.5 1/32T",
+        "2 1/64D",
+        "3 1/32",
+        "4 1/16T",
+        "6 1/32D",
+        "8 1/16",
+        "12 1/8T",
+        "16 1/16D",
+        "24 1/8",
+        "32 1/4T",
+        "48 1/8D",
+        "64 1/4",
+        "96 1/2T",
+        "128 1/4D",
+        "192 1/2",
+        "256 1/1T",
+        "384 1/2D",
+        "512 1/1",
+        "768 1/1D"
+      ]
+    },
+    {
+      "name": "FRAME",
+      "min": 0,
+      "max": 23,
+      "default": 15,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "1 1/128T",
+        "2 1/128",
+        "4 1/64T",
+        "6 1/128D",
+        "8 1/64",
+        "12 1/32T",
+        "16 1/64D",
+        "24 1/32",
+        "32 1/16T",
+        "48 1/32D",
+        "64 1/16",
+        "96 1/8T",
+        "128 1/16D",
+        "192 1/8",
+        "256 1/4T",
+        "384 1/8D",
+        "512 1/4",
+        "768 1/2T",
+        "1024 1/4D",
+        "1536 1/2",
+        "2048 1/1T",
+        "3072 1/2D",
+        "4096 1/1",
+        "6144 1/1D"
+      ]
+    },
+    {
+      "name": "RANDOM",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SHAPE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DENSITY",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DEGRADE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DESTROY",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "CHAOS",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "LATCH MUTE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}
