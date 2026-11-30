@@ -3,6 +3,9 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first. All packages report BlackBox_970.
 const builds = [
+  { version: "m5-dma16-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA16", digest: "615b81c26afe714bdfe935f55b0ebea04081fe01f28ddc80dea552abd7d9b76f" },
+  { version: "m5-dma32-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA32", digest: "c2799aea358770d490deee9c5e5637832b8d7381635c9dcd31c3b60e588f3846" },
+  { version: "m5-dma64-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA64", digest: "04139d1b05c0740566468bfc41ebc3674cd2a674efdafe7e61d54b91b2e05c34" },
   { version: "m5-kentaur-01", title: "Experimental M5 · KENTAUR · m5-kentaur-01 · 48 kHz / DMA16", digest: "c37ffdad6eb5b034ed40c5b5180b294cc0d33c2a19b8bc05729b174fb7bc4335" },
   { version: "m5-klon-01", title: "Archived M5 · RAM module loader · m5-klon-01 · 48 kHz / DMA16", digest: "4e5df50ffd8c0cdea2c2059e3f4d5c137b3187dfb95b2cc8d3d87da1945ae09b", linkOnly: true },
   { version: "m4-route-02", title: "M4 Parallel Guitar Routing · m4-route-02 · 48 kHz / DMA16", digest: "c75c236776465cad56e23ecc80f3b422c5874eeed718adeea7d1151a234afc0d" },
