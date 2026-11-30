@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
 enum { ED_PARAM=1, ED_ENABLE, ED_SWAP, ED_REMOVE, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -31,6 +31,10 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_SCENE_COLOR && n==3 && a<LLP_SCENES) {
+        llp_edit.scene_color[a]=fx_u16(v+1);
+        return FX_OK;
+    }
     if (op==ED_SCENE && n==1) return llp_scene(a);
     if (op==ED_LOAD && n==1 && a<LLP_SLOTS) return llp_apply(a);
     if ((op==ED_SAVE || op==ED_CREATE) && n==1 && a<LLP_SLOTS)
@@ -96,7 +100,8 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         out[117]=preset_bpm;
         out[118]=midi_bpm_on;
         out[119]=master_bpm;
-        *size=120;
+        memcpy(out+120,llp_edit.scene_color,sizeof llp_edit.scene_color);
+        *size=120+sizeof llp_edit.scene_color;
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;

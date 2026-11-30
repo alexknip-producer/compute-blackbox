@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_BPM, LLP_MIDI_BPM, LLP_FIELDS };
 static const char *const llp_labels[]={"Load preset","Scene","Save preset","New from chain","Copy to","MIDI channel","Scene CC","Copy scene to","Name preset","Master BPM","MIDI BPM"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
@@ -46,7 +45,7 @@ static void llp_panel_result(unsigned rc)
     panel_dirty=1;
 }
 
-static void llp_panel_push(void)
+static unsigned llp_panel_push(void)
 {
     unsigned rc=FX_OK;
     if (llp_field==LLP_NAME) {
@@ -55,10 +54,11 @@ static void llp_panel_push(void)
             name_at=0; llp_editing=1; llp_message=0;
         } else if (!name_draft[name_at] || name_at+1==FX_SLOTS) {
             unsigned length=name_at+!!name_draft[name_at];
-            llp_panel_result(rename_preset((const uint8_t *)name_draft,length));
+            rc=rename_preset((const uint8_t *)name_draft,length);
+            llp_panel_result(rc);
             llp_editing=0;
         } else ++name_at;
-        return;
+        return rc;
     }
     if (llp_field==LLP_NEW) {
         unsigned dest=0;
@@ -70,7 +70,7 @@ static void llp_panel_push(void)
         llp_message=0;
         llp_value=(llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
                   llp_field==LLP_MIDI_BPM ? midi_bpm_on : llp_field==LLP_BPM ? preset_bpm : llp_field==LLP_CC ? llp_edit.scene_cc : llp_active<0 ? 0 : (unsigned)llp_active;
-        return;
+        return rc;
     } else {
         llp_editing=0;
         if (llp_field==LLP_LOAD) rc=llp_apply(llp_value);
@@ -93,6 +93,7 @@ static void llp_panel_push(void)
         }
     }
     llp_panel_result(rc);
+    return rc;
 }
 
 enum { LOGO_OFF_MARKER=0x46464f4c, LIVE_LOGO_ON=0x4c495601, LIVE_LOGO_OFF=0x4c495600 };
@@ -216,7 +217,6 @@ static void panel_default_page(void)
     panel_home();
     live_mode=default_live;
     service=CHAIN_SERVICE;
-    if (!live_mode) chain_panel_open();
 }
 
 static void chain_panel_turn(int step)
@@ -303,14 +303,68 @@ static void chain_panel_draw(void)
     panel_line(196,chain_message ? chain_message : "PARA select  HOME back");
 }
 
+// Single-value entries open their value picker directly; composite entries
+// (Gate and button bindings) retain their field selector.
+static void setup_open_item(void)
+{
+    const SetupItem *item=setup_item(setup_cursor);
+    llp_message=0;
+    if (item->service==LLP_SETTING || item->service==ROUTE_SETTING) {
+        page=SETTING_PICK;
+        if (item->service==LLP_SETTING) {
+            llp_field=item->field; llp_editing=0; llp_panel_push();
+        } else chain_choice=fx_live.parallel;
+        return;
+    }
+    service=item->service;
+    field=item->field;
+    switch (service) {
+    case LATENCY_SERVICE:
+        latency_edit=latency_index(); limit_edit=dsp_limit; page=EDIT_VALUE; break;
+    case USB_SERVICE: page=EDIT_VALUE; break;
+    case LOGO_SERVICE: case DEFAULT_PAGE_SERVICE:
+        pref_edit=service==LOGO_SERVICE ? logo_enabled : default_live;
+        pref_error=0; page=EDIT_VALUE; break;
+    case TUNER_SERVICE: panel_open_tuner(); break;
+    case CPU_SERVICE: page=CPU_VIEW; break;
+    default: page=SETTINGS; break;
+    }
+}
+
+static void setup_pick_turn(int step,int shifted)
+{
+    if (setup_item(setup_cursor)->service==ROUTE_SETTING) chain_choice^=1;
+    else llp_panel_turn(step,shifted);
+    llp_message=0;
+}
+
+static void setup_pick_apply(void)
+{
+    if (setup_item(setup_cursor)->service==ROUTE_SETTING) {
+        unsigned rc=chain_route(chain_choice);
+        if (rc) {llp_panel_result(rc); return;}
+    } else {
+        if (llp_panel_push()) {
+            llp_editing=1;
+            return;
+        }
+    }
+    page=SETTINGS_GROUP;
+}
+
 static void direct_back(void);
 
 static void chain_panel_back(void)
 {
     if (page==DIRECT_VIEW) direct_back();
-    else if (page==EDIT_VALUE) { page=SETTINGS; panel_dirty=1; }
+    else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
+    else if (page==SETTINGS_GROUP) {page=SETTINGS_HUB; service=SETUP_SERVICE; panel_dirty=1;}
+    else if (page==EDIT_VALUE) {
+        page=in_setup && service!=GATE_SERVICE && service!=BUTTON_SERVICE ? SETTINGS_GROUP : SETTINGS;
+        panel_dirty=1;
+    }
     else if (in_setup && (page==SETTINGS || page==CPU_VIEW || page==TUNER)) {
-        panel_home(); in_setup=1; page=SETTINGS_HUB; service=SETUP_SERVICE;
+        panel_home(); in_setup=1; page=SETTINGS_GROUP; service=SETUP_SERVICE;
     } else if (page==LLP_VIEW && llp_editing) { llp_editing=0; panel_dirty=1; }
     else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
         chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
@@ -382,7 +436,7 @@ static void panel_shortcut(unsigned key)
 static void shortcut_hold(unsigned key)
 {
     if ((page==PLAY || page==CHAIN_VIEW) && !key) {
-        panel_home(); in_setup=1; setup_cursor=0;
+        panel_home(); in_setup=1; setup_group=PRESET_GROUP; setup_cursor=0;
         service=GATE_SERVICE; field=GATE_ON; page=SETTINGS;
         return;
     }

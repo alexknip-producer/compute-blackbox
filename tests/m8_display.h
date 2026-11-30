@@ -164,15 +164,17 @@ static void test_direct_access(void)
     // Both choices use the real Settings screen and survive reading Flash at boot.
     for (unsigned i=0;i<2;++i) {
         panel_home(); service=SETUP_SERVICE; panel_push();
-        setup_cursor=SETUP_COUNT-1; panel_push(); panel_push(); panel_turn(1); panel_push();
+        panel_turn(1); panel_push(); panel_turn(1); panel_push();
+        assert(page==EDIT_VALUE && service==DEFAULT_PAGE_SERVICE);
+        panel_turn(1); panel_push();
         unsigned live=i==0;
-        assert(live_mode==live && page==(live ? PLAY : CHAIN_VIEW));
+        assert(live_mode==live && page==PLAY);
         live_mode=default_live=!live;
         int mode=store_pause_audio();
         prefs_load();
         store_resume_audio(mode);
         panel_default_page();
-        assert(live_mode==live && page==(live ? PLAY : CHAIN_VIEW) && logo_enabled);
+        assert(live_mode==live && page==PLAY && logo_enabled);
     }
     puts("PASS direct FX add, bound/bypassed access, duplicate cycling, replace/remove, preserved library and default Chain/Live recall");
 }
@@ -209,8 +211,15 @@ static void test_display(void)
     unsigned preset=llp_active, current_scene=llp_edit.scene;
     keys_at(KEY_HOME,0); keys_at(0,60); keys_at(0,340);
     assert(live_mode && page==PLAY); panel_lights(340); assert(!(leds_byte&1));
+    unsigned peak=frame(350,50);
+    assert(ui_screen==LIVE_SCREEN && peak<=12000);
+    check_frame(360,50);
+    ui_pixels=0; frame(370,70); assert(!ui_pixels);
     keys_at(FOOT_UP,400); keys_at(0,450);
     assert(llp_edit.scene==(current_scene+1)%4 && llp_active==(int)preset);
+    ui_pixels=0; peak=frame(460,70);
+    assert(ui_pixels==2*LIVE_TILE_W*LIVE_TILE_H && peak==LIVE_TILE_W*LIVE_TILE_H);
+    check_frame(470,70);
     panel_turn(1); assert(llp_active!=(int)preset);
     panel_turn(-1); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
@@ -219,6 +228,21 @@ static void test_display(void)
     keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,1200); keys_at(KEY_HOME,1910); keys_at(0,1940);
     assert(page==SETTINGS_HUB && !live_mode);
+    panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
+    panel_turn(1); panel_turn(1); panel_push();
+    assert(page==SETTING_PICK && llp_editing && llp_field==LLP_CHANNEL);
+    unsigned channel=llp_edit.channel;
+    panel_turn(1); chain_panel_back();
+    assert(page==SETTINGS_GROUP && llp_edit.channel==channel);
+    while (setup_item(setup_cursor)->service!=ROUTE_SETTING) panel_turn(1);
+    panel_push(); panel_turn(1); chain_panel_back();
+    assert(page==SETTINGS_GROUP && !fx_live.parallel);
+    chain_panel_back(); assert(page==SETTINGS_HUB);
+    panel_turn(1); panel_push(); panel_push();
+    assert(page==EDIT_VALUE && service==LOGO_SERVICE);
+    chain_panel_back(); assert(page==SETTINGS_GROUP && setup_group==GLOBAL_GROUP);
+    chain_panel_back(); assert(page==SETTINGS_HUB);
+    frame(1940,50); check_frame(2000,50);
     panel_home();
     keys_at(KEY_FX,2000); keys_at(KEY_FX,2710); keys_at(0,2740);
     assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON);
@@ -226,6 +250,7 @@ static void test_display(void)
     assert(page==TUNER);
     panel_home();
     assert(!llp_scene(current_scene));
+    lcd_rect(120,25,120,24,BLK); // scratch area for the reference status glyph
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
     const uint16_t colors[]={0x87f0,0xbfa3,YEL,RED,0x04a4};
     const char *digits[]={"16","32","64","128","8"};
@@ -272,7 +297,7 @@ static void test_display(void)
     clock_display=1;
     double_home();
     assert(page==PLAY);
-    unsigned peak=frame(800,51);
+    peak=frame(800,51);
     clock_display=0;
     assert(peak<22000 && ui_pixels<51840 && opens==opened && dma.stats->faults==faults);
     assert(active_mode==DMA48_8 && dma.stats->transfers>transfers && back_paint_ticks && !back_paint_pending);
@@ -285,7 +310,7 @@ static void test_display(void)
     frame(1000,51); assert(strstr(glass[3][0].text,"40"));
     panel_home(); service=SETUP_SERVICE; panel_push(); frame(1100,51);
     assert(ui_screen==5 && page==SETTINGS_HUB);
-    setup_cursor=3; panel_push(); button_index=5; panel_push();
+    panel_push(); panel_turn(1); panel_push(); button_index=5; panel_push();
     button_target=1; panel_push(); assert(assigned_slot(5)==0);
     assert(llp_active>=0 && !llp_save(llp_active,0));
     unsigned saved=llp_active;

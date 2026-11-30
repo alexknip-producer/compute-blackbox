@@ -3,7 +3,7 @@
 // its library slot. Import updates the stored copy; Load publishes it on stage.
 enum { LLP_INFO=32, LLP_READ, LLP_PUT, LLP_CHUNK=128 };
 typedef struct { uint32_t magic, size; LlpPreset preset; uint32_t crc; } LlpFile;
-_Static_assert(sizeof(LlpFile)==448,"LLP1 interchange size");
+_Static_assert(sizeof(LlpFile)==456,"LLP2 interchange size");
 
 static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
 {
@@ -39,9 +39,15 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned slot=fx_u16(p+5);
     if (p[0]==LLP_PUT) {
-        if (n!=11+sizeof(LlpFile)) return FX_FORMAT;
         LlpFile f;
-        memcpy(&f,p+11,sizeof f);
+        if (n==11+sizeof f) memcpy(&f,p+11,sizeof f);
+        else if (n==11+448 && fx_u32(p+11)==LLP1_MAGIC && fx_u32(p+15)==448 &&
+                 fx_u32(p+n-4)==llp_crc(p+11,448)) {
+            f.magic=LLP_MAGIC; f.size=sizeof f;
+            memcpy(&f.preset,p+19,LLP1_PRESET_BYTES);
+            memcpy(f.preset.scene_color,default_scene_colors,sizeof f.preset.scene_color);
+            f.crc=llp_crc(&f,sizeof f);
+        } else return FX_FORMAT;
         return llp_import(slot,fx_u32(p+7),&f);
     }
     if (!llp_ready) return FX_IO;

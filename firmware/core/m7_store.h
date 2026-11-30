@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Little-endian LLP1. Array index identifies an instance, including duplicate IDs.
-enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP_MAGIC = 0x31504c4c, LLP_CURSOR = 0x31525543 };
+enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP1_MAGIC = 0x31504c4c, LLP_MAGIC = 0x32504c4c, LLP_CURSOR = 0x31525543 };
 typedef struct {
     uint32_t id;
     uint16_t parameter[FX_LEGACY_PARAMS];
@@ -14,7 +14,11 @@ typedef struct {
     uint8_t scene, parallel, latency, limit;
     uint8_t gate_on, threshold, attack, release;
     uint8_t channel, scene_cc, usb_flags, bpm;
+    uint16_t scene_color[LLP_SCENES];
 } LlpPreset;
+
+static const uint16_t default_scene_colors[]={0x47ff,0xfb20,0x8fe0,0xc31f};
+enum { LLP1_PRESET_BYTES=436, LLP1_BANK_BYTES=20+LLP_PER_GROUP*LLP1_PRESET_BYTES };
 typedef struct {
     uint32_t magic, generation, used, selected;
     LlpPreset preset[LLP_PER_GROUP];
@@ -22,7 +26,7 @@ typedef struct {
 } LlpBank;
 typedef struct { uint32_t magic, generation, slot_scene, crc; } LlpCursor;
 enum { LLP_LOG = (sizeof(LlpBank)+15)&~15u };
-_Static_assert(sizeof(LlpInstance)==24 && sizeof(LlpPreset)==436 &&
+_Static_assert(sizeof(LlpInstance)==24 && sizeof(LlpPreset)==444 && __builtin_offsetof(LlpPreset,scene_color)==LLP1_PRESET_BYTES &&
                LLP_LOG+sizeof(LlpCursor)<=STORE_PAYLOAD,"LLP1 layout");
 // Explicitly initialized on mount (NOLOAD on the board).
 static LlpBank llp_bank __attribute__((section(".fx_states")));
@@ -110,14 +114,29 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
 {
     unsigned addr = llp_address(group, side);
     if (llp_read(addr, &b->magic, 4)) return FX_IO;
-    if (b->magic != LLP_MAGIC) return FX_FORMAT;
-    if (llp_read(addr+4, (uint8_t *)b+4, sizeof *b-4)) return FX_IO;
-    if (b->crc != llp_crc(b, sizeof *b) || b->selected >= LLP_SLOTS ||
+    int old=b->magic==LLP1_MAGIC;
+    if (!old && b->magic!=LLP_MAGIC) return FX_FORMAT;
+    unsigned size=old ? LLP1_BANK_BYTES : sizeof *b;
+    uint8_t *bytes=(uint8_t *)b;
+    if (llp_read(addr+4,bytes+4,size-4)) return FX_IO;
+    if (fx_u32(bytes+size-4)!=llp_crc(b,size)) return FX_FORMAT;
+    if (old) {
+        // Expand backwards in the RAM cache. The existing sector and its
+        // journal remain usable until the next ordinary checkpoint.
+        for (unsigned i=LLP_PER_GROUP;i--;) {
+            LlpPreset preset;
+            memcpy(&preset,bytes+16+i*LLP1_PRESET_BYTES,LLP1_PRESET_BYTES);
+            memcpy(preset.scene_color,default_scene_colors,sizeof preset.scene_color);
+            b->preset[i]=preset;
+        }
+        b->crc=0; // Recomputed at the next checkpoint.
+    }
+    if (b->selected >= LLP_SLOTS ||
         !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
     for (unsigned i=0; i<LLP_PER_GROUP; ++i)
         if ((b->used & (1u<<i)) && !llp_valid(&b->preset[i])) return FX_FORMAT;
-    *next = LLP_LOG;
-    for (unsigned off=LLP_LOG; off+sizeof(LlpCursor)<=STORE_PAYLOAD; off+=sizeof(LlpCursor)) {
+    *next = (size+15)&~15u;
+    for (unsigned off=*next; off+sizeof(LlpCursor)<=STORE_PAYLOAD; off+=sizeof(LlpCursor)) {
         LlpCursor c;
         if (llp_read(addr+off, &c, sizeof c)) return FX_IO;
         if ((c.magic & c.generation & c.slot_scene & c.crc) == UINT32_MAX) break;

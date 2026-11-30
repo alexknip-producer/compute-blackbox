@@ -1,5 +1,5 @@
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-tempo-01";
-import { startEditor } from "./editor.js?v=m8-tempo-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-live-02";
+import { startEditor } from "./editor.js?v=m8-live-02";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";

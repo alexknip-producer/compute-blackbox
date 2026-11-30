@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -41,9 +41,36 @@ static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, 
 static void preset_step(int step);
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-static const unsigned setup_services[]={GATE_SERVICE,USB_SERVICE,LATENCY_SERVICE,BUTTON_SERVICE,CPU_SERVICE,TUNER_SERVICE,LOGO_SERVICE,DEFAULT_PAGE_SERVICE};
-static const char *const setup_names[]={"Smart Gate","USB Audio","Latency","Panel buttons","CPU usage","Tuner","Startup Logo","Default Page"};
-enum { SETUP_COUNT=sizeof setup_services/sizeof *setup_services };
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_BPM, LLP_MIDI_BPM, LLP_FIELDS };
+enum { PRESET_GROUP, GLOBAL_GROUP };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2 };
+typedef struct {int service; unsigned field; const char *name;} SetupItem;
+static const SetupItem preset_items[]={
+    {GATE_SERVICE,0,"Smart Gate"},{BUTTON_SERVICE,0,"Panel buttons"},
+    {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
+    {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
+    {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
+    {USB_SERVICE,OUTPUT,"USB output"},{LATENCY_SERVICE,LATENCY_MODE,"Latency"},
+    {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
+};
+static const SetupItem global_items[]={
+    {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
+    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"}
+};
+static unsigned setup_group;
+static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS"};
+static unsigned setup_count(void)
+{
+    if (setup_group==GLOBAL_GROUP) return sizeof global_items/sizeof *global_items;
+    return sizeof preset_items/sizeof *preset_items - (fixed_mode<0);
+}
+static const SetupItem *setup_item(unsigned i)
+{
+    return &(setup_group==GLOBAL_GROUP ? global_items : preset_items)[i%setup_count()];
+}
+static void setup_open_item(void);
+static void setup_pick_turn(int step,int shifted);
+static void setup_pick_apply(void);
 static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
@@ -83,7 +110,7 @@ static void panel_encoder_tick(void)
 static void llp_learn(unsigned slot, unsigned control);
 static void llp_panel_open(void);
 static void llp_panel_turn(int step, int shifted);
-static void llp_panel_push(void);
+static unsigned llp_panel_push(void);
 static void llp_panel_foot(int step);
 static int llp_active_for_feet(void);
 enum { BUTTON_NONE=6 };
@@ -247,7 +274,9 @@ static void panel_adjust(int step, int shifted)
         if (page==EDIT_VALUE) pref_edit^=1;
         panel_dirty=1; return;
     }
-    if (page==SETTINGS_HUB) { setup_cursor=wrapped(setup_cursor,step,SETUP_COUNT); panel_dirty=1; return; }
+    if (page==SETTINGS_HUB) {setup_group^=1; panel_dirty=1; return;}
+    if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
+    if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
     if ((page==SETTINGS || page==EDIT_VALUE) && service==BUTTON_SERVICE) { button_assign_turn(step); panel_dirty=1; return; }
     if (page == DIRECT_VIEW) { direct_turn(step); panel_dirty=1; return; }
     if (page == CHAIN_VIEW) { chain_panel_turn(step); panel_dirty=1; return; }
@@ -312,12 +341,12 @@ static void panel_push(void)
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-    else if (page==PLAY && service==SETUP_SERVICE) { page=SETTINGS_HUB; in_setup=1; }
-    else if (page==SETTINGS_HUB) {
-        service=setup_services[setup_cursor];
-        page=PLAY;
-        panel_push();
+    else if (page==PLAY && service==SETUP_SERVICE) {
+        page=SETTINGS_HUB; in_setup=1; setup_group=PRESET_GROUP;
     }
+    else if (page==SETTINGS_HUB) {setup_cursor=0; page=SETTINGS_GROUP;}
+    else if (page==SETTINGS_GROUP) setup_open_item();
+    else if (page==SETTING_PICK) setup_pick_apply();
     else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
         unsigned is_logo=service==LOGO_SERVICE;
         unsigned current=is_logo ? logo_enabled : default_live;
@@ -327,7 +356,7 @@ static void panel_push(void)
             if (page==EDIT_VALUE && pref_edit!=current)
                 pref_error=prefs_save(is_logo ? pref_edit : logo_enabled,is_logo ? default_live : pref_edit)!=0;
             if (page==EDIT_VALUE && !is_logo && !pref_error) {panel_default_page(); return;}
-            page=SETTINGS;
+            page=in_setup && !pref_error ? SETTINGS_GROUP : SETTINGS;
         }
     }
     else if (service==BUTTON_SERVICE && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) button_assign_push();
@@ -361,7 +390,11 @@ static void panel_push(void)
         page = EDIT_VALUE;
     } else if (service == LATENCY_SERVICE && page == EDIT_VALUE) {
         set_latency(latency_modes[latency_edit], limit_edit);
+#if COMPUTE_M7
+        page = in_setup ? SETTINGS_GROUP : SETTINGS;
+#else
         page = SETTINGS;
+#endif
     }
 #endif
     else if (page == PLAY && service == CPU_SERVICE) page = CPU_VIEW;
@@ -459,7 +492,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         home_fired = 1;
 #if COMPUTE_M7
         second_tap=0;
-        panel_home(); in_setup=1; page=SETTINGS_HUB; service=SETUP_SERVICE;
+        panel_home(); in_setup=1; setup_group=PRESET_GROUP; page=SETTINGS_HUB; service=SETUP_SERVICE;
 #else
         if (page != TUNER) panel_open_tuner();
 #endif

@@ -302,6 +302,7 @@ static int llp_boot(void)
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
     llp_edit=(LlpPreset){.scene_cc=80};
+    memcpy(llp_edit.scene_color,default_scene_colors,sizeof llp_edit.scene_color);
     llp_active=-1;
     llp_quiet_frames=-1;
     llp_missing=llp_learning=0;

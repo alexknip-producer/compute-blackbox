@@ -159,22 +159,98 @@ static void preset_top(unsigned index,const char *name)
     cell(0,1,148,name,NAME,WHT,BLK,FLAT);
 }
 
+// EttoreBox draw_live: two columns, fixed tile geometry and a cache per tile.
+// Each foreground pass paints at most one region. Text bands are opaque so
+// a scene never flashes its background first and its label a second time.
+enum { LIVE_SCREEN=7, LIVE_TOP=74, LIVE_TILE_W=120, LIVE_TILE_H=83 };
+
+static void live_header(int index,const char *name)
+{
+    char num[]="--";
+    if (index>=0) {num[0]='0'+(index+1)/10; num[1]='0'+(index+1)%10;}
+    lcd_rect(0,24,88,2,BLK);
+    ft_box(0,26,88,num,index>=0?&FT_XL:&FT_NM,YEL,BLK,1);
+    unsigned end=26+(index>=0?FT_XL.h:FT_NM.h);
+    lcd_rect(0,end,88,LIVE_TOP-end,BLK);
+
+    unsigned x=88,w=240-x;
+    const op_font *f=&FT_NM;
+    char first[17],second[17];
+    unsigned used=0,cut=0;
+    if (ft_width(f,name)>w) f=&FT_MD;
+    for (;;) {
+        used=cut=0;
+        while (name[cut] && used+f->adv[ft_glyph(f,name[cut])]<=w)
+            used+=f->adv[ft_glyph(f,name[cut++])];
+        if (ft_width(f,name+cut)<=w || f==&FT_SM) break;
+        f=&FT_SM;
+    }
+    memcpy(first,name,cut); first[cut]=0;
+    unsigned n=0;
+    while (name[cut]) second[n++]=name[cut++];
+    second[n]=0;
+    unsigned h=second[0] ? 2*f->h : f->h;
+    unsigned y=24+(LIVE_TOP-24-h)/2;
+    lcd_rect(x,24,w,y-24,BLK);
+    ft_box(x,y,w,first,f,WHT,BLK,0);
+    if (second[0]) ft_box(x,y+f->h,w,second,f,WHT,BLK,0);
+    lcd_rect(x,y+h,w,LIVE_TOP-y-h,BLK);
+}
+
+static void live_tile(unsigned i,uint16_t color,int active)
+{
+    unsigned x=(i%2)*LIVE_TILE_W,y=LIVE_TOP+(i/2)*LIVE_TILE_H;
+    unsigned edge=active?3:1, margin=2, inset=margin+edge;
+    uint16_t bg=active ? color : ft_mix(color,BLK,4);
+    unsigned luma=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
+    uint16_t fg=luma>112 ? BLK : WHT;
+    uint16_t border=active ? WHT : ft_mix(color,BLK,7);
+    unsigned w=LIVE_TILE_W,h=LIVE_TILE_H;
+    lcd_rect(x,y,w,margin,BLK); lcd_rect(x,y+h-margin,w,margin,BLK);
+    lcd_rect(x,y+margin,margin,h-2*margin,BLK); lcd_rect(x+w-margin,y+margin,margin,h-2*margin,BLK);
+    lcd_rect(x+margin,y+margin,w-2*margin,edge,border);
+    lcd_rect(x+margin,y+h-inset,w-2*margin,edge,border);
+    lcd_rect(x+margin,y+inset,edge,h-2*inset,border);
+    lcd_rect(x+w-inset,y+inset,edge,h-2*inset,border);
+    x+=inset; y+=inset; w-=2*inset; h-=2*inset;
+    unsigned pad=(h-FT_SM.h-FT_XL.h)/2;
+    lcd_rect(x,y,w,pad,bg);
+    ft_box(x,y+pad,w,"SCENE",&FT_SM,fg,bg,1);
+    char number[]={(char)('1'+i),0};
+    ft_box(x,y+pad+FT_SM.h,w,number,&FT_XL,fg,bg,1);
+    lcd_rect(x,y+pad+FT_SM.h+FT_XL.h,w,h-pad-FT_SM.h-FT_XL.h,bg);
+}
+
+static void live_view(void)
+{
+    static int preset;
+    static char previous[17];
+    static unsigned valid, state[4];
+    if (ui_screen!=LIVE_SCREEN) valid=0;
+    ui_screen=LIVE_SCREEN;
+    panel_dirty=back_paint_pending=0;
+    char name[17];
+    preset_name(&llp_edit,name);
+    if (!(valid&16) || llp_active!=preset || memcmp(name,previous,sizeof name)) {
+        memcpy(previous,name,sizeof previous); preset=llp_active; valid|=16;
+        live_header(preset,*name ? name : preset>=0 ? "Untitled" : "Live chain");
+        return;
+    }
+    for (unsigned i=0;i<4;++i) {
+        int active=llp_active>=0 && llp_edit.scene==i;
+        unsigned key=llp_edit.scene_color[i] | ((unsigned)active<<16);
+        if ((valid&(1u<<i)) && state[i]==key) continue;
+        live_tile(i,llp_edit.scene_color[i],active);
+        valid|=1u<<i; state[i]=key;
+        break;
+    }
+}
+
 static void play_view(unsigned volume,unsigned clip,unsigned faults)
 {
     char name[17],value[16];
     preset_name(&llp_edit,name);
     preset_top(llp_active,*name ? name : llp_active>=0 ? "Untitled" : "Live chain");
-    if (live_mode) {
-        static const uint16_t colors[]={0x47ff,0xfb20,0x8fe0,0xc31f};
-        for (unsigned i=0;i<4;++i) {
-            int active=llp_active>=0 && i==llp_edit.scene;
-            char label[]="SCENE 1"; label[6]+=i;
-            cell(1+i,0,240,label,NAME,active?BLK:WHT,
-                 active?colors[i]:ft_mix(colors[i],BLK,5),active?SELECTED:TILE);
-        }
-        line(5,"LIVE   /   SCENES",SMALL,YEL,BLK);
-        return;
-    }
     cell(1,0,150,"PRESETS",MEDIUM,YEL,BLK,FLAT);
     char scene[]="SCENE 1"; scene[6]+=llp_edit.scene;
     cell(1,1,90,llp_active>=0?scene:"",SMALL,UI_DIM,BLK,FLAT);
@@ -321,20 +397,36 @@ static void presets_view(void)
 
 static void settings_view(void)
 {
-    line(0,"SETTINGS",NAME,BLK,YEL);
-    int hub=page==SETTINGS_HUB, buttons=service==BUTTON_SERVICE;
-    line(1,hub?"Pedal setup":panel_service_name(),MEDIUM,YEL,BLK);
+    int hub=page==SETTINGS_HUB, group=page==SETTINGS_GROUP, buttons=service==BUTTON_SERVICE;
+    line(0,hub?"SETTINGS":group_names[setup_group],NAME,BLK,YEL);
+    if (hub || page==SETTING_PICK) {
+        for (unsigned r=1;r<5;++r) line(r,"",SMALL,UI_DIM,BLK);
+    }
     if (hub) {
-        for (int i=0;i<3;++i) line(2+i,setup_names[wrapped(setup_cursor,i-1,SETUP_COUNT)],
+        for (unsigned i=0;i<2;++i)
+            line(i+2,group_names[i],MEDIUM,i==setup_group?BLK:WHT,i==setup_group?YEL:UI_CARD);
+    } else if (group) {
+        line(1,"",SMALL,UI_DIM,BLK);
+        for (int i=0;i<3;++i) line(2+i,setup_item(wrapped(setup_cursor,i-1,setup_count()))->name,
                                   i==1?NAME:MEDIUM,i==1?BLK:UI_DIM,i==1?YEL:BLK);
+    } else if (page==SETTING_PICK) {
+        const SetupItem *item=setup_item(setup_cursor);
+        line(1,item->name,MEDIUM,WHT,BLK);
+        char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
+        const char *text=item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
+                         item->field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : value;
+        line(3,text,NAME,BLK,YEL);
+        if (llp_message) line(4,llp_message,SMALL,YEL,BLK);
     } else if (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) {
+        line(1,panel_service_name(),MEDIUM,YEL,BLK);
         int logo=service==LOGO_SERVICE;
         unsigned v=page==EDIT_VALUE ? pref_edit : logo ? logo_enabled : default_live;
         line(2,logo?"On next startup":"Startup page",MEDIUM,UI_DIM,BLK);
-        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Chain"),NAME,
+        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Main"),NAME,
              page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
         line(4,pref_error?"Flash write failed":"",SMALL,YEL,BLK);
     } else {
+        line(1,panel_service_name(),MEDIUM,YEL,BLK);
         line(2,buttons?button_names[button_index]:fields[field],MEDIUM,UI_DIM,BLK);
         const char *value;
         char buf[32];
@@ -351,22 +443,23 @@ static void settings_view(void)
         line(3,value,NAME,page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
         line(4,buttons?"Save bindings with preset":service==LATENCY_SERVICE?adaptive_reason:"",SMALL,UI_DIM,BLK);
     }
-    line(5,page==EDIT_VALUE?"PARA apply   2xHOME back":"PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,(page==EDIT_VALUE || page==SETTING_PICK)?"PARA apply   2xHOME back":"PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
     static uint32_t updated;
+    if (page==PLAY && live_mode) {live_view(); return 1;}
     unsigned screen=page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW ? 4 : page==SETTINGS || page==EDIT_VALUE || page==SETTINGS_HUB ? 5 : page==DIRECT_VIEW ? 6 : 0;
+        page==LLP_VIEW ? 4 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
     if (screen!=ui_screen || panel_dirty || now-updated>=100) {
-        if (!ui_screen) memset(glass,0,sizeof glass);
+        if (!ui_screen || ui_screen==LIVE_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) play_view(position,clipped,faults);
@@ -375,6 +468,9 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==4) presets_view();
         if (screen==5) settings_view();
         if (screen==6) direct_view();
+        // Empty strips must overwrite the preceding screen as well.
+        for (unsigned r=0;r<ROWS;++r)
+            if (!target[r][0].width) line(r,"",SMALL,UI_DIM,BLK);
         ui_screen=screen; panel_dirty=0; due=ROWS; updated=now;
     }
     while (due) {

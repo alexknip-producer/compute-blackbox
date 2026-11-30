@@ -35,10 +35,40 @@ static void llp_power_cuts(void)
     assert(!llp_mount() && llp_last_scene(slot)==3);
 }
 
+// Mount a real LLP1 layout with a journal entry and one occupied high slot.
+// An ordinary save upgrades the alternate sector, leaving the old one intact.
+static void test_old_scene_colors(const LlpPreset *preset)
+{
+    uint8_t snapshot[2*M6_SECTOR], *sector=nor+llp_address(4,0);
+    int mode=store_pause_audio();
+    memcpy(snapshot,sector,sizeof snapshot);
+    memset(sector,0xff,sizeof snapshot);
+    uint32_t header[]={LLP1_MAGIC,18,128,39};
+    memcpy(sector,header,sizeof header);
+    memcpy(sector+16+7*LLP1_PRESET_BYTES,preset,LLP1_PRESET_BYTES);
+    uint32_t crc=llp_crc(sector,LLP1_BANK_BYTES);
+    memcpy(sector+LLP1_BANK_BYTES-4,&crc,4);
+    LlpCursor cursor={LLP_CURSOR,19,39*4+3,0};
+    cursor.crc=llp_crc(&cursor,sizeof cursor);
+    memcpy(sector+((LLP1_BANK_BYTES+15)&~15u),&cursor,sizeof cursor);
+    assert(!llp_mount() && !llp_cache(39));
+    LlpPreset upgraded=llp_bank.preset[7];
+    assert(upgraded.scene==3 && !memcmp(&upgraded,preset,__builtin_offsetof(LlpPreset,scene)));
+    assert(!memcmp(upgraded.scene_color,default_scene_colors,sizeof upgraded.scene_color));
+    upgraded.scene_color[3]=0x1234;
+    assert(!llp_write(39,2,&upgraded));
+    assert(fx_u32(sector)==LLP1_MAGIC && fx_u32(sector+M6_SECTOR)==LLP_MAGIC);
+    assert(!llp_mount() && !llp_cache(39) && llp_bank.preset[7].scene_color[3]==0x1234);
+    memcpy(sector,snapshot,sizeof snapshot);
+    assert(!llp_mount());
+    store_resume_audio(mode);
+}
+
 static void test_full_bank(const uint8_t *bytes)
 {
     LlpFile file;
     memcpy(&file,bytes,sizeof file);
+    test_old_scene_colors(&file.preset);
     for (unsigned slot=0; slot<40; ++slot) {
         file.preset.slot[0].parameter[0] = slot+1;
         file.preset.scene = slot%4;
@@ -112,11 +142,17 @@ static void test_full_bank(const uint8_t *bytes)
     assert(!editor_exchange(request,19,reply,&n)); // Lost acknowledgement.
     request[1]++;
     assert(editor_exchange(request,19,reply,&n)==FX_ORDER);
+    request[5]=ED_SCENE_COLOR;
+    request[1]++;
+    memcpy(request+7,&(uint32_t){editor_revision()},4);
+    request[11]=2; request[12]=0x34; request[13]=0x12;
+    assert(!editor_exchange(request,14,reply,&n));
+    assert(!llp_save(39,0) && !llp_apply(39));
     unsigned before_open=opens, before_write=mutations;
     request[0]=ED_STATE;
     request[5]=0;
-    assert(!editor_exchange(request,7,reply,&n) && n==120 && reply[117]==preset_bpm && reply[119]==master_bpm && !strcmp((char*)reply+36,"Recalled"));
-    assert(before_open==opens && before_write==mutations);
+    assert(!editor_exchange(request,7,reply,&n) && n==128 && reply[117]==preset_bpm && reply[119]==master_bpm && !strcmp((char*)reply+36,"Recalled"));
+    assert(fx_u16(reply+124)==0x1234 && before_open==opens && before_write==mutations);
     puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
     puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
@@ -348,8 +384,17 @@ static int test_presets(unsigned k)
     assert(llp_exchange(request,sizeof request,out,&n)==FX_ORDER);
     request[20]^=1;
     assert(llp_exchange(request,sizeof request,out,&n)==FX_FORMAT);
+    // Re-import the same preset as an old 448-byte file. Default colors
+    // expand before the retry comparison, so no extra NOR write is needed.
+    request[5]=4;
+    uint32_t header[]={LLP1_MAGIC,448};
+    memcpy(request+11,header,8);
+    memcpy(request+19,file+8,LLP1_PRESET_BYTES);
+    uint32_t crc=llp_crc(request+11,448);
+    memcpy(request+11+444,&crc,4);
+    assert(!llp_exchange(request,459,out,&n) && mutations==writes);
     test_full_bank(file);
-    puts("PASS LLP1 export/import, CRC, stale write and retry");
+    puts("PASS LLP2 export/import, LLP1 upgrade, CRC, stale write and retry");
     puts("PASS LLP boot, duplicate instances, four bypass masks, wet tail ownership, MIDI learn/PC, panel, copy, failed activation, missing/reinstalled LLFX and torn NOR commits");
     return 0;
 }
