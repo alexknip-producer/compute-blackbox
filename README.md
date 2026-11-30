@@ -19,6 +19,10 @@ For an existing installation use `JIELI_TOOLCHAIN=/absolute/path/to/toolchain ma
 
 To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in docs/HANDOFF.md. For the controlled experiments, run `make bench` to build and verify six cold-start configurations in performance and trace variants. See [BENCH.md](docs/BENCH.md) for the baseline-first procedure, instrumentation and acceptance thresholds. Task 01 is reproducible from the tag `task01-m0-m1`.
 
+## COMPUMULATOR
+
+Run the M8 package and compiled LLFX on two emulated pi32v2 cores, feed a 48 kHz DI WAV through the codec or USB reamp, and compare DMA deadlines and PCM across builds. With the JieLi toolchain and Rust installed, `make compumulator-example` runs a complete strict-mode session and `make compumulator-test` exercises the headless workflow. [CLI, scenarios and profiling guide](docs/COMPUMULATOR.md)
+
 ## Play KENTAUR after power-off
 
 Circuit-modelled germanium overdrive inspired by the original Klon Centaur.

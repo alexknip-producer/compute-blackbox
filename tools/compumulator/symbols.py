@@ -1,0 +1,178 @@
+"""Read pi32v2 ELF32 load images, symbols and debug structure offsets."""
+
+import os
+import re
+import struct
+import subprocess
+from pathlib import Path
+
+WATCH = """
+clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
+fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
+spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
+usb_audio.capture.underruns usb_audio.capture.overruns usb_audio.playback.underruns usb_audio.playback.overruns
+""".split()
+
+
+def debug_fields(elf):
+    # The toolchain emits DWARF 4. Read the actual structures for this build,
+    # including anonymous and nested ones (their layouts change between M5/M8).
+    output = subprocess.check_output(
+        ["readelf", "--debug-dump=info", elf],
+        text=True,
+        env={**os.environ, "LC_ALL": "C"},
+        errors="replace",
+    )
+    dies, stack, variables = {}, {}, {}
+    node = None
+    for line in output.splitlines():
+        match = re.match(r"\s*<(\d+)><([0-9a-f]+)>:.*?\(DW_TAG_(\w+)\)", line)
+        if match:
+            level, addr, tag = match.groups()
+            depth = int(level)
+            node = None
+            if depth <= 2:
+                node = {"tag": tag, "children": []}
+                dies[int(addr, 16)] = stack[depth] = node
+                if depth == 2:
+                    stack[1]["children"].append(node)
+            continue
+        if node is not None and "DW_AT_" in line:
+            match = re.search(r"DW_AT_(name|type|count|byte_size|data_member_location)\s*:\s*(.*)", line)
+            if match:
+                key, val = match.groups()
+                if key == "name":
+                    val = val.rsplit("): ", 1)[-1]
+                    if node["tag"] == "variable":
+                        variables.setdefault(val, node)
+                elif key == "type":
+                    ref = re.match(r"<0x([a-f0-9]+)>", val)
+                    if not ref:
+                        continue
+                    val = int(ref[1], 16)
+                else:
+                    if not val.isdecimal():
+                        continue
+                    val = int(val)
+                node[key] = val
+
+    def resolve(node):
+        while "type" in node and node["tag"] in (
+            "variable",
+            "member",
+            "typedef",
+            "volatile_type",
+            "const_type",
+        ):
+            node = dies[node["type"]]
+        return node
+
+    fields = {}
+    if "stats" in variables:
+        array = resolve(variables["stats"])
+        if array["tag"] == "array_type":
+            record = resolve(dies[array["type"]])
+            count = next((c.get("count", 0) for c in array["children"] if c["tag"] == "subrange_type"), 0)
+            for i in range(count):
+                for member in record["children"]:
+                    key = member.get("name")
+                    if key in {
+                        "transfers",
+                        "faults",
+                        "underruns",
+                        "max_irq_ticks",
+                        "max_service_ticks",
+                        "reclaimed",
+                        "overruns",
+                        "bad_address",
+                        "service_overruns",
+                    }:
+                        off = i * record["byte_size"] + member["data_member_location"]
+                        fields[f"dma{i}.{key}"] = ("stats", off, 4)
+    # Follow the actual instance pointer in each slot. LLFX host-control bytes
+    # 18..20 are the public HELD, UP and DOWN fields of the module ABI.
+    for node in dies.values():
+        if node.get("tag") != "typedef" or node.get("name") != "FxInstance":
+            continue
+        instance = resolve(node)
+        values = next((c for c in instance["children"] if c.get("name") == "value"), None)
+        if (
+            values
+            and "fx_live" in variables
+            and any(c.get("name") == "claimed_contacts" for c in instance["children"])
+        ):
+            setup = resolve(variables["fx_live"])
+            count = (
+                next(c["data_member_location"] for c in setup["children"] if c.get("name") == "enabled")
+                // 4
+            )
+            for i in range(count):
+                for member in ["image", "crc"]:
+                    field = next((c for c in instance["children"] if c.get("name") == member), None)
+                    if field is not None:
+                        fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, 4, field["data_member_location"])
+                for key, n in [("held", 18), ("press_up", 19), ("press_down", 20)]:
+                    fields[f"slot{i}.{key}"] = ("fx_live", 4 * i, 1, values["data_member_location"] + n)
+        break
+    for path in WATCH:
+        base, *members = path.split(".")
+        if base not in variables:
+            continue
+        node = resolve(variables[base])
+        offset = 0
+        for member in members:
+            child = next((c for c in node["children"] if c.get("name") == member), None)
+            if child is None or "data_member_location" not in child:
+                break
+            offset += child["data_member_location"]
+            node = resolve(child)
+        else:
+            if node.get("byte_size") in (1, 2, 4):
+                fields[path] = (base, offset, node["byte_size"])
+    return fields
+
+
+def load(elf):
+    data = Path(elf).read_bytes()
+    if data[:6] != b"\x7fELF\x01\x01":
+        raise ValueError("expected a little-endian ELF32")
+    header = struct.unpack_from("<16sHHIIIIIHHHHHH", data)
+    ph, sh = header[5:7]
+    segments, memory = [], []
+    for i in range(header[10]):
+        kind, off, va, pa, size, mem, _, _ = struct.unpack_from("<8I", data, ph + i * header[9])
+        if kind == 1:
+            memory.append({"address": va, "reserved_bytes": mem, "initialized_bytes": size})
+            if size:
+                segments.append((pa, data[off : off + size]))
+    sections = [struct.unpack_from("<10I", data, sh + i * header[11]) for i in range(header[12])]
+    funcs, objects = [], {}
+    for _, kind, _, _, off, size, link, _, _, ent in sections:
+        if kind != 2:
+            continue
+        strings = sections[link][4]
+        for p in range(off, off + size, ent):
+            name, addr, n, info, _, _ = struct.unpack_from("<IIIBBH", data, p)
+            if not name or not addr:
+                continue
+            start = strings + name
+            label = data[start : data.index(0, start)].decode(errors="replace")
+            if info & 15 == 2 and n:
+                funcs.append((addr, n, label))
+            elif info & 15 in (0, 1):
+                objects[label] = addr
+    watches = {
+        path: [objects[base] + off, n, *extra]
+        for path, (base, off, n, *extra) in debug_fields(elf).items()
+        if base in objects
+    }
+    stacks = []
+    for name, lo, hi in [
+        ("cpu0_user", "_ustack_lo", "_ustack_top"),
+        ("cpu0_irq", "_sstack_lo", "_sstack_top"),
+        ("cpu1_user", "fm1_cpu1_ustack", "fm1_cpu1_ustack_top"),
+        ("cpu1_irq", "fm1_cpu1_ustack_top", "fm1_cpu1_sstack_top"),
+    ]:
+        if lo in objects and hi in objects:
+            stacks.append((objects[lo], objects[hi], name))
+    return segments, sorted(funcs), watches, memory, stacks

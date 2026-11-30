@@ -1,0 +1,197 @@
+"""Create initial NOR sectors using the LIB2 and LLP2 on-device formats."""
+
+from binascii import crc_hqx, crc32
+import struct
+from pathlib import Path
+
+CLOCK_MODES = ("off", "auto", "on")
+PROFILES = (8, 16, 32, 64, 128)
+LIBRARY = 0x40000
+PRESETS = 0x90000
+SECTOR = 4096
+PAYLOAD = SECTOR - 256
+
+
+def prepare(
+    paths,
+    dma,
+    scenes=None,
+    mappings=(),
+    parallel=False,
+    bindings=None,
+    reamp=False,
+    parameters=None,
+    presets=(),
+    legacy=False,
+    overclock="off",
+):
+    if len(paths) > 16 or (parallel and len(paths) > 2):
+        raise ValueError("too many slots for this routing")
+    # One working preset in A1. All other sectors retain their erased value.
+    flash = bytearray([255]) * (0x9B000 - LIBRARY)
+    directory = bytearray(12 + 78 * 40 + 80 + 4)
+    struct.pack_into("<3I", directory, 0, 0x3242494C, 1, 0xFFFFFFFE)
+    preset = bytearray(444)
+    slot_files = []
+    modules = {}
+    sector = 2
+    for slot, path in enumerate(paths):
+        data = Path(path).read_bytes()
+        if not 68 <= len(data) <= 65534 or data[:4] != b"LLFX":
+            raise ValueError(f"invalid LLFX file {path}")
+        size, ident, version = struct.unpack_from("<III", data, 8)
+        (checksum,) = struct.unpack_from("<I", data, len(data) - 4)
+        if size != len(data) or checksum != crc32(data[:-4]):
+            raise ValueError(f"invalid LLFX size or CRC in {path}")
+        slot_files.append(data)
+        if ident in modules and data != modules[ident]:
+            raise ValueError("two different modules have the same ID")
+        if ident not in modules:
+            entry = len(modules)
+            modules[ident] = data
+            struct.pack_into(
+                "<IIIIHBB20s",
+                directory,
+                12 + 40 * entry,
+                ident,
+                version,
+                1,
+                checksum,
+                size,
+                0,
+                0,
+                data[40:60],
+            )
+            for off in range(0, size, PAYLOAD):
+                if sector >= 80:
+                    raise ValueError("library is full")
+                page = data[off : off + PAYLOAD]
+                flash[sector * SECTOR : sector * SECTOR + len(page)] = page
+                directory[12 + 78 * 40 + sector] = entry + 1
+                sector += 1
+        struct.pack_into("<I", preset, 32 + slot * 24, ident)
+        if bindings is not None:
+            preset[32 + slot * 24 + 23] = 128 | bindings[slot]
+    masks = scenes if scenes is not None else [(1 << len(paths)) - 1] * 4
+    if len(masks) != 4 or any(not 0 <= v < 1 << len(paths) for v in masks):
+        raise ValueError("scene masks must select installed slots")
+    if len(mappings) > 8:
+        raise ValueError("LLP2 supports eight MIDI mappings")
+    cc_seen = {80}
+    for i, (cc, slot, control) in enumerate(mappings):
+        if cc in cc_seen or not 0 <= cc <= 127 or not 0 <= slot < len(paths) or not 0 <= control <= 128:
+            raise ValueError("invalid or duplicate CC mapping")
+        cc_seen.add(cc)
+        struct.pack_into("4B", preset, 4 * i, 1, cc, slot, control)
+    struct.pack_into(
+        "<4H12B4H",
+        preset,
+        416,
+        *masks,
+        0,
+        int(parallel),
+        PROFILES.index(dma) + 1,
+        90,
+        0,
+        0,
+        0,
+        0,
+        0,
+        80,
+        (2 if reamp else 0) | (CLOCK_MODES.index(overclock) << 6),
+        120,
+        0x47FF,
+        0xFB20,
+        0x8FE0,
+        0xC31F,
+    )
+    set_parameters(preset, slot_files, parameters or {})
+    entries = {0: preset}
+    for entry in presets:
+        index = entry["index"]
+        if type(index) != int or not 1 <= index < 40 or index in entries:
+            raise ValueError("additional presets need a unique index in 1..39")
+        next_preset = bytearray(preset)
+        if "scenes" in entry:
+            masks = entry["scenes"]
+            if len(masks) != 4 or any(not 0 <= mask < 1 << len(paths) for mask in masks):
+                raise ValueError("preset scene masks must select installed slots")
+            struct.pack_into("<4H", next_preset, 416, *masks)
+        if "dma" in entry:
+            next_preset[426] = PROFILES.index(entry["dma"]) + 1
+        if "overclock" in entry:
+            next_preset[434] = (next_preset[434] & 63) | (CLOCK_MODES.index(entry["overclock"]) << 6)
+        set_parameters(next_preset, slot_files, entry.get("parameters", {}))
+        entries[index] = next_preset
+    records = [(directory, 0)]
+    size = 436 if legacy else 444
+    for group in sorted({index // 8 for index in entries}):
+        bank = bytearray(20 + 8 * size)
+        mask = 0
+        for index, instance in entries.items():
+            if index // 8 == group:
+                offset = 16 + index % 8 * size
+                bank[offset : offset + size] = instance[:size]
+                mask |= 1 << (index % 8)
+        # A1 has the newest generation, so the firmware selects it after boot.
+        struct.pack_into(
+            "<4I",
+            bank,
+            0,
+            0x31504C4C if legacy else 0x32504C4C,
+            2 if group == 0 else 1,
+            mask,
+            min(i for i in entries if i // 8 == group),
+        )
+        records.append((bank, PRESETS - LIBRARY + 2 * group * SECTOR))
+    for record, off in records:
+        struct.pack_into("<I", record, len(record) - 4, crc_hqx(record[4:-4], 0))
+        flash[off : off + len(record)] = record
+    return flash
+
+
+def set_parameters(preset, files, params):
+    """Encode saved settings in the format read by llp_load, using module descriptors."""
+    for index, overrides in params.items():
+        slot = int(index)
+        if not 0 <= slot < len(files):
+            raise ValueError("parameter slot outside preset")
+        data = files[slot]
+        offset = 32 + 24 * slot
+        count = data[32]
+        packed = data[6] == 4
+        if (packed and 68 + 24 * count > len(data) - 4) or (
+            not packed and (count > 8 or 64 + 16 * count > len(data) - 4)
+        ):
+            raise ValueError("invalid control table")
+        labels = set()
+        bits = 0
+        for i in range(count):
+            if packed:
+                d = data[68 + 24 * i : 92 + 24 * i]
+                name = d[:12].split(b"\0")[0].decode()
+                low, high, initial, step = struct.unpack_from("<3HB", d, 12)
+            else:
+                d = data[64 + 16 * i : 80 + 16 * i]
+                name = d[: 8 if data[6] >= 2 else 12].split(b"\0")[0].decode()
+                low, high, initial, step = struct.unpack_from(
+                    "<3HB" if data[6] >= 2 else "4B", d, 8 if data[6] >= 2 else 12
+                )
+            labels.add(name)
+            value = overrides.get(name, initial)
+            if type(value) != int or not low <= value <= high or not step or (value - low) % step:
+                raise ValueError(f"invalid {name} value {value}")
+            if packed:
+                if not 0 < d[21] <= 16 or d[20] + d[21] > 128 or value >= (1 << d[21]):
+                    raise ValueError("invalid packed parameter")
+                bits |= value << d[20]
+            else:
+                struct.pack_into("<H", preset, offset + 4 + 2 * i, value)
+        if set(overrides) - labels:
+            raise ValueError(f"unknown module controls: {set(overrides)-labels}")
+        preset[offset + 20] = count
+        if packed:
+            preset[offset + 4 : offset + 20] = bits.to_bytes(16, "little")
+            preset[offset + 22] = ord("P")
+            if not preset[offset + 23] & 128:
+                preset[offset + 23] = ord("4")

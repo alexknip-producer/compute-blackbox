@@ -146,10 +146,12 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
 	python3 tests/wet_module.py
 
+M8_DIR = $(shell sh tools/build.sh m8-dir)
+
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-keys-01
+	python3 tests/package.py $(M8_DIR)
 
 .PHONY: tempo-delay
 tempo-delay:
@@ -319,3 +321,18 @@ build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcar
 
 ettorebox-test: ettorebox
 	python3 tests/ettorebox.py
+
+ifeq ($(WITH_COMPUMULATOR),1)
+check: compumulator-test
+endif
+
+.PHONY: compumulator compumulator-test compumulator-example
+compumulator:
+	tools/compumulator.sh build
+
+compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
+	python3 tests/compumulator.py $(M8_DIR)
+
+compumulator-example: m8
+	tools/compumulator.sh run --mode strict --firmware $(M8_DIR)/*-BlackBox.fwsc \
+	    --module build/modules/DIGITAL-DELAY-TEMPO.llfx --scenario tools/compumulator/scenarios/wet.json
