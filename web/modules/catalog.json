@@ -237,6 +237,15 @@
       "sha256": "125b5d363fb40364e485e78b0ee8957a6df699cfcfbd0a70ef2ee9696c9cef04"
     },
     {
+      "id": 1414352217,
+      "version": 1,
+      "name": "Tommy Overdrive",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/tommy.llfx",
+      "sha256": "39d2980ef8c4acb40dd49f019d7bc7c84e205b4ab3d2faabf6823090afd05cae"
+    },
+    {
       "id": 1161954308,
       "version": 1,
       "name": "TREBLE BOOST",
