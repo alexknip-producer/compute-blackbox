@@ -25,6 +25,17 @@ Four operator photos show the CPU usage screen on COMPUTE 0.2.2, build `m5-dma16
 
 The displayed one-second CPU0 load increased by 12 percentage points for the first comparison and 13 for the second. Peak and Gap est retain their extrema until reset. Compared with the serial run, the parallel run showed one percentage point higher CPU0 and a 4 µs higher peak. The estimated gaps were about 68% and 67% of the nominal 333.33 µs period, respectively. All four DMA16 photos showed zero run faults. Independent hardware timing for M2 qualification remains open.
 
+### Parallel route across DMA sizes
+
+The DMA32 photo shows build `m5-dma32-01` at 48 kHz. Both photos show “Effect route”. The requested setup for each was two active KENTAURs in parallel. Run duration and reset timing are unconfirmed.
+
+| DMA frames | Nominal period | CPU0 | CPU1 | Peak | Gap est | Gap / period | Run faults |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 333.33 µs | 38% | 0% | 110 µs | 223 µs | 66.9% | 0 |
+| 32 | 666.67 µs | 37% | 0% | 215 µs | 451 µs | 67.7% | 0 |
+
+Doubling the block size increased the estimated gap by 228 µs. The gap occupied nearly the same fraction of the block period in both readings.
+
 ## KENTAUR
 
 `m5-kentaur-01` runs the four-control DRIVE module at 48 kHz / DMA16. KENTAUR uses the original module ID and parameter positions, with MIX appended at 100%. The runtime migrates compatible values when replacing a live three-control instance. This branch has RAM slots. Persistent presets, scenes and the browser editor are future milestones.
