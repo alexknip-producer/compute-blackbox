@@ -1,0 +1,31 @@
+COMPUTE firmware installer
+Source: https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k
+Installer page, installer.js, pxota.js and pxpkg.js adapted from Pitschmaschine
+at fc2443d3aec6a6c734499fff5af0f26485000a82. M-UPGRADE transport and
+package code derived from OpenPocket and Felucca by Leo Kuroshita /
+Hügelton Instruments and contributors. GPL-3.0-only, see LICENSE.txt.
+
+Firmware source and component licenses: see NOTICE.md and LICENSES in
+the COMPUTE repository. Version 0.1.0 is built from tag task01-m0-m1;
+0.2.0 baseline is built from fec7b4020e1405784518de57f342a3837b52ae4d.
+0.2.1 startup-diag is built from 825cd1a6470067386bc125b0059f9893ecf7c918.
+0.2.2 dma-start is built from a4851f8907aa714c4af8e1bd691274de68ec8811.
+M3 Core Services (m3-core-01) is built from a19f595591982e6421a3e336a6bfb50d9a8d28b7.
+M3 Core Services (m3-core-02) is built from b54329dd86cafccec8b96cad517e8dbd8fa41a98.
+M3 Core Services (m3-core-03) is built from 798ab74e9ab8ae29cdde18c8a09797594e005eb1.
+M3 Core Services (m3-core-04) is built from 0daf90938bfa9dcea3073ffa7bb3b3caee1b99d6.
+M4 Guitar Effect Chain (m4-chain-01) is built from 5976ba5b2cebfea47dda4ac8d04a4ab00cf9402c.
+M4 Parallel Guitar Routing (m4-route-02) is built from 042867e1ff8c4b0514173e73f6032169417fa219.
+The PARA controls and tuner gesture/meter adapt firmware/openpocket.c and
+firmware/ui.h from the pinned Pitschmaschine source above, GPL-3.0-only.
+The pedal displays use raster glyphs derived from Liberation Sans Bold. See
+fonts/Liberation.txt for the notices and SIL OFL 1.1 license.
+VT323 by Peter Hull is distributed under SIL OFL 1.1. See fonts/OFL.txt.
+Font source: https://github.com/google/fonts/tree/main/ofl/vt323
+Silkscreen by the Silkscreen Project Authors is distributed under SIL OFL 1.1.
+See fonts/Silkscreen-OFL.txt and https://github.com/google/fonts/tree/main/ofl/silkscreen
+
+MISTRESS LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
+049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8, and Dataforte's Eclectic Mistress
+(GPL-2.0-or-later), revision ae51ddb642202ca155ca3972e867af46300f8f9f.
+Corresponding port source and attribution are in modules/mistress and NOTICE.md.

@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Fork of the pinned OpenPocket/Pitschmaschine installer. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0d0b">
+<title>COMPUTE — Black Box Firmware Installer</title>
+<link rel="stylesheet" href="compute.css?v=terminal">
+<link rel="stylesheet" href="installer.css?v=m5-kentaur-01">
+</head>
+<body><main class="wrap">
+  <header><div><h1>COMPUTE</h1><p class="tag">Firmware installer for M-VAVE Black Box</p></div></header>
+  <aside class="release-warning"><strong>Experimental developer build.</strong> Firmware testing has yet to reach the alpha or beta stage.</aside>
+  <section class="card" id="nomidi" hidden>
+    <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
+  </section>
+
+  <section class="card">
+    <h2><b>1</b><span>Connect your pedal</span></h2>
+    <p class="note">Connect one Black Box via USB and allow MIDI and SysEx access. The Connect button reads the pedal ID.</p>
+    <div class="row">
+      <button class="go" id="connect">Connect</button>
+      <span class="pill" id="state" role="status">Waiting for USB</span>
+    </div>
+    <dl class="dev" id="devinfo" hidden>
+      <dt>Pedal</dt><dd id="d-model"></dd>
+      <dt>Firmware ID</dt><dd id="d-fw"></dd>
+      <dt>MIDI port</dt><dd id="d-port"></dd>
+    </dl>
+  </section>
+
+  <section class="card" id="installCard">
+    <h2><b>2</b><span>Install firmware</span></h2>
+    <label class="version-select">COMPUTE version
+      <select id="firmware-version"></select>
+    </label>
+    <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
+    <p class="note warnbox">These builds require a Black Box with the app at 0x4000. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
+    <p class="note warnbox" id="bbwarn" hidden>Factory firmware V22 and later uses a different flash layout. Installation is blocked.</p>
+
+    <p class="note" id="m6-bridge" hidden>Install the M5 DMA16 build first. Then reconnect and select M6.</p>
+    <div class="row">
+      <button class="go" id="install" disabled>Install</button>
+      <button class="alt" id="resume" hidden>Resume update</button>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="steps" id="steps"></div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+  <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
+  <section class="card">
+    <h2>KENTAUR · DRIVE</h2>
+    <p>Circuit-modelled germanium overdrive inspired by the original Klon Centaur.</p>
+    <p class="note">Install an effect to keep it after power-off. At startup M6 plays the first installed effect in slot 1. Loading to RAM uses the slot and route below until power-off.</p>
+    <div class="row">
+      <label class="version-select">Slot
+        <select id="effect-slot"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label class="version-select">Route
+        <select id="effect-route"><option value="serial">Serial</option><option value="parallel">Parallel</option></select>
+      </label>
+    </div>
+    <details><summary>Use a local .llfx file</summary>
+      <label>Effect file <input type="file" id="effect-file" accept=".llfx"></label>
+      <a id="bundled-fold" href="modules/m6-store-02/SOFT-FOLD.llfx" download>Download SOFT FOLD.llfx</a>
+      <a id="delay-file" href="modules/m6-chain-01/DIGITAL-DELAY.llfx" download hidden>Download DIGITAL DELAY.llfx</a>
+      <a id="mistress-file" href="modules/m6-latency-01/MISTRESS.llfx" download hidden>Download MISTRESS.llfx</a>
+    </details>
+    <div class="row"><button class="go" id="persist-effect" disabled>Install effect to pedal</button>
+      <button class="alt" id="load-effect" disabled>Load effect to RAM</button>
+      <a id="bundled-effect" href="modules/m5-kentaur-01/KENTAUR.llfx" download>Download KENTAUR.llfx</a>
+    </div>
+    <button class="alt" id="clear-slot" hidden disabled>Clear selected RAM slot</button>
+    <button class="alt" id="load-chain" hidden disabled>Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM</button>
+    <a href="?version=m6-chain-01">Experimental serial-chain firmware</a>
+    <div id="installed-effects" hidden>
+      <label class="version-select">Installed on this pedal
+        <select id="effect-list" aria-label="Installed effects"></select>
+      </label>
+      <button class="alt" id="activate-effect" disabled hidden>Load installed effect</button>
+      <button class="alt" id="remove-effect" disabled>Remove</button>
+    </div>
+    <p class="msg" id="effect-status" role="status"></p>
+    <a href="https://github.com/alexknip-producer/compute-blackbox/blob/m3-development-48k/sdk/llfx/README.md">SDK, setup and pedal controls</a> · <a href="modules/m5-kentaur-01/LICENSE.txt">Module license</a>
+  </section>
+  <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
+    <a href="NOTICE.txt">Licenses and credits</a></footer>
+</main><script type="module" src="installer.js?v=m6-chain-01"></script></body></html>
