@@ -37,6 +37,18 @@ def samples(path):
     return list(values)
 
 
+def cabinet_taps(taps):
+    """Calibrate one cabinet for both the 512-tap head and the full response."""
+    # For any input bounded by A, FIR output is bounded by A * sum(abs(h)).
+    # Every prefix obeys the same bound. Reserve 1% on hot IRs for the
+    # quantized spectra and float arithmetic used by the real processor.
+    peak_gain = math.fsum(map(abs, taps))
+    if peak_gain <= 1.0:
+        return taps
+    gain = 0.99 / peak_gain
+    return [tap * gain for tap in taps]
+
+
 def fft(x):
     if len(x) == 1:
         return x
@@ -77,6 +89,6 @@ if __name__ == "__main__":
     cli.add_argument("--slot", type=int, required=True)
     cli.add_argument("--name")
     args = cli.parse_args()
-    image = encode(samples(args.wav), args.slot, args.name or args.wav.stem)
+    image = encode(cabinet_taps(samples(args.wav)), args.slot, args.name or args.wav.stem)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(image)
