@@ -1,0 +1,15 @@
+{
+  "id": "0x4f53515a",
+  "version": 1,
+  "name": "ORANGE SQUEEZER",
+  "lcd_name": "ORANGE SQZR",
+  "category": "COMP",
+  "abi_minor": 4,
+  "state_bytes": 28,
+  "latency_frames": 0,
+  "parameters": [
+    {"name":"Comp","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Volume","bits":8,"min":0,"max":100,"default":50,"step":1},
+    {"name":"Dry Level","bits":8,"min":0,"max":100,"default":0,"step":1}
+  ]
+}

@@ -336,3 +336,8 @@ compumulator-test: m8 build/modules/pedal-effects/polyharm.llfx
 compumulator-example: m8
 	tools/compumulator.sh run --mode strict --firmware $(M8_DIR)/*-BlackBox.fwsc \
 	    --module build/modules/DIGITAL-DELAY-TEMPO.llfx --scenario tools/compumulator/scenarios/wet.json
+
+ORANGE_SRC := $(PEDAL_FX)/orange-squeezer
+pedal-effects: build/modules/pedal-effects/orange-squeezer.llfx
+build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
