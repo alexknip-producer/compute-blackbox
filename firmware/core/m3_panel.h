@@ -56,7 +56,7 @@ static void panel_encoder_tick(void)
 #if COMPUTE_M7
 static void llp_learn(unsigned slot, unsigned control);
 static void llp_panel_open(void);
-static void llp_panel_turn(int step);
+static void llp_panel_turn(int step, int shifted);
 static void llp_panel_push(void);
 static void llp_panel_foot(int step);
 static void llp_panel_draw(void);
@@ -187,7 +187,7 @@ static void panel_adjust(int step, int shifted)
     if (page == TUNER) return;
 #if COMPUTE_M5
 #if COMPUTE_M7
-    if (page == LLP_VIEW) { llp_panel_turn(step); panel_dirty=1; return; }
+    if (page == LLP_VIEW) { llp_panel_turn(step, shifted); panel_dirty=1; return; }
 #endif
     if (page == CPU_VIEW) return;
     if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);

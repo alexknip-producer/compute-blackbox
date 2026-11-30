@@ -142,7 +142,7 @@ wet-test: wet-delay kentaur mistress
 .PHONY: m7 m7-test
 m7: wet-delay
 	sh tools/build.sh m7
-	python3 tests/package.py build/m7-presets-01
+	python3 tests/package.py build/m7-presets-02
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test

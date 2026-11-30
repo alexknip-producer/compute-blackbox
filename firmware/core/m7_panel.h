@@ -11,12 +11,13 @@ static void llp_panel_open(void)
     llp_message=0;
 }
 
-static void llp_panel_turn(int step)
+static void llp_panel_turn(int step, int shifted)
 {
     llp_message=0;
     if (!llp_editing) llp_field=wrapped(llp_field,step,LLP_FIELDS);
     else {
         unsigned count=(llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? 4 : llp_field==LLP_CHANNEL ? 16 : llp_field==LLP_CC ? 128 : LLP_SLOTS;
+        if (shifted && count >= 10) step *= 10;
         llp_value=wrapped(llp_value,step,count);
     }
 }
@@ -33,7 +34,7 @@ static void llp_panel_push(void)
     unsigned rc=FX_OK;
     if (llp_field==LLP_NEW) {
         unsigned dest=0;
-        while (dest<LLP_SLOTS && (llp_bank.used & (1u<<dest))) ++dest;
+        while (dest<LLP_SLOTS && llp_exists(dest)) ++dest;
         rc=dest==LLP_SLOTS ? FX_FULL : llp_save(dest,1);
     } else if (llp_field==LLP_SAVE) rc=llp_active<0 ? FX_ORDER : llp_save(llp_active,0);
     else if (!llp_editing) {
@@ -88,7 +89,7 @@ static void llp_panel_draw(void)
         else {
             end=number(text,llp_value+(llp_field!=LLP_CC));
             if (llp_field==LLP_LOAD || llp_field==LLP_COPY)
-                memcpy(end,(llp_bank.used & (1u<<llp_value)) ? " used" : " free",6);
+                memcpy(end,llp_exists(llp_value) ? " used" : " free",6);
         }
         value=text;
     }

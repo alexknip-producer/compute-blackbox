@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Little-endian LLP1. Array index identifies an instance, including duplicate IDs.
-enum { LLP_SLOTS = 8, LLP_SCENES = 4, LLP_MAGIC = 0x31504c4c, LLP_CURSOR = 0x31525543 };
+enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP_MAGIC = 0x31504c4c, LLP_CURSOR = 0x31525543 };
 typedef struct {
     uint32_t id;
     uint16_t parameter[FX_PARAMS];
@@ -17,7 +17,7 @@ typedef struct {
 } LlpPreset;
 typedef struct {
     uint32_t magic, generation, used, selected;
-    LlpPreset preset[LLP_SLOTS];
+    LlpPreset preset[LLP_PER_GROUP];
     uint32_t crc;
 } LlpBank;
 typedef struct { uint32_t magic, generation, slot_scene, crc; } LlpCursor;
@@ -26,8 +26,32 @@ _Static_assert(sizeof(LlpInstance)==24 && sizeof(LlpPreset)==436 &&
                LLP_LOG+sizeof(LlpCursor)<=STORE_PAYLOAD,"LLP1 layout");
 // Explicitly initialized on mount (NOLOAD on the board).
 static LlpBank llp_bank __attribute__((section(".fx_states")));
-static int llp_side = -1, llp_ready;
-static unsigned llp_offset;
+typedef struct {
+    uint32_t generation;
+    uint16_t offset;
+    int8_t side;
+    uint8_t used, scene[LLP_PER_GROUP];
+} LlpGroup;
+static LlpGroup llp_groups[LLP_GROUPS];
+static int llp_cached = -1, llp_ready;
+static unsigned llp_selected = LLP_SLOTS, llp_generation;
+_Static_assert(LLP_HI - LLP_LO == 2*LLP_GROUPS*M6_SECTOR && LLP_HI <= 0xa3000,
+               "preset sectors must fit below VM");
+
+static unsigned llp_address(unsigned group, unsigned side)
+{
+    return LLP_LO + (2*group + side)*M6_SECTOR;
+}
+
+static int llp_exists(unsigned slot)
+{
+    return slot < LLP_SLOTS && (llp_groups[slot/LLP_PER_GROUP].used & (1u << (slot%LLP_PER_GROUP)));
+}
+
+static unsigned llp_last_scene(unsigned slot)
+{
+    return llp_groups[slot/LLP_PER_GROUP].scene[slot%LLP_PER_GROUP];
+}
 static int llp_read(unsigned addr, void *p, unsigned n);
 static int llp_program(unsigned addr, const void *p, unsigned n);
 static int llp_erase(unsigned addr);
@@ -61,40 +85,93 @@ static int llp_valid(const LlpPreset *p)
     return 1;
 }
 
+// Read one copy, then replay its selection journal. Revisions are global:
+// writes to other groups can separate successive records in this journal.
+static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigned *next)
+{
+    unsigned addr = llp_address(group, side);
+    if (llp_read(addr, &b->magic, 4)) return FX_IO;
+    if (b->magic != LLP_MAGIC) return FX_FORMAT;
+    if (llp_read(addr+4, (uint8_t *)b+4, sizeof *b-4)) return FX_IO;
+    if (b->crc != llp_crc(b, sizeof *b) || b->selected >= LLP_SLOTS ||
+        !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
+    for (unsigned i=0; i<LLP_PER_GROUP; ++i)
+        if ((b->used & (1u<<i)) && !llp_valid(&b->preset[i])) return FX_FORMAT;
+    *next = LLP_LOG;
+    for (unsigned off=LLP_LOG; off+sizeof(LlpCursor)<=STORE_PAYLOAD; off+=sizeof(LlpCursor)) {
+        LlpCursor c;
+        if (llp_read(addr+off, &c, sizeof c)) return FX_IO;
+        if ((c.magic & c.generation & c.slot_scene & c.crc) == UINT32_MAX) break;
+        *next = off+sizeof c;
+        unsigned slot = c.slot_scene/4, index = slot%LLP_PER_GROUP;
+        if (c.magic != LLP_CURSOR || c.crc != llp_crc(&c,sizeof c) || slot/LLP_PER_GROUP != group ||
+            !(b->used & (1u<<index)) || (int32_t)(c.generation-b->generation)<=0) continue;
+        b->generation = c.generation;
+        b->selected = slot;
+        b->preset[index].scene = c.slot_scene%4;
+    }
+    return FX_OK;
+}
+
+static void llp_remember(unsigned group, int side, unsigned offset)
+{
+    LlpGroup *g = &llp_groups[group];
+    g->side = side;
+    g->generation = llp_bank.generation;
+    g->used = llp_bank.used;
+    g->offset = offset;
+    for (unsigned i=0; i<LLP_PER_GROUP; ++i) g->scene[i] = llp_bank.preset[i].scene;
+    llp_cached = group;
+    if (llp_selected == LLP_SLOTS || (int32_t)(llp_bank.generation-llp_generation)>0) {
+        llp_generation = llp_bank.generation;
+        llp_selected = llp_bank.selected;
+    }
+}
+
 static unsigned llp_mount(void)
 {
     llp_ready = 0;
-    llp_side = -1;
-    memset(&llp_bank,0,sizeof llp_bank);
-    for (unsigned side=0;side<2;++side) {
-        LlpBank b;
-        unsigned addr = LLP_LO + side*M6_SECTOR;
-        if (llp_read(addr,&b,sizeof b)) return FX_IO;
-        if (b.magic != LLP_MAGIC || b.crc != llp_crc(&b,sizeof b) || b.selected >= LLP_SLOTS ||
-            b.used >= (1u<<LLP_SLOTS) || !(b.used & (1u<<b.selected))) continue;
-        unsigned i=0;
-        while (i<LLP_SLOTS && (!(b.used & (1u<<i)) || llp_valid(&b.preset[i]))) ++i;
-        if (i != LLP_SLOTS) continue;
-        unsigned next = LLP_LOG;
-        for (unsigned off=LLP_LOG;off+sizeof(LlpCursor)<=STORE_PAYLOAD;off+=sizeof(LlpCursor)) {
-            LlpCursor c;
-            if (llp_read(addr+off,&c,sizeof c)) return FX_IO;
-            if ((c.magic & c.generation & c.slot_scene & c.crc)==UINT32_MAX) break;
-            next = off+sizeof c; // Never reuse a torn record.
-            unsigned slot = c.slot_scene/4;
-            if (c.magic != LLP_CURSOR || c.crc != llp_crc(&c,sizeof c) || slot>=LLP_SLOTS ||
-                !(b.used & (1u<<slot)) || c.generation != b.generation+1) continue;
-            b.generation = c.generation;
-            b.selected = slot;
-            b.preset[slot].scene = c.slot_scene%4;
-        }
-        if (llp_side < 0 || (int32_t)(b.generation-llp_bank.generation)>0) {
-            llp_side = side;
+    llp_cached = -1;
+    llp_selected = LLP_SLOTS;
+    llp_generation = 0;
+    memset(llp_groups, 0, sizeof llp_groups);
+    memset(&llp_bank, 0, sizeof llp_bank);
+    for (unsigned g=0; g<LLP_GROUPS; ++g) {
+        llp_groups[g].side = -1;
+        for (unsigned side=0; side<2; ++side) {
+            LlpBank b;
+            unsigned offset;
+            unsigned rc = llp_read_side(g, side, &b, &offset);
+            if (rc == FX_IO) return rc;
+            if (rc || (llp_groups[g].side >= 0 &&
+                       (int32_t)(b.generation-llp_groups[g].generation)<=0)) continue;
             llp_bank = b;
-            llp_offset = next;
+            llp_remember(g, side, offset);
         }
     }
     llp_ready = 1;
+    return FX_OK;
+}
+
+// Only one eight-preset group occupies SRAM, independently of bank capacity.
+static unsigned llp_cache(unsigned slot)
+{
+    if (slot >= LLP_SLOTS) return FX_BOUNDS;
+    if (!llp_ready && llp_mount()) return FX_IO;
+    int group = slot/LLP_PER_GROUP;
+    if (llp_cached == group) return FX_OK;
+    LlpGroup *g = &llp_groups[group];
+    llp_cached = -1;
+    if (g->side < 0) memset(&llp_bank, 0, sizeof llp_bank);
+    else {
+        unsigned offset;
+        if (llp_read_side(group, g->side, &llp_bank, &offset) ||
+            llp_bank.generation != g->generation) {
+            llp_ready = 0;
+            return FX_IO;
+        }
+    }
+    llp_cached = group;
     return FX_OK;
 }
 
@@ -114,47 +191,48 @@ static unsigned llp_seal(unsigned addr, const void *p, unsigned size)
 
 static unsigned llp_checkpoint(LlpBank *b)
 {
-    int side=llp_side==0 ? 1 : 0;
-    unsigned addr=LLP_LO+side*M6_SECTOR;
+    unsigned group = llp_cached;
+    int side = llp_groups[group].side == 0 ? 1 : 0;
+    unsigned addr = llp_address(group, side);
     b->magic=LLP_MAGIC;
-    b->generation=llp_bank.generation+1;
+    b->generation=llp_generation+1;
     b->crc=llp_crc(b,sizeof *b);
     if (llp_erase(addr) || llp_seal(addr,b,sizeof *b)) {
         llp_ready=0;
         return FX_IO;
     }
     llp_bank=*b;
-    llp_side=side;
-    llp_offset=LLP_LOG;
+    llp_remember(group, side, LLP_LOG);
     return FX_OK;
 }
 
 static unsigned llp_write(unsigned slot, unsigned scene, const LlpPreset *replacement)
 {
-    if (!llp_ready && llp_mount()) return FX_IO;
+    unsigned rc = llp_cache(slot);
+    if (rc) return rc;
     if (replacement && !llp_valid(replacement)) return FX_BOUNDS;
-    if (slot >= LLP_SLOTS || scene >= 4 ||
-        (!replacement && !(llp_bank.used & (1u<<slot)))) return FX_ORDER;
-    if (!replacement && llp_bank.selected==slot && llp_bank.preset[slot].scene==scene) return FX_OK;
-    unsigned rc;
-    if (!replacement && llp_offset+sizeof(LlpCursor)<=STORE_PAYLOAD) {
-        LlpCursor c = {LLP_CURSOR,llp_bank.generation+1,slot*4+scene,0};
-        c.crc=llp_crc(&c,sizeof c);
-        rc=llp_seal(LLP_LO+llp_side*M6_SECTOR+llp_offset,&c,sizeof c);
+    unsigned index = slot%LLP_PER_GROUP;
+    LlpGroup *g = &llp_groups[llp_cached];
+    if (scene >= LLP_SCENES || (!replacement && !llp_exists(slot))) return FX_ORDER;
+    if (!replacement && llp_selected==slot && llp_last_scene(slot)==scene) return FX_OK;
+    if (!replacement && g->offset+sizeof(LlpCursor)<=STORE_PAYLOAD) {
+        LlpCursor c = {LLP_CURSOR, llp_generation+1, slot*4+scene, 0};
+        c.crc = llp_crc(&c, sizeof c);
+        rc = llp_seal(llp_address(llp_cached, g->side)+g->offset, &c, sizeof c);
         if (!rc) {
-            llp_offset+=sizeof c;
-            llp_bank.generation=c.generation;
-            llp_bank.selected=slot;
-            llp_bank.preset[slot].scene=scene;
+            llp_bank.generation = c.generation;
+            llp_bank.selected = slot;
+            llp_bank.preset[index].scene = scene;
+            llp_remember(llp_cached, g->side, g->offset+sizeof c);
         }
     } else {
-        LlpBank b=llp_bank;
-        b.used|=1u<<slot;
-        b.selected=slot;
-        if (replacement) b.preset[slot]=*replacement;
-        b.preset[slot].scene=scene;
-        rc=llp_checkpoint(&b);
+        LlpBank b = llp_bank;
+        b.used |= 1u<<index;
+        b.selected = slot;
+        if (replacement) b.preset[index] = *replacement;
+        b.preset[index].scene = scene;
+        rc = llp_checkpoint(&b);
     }
-    if (rc) llp_ready=0;
+    if (rc) llp_ready = 0;
     return rc;
 }

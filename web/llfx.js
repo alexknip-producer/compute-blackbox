@@ -103,13 +103,18 @@ export async function activateEffect(link, entry, slot = 1, parallel = false) {
 // LLP1 editor transport. Preset numbers here are one-based, as on the pedal.
 export async function presetBank(link) {
   const bytes = await exchange(link, transaction()(32, 0), []);
-  if (bytes.length !== 7) throw new Error("Invalid LLP directory");
-  return {generation: new DataView(bytes.buffer).getUint32(0, true), used: bytes[4],
-    active: bytes[5] === 255 ? null : bytes[5]+1, scene: bytes[6]};
+  const capacity = bytes[4], groups = Math.ceil(capacity / 8);
+  if (capacity !== 40 || bytes.length !== 7+groups) throw new Error("Invalid LLP directory");
+  const occupied = [];
+  for (let i = 0; i < capacity; ++i)
+    if (bytes[5+(i >> 3)] & (1 << (i % 8))) occupied.push(i+1);
+  const active = bytes[5+groups];
+  return {generation: new DataView(bytes.buffer).getUint32(0, true), capacity, occupied,
+    active: active === 255 ? null : active+1, scene: bytes[6+groups]};
 }
 
 function presetBase(slot, generation) {
-  if (!Number.isInteger(slot) || slot < 1 || slot > 8 ||
+  if (!Number.isInteger(slot) || slot < 1 || slot > 40 ||
       !Number.isInteger(generation) || generation < 0 || generation > 0xffffffff)
     throw new Error("Invalid LLP slot or generation");
   const bytes = new Uint8Array(4);

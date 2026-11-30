@@ -24,7 +24,7 @@ case "${1:-default}" in
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
-        if [ "$1" = m7 ]; then adaptive=1; wet=1; m7=1; id=m7-presets-01; b=build/$id; bench=0; fi
+        if [ "$1" = m7 ]; then adaptive=1; wet=1; m7=1; id=m7-presets-02; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2

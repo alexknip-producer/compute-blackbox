@@ -56,7 +56,7 @@ static unsigned llp_save(unsigned slot, int create)
     int previous=llp_pause();
     if (previous==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
-    if (!rc && (slot>=LLP_SLOTS || (create && (llp_bank.used & (1u<<slot))))) rc=FX_ORDER;
+    if (!rc && (slot>=LLP_SLOTS || (create && llp_exists(slot)))) rc=FX_ORDER;
     if (!rc) {
         LlpPreset p=llp_edit;
         llp_capture(&p);
@@ -108,13 +108,15 @@ static unsigned llp_apply(unsigned slot, unsigned scene, int scene_only)
     int old_mode=llp_pause();
     if (old_mode==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
-    if (!rc && (slot>=LLP_SLOTS || !(llp_bank.used & (1u<<slot)))) rc=FX_ORDER;
+    if (!rc && (slot>=LLP_SLOTS || !llp_exists(slot))) rc=FX_ORDER;
     if (rc) { store_resume_audio(old_mode); return rc; }
 
-    unsigned target_scene=llp_bank.preset[slot].scene;
+    rc = llp_cache(slot);
+    if (rc) { store_resume_audio(old_mode); return rc; }
+    unsigned target_scene=llp_last_scene(slot);
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
-    LlpPreset p=scene_only ? prior : llp_bank.preset[slot];
+    LlpPreset p=scene_only ? prior : llp_bank.preset[slot%LLP_PER_GROUP];
     if (scene<4) p.scene=scene;
     FxSetup next={.enabled=0};
     unsigned missing=scene_only ? llp_missing : 0;
@@ -136,8 +138,8 @@ static unsigned llp_apply(unsigned slot, unsigned scene, int scene_only)
         }
         // Persist while both cores are already quiescent, then start exactly
         // one new audio epoch. A rejected route restores the previous cursor.
-        unsigned old_slot=llp_bank.selected, old_scene=llp_bank.preset[old_slot].scene;
-        int changed=old_slot!=slot || llp_bank.preset[slot].scene!=p.scene;
+        unsigned old_slot=llp_selected, old_scene=llp_last_scene(old_slot);
+        int changed=old_slot!=slot || llp_bank.preset[slot%LLP_PER_GROUP].scene!=p.scene;
         rc=llp_write(slot,p.scene,0);
         if (!rc) {
             llp_settings(&p);
@@ -169,7 +171,7 @@ static unsigned llp_apply(unsigned slot, unsigned scene, int scene_only)
 static unsigned llp_scene(unsigned scene)
 {
     if (scene>=4 || llp_active<0) return FX_ORDER;
-    if (scene==llp_edit.scene && llp_ready && llp_bank.preset[llp_active].scene==scene) return FX_OK;
+    if (scene==llp_edit.scene && llp_ready && llp_last_scene(llp_active)==scene) return FX_OK;
     return llp_apply(llp_active,scene,1);
 }
 
@@ -179,8 +181,8 @@ static int llp_boot(void)
     llp_active=-1;
     llp_missing=llp_learning=0;
     memset(&llp_bank,0,sizeof llp_bank);
-    if (!store_supported || llp_mount() || !llp_bank.used) return 0;
-    unsigned rc=llp_apply(llp_bank.selected,4,0);
+    if (!store_supported || llp_mount() || !llp_exists(llp_selected)) return 0;
+    unsigned rc=llp_apply(llp_selected,4,0);
     if (rc) adaptive_notice("Preset load failed");
     return 1;
 }
@@ -214,7 +216,7 @@ static void llp_midi(unsigned pkt)
     unsigned st=(pkt>>8)&255, key=(pkt>>16)&127, value=(pkt>>24)&127;
     if ((st&15)!=llp_edit.channel) return;
     unsigned rc=0;
-    if ((st>>4)==12 && key<LLP_SLOTS && (llp_bank.used & (1u<<key)))
+    if ((st>>4)==12 && key<LLP_SLOTS && llp_exists(key))
         rc=llp_apply(key,4,0);
     else if ((st>>4)!=11) return;
     else if (llp_learning) {

@@ -3,8 +3,9 @@ static void llp_power_cuts(void)
 {
     uint8_t snapshot[LLP_HI-LLP_LO];
     memcpy(snapshot,nor+LLP_LO,sizeof snapshot);
-    unsigned slot=llp_bank.selected;
-    LlpPreset old=llp_bank.preset[slot], next=old;
+    unsigned slot=llp_selected;
+    assert(!llp_cache(slot));
+    LlpPreset old=llp_bank.preset[slot%LLP_PER_GROUP], next=old;
     next.slot[0].parameter[0]=old.slot[0].parameter[0]+1;
     unsigned scene=(old.scene+1)%4;
     for (unsigned cursor=0;cursor<2;++cursor) {
@@ -19,7 +20,8 @@ static void llp_power_cuts(void)
                 assert(llp_write(slot,scene,cursor ? NULL : &next)==FX_IO);
                 cut_at=0;
                 assert(!llp_mount());
-                LlpPreset actual=llp_bank.preset[slot];
+                assert(!llp_cache(slot));
+                LlpPreset actual=llp_bank.preset[slot%LLP_PER_GROUP];
                 LlpPreset expected=cursor ? old : next;
                 expected.scene=scene;
                 assert(!memcmp(&actual,&expected,sizeof actual) || !memcmp(&actual,&old,sizeof actual));
@@ -30,7 +32,57 @@ static void llp_power_cuts(void)
     }
     fraction=0;
     for (unsigned i=0;i<80;++i) assert(!llp_write(slot,i%4,NULL));
-    assert(!llp_mount() && llp_bank.preset[slot].scene==3);
+    assert(!llp_mount() && llp_last_scene(slot)==3);
+}
+
+static void test_full_bank(const uint8_t *bytes)
+{
+    LlpFile file;
+    memcpy(&file,bytes,sizeof file);
+    for (unsigned slot=0; slot<40; ++slot) {
+        file.preset.slot[0].parameter[0] = slot+1;
+        file.preset.scene = slot%4;
+        file.crc = llp_crc(&file,sizeof file);
+        assert(!llp_import(slot,llp_generation,&file));
+    }
+    uint8_t info[7]={LLP_INFO,1}, reply[128];
+    unsigned n=0;
+    assert(!llp_exchange(info,sizeof info,reply,&n));
+    assert(n==12 && reply[4]==40 && reply[10]==0);
+    for (unsigned i=5;i<10;++i) assert(reply[i]==255);
+    assert(llp_import(40,llp_generation,&file)==FX_FORMAT);
+
+    // Saving to a distant group does not change the last selected preset.
+    assert(store_pause_audio()>=0);
+    assert(llp_boot() && llp_active==0 && fx_get(fx_live.slot[0],0)==1);
+    for (unsigned slot=0; slot<40; ++slot) {
+        llp_midi(0x0000c20c | (slot<<16));
+        assert(llp_active==(int)slot && llp_edit.scene==slot%4);
+        assert(fx_get(fx_live.slot[0],0)==slot+1);
+    }
+    assert(store_pause_audio()>=0);
+    // Interleave cursor records from the first and last groups across rollover.
+    for (unsigned i=0;i<50;++i) {
+        assert(!llp_write(0,i%4,NULL));
+        assert(!llp_write(39,(i+1)%4,NULL));
+    }
+    assert(!llp_write(39,3,NULL));
+    llp_power_cuts();
+    assert(llp_boot() && llp_active==39 && llp_edit.scene==3 && fx_get(fx_live.slot[0],0)==40);
+    page=LLP_VIEW; llp_field=LLP_LOAD; llp_editing=0;
+    panel_push();
+    panel_adjust(-1,1);
+    assert(llp_value==29);
+    llp_editing=0;
+    unsigned before=mutations;
+    llp_field=LLP_NEW;
+    llp_panel_push();
+    assert(!strcmp(llp_message,"Preset bank full") && before==mutations);
+    uint8_t read[13]={LLP_READ,1,0,0,0,0,0};
+    memcpy(read+7,&llp_generation,4);
+    assert(!llp_exchange(read,sizeof read,reply,&n) && n==128);
+    assert(llp_active==39 && llp_selected==39 && llp_exists(39));
+    puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
 
 static int test_presets(unsigned k)
@@ -84,7 +136,7 @@ static int test_presets(unsigned k)
     assert(!llp_save(1,0) && llp_bank.selected==1 && llp_bank.used==3);
     llp_field=LLP_COPY_SCENE;
     llp_panel_push();
-    llp_panel_turn(1);
+    llp_panel_turn(1,0);
     llp_panel_push();
     assert(llp_edit.scene==0 && llp_edit.enabled[1]==llp_edit.enabled[0]);
     assert(!fx_toggle(1) && !llp_save(1,0));
@@ -138,7 +190,7 @@ static int test_presets(unsigned k)
     assert(heard);
     uint8_t request[11+sizeof(LlpFile)]={LLP_INFO,1}, file[sizeof(LlpFile)], out[128];
     unsigned n=0, base=llp_bank.generation;
-    assert(!llp_exchange(request,7,out,&n) && n==7 && out[4]==3);
+    assert(!llp_exchange(request,7,out,&n) && n==12 && out[4]==40 && out[5]==3);
     request[0]=LLP_READ;
     memcpy(request+7,&base,4);
     for (unsigned offset=0;offset<sizeof file;offset+=n) {
@@ -155,6 +207,7 @@ static int test_presets(unsigned k)
     assert(llp_exchange(request,sizeof request,out,&n)==FX_ORDER);
     request[20]^=1;
     assert(llp_exchange(request,sizeof request,out,&n)==FX_FORMAT);
+    test_full_bank(file);
     puts("PASS LLP1 export/import, CRC, stale write and retry");
     puts("PASS LLP boot, duplicate instances, four bypass masks, wet tail ownership, MIDI learn/PC, panel, copy, failed activation, missing/reinstalled LLFX and torn NOR commits");
     return 0;

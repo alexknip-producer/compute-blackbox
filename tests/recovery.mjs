@@ -122,7 +122,7 @@ try {
         const args = ["--confirm-flash", "--manifest", join(dir,"manifest.json"), "--package", join(dir,file)];
         if (reinstall) {
             prior.set(readFileSync("build/host/m6-installed.bin"), 0x40000);
-            if (pkgM2.file.includes("-m7-")) prior.fill(0x5a, 0x90000, 0x92000);
+            if (pkgM2.file.includes("-m7-")) prior.fill(0x5a, 0x90000, 0x9a000);
             // A CRC-valid look-alike in protected VM must survive M6 cleanup.
             const record = prior.subarray(0xa3f00,0xa3f50);
             record.writeUInt16LE(0x5441,6);

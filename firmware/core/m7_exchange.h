@@ -11,17 +11,21 @@ static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
         slot>=LLP_SLOTS || !llp_valid(&file->preset)) return FX_FORMAT;
     if (!store_supported) return FX_IO;
     // Retry after a lost ACK without another erase or an audio interruption.
-    if (llp_ready && (llp_bank.used & (1u<<slot)) &&
-        !memcmp(&llp_bank.preset[slot],&file->preset,sizeof file->preset)) return FX_OK;
+    if (llp_ready && llp_cached == (int)(slot/LLP_PER_GROUP) && llp_exists(slot) &&
+        !memcmp(&llp_bank.preset[slot%LLP_PER_GROUP],&file->preset,sizeof file->preset)) return FX_OK;
     int mode=llp_pause();
     if (mode==-2) return FX_IO;
-    unsigned rc=llp_ready ? FX_OK : llp_mount();
-    if (!rc && llp_bank.generation!=base) rc=FX_ORDER;
+    unsigned rc = llp_cache(slot);
+    if (!rc && llp_exists(slot) && !memcmp(&llp_bank.preset[slot%LLP_PER_GROUP], &file->preset, sizeof file->preset)) {
+        store_resume_audio(mode);
+        return FX_OK;
+    }
+    if (!rc && llp_generation!=base) rc=FX_ORDER;
     if (!rc) {
         LlpBank b=llp_bank;
-        if (!b.used) b.selected=slot;
-        b.used|=1u<<slot;
-        b.preset[slot]=file->preset;
+        b.selected = llp_selected==LLP_SLOTS ? slot : llp_selected;
+        b.used |= 1u<<(slot%LLP_PER_GROUP);
+        b.preset[slot%LLP_PER_GROUP]=file->preset;
         rc=llp_checkpoint(&b);
     }
     store_resume_audio(mode);
@@ -41,18 +45,26 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
     }
     if (!llp_ready) return FX_IO;
     if (p[0]==LLP_INFO && n==7) {
-        memcpy(out,&llp_bank.generation,4);
-        out[4]=llp_bank.used;
-        out[5]=llp_active<0 ? 255 : (unsigned)llp_active;
-        out[6]=llp_edit.scene;
-        *size=7;
+        memcpy(out,&llp_generation,4);
+        out[4]=LLP_SLOTS;
+        for (unsigned g=0;g<LLP_GROUPS;++g) out[5+g]=llp_groups[g].used;
+        out[5+LLP_GROUPS]=llp_active<0 ? 255 : (unsigned)llp_active;
+        out[6+LLP_GROUPS]=llp_edit.scene;
+        *size=7+LLP_GROUPS;
         return FX_OK;
     }
-    if (p[0]!=LLP_READ || n!=13 || slot>=LLP_SLOTS || !(llp_bank.used & (1u<<slot)) ||
-        fx_u32(p+7)!=llp_bank.generation) return FX_ORDER;
+    if (p[0]!=LLP_READ || n!=13 || slot>=LLP_SLOTS || !llp_exists(slot) ||
+        fx_u32(p+7)!=llp_generation) return FX_ORDER;
     unsigned offset=fx_u16(p+11);
     if (offset>=sizeof(LlpFile)) return FX_BOUNDS;
-    LlpFile f={.magic=LLP_MAGIC,.size=sizeof f,.preset=llp_bank.preset[slot]};
+    if (llp_cached != (int)(slot/LLP_PER_GROUP)) {
+        int mode=llp_pause();
+        if (mode==-2) return FX_IO;
+        unsigned rc=llp_cache(slot);
+        store_resume_audio(mode);
+        if (rc) return rc;
+    }
+    LlpFile f={.magic=LLP_MAGIC,.size=sizeof f,.preset=llp_bank.preset[slot%LLP_PER_GROUP]};
     f.crc=llp_crc(&f,sizeof f);
     *size=sizeof f-offset < LLP_CHUNK ? sizeof f-offset : LLP_CHUNK;
     memcpy(out,(const uint8_t *)&f+offset,*size);

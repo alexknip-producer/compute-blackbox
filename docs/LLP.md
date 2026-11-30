@@ -1,23 +1,23 @@
 # M7 presets and scenes
 
-Each of eight user slots holds a single LLP preset with up to 16 ordered module instances. A/B/C/D share the instances, parameters, routing and Gate. Each scene has its own enable mask. The two-branch parallel route supports the first two slots. Duplicated module IDs have independent controls and DSP history. M7 ships with an empty preset bank.
+Each of 40 user slots holds a single LLP preset with up to 16 ordered module instances. A/B/C/D share the instances, parameters, routing and Gate. Each scene has its own enable mask. The two-branch parallel route supports the first two slots. Duplicated module IDs have independent controls and DSP history. M7 ships with an empty preset bank.
 
 ## Pedal
 
 1. Open **Presets** from Master with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. Use either footswitch on the Presets page to move between scenes. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
-3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows **used** or **free** before the confirming push. **Load preset** recalls the saved version and discards unsaved edits.
+3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows **used** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
 Preset selection and the last scene of each saved preset are remembered independently of Save. The NOR writer soft-mutes and pauses I2S for a selection change. Scene recall retains the instances, filter histories and the existing asynchronous wet tail. Continuous audio across that Flash pause has not been qualified on hardware. The current CPU1 wet-lane and DSP memory limits still apply.
 
 ## MIDI
 
-The Presets menu sets a receive channel (1–16) and a scene CC (default 80). Program Change 0–7 recalls slots 1–8 on the current receive channel. Scene CC values 0–3 recall A–D. For MIDI learn, hold MOD and push PARA on an effect's view page for bypass, or on its parameter edit page for that parameter. Send a CC on the chosen channel, then save the preset. Eight learned assignments are available. A bypass CC enables its slot at 64 or above. A parameter CC scales 0–127 to the control's declared range and step.
+The Presets menu sets a receive channel (1–16) and a scene CC (default 80). Program Change 0–39 recalls slots 1–40 on the current receive channel. Scene CC values 0–3 recall A–D. For MIDI learn, hold MOD and push PARA on an effect's view page for bypass, or on its parameter edit page for that parameter. Send a CC on the chosen channel, then save the preset. Eight learned assignments are available. A bypass CC enables its slot at 64 or above. A parameter CC scales 0–127 to the control's declared range and step.
 
 ## Storage and editor access
 
-Two 4 KiB NOR sectors at physical offsets 0x90000 and 0x91000 alternate as snapshots. Each snapshot includes all occupied slots, its revision and a CRC. Selection records append to the current snapshot. Saving or compacting writes the inactive sector and verifies the body before programming its seal. The final 256 bytes of each sector stay erased. The LLFX library ends at 0x90000 and the M6/M7 update image ends at 0x40000.
+Five groups of eight presets occupy ten 4 KiB NOR sectors in [0x90000, 0x9A000). Each group alternates between two snapshot sectors. Each snapshot includes its eight slots, a global revision, the globally selected preset and a CRC. The RAM cache holds one group. The directory tracks occupancy and the last scene across all 40 slots. Selection records append to the current snapshot. Saving or compacting writes the inactive sector and verifies the body before programming its seal. The final 256 bytes of each sector stay erased. The LLFX library ends at 0x90000 and the M6/M7 update image ends at 0x40000.
 
 The portable LLP1 file is 448 bytes, little-endian. It starts with ASCII LLP1 and a 32-bit file length, followed by the 436-byte preset and a 32-bit field containing CRC-16/CCITT (0x1021, initial 0) over the length and preset. The preset holds these fields in order.
 
