@@ -86,6 +86,18 @@ static int test_cab_host(int argc,char **argv)
     assert(persist_ir(ir,len,2)==FX_CRC);
     ir[len-1]^=1;
     assert(!fx_install(cab,n,order,0));
+    if (argc==6) {
+        assert(!strcmp(argv[5],"duplex"));
+        // With no wet owner, an idle mailbox between CAB phases still belongs to DSP.
+        FxInstance *cab_only=fx_live.slot[order];
+        fx_put(cab_only->image,cab_only->value,3,1);
+        split_service();
+        assert(spl.long_on && !wet.owner);
+        for (unsigned frames=8;frames<=16;frames*=2)
+            for (unsigned rate=44100;rate<=48000;rate+=3900)
+                usb_dma_trial(frames,rate,LOAD_IN|LOAD_OUT,0);
+        return 0;
+    }
     assert(!fx_install(delay_file,delay_size,1-order,0));
     FxInstance *c=fx_live.slot[order];
     assert(c->head && c->tail && c->state && wet.owner==fx_live.slot[1-order]);

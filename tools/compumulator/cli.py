@@ -94,12 +94,13 @@ def capture(args):
             "pcm": str(tmp / "input.pcm"),
             "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys(modules)],
             "usb_capture": args.usb_capture,
+            "usb_playback": args.usb_playback or args.reamp,
             "reamp": args.reamp,
         }
         if args.mhz and "overclock" in script:
             raise ValueError("choose either --mhz or scenario overclock")
         policy = script.get("overclock", "on" if args.mhz == 396 else "off")
-        if dma or modules or args.reamp or args.mhz or "overclock" in script:
+        if dma or modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
             bindings = script.get("bindings")
             if bindings is not None and (
                 len(bindings) != len(modules) or any(type(v) != int or not 0 <= v < 64 for v in bindings)
@@ -117,6 +118,7 @@ def capture(args):
                 script.get("presets", []),
                 args.legacy_preset,
                 policy,
+                base / script["ir"] if "ir" in script else None,
             )
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
@@ -143,7 +145,7 @@ def capture(args):
         job["stacks"] = stacks
         job["watch"] = watches
         job["events"] = scenario.events(script.get("events", []), frames, watches)
-        job["needs_usb"] = args.usb_capture or args.reamp or any("midi" in e for e in job["events"])
+        job["needs_usb"] = args.usb_capture or job["usb_playback"] or any("midi" in e for e in job["events"])
         (tmp / "input.pcm").write_bytes(pcm.little(samples))
         write_json(tmp / "job", job)
         subprocess.run([exe, tmp / "job"], check=True, cwd=out)
@@ -205,6 +207,8 @@ def capture(args):
         "nor_sha256": digest(args.nor) if args.nor else None,
         "reamp": args.reamp,
         "usb_capture": args.usb_capture,
+        "usb_playback": job["usb_playback"],
+        "ir_sha256": digest(base / script["ir"]) if "ir" in script else None,
         "usb_sie_ns": os.getenv("FM1_USB_SIE_NS", "1000"),
         "patch_sha256": digest(HERE / "blackbox.patch"),
         "firmware_sha256": digest(args.firmware),
@@ -225,7 +229,7 @@ def capture(args):
         problems.append((0, "incomplete DMA/IRQ capture"))
     if args.usb_capture and not (out / "usb.wav").is_file():
         problems.append((0, "USB capture did not deliver audio"))
-    if args.reamp and (not r["usb"]["out_packets"] or r["usb"]["out_lost"]):
+    if job["usb_playback"] and (not r["usb"]["out_packets"] or r["usb"]["out_lost"]):
         problems.append((0, "USB playback did not deliver all requested packets"))
     if r["usb"]["underruns"]:
         problems.append((0, "USB IN token encountered an empty endpoint"))
@@ -300,6 +304,10 @@ def compare(args):
     for key in ("di_pcm_sha256", "scenario_sha256", "reamp", "usb_capture", "warmup_ms"):
         if a["provenance"][key] != b["provenance"][key]:
             raise ValueError("incompatible test input or scenario")
+    for key in ("usb_playback", "ir_sha256"):
+        default = a["provenance"]["reamp"] if key == "usb_playback" else None
+        if a["provenance"].get(key, default) != b["provenance"].get(key, default):
+            raise ValueError("incompatible USB playback or cabinet IR")
     if any(a.get(k) != b.get(k) for k in ("mode", "capture_clock_mhz", "clock_mhz")):
         raise ValueError("timing mode and CPU clock must agree")
     metrics = (
@@ -386,6 +394,7 @@ def main():
     p.add_argument(
         "--reamp", action="store_true", help="feed WAV via 48 kHz USB EP4 OUT and select preset reamp"
     )
+    p.add_argument("--usb-playback", action="store_true", help="stream EP4 OUT while processing guitar input")
     p.add_argument("--usb-capture", action="store_true")
     c = sub.add_parser("compare")
     c.add_argument("reference", type=Path)

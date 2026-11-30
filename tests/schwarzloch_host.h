@@ -113,10 +113,14 @@ static int test_schwarzloch_host(char **paths)
     fx_put(cab,fx_live.slot[2]->value,3,1);
     split_service();
     assert(spl.long_on && fx_live.enabled == 15);
+    // Let CPU1 complete DSP during the real ALNK startup callbacks too.
+    run_worker_between_irqs=1;
     for (unsigned dma_frames=8; dma_frames<=16; dma_frames*=2) {
+        usb_dma_trial(dma_frames,44100,LOAD_IN|LOAD_OUT,1);
         usb_dma_trial(dma_frames,48000,LOAD_IN|LOAD_OUT,1);
         assert(spl.long_on && !spl.late_phases);
     }
+    run_worker_between_irqs=0;
     // Force a worker deadline miss. CPU0 must keep passing immediate dry.
     FxSetup only = fx_live;
     only.enabled = 1u<<3;

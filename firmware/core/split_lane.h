@@ -94,11 +94,16 @@ static void split_reap(void)
     }
     spl.pending=0; spl.job_owner=0;
 }
-static int split_offer(unsigned quantum)
+static int split_offer(unsigned quantum, int with_wet)
 {
     split_reap();
     if (!spl.pending || spl.running || !spl.long_on || !worker_online()) return 0;
-    unsigned n=(quantum*spl.phases+spl.block-1)/spl.block;
+    // After an epoch change the first wet boundary may fall partway into a
+    // CAB block. Cover that initial offset in the first job so the final
+    // phase can finish before the next capture replaces this descriptor.
+    unsigned span=quantum;
+    if (with_wet && !spl.phase && spl.offset<quantum) span+=spl.offset;
+    unsigned n=(span*spl.phases+spl.block-1)/spl.block;
     spl.job.begin=spl.phase;
     spl.job.end=spl.phase+n<spl.phases ? spl.phase+n : spl.phases;
     spl.running=1; spl.done=0;
@@ -124,7 +129,7 @@ static void split_solo(unsigned frames)
     unsigned quantum=(spl.block+spl.phases-1)/spl.phases;
     if (frames>quantum) quantum=frames;
     if (spl.phase && spl.offset*spl.phases/spl.block < spl.phase) return;
-    if (!split_offer(quantum)) return;
+    if (!split_offer(quantum,0)) return;
     if (!worker_submit(split_render,0)) spl.running=0;
 }
 static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)

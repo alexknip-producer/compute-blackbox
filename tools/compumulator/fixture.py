@@ -24,6 +24,7 @@ def prepare(
     presets=(),
     legacy=False,
     overclock="off",
+    ir=None,
 ):
     if len(paths) > 16 or (parallel and len(paths) > 2):
         raise ValueError("too many slots for this routing")
@@ -35,6 +36,19 @@ def prepare(
     slot_files = []
     modules = {}
     sector = 2
+
+    def install(entry, data, ident, version, kind, name):
+        nonlocal sector
+        struct.pack_into("<IIIIHBB20s", directory, 12 + 40 * entry, ident, version,
+                         1, int.from_bytes(data[-4:], "little"), len(data), 0, kind, name)
+        for off in range(0, len(data), PAYLOAD):
+            if sector >= 80:
+                raise ValueError("library is full")
+            page = data[off : off + PAYLOAD]
+            flash[sector * SECTOR : sector * SECTOR + len(page)] = page
+            directory[12 + 78 * 40 + sector] = entry + 1
+            sector += 1
+
     for slot, path in enumerate(paths):
         data = Path(path).read_bytes()
         if not 68 <= len(data) <= 65534 or data[:4] != b"LLFX":
@@ -49,29 +63,17 @@ def prepare(
         if ident not in modules:
             entry = len(modules)
             modules[ident] = data
-            struct.pack_into(
-                "<IIIIHBB20s",
-                directory,
-                12 + 40 * entry,
-                ident,
-                version,
-                1,
-                checksum,
-                size,
-                0,
-                0,
-                data[40:60],
-            )
-            for off in range(0, size, PAYLOAD):
-                if sector >= 80:
-                    raise ValueError("library is full")
-                page = data[off : off + PAYLOAD]
-                flash[sector * SECTOR : sector * SECTOR + len(page)] = page
-                directory[12 + 78 * 40 + sector] = entry + 1
-                sector += 1
+            install(entry, data, ident, version, 0, data[40:60])
         struct.pack_into("<I", preset, 32 + slot * 24, ident)
         if bindings is not None:
             preset[32 + slot * 24 + 23] = 128 | bindings[slot]
+    if ir is not None:
+        data = Path(ir).read_bytes()
+        if (not 172 <= len(data) <= 33112 or data[:4] != b"LIR1"
+                or int.from_bytes(data[-4:], "little") != crc32(data[:-4])):
+            raise ValueError(f"invalid cabinet IR {ir}")
+        slot = struct.unpack_from("<H", data, 6)[0]
+        install(len(modules), data, slot + 1, 1, 1, data[20:40])
     masks = scenes if scenes is not None else [(1 << len(paths)) - 1] * 4
     if len(masks) != 4 or any(not 0 <= v < 1 << len(paths) for v in masks):
         raise ValueError("scene masks must select installed slots")

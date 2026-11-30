@@ -9,7 +9,7 @@ from pathlib import Path
 WATCH = """
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
-spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
+spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 usb_audio.capture.underruns usb_audio.capture.overruns usb_audio.playback.underruns usb_audio.playback.overruns
 """.split()
 

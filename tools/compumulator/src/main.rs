@@ -119,7 +119,7 @@ fn main_run() -> Result<()> {
     let mut m = Machine::from_stock(stock, &opts);
     m.soc.periph.adc_value[2] = 512;
     m.soc.periph.adc_value[9] = 1023;
-    m.soc.usb.playback_want = j["reamp"] == true;
+    m.soc.usb.playback_want = j["usb_playback"] == true;
     m.soc.usb_plug();
     if j["usb_capture"] == true {
         m.soc.usb.audio_record(48000);
@@ -196,8 +196,11 @@ fn main_run() -> Result<()> {
         .chunks_exact(4)
         .map(|s| i32::from_le_bytes(s.try_into().unwrap()))
         .collect();
-    if j["reamp"] == true {
-        m.soc.usb.playback_pcm = b.input.drain(..).map(|v| (v >> 8) as i16).collect();
+    if j["usb_playback"] == true {
+        m.soc.usb.playback_pcm = b.input.iter().map(|v| (v >> 8) as i16).collect();
+        if j["reamp"] == true {
+            b.input.clear();
+        }
     }
     b.record = true;
     let frames = j["frames"].as_u64().ok_or("frames")?;

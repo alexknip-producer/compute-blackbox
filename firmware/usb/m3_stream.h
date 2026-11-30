@@ -27,6 +27,15 @@ static void usb_finish_batch(void)
     usb_publish_block(&usb_audio.playback, &usb_batch.playback);
 }
 
+static int usb_worker_available(void)
+{
+#if COMPUTE_M7
+    // A long IR has a deadline on the next phase even between mailbox jobs.
+    if (spl.long_on || spl.pending) return 0;
+#endif
+    return !wet.owner && !fx_live.parallel && worker_online() && !worker_busy();
+}
+
 static void usb_pump_asrc(void)
 {
     // Discard queued samples and any old worker result after a real XRUN.
@@ -46,7 +55,7 @@ static void usb_pump_asrc(void)
 
     if (adaptive_busy || !m3_available()) return;
     if (!usb_audio.capture.enabled && !usb_audio.playback.enabled) return;
-    int offload = !wet.owner && !fx_live.parallel && worker_online() && !worker_busy();
+    int offload = usb_worker_available();
     usb_batch.capture.count = usb_batch.playback.count = 0;
     if (usb_audio.capture.enabled)
         usb_prepare(&usb_audio.capture, &usb_batch.capture, usb_audio.clock.core_hz / usb_audio.capture.rate,
@@ -61,9 +70,9 @@ static void usb_pump_asrc(void)
     }
     usb_batch.done = 0;
     // Serialize mailbox submission with the higher-priority ALNK dispatcher.
-    // Active wet jobs (including tails) and parallel routes get first use.
+    // ALNK may have reserved the worker while TIMER5 prepared the batch.
     fm1_irq_off();
-    if (!wet.owner && !fx_live.parallel && !worker_busy())
+    if (usb_worker_available())
         usb_batch.inflight = worker_submit(usb_render_batch, 0);
     fm1_irq_on();
     if (!usb_batch.inflight) {

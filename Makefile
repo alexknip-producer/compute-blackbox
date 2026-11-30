@@ -297,6 +297,7 @@ pitch-test: m7-test cab-open $(addprefix build/modules/pedal-effects/,poly-pitch
 cab-host-test: m8-test cab-ir
 	python3 -c 'import sys; sys.path.insert(0,"sdk/llfx"); from ir import encode; t=[0.]*8192; t[0],t[511],t[512],t[-1]=1,.25,.5,.125; open("build/host/edges.llir","wb").write(encode(t,0,"Edges"))'
 	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
+	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 0 duplex
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 0
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 1
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 0 build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx
