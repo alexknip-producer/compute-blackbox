@@ -185,7 +185,7 @@ export async function writePreset(link, slot, generation, file) {
   await exchange(link, transaction()(34, slot-1), [...base, ...file]);
 }
 
-export const edit = Object.freeze({param:1, enable:2, swap:3, remove:4, add:5, route:6,
+export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
   scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16});
 
 export function le32(n) {

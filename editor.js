@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-load-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-move-01";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -56,6 +56,7 @@ export function startEditor(session) {
   }
   function reset() {
     if ($("add-dialog").open) $("add-dialog").close();
+    dragSlot=null; $("live-chain").classList.remove("moving");
     state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
@@ -89,11 +90,23 @@ export function startEditor(session) {
       paintChain(s,slots);
       chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     }
-    function swap(from,to) {
+    function moveSlot(from,to) {
       return transact(async link=>{
-        await editorEdit(link,s.rev,edit.swap,[from,to]);
+        await editorEdit(link,s.rev,edit.move,[from,to]);
         focusSlot=to;
       });
+    }
+    function endDrag() {
+      dragSlot=null;
+      chain.classList.remove("moving");
+    }
+    function dropTarget(tile,to) {
+      tile.ondragover=e=>{if (dragSlot?.rev===s.rev) e.preventDefault();};
+      tile.ondrop=e=>{
+        e.preventDefault();
+        if (dragSlot?.rev===s.rev && dragSlot.i!==to) moveSlot(dragSlot.i,to);
+        endDrag();
+      };
     }
     const tiles=slots.map(({i,name,missing,category},index)=>{
       const on=!!(s.masks[s.scene]&(1<<i)) && !missing;
@@ -106,7 +119,7 @@ export function startEditor(session) {
         if (step) {
           event.preventDefault();
           if (event.altKey) {
-            if (i+step>=0 && i+step<(s.parallel?2:16)) swap(i,i+step);
+            if (i+step>=0 && i+step<(s.parallel?2:16)) moveSlot(i,i+step);
           } else if (slots[index+step]) select(slots[index+step].i);
         } else if (event.key===" " && !missing) {
           event.preventDefault(); send(edit.enable,[i,+!on],s.rev);
@@ -117,14 +130,9 @@ export function startEditor(session) {
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.style.setProperty("--c",colors[category?.slice(0,3)] || "var(--ink)");
-      tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";};
-      tile.ondragover=e=>{if (dragSlot?.rev===s.rev) e.preventDefault();};
-      tile.ondrop=e=>{
-        e.preventDefault();
-        if (dragSlot?.rev===s.rev && dragSlot.i!==i) swap(dragSlot.i,i);
-        dragSlot=null;
-      };
-      tile.ondragend=()=>{dragSlot=null;};
+      tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
+      dropTarget(tile,i);
+      tile.ondragend=endDrag;
       return tile;
     });
     const strip=[];
@@ -134,8 +142,13 @@ export function startEditor(session) {
       const first=i++;
       while (i<end && !s.ids[i]) ++i;
       const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
-      strip.push(h("button",{className:"tile",onclick:()=>openAdd(s,first)},
+      strip.push(h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
         h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"})));
+      for (let slot=first;slot<i;++slot) {
+        const target=h("div",{className:"tile move-target",textContent:"Slot "+(slot+1)});
+        dropTarget(target,slot);
+        strip.push(target);
+      }
     }
     chain.replaceChildren(...strip);
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
@@ -178,7 +191,7 @@ export function startEditor(session) {
       };
       return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
-    const move=to=>swap(i,to);
+    const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)}),
       h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
@@ -230,7 +243,7 @@ export function startEditor(session) {
       if (s.missing & (1<<i)) slots.push({i,name:"Missing LLFX "+id.toString(16),params:[],missing:true});
       else slots.push({i,...await editorSlot(link,i,s.rev)});
     }
-    if (device!==selectedDevice) return;
+    if (device!==selectedDevice || dragSlot) return;
     names=bank; installed=lib;
     paint(s,slots);
     state=s;
@@ -256,7 +269,7 @@ export function startEditor(session) {
     return pending;
   }
   function poll() {
-    if (working || locked || pollBusy || !selectedDevice || document.hidden) return;
+    if (dragSlot || working || locked || pollBusy || !selectedDevice || document.hidden) return;
     pollBusy=true;
     const device=selectedDevice;
     pending=withLink(device,link=>sync(link,device),true).catch(e=>{
