@@ -44,6 +44,7 @@ static void alnk_clear_pending_pair(void)
 }
 #endif
 static unsigned alnk_banks(void) { return banks; }
+static int32_t irq_input_level = 200000;
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
 static uint32_t fm1_ticks(void);
 #if COMPUTE_M5
@@ -133,7 +134,7 @@ void iis_irq_handler(uint8_t index)
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
     if (active_tx) out = (uint8_t *)(jl_heap + n - offset);
     for (unsigned i = 0; i < n; ++i)
-        jl_heap[2*n + offset + i] = (i & 1) ? -200000 : 200000;
+        jl_heap[2*n + offset + i] = (i & 1) ? -irq_input_level : irq_input_level;
 #if COMPUTE_M5
     if (split_irq) {
         if (split_irq == 1) rx(0, in, n*4, 1);
@@ -153,6 +154,9 @@ static uint32_t fm1_ticks(void)
         fm1_irq_off();
         fm1_alnk0_irq();
         fm1_irq_on();
+#ifdef MODEL_AFTER_AUDIO_IRQ
+        MODEL_AFTER_AUDIO_IRQ();
+#endif
         if (dma.silent_banks == 3 && !master.gain && !master.remaining) ++silence_checks;
     }
     return clock_ticks;
