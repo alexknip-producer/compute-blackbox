@@ -6,9 +6,12 @@
 #include <string.h>
 
 static unsigned windows, written, expected, right, ink, shades;
+static uint16_t screen[240][240], reference[240][240];
+static unsigned left, top, width, pixels;
 static void lcd_win(unsigned x, unsigned y, unsigned w, unsigned h)
 {
     assert(x + w <= 240 && y + h <= 240 && w && h);
+    left=x; top=y; width=w;
     ++windows;
     expected = w * h;
     written = 0;
@@ -16,6 +19,8 @@ static void lcd_win(unsigned x, unsigned y, unsigned w, unsigned h)
 }
 static void lcd_px(uint16_t color)
 {
+    screen[top+written/width][left+written%width]=color;
+    ++pixels;
     ++written;
     if (color) ++ink;
     if (color && color != 0xffff) ++shades;
@@ -23,6 +28,38 @@ static void lcd_px(uint16_t color)
 static void lcd_end(void) { assert(written == expected); }
 #include "../firmware/hardware/lcd_text.h"
 
+static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t bg)
+{
+    lcd_win(x,y,w,h);
+    for (unsigned i=0; i<w*h; ++i) lcd_px(bg);
+    lcd_end();
+}
+#include "../firmware/hardware/lcd_value.h"
+
+static void sweep(void)
+{
+    char cache[8]="", label[8];
+    unsigned incremental=0, full=0;
+    memset(screen,0,sizeof screen);
+    for (int i=0; i<=200; ++i) {
+        unsigned position=i<=100 ? i : 200-i;
+        snprintf(label,sizeof label,"%u%%",position);
+        pixels=0;
+        lcd_update_text(8,67,label,cache,0xffff,0,2);
+        incremental+=pixels;
+        memcpy(reference,screen,sizeof screen);
+        pixels=windows=0;
+        lcd_update_text(8,67,label,cache,0xffff,0,2);
+        assert(!windows);
+        lcd_rect(8,67,148,62,0);
+        lcd_text(8,67,label,0xffff,0,2);
+        full+=pixels;
+        assert(!memcmp(screen,reference,sizeof screen));
+    }
+    printf("Master 0..100..0, percent field only: %u vs %u pixels including old clear\n",
+           incremental,full);
+    assert(incremental < full/4);
+}
 static void fits(const char *label, unsigned x, unsigned y, unsigned scale, unsigned limit)
 {
     windows = ink = shades = 0;
@@ -32,6 +69,7 @@ static void fits(const char *label, unsigned x, unsigned y, unsigned scale, unsi
 
 int main(void)
 {
+    sweep();
     fits("COMPUTE 0.2.2", 8, 3, 1, 240);
     fits("bench-trace-48000-64", 8, 25, 1, 240);
     fits("100%", 8, 67, 2, 156);

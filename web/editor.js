@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-02";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {

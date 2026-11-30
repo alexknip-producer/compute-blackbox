@@ -4,7 +4,7 @@
  * TIMER4 is the free-running time base (fm1_time.h); both are unused by the
  * ROM and the SPL. JL_TIMER5 = 0x10900: CON, CNT +4, PRD +8.
  *
- *   fm1_timer5_start(isr, prio)   OSC /4 = 6 MHz, PRD 600 -> 10 kHz, IRQ 63
+ *   fm1_timer5_start(isr, prio, period)   OSC /4 = 6 MHz, IRQ 63
  *   fm1_timer5_ack()              first thing in the ISR
  */
 #pragma once
@@ -16,11 +16,11 @@
 #define FM1_T5_CNT (*(volatile uint32_t *)0x10904u)
 #define FM1_T5_PRD (*(volatile uint32_t *)0x10908u)
 
-FM1_INLINE void fm1_timer5_start(void (*isr)(void), uint32_t prio)   /* IRQs off */
+FM1_INLINE void fm1_timer5_start(void (*isr)(void), uint32_t prio, uint32_t period)   /* IRQs off */
 {
     FM1_T5_CON = 0x4000u;
     FM1_T5_CNT = 0;
-    FM1_T5_PRD = 600u;
+    FM1_T5_PRD = period;
     fm1_irq_attach(FM1_IRQ_TIMER5, isr, prio);
     FM1_T5_CON = 0x4019u;
 }

@@ -41,6 +41,9 @@ static volatile uint32_t usb_irq_count, usb_irq_max;
 static volatile uint64_t usb_irq_ticks;
 #endif
 
+// Poll USB every 500 us. M8 arms TIMER5 only for ticks that have work.
+enum { USB_POLL_DIV = COMPUTE_M7 ? 1 : 5, TIMER5_PERIOD = 3000 / USB_POLL_DIV };
+
 void fm1_timer5_irq(void)
 {
 #if COMPUTE_M5
@@ -50,8 +53,8 @@ void fm1_timer5_irq(void)
 #endif
     static unsigned sub;
     fm1_timer5_ack();
-    if (++sub == 5) usb_poll();
-    if (sub == 10) {
+    if (++sub == USB_POLL_DIV) usb_poll();
+    if (sub == 2 * USB_POLL_DIV) {
         sub = 0;
         ++usb_ms;
 #if COMPUTE_M3
@@ -181,7 +184,7 @@ static void update_init(void)
 #endif
     fm1_irq_off();
     usb_start();
-    fm1_timer5_start(isr_timer5, 2);
+    fm1_timer5_start(isr_timer5, 2, TIMER5_PERIOD);
 }
 static void update_service(void)
 {
