@@ -99,6 +99,19 @@ static void test_home_with_effects(void)
 
 static void test_display(void)
 {
+    const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
+    const uint16_t colors[]={0x87f0,0xbfa3,YEL,RED,0x04a4};
+    const char *digits[]={"16","32","64","128","8"};
+    for (unsigned i=0;i<5;++i) {
+        status_bar(78,mode_order[i]);
+        unsigned x=236;
+        for (const char *c=digits[i]; *c; ++c) x-=font_width[*c-32];
+        // Render a reference lower on the LCD, including both black margins.
+        lcd_text(x,25,digits[i],colors[i],BLK,1);
+        for (unsigned y=0;y<LCD_FONT_HEIGHT;++y)
+            assert(!memcmp(&framebuffer[3+y][120],&framebuffer[25+y][120],120*sizeof(uint16_t)));
+        lcd_rect(120,25,120,LCD_FONT_HEIGHT,BLK);
+    }
     wordmark_strip(0,LOGO_W,YEL);
     unsigned phase=8;
     for (unsigned ms=0;ms<1250;ms+=10) {

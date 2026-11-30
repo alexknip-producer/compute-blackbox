@@ -41,6 +41,18 @@ static int battery_percent(void)
     return raw<528 ? 0 : raw>635 ? 100 : (raw*100-52700)/109;
 }
 
+static uint16_t dma_indicator_color(unsigned frames)
+{
+    switch (frames) {
+    case 8:   return 0x04a4; // dark green
+    case 16:  return 0x87f0; // light green
+    case 32:  return 0xbfa3; // yellow-green
+    case 64:  return YEL;
+    case 128: return RED;
+    default:  return WHT;
+    }
+}
+
 static void status_bar(int battery, int mode)
 {
     static int last_battery=-2, last_mode=-2;
@@ -55,10 +67,16 @@ static void status_bar(int battery, int mode)
         last_battery=battery;
     }
     if (mode!=last_mode) {
-        char label[16]="DMA --";
-        if (mode>=0) number(label+4,modes[mode].frames);
-        lcd_rect(135,3,105,20,BLK);
-        lcd_text(135,3,label,WHT,BLK,1);
+        enum { RIGHT=240-4 };
+        static unsigned previous_x=RIGHT;
+        char label[12]="--";
+        unsigned frames=mode>=0 ? modes[mode].frames : 0;
+        if (frames) number(label,frames);
+        unsigned x=RIGHT;
+        for (const char *c=label; *c; ++c) x-=font_width[*c-32];
+        if (previous_x<x) lcd_rect(previous_x,3,x-previous_x,LCD_FONT_HEIGHT,BLK);
+        lcd_text(x,3,label,dma_indicator_color(frames),BLK,1);
+        previous_x=x;
         last_mode=mode;
     }
 }
