@@ -2,6 +2,10 @@
 
 Standalone digital RAW THRU firmware for the M-VAVE Black Box with AC791N and the supported 1 MiB flash layout. The front panel shows Master level, gain in dB, a red latched CLIP and DMA status. The default M2 image starts the original 44.1 kHz, 24-bit I2S, DMA64 RAW THRU route. All six M2 configurations await physical qualification. Experimental controls are available in separately labeled bench images. [Matrix and evidence](docs/DEVELOPMENT-STATE.md)
 
+## NEBELMASCHINE
+
+NEBELMASCHINE is an eight-voice granular effect for COMPUTE. In the editor, choose **+ ADD FX → GitHub → NEBELMASCHINE → Install and add**. The pedal displays **NEBEL** in the **SFX** category. [Download nebelmaschine.llfx](https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/nebelmaschine-v1/web/modules/pedal-effects-v1/nebelmaschine.llfx) · [Controls and source](modules/pedal-effects/nebelmaschine/) · [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html)
+
 ## Build and test
 
 On x86-64 Linux install Git, a C compiler, Make, Python 3, curl, xz and CA certificates. From the repository root run the following commands. The setup script checks the JieLi archive SHA-256 before unpacking it.
