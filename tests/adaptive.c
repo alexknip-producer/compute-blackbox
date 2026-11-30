@@ -47,10 +47,19 @@ static void timed_pitch(void *state, const uint8_t *p, int32_t *pcm, unsigned n)
     pitch_process(state, p, pcm, n);
 }
 #endif
+#ifdef TEST_SCHWARZLOCH
+extern LlfxProcess schwarzloch_process;
+static uint8_t schwarzloch_file[8192];
+static unsigned schwarzloch_size;
+#endif
 static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
 {
     unsigned offset = 64 + mistress_file[32]*16;
     assert(entry < size);
+#ifdef TEST_SCHWARZLOCH
+    if (schwarzloch_size && size+4 == (unsigned)(schwarzloch_file+schwarzloch_size-fx_payload(schwarzloch_file)) &&
+        !memcmp(code,fx_payload(schwarzloch_file),size)) return schwarzloch_process;
+#endif
     if (size == mistress_size-offset-4 && !memcmp(code, mistress_file+offset, size))
         return mistress_process;
     offset = 64 + delay_file[32]*16;

@@ -165,6 +165,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             rhs = {'utof': f'U((float){a})', 'itof': f'U((float)(int32_t){a})',
                    'ftoi': f'(uint32_t)(int32_t)F({a})', 'ftou': f'(uint32_t)F({a})'}[kind]
             return f'{lhs} = {rhs};'
+        fp_limit = re.fullmatch(rf'f(min|max)\(({arg}), ({arg})\)', rhs)
+        if fp_limit:
+            kind, a, b = fp_limit.groups()
+            return f'{lhs} = U(__builtin_f{kind}f(F({a}), F({b})));'
         fp = re.fullmatch(rf'({arg}) ([-+*/]) ({arg}) \(f\)', rhs)
         if fp:
             a, operator, b = fp.groups()

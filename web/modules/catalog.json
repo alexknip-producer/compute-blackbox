@@ -552,6 +552,16 @@
       "sha256": "dd4f5f372badb7e37f5f418e231e1db5ed226d0fc1fa74a0d2d41d5fd9d9943e"
     },
     {
+      "id": 1396918362,
+      "version": 1,
+      "name": "SCHWARZLOCH",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "pedal-effects-v1/schwarzloch.llfx",
+      "sha256": "838c5b248d2426723268b09e537a7416e2fcc3a79ad1447b83365752080943bb",
+      "variant": "CPU1 wet"
+    },
+    {
       "id": 1397246285,
       "version": 2,
       "name": "SHIMMER",

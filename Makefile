@@ -167,15 +167,31 @@ PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(PEDAL_FX)/*.json))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects ritmik-test glitschmaschine-test equalizers-test cab-open-test
+pedal-effects-test: pedal-effects schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) ritmik-amp glitschmaschine cab equalizers
+pedal-effects: $(PEDAL_LLFX) schwarzloch ritmik-amp glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h
+
+SCHWARZLOCH_SRC := $(PEDAL_FX)/schwarzloch
+.PHONY: schwarzloch schwarzloch-test
+schwarzloch: build/modules/pedal-effects/schwarzloch.llfx
+
+build/modules/pedal-effects/schwarzloch.llfx: $(SCHWARZLOCH_SRC)/module.json $(SCHWARZLOCH_SRC)/schwarzloch.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+schwarzloch-test: schwarzloch
+	python3 tests/schwarzloch.py
+
+.PHONY: schwarzloch-host-test
+schwarzloch-host-test: m8-test schwarzloch cab-ir
+	$(CC) $(M6_MODEL) -Dllfx_process=schwarzloch_process -DLLFX_SAMPLE_RATE=48000 -DLLFX_WET_FRAMES=32 -c $(SCHWARZLOCH_SRC)/schwarzloch.c -o build/host/schwarzloch.o
+	$(CC) $(M6_MODEL) -DTEST_SCHWARZLOCH -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/schwarzloch.o build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/schwarzloch-host
+	build/host/schwarzloch-host build/modules/pedal-effects/schwarzloch.llfx build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir
 
 EQ_SRC := $(PEDAL_FX)/eq
 EQ_LLFX := $(patsubst $(EQ_SRC)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(EQ_SRC)/*.json))

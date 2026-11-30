@@ -1,6 +1,6 @@
 # LLFX pedal effects
 
-The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), standalone EQs, pitch, time and drive effects, and CAB OPEN (ABI 1.4) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), standalone EQs, pitch, time and drive effects, and CAB OPEN (ABI 1.4) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the original eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
@@ -19,6 +19,7 @@ The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMI
 | Poly Octave | DRY, OCT −1 and OCT +1 independently mix the original and both shifted voices. |
 | [Church Organ](../../web/modules/pedal-effects-v1/church-organ.llfx) | Pipe organ with independent 16′, 8′, 4′ and 2′ stops and DRY. The stops sound at −12, 0, +12 and +24 semitones. The wet path retains the 60 ms attack, 450 ms release and 0.4 Hz celeste. |
 | Harmonizer | Ettorebox beta 54 fixed interval and mix, with unity dry. INTVL selects −12, −7, −5, −4, −3, +3, +4, +5, +7 or +12 semitones in order. |
+| [SCHWARZLOCH](schwarzloch/) | Stereo Plate, Hall and Blackhole. Size, decay, damping, modulation depth and rate, pre-delay, send mix and return volume. Requires wet-capable ABI 1.4 firmware. |
 | Room, Hall, Cathedral, Ambient | Each has its own eight-line feedback network tuning, modulation and decay. Controls are decay, tone and mix. |
 | Plate | Dattorro cross-coupled plate. Decay, tone and mix. |
 | Spring | Dispersive spring tank. Decay, tone, mix and drip. |

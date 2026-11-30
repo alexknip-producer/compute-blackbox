@@ -25,6 +25,10 @@ static void run_job(void)
 // This entry is legal only after store_pause_audio has stopped the IRQ.
 static unsigned foreground_waits;
 static int fm1_cpu1_wait(void) { ++foreground_waits; run_job(); return 0; }
+#ifdef TEST_SCHWARZLOCH
+static unsigned run_worker_between_irqs;
+#define MODEL_AFTER_AUDIO_IRQ() do { if (run_worker_between_irqs) run_job(); } while (0)
+#endif
 #define main adaptive_suite
 #include "adaptive.c"
 #undef main
@@ -52,8 +56,15 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef TEST_PITCH_CHAIN
 #include "pitch_host.h"
 #endif
+#ifdef TEST_SCHWARZLOCH
+#include "schwarzloch_host.h"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef TEST_SCHWARZLOCH
+    assert(argc == 6);
+    return test_schwarzloch_host(argv);
+#endif
 #ifdef TEST_PITCH_CHAIN
     assert(argc == 5);
     return test_pitch_chain(argv);
