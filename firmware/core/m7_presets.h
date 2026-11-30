@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m7_store.h"
 static LlpPreset llp_edit __attribute__((section(".fx_states")));
+// Canonical working representation at the last successful recall/save. The bank
+// cache can change groups on a USB read, so it cannot serve as the baseline.
+static LlpPreset saved_sound __attribute__((section(".noinit")));
 static int llp_active = -1;
+static unsigned preset_epoch; // successful recall, save or content import
 static unsigned llp_missing, llp_learning, llp_learn_slot, llp_learn_control;
 
 static unsigned preset_bpm=LLFX_DEFAULT_BPM, midi_bpm_on;
@@ -124,6 +128,14 @@ static void llp_capture(LlpPreset *p)
     p->enabled[p->scene]=mask;
 }
 
+static int sound_changed(void)
+{
+    LlpPreset current=llp_edit;
+    llp_capture(&current);
+    current.scene=saved_sound.scene; // the last played scene has its own journal
+    return memcmp(&current,&saved_sound,sizeof current)!=0;
+}
+
 static void llp_removing(unsigned id)
 {
     llp_capture(&llp_edit);
@@ -180,7 +192,7 @@ static unsigned llp_save(unsigned slot, int create)
         if (create)
             for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
         rc=llp_write(slot,p.scene,&p);
-        if (!rc) { llp_active=slot; llp_edit=p; llp_quiet_frames=-1; }
+        if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_quiet_frames=-1; }
     }
     store_resume_audio(previous);
     return rc;
@@ -321,10 +333,14 @@ static unsigned llp_load(unsigned slot, int create_empty)
     if (rc) { store_resume_audio(old_mode); return rc; }
     fx_foot(LLFX_FOOT_UP,0);
     fx_foot(LLFX_FOOT_DOWN,0);
+    ++preset_epoch;
     llp_active=slot;
     llp_edit=p;
     llp_missing=missing;
     llp_bind_chain();
+    panel_fx_notice=0;
+    saved_sound=llp_edit;
+    llp_capture(&saved_sound); // normalize legacy controls and automatic bindings
     llp_learning=0;
     if (page==DIRECT_VIEW) panel_home();
     if (page==FX_VIEW || page==FX_EDIT) {
@@ -359,6 +375,7 @@ static int llp_boot(void)
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
     llp_empty_defaults(&llp_edit);
+    saved_sound=llp_edit;
     llp_active=-1;
     llp_quiet_frames=-1;
     llp_missing=llp_learning=0;
@@ -375,7 +392,7 @@ static void llp_learn(unsigned slot, unsigned control)
     llp_learning=1;
     llp_learn_slot=slot;
     llp_learn_control=control;
-    adaptive_notice("Move MIDI CC");
+    panel_fx_notice=0;
     panel_dirty=1;
 }
 
@@ -405,7 +422,9 @@ static void llp_midi(unsigned pkt)
     else if (llp_learning) {
         rc=llp_bind(key);
         llp_learning=0;
-        adaptive_notice(rc ? "CC unavailable" : "CC learned");
+        panel_fx_notice=rc==FX_ORDER ? "Scene CC in use" : rc ? "CC slots full" : "CC learned";
+        panel_dirty=1;
+        return;
     } else if (key==llp_edit.scene_cc) {
         if (value<4) rc=llp_scene(value);
     } else {

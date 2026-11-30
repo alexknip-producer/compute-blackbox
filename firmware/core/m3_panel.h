@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -27,7 +27,8 @@ static int enc_partial;
 enum { PH_PARA = (1u<<4) | (1u<<6), PH_MOD = (1u<<7) | (1u<<8) };
 // TIMER5 is the single producer, the foreground the single consumer.
 enum { ENC_QUEUE = 64 };
-static volatile int8_t encoder_events[ENC_QUEUE];
+// read/write counters start at zero. Every published entry is written first.
+static volatile int8_t encoder_events[ENC_QUEUE] __attribute__((section(".noinit")));
 static volatile uint32_t encoder_read, encoder_write;
 static int shown_note = -2, shown_cents;
 
@@ -38,16 +39,24 @@ enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<
 static volatile unsigned mod_used;
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
+enum { ASK_LOAD, ASK_CREATE, ASK_COPY, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
+static unsigned confirm_kind, confirm_choice, confirm_origin, confirm_slot, confirm_save;
+static uint32_t confirm_revision;
+static void confirm_open(unsigned kind, unsigned slot);
+static unsigned confirm_push(void);
+static unsigned request_preset(unsigned kind,unsigned slot);
+static void live_bank_open(int step);
+static void live_bank_turn(int step);
 static void preset_step(int step);
 static void tuner_prefs_service(void);
 static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_MENU_COUNT,
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM };
 enum { PRESET_GROUP, GLOBAL_GROUP };
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2 };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -66,12 +75,16 @@ static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS"};
 static unsigned setup_count(void)
 {
-    if (setup_group==GLOBAL_GROUP) return sizeof global_items/sizeof *global_items;
-    return sizeof preset_items/sizeof *preset_items - (fixed_mode<0);
+    if (setup_group==GLOBAL_GROUP) return 1+sizeof global_items/sizeof *global_items;
+    return 1+sizeof preset_items/sizeof *preset_items - (fixed_mode<0);
 }
 static const SetupItem *setup_item(unsigned i)
 {
-    return &(setup_group==GLOBAL_GROUP ? global_items : preset_items)[i%setup_count()];
+    static const SetupItem back={BACK_SETTING,0,"Back"};
+    unsigned count=setup_count();
+    i%=count;
+    if (i==count-1) return &back;
+    return &(setup_group==GLOBAL_GROUP ? global_items : preset_items)[i];
 }
 static void setup_open_item(void);
 static void setup_pick_turn(int step,int shifted);
@@ -117,11 +130,15 @@ static void llp_learn(unsigned slot, unsigned control);
 static void llp_panel_open(void);
 static void llp_panel_turn(int step, int shifted);
 static unsigned llp_panel_push(void);
+static int name_is_open(void);
+static void name_done(void);
 static void llp_panel_foot(int step);
 static int llp_active_for_feet(void);
+static const char *panel_fx_notice;
 enum { BUTTON_NONE=6 };
 static unsigned fx_from_chain, direct_key=BUTTON_NONE;
 static void panel_default_page(void);
+static void pref_saved(unsigned logo,unsigned value);
 static void chain_panel_back(void);
 static void llp_panel_draw(void);
 static void chain_panel_open(void);
@@ -205,6 +222,7 @@ static void panel_effect_open(unsigned slot)
 {
 #if COMPUTE_M7
     direct_key=BUTTON_NONE;
+    panel_fx_notice=0;
     fx_from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
 #endif
     fx_selected = slot;
@@ -286,7 +304,13 @@ static void panel_adjust(int step, int shifted)
     }
 #if COMPUTE_M5
 #if COMPUTE_M7
-    if (page==PLAY && live_mode) { preset_step(step); return; }
+    if (page==PLAY && live_mode) { live_bank_open(step); return; }
+    if (page==LIVE_BANK) {live_bank_turn(step); panel_dirty=1; return;}
+    if (page==CONFIRM_VIEW) {
+        confirm_choice=wrapped(confirm_choice,step,confirm_save ? 3 : 2);
+        panel_dirty=1;
+        return;
+    }
     if ((page==SETTINGS || page==EDIT_VALUE) && (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE)) {
         if (page==EDIT_VALUE) pref_edit^=1;
         panel_dirty=1; return;
@@ -358,6 +382,9 @@ static void panel_push(void)
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
+    else if (page==PLAY && live_mode) live_bank_open(0);
+    else if (page==CONFIRM_VIEW) confirm_push();
+    else if (page==LIVE_BANK) llp_panel_push();
     else if (page==PLAY && service==SETUP_SERVICE) {
         page=SETTINGS_HUB; in_setup=1; setup_group=PRESET_GROUP;
     }
@@ -370,8 +397,10 @@ static void panel_push(void)
         pref_error=0;
         if (page==SETTINGS) {pref_edit=current; page=EDIT_VALUE;}
         else {
-            if (page==EDIT_VALUE && pref_edit!=current)
+            if (page==EDIT_VALUE && pref_edit!=current) {
                 pref_error=prefs_save(is_logo ? pref_edit : logo_enabled,is_logo ? default_live : pref_edit)!=0;
+                if (!pref_error) pref_saved(is_logo,pref_edit);
+            }
             if (page==EDIT_VALUE && !is_logo && !pref_error) {panel_default_page(); return;}
             page=in_setup && !pref_error ? SETTINGS_GROUP : SETTINGS;
         }
@@ -406,10 +435,11 @@ static void panel_push(void)
         limit_edit = dsp_limit;
         page = EDIT_VALUE;
     } else if (service == LATENCY_SERVICE && page == EDIT_VALUE) {
-        set_latency(latency_modes[latency_edit], limit_edit);
 #if COMPUTE_M7
-        page = in_setup ? SETTINGS_GROUP : SETTINGS;
+        if (!set_latency(latency_modes[latency_edit],limit_edit))
+            page = in_setup ? SETTINGS_GROUP : SETTINGS;
 #else
+        set_latency(latency_modes[latency_edit],limit_edit);
         page = SETTINGS;
 #endif
     }
@@ -538,12 +568,14 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
                 mod_used=1;
                 llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
             } else {push_pending=1; push_since=ticks;}
-        } else panel_push();
+        } else if (name_is_open()) {push_pending=2; push_since=ticks;}
+        else panel_push();
     }
-    if (push_pending && page!=FX_VIEW && page!=FX_EDIT) push_pending=0;
+    if ((push_pending==1 && page!=FX_VIEW && page!=FX_EDIT) ||
+        (push_pending==2 && !name_is_open())) push_pending=0;
     if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=700000u*FM1_TICKS_PER_US) {
+        if (push_pending==2) name_done(); else direct_manage();
         push_pending=0;
-        direct_manage();
     }
     if ((up & KEY_PUSH) && push_pending) {push_pending=0; panel_push();}
     for (unsigned i=0;i<6;++i) {
@@ -571,7 +603,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-        else {
+        else if (page!=CONFIRM_VIEW) {
             int step=up & FOOT_UP ? 1 : -1;
             if (live_mode) { if (llp_active_for_feet()) llp_panel_foot(step); }
             else preset_step(step);
@@ -826,7 +858,7 @@ static void panel_render(int diagnostics)
                    "Play a note" :
 #endif
 #if COMPUTE_M5
-                        page == FX_EDIT ? "MOD + PARA: coarse" : page == FX_VIEW ? "Down: bypass   Up: slot" :
+                        page == FX_EDIT ? "MOD + PARA: coarse" : page == FX_VIEW ? "Down BYP  Up slot" :
 #endif
                         page == SETTINGS ? "Turn: select" : "MOD + PARA: coarse");
 #if COMPUTE_M5
@@ -871,15 +903,16 @@ static void panel_render(int diagnostics)
         panel_line(page == PLAY ? 218 : 96, load_line);
     }
 #if COMPUTE_ADAPTIVE
-    if (page == CPU_VIEW || adaptive_warning) panel_line(218, adaptive_reason);
+    if (adaptive_warning) panel_line(218, adaptive_reason);
+    else if (page == CPU_VIEW) panel_line(218, "Push: reset peaks");
     else
 #endif
     if (page != PLAY)
 #endif
     if (changed_page)
-        panel_line(218, page == PLAY ? "PARA: open  Feet: tuner" : page == TUNER ? "Any switch: close" :
+        panel_line(218, page == PLAY ? "PARA open  Feet tuner" : page == TUNER ? "Any switch: close" :
 #if COMPUTE_M5
-                        page == CPU_VIEW ? "Push reset  HOME back" :
+                        page == CPU_VIEW ? "Push: reset peaks" :
                         page == FX_VIEW ? "PARA: select / edit" : page == FX_EDIT ? "PARA: adjust / set" :
 #endif
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");

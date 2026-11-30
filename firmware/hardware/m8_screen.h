@@ -53,29 +53,50 @@ static uint16_t dma_indicator_color(unsigned frames)
     }
 }
 
-static void status_bar(int battery, int mode)
+static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
-    static int last_battery=-2, last_mode=-2;
-    if (battery!=last_battery) {
-        char label[16]="BAT --";
-        if (battery>=0) {
-            char *end=number(label+4,battery);
-            *end++='%'; *end=0;
-        }
-        lcd_rect(8,3,105,20,BLK);
-        lcd_text(8,3,label,WHT,BLK,1);
-        last_battery=battery;
+    static unsigned last_volume=101;
+    static uint32_t volume_at, checked;
+    static const char *last_title;
+    static char last_middle[12], last_right[16];
+    static uint16_t last_color;
+    if (panel_dirty || now-checked>=200) {
+        ui_unsaved=sound_changed();
+        checked=now;
     }
-    if (mode!=last_mode) {
-        enum { RIGHT=240-4 };
-        static unsigned previous_x=RIGHT;
-        char label[12]="--";
-        unsigned frames=mode>=0 ? modes[mode].frames : 0;
-        if (frames) number(label,frames);
-        unsigned width=ft_width(&FT_DMA,label), x=RIGHT-width;
-        if (previous_x<x) lcd_rect(previous_x,0,x-previous_x,24,BLK);
-        ft_box(x,0,width,label,&FT_DMA,dma_indicator_color(frames),BLK,0);
-        previous_x=x;
-        last_mode=mode;
+    if (volume!=last_volume) {
+        if (last_volume!=101) volume_at=now;
+        last_volume=volume;
+    }
+    const char *title=page==PLAY ? (live_mode?"LIVE":"MAIN") :
+        page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
+        page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
+        page==TUNER?"TUNER":page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
+    if (mode<0) title="STOPPED";
+    if (title!=last_title) {
+        ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
+        last_title=title;
+    }
+    char middle[12]={0};
+    char *end=slot_number(middle,llp_active);
+    if (ui_unsaved) *end++='*';
+    if (llp_active>=0) {*end++='/'; *end++='A'+llp_edit.scene;}
+    *end=0;
+    if (clip) memcpy(middle,"CLIP",5);
+    if (memcmp(middle,last_middle,sizeof middle)) {
+        ft_box(79,4,67,middle,&FT_SM,clip?RED:WHT,BLK,1);
+        memcpy(last_middle,middle,sizeof middle);
+    }
+    char right[16]="BAT --";
+    uint16_t color=UI_DIM;
+    if (page==CPU_VIEW && mode>=0) {
+        memcpy(right,"DMA ",4); number(right+4,modes[mode].frames);
+        color=dma_indicator_color(modes[mode].frames);
+    } else if (volume_at && now-volume_at<1000) {
+        memcpy(right,"VOL ",4); end=number(right+4,volume); memcpy(end,"%",2);
+    } else if (battery>=0) {end=number(right+4,battery); memcpy(end,"%",2);}
+    if (color!=last_color || memcmp(right,last_right,sizeof right)) {
+        ft_box(147,4,89,right,&FT_SM,color,BLK,2);
+        memcpy(last_right,right,sizeof right); last_color=color;
     }
 }

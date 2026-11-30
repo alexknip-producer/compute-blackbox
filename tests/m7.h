@@ -262,7 +262,7 @@ static int test_presets(unsigned k)
     assert(!set_latency(DMA48_16,77));
     page=PLAY; service=PRESET_SERVICE; panel_push();
     assert(page==LLP_VIEW);
-    for (unsigned i=0;i<LLP_NEW;++i) panel_turn(1);
+    while (llp_field!=LLP_NEW) panel_turn(1);
     panel_push();
     assert(llp_active==0 && llp_bank.used==1);
     assert(!llp_scene(1));

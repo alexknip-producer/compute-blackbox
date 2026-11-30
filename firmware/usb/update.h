@@ -120,7 +120,7 @@ static int prefs_write(uint32_t marker)
 {
     uint32_t ticks;
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
-    return marker==UINT32_MAX ? 0 : fl_write(PANEL_PREFS_LO,&marker,sizeof marker);
+    return marker==UINT32_MAX ? 0 : fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker);
 }
 static int llp_read(unsigned addr, void *p, unsigned n)
 {
@@ -156,10 +156,20 @@ static int store_erase(uint32_t addr)
 #endif
 static void ota_show(uint32_t step, int32_t code)
 {
-    (void)code;
     lcd_rect(0, 0, 240, 240, BLK);
-    lcd_text(8, 32, step >= 9 ? "Update failed" : "Updating", step >= 9 ? YEL : WHT, BLK, 1);
-    if (step < 9) lcd_text(8, 80, "Keep power connected", WHT, BLK, 1);
+    const char *stage=step==1 ? "Checking package" : step==2 ? "Checking image" :
+        step==3 ? "Preparing loader" : step==4 ? "Awaiting installer" : "Continue in installer";
+    if (step>=9) {
+        char detail[24]="Error ";
+        char *end=detail+6;
+        if (code<0) *end++='-';
+        number(end,code<0 ? 0u-(unsigned)code : (unsigned)code);
+        lcd_text(8,32,code==1?"Dry run complete":"Update failed",YEL,BLK,1);
+        if (code!=1) lcd_text(8,80,detail,WHT,BLK,1);
+    } else {
+        lcd_text(8,32,stage,YEL,BLK,1);
+        lcd_text(8,80,"Keep power connected",WHT,BLK,1);
+    }
 }
 static void ota_commit(const uint8_t *parm)
 {

@@ -43,9 +43,9 @@ static void worker_health(void)
 }
 #endif
 #include "audio.h"
+static char *number(char *out, unsigned value);
 #if COMPUTE_M3
 #include "m3_audio.h"
-static char *number(char *out, unsigned value);
 #if COMPUTE_M5
 #define FX_PROFILE_FEED() fm1_wdt_feed()
 #define FX_CODE_SYNC() __asm__ volatile("csync" ::: "memory")
@@ -161,7 +161,7 @@ static void run(void)
     memset(&spl,0,sizeof spl);
     int battery=battery_percent(), splash;
     uint32_t battery_at=0;
-    status_bar(battery,-1);
+
 #else
     lcd_text(8, 3, "COMPUTE 0.2.2", YEL, BLK, 1);
     lcd_text(8, 25, BUILD_ID, WHT, BLK, 1);
@@ -391,7 +391,7 @@ static void run(void)
             battery=battery_percent();
             battery_at=now;
         }
-        status_bar(battery,active_mode);
+        status_bar(battery,active_mode,clipped,position,now);
         if (splash) {
             if (now-splash_at<1250 && configured) {
                 previous_phase=startup_step(now-splash_at,previous_phase);
@@ -424,7 +424,7 @@ static void run(void)
 #endif
         if (active_mode != shown_mode) {
             char line[32] = "DMA";
-            lcd_rect(8, 154, 224, LCD_FONT_HEIGHT, BLK);
+            lcd_rect(8, 154, 232, LCD_FONT_HEIGHT, BLK);
             if (configured) {
                 char *end = number(line + 3, dma.mode->frames);
 #if COMPUTE_ADAPTIVE
@@ -483,8 +483,8 @@ static void run(void)
         int run_faults = page == CPU_VIEW && configured;
         if (run_faults) {
             faults -= dma_meter.fault_base;
-            memcpy(fault_line, "Run faults ", 12);
-            digits = 11;
+            memcpy(fault_line, "Run err ", 9);
+            digits = 8;
         }
         int fault_page_changed = run_faults != shown_run_faults;
         shown_run_faults = run_faults;

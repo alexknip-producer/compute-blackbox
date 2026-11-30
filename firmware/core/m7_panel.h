@@ -1,15 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-only
-static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New preset","New from chain","Copy to","Copy scene to","Name preset"};
+static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New preset","New from chain","Copy to","Copy scene to","Name preset","Back"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
-static char name_draft[FX_SLOTS+1];
+static char preset_receipt[34] __attribute__((section(".noinit")));
+
+static uint32_t receipt_at;
+
+static const char *playing_receipt(void)
+{
+    if (llp_message!=preset_receipt) return 0;
+    if (fm1_ticks()-receipt_at<1200000u*FM1_TICKS_PER_US) return preset_receipt;
+    llp_message=0;
+    return 0;
+}
+
+static void pref_saved(unsigned logo,unsigned value)
+{
+    const char *result=logo ? (value ? "Logo saved: ON" : "Logo saved: OFF") :
+                              (value ? "Default saved: Live" : "Default saved: Main");
+    char *end=preset_receipt;
+    while ((*end++=*result++)) {}
+    receipt_at=fm1_ticks();
+    llp_message=preset_receipt;
+}
+
+static char *slot_number(char *out,unsigned slot)
+{
+    if (slot<LLP_SLOTS) {
+        *out++='0'+(slot+1)/10;
+        *out++='0'+(slot+1)%10;
+    } else { *out++='-'; *out++='-'; }
+    *out=0;
+    return out;
+}
+
+static unsigned first_free_preset(void)
+{
+    unsigned slot=0;
+    while (slot<LLP_SLOTS && llp_exists(slot)) ++slot;
+    return slot;
+}
+static char name_draft[FX_SLOTS+1] __attribute__((section(".noinit")));
 static unsigned name_at;
 static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.";
+
+static int has_chain(void)
+{
+    for (unsigned i=0;i<FX_SLOTS;++i) if (fx_live.slot[i]) return 1;
+    return llp_missing!=0;
+}
 
 static void llp_panel_open(void)
 {
     page=LLP_VIEW;
-    llp_field=llp_editing=0;
+    llp_editing=0;
+    llp_field=llp_active<0 ? (has_chain() ? LLP_NEW : LLP_NEW_EMPTY) : LLP_LOAD;
     llp_message=0;
 }
 
@@ -69,9 +114,23 @@ static void llp_panel_result(unsigned rc)
     panel_dirty=1;
 }
 
+static int name_is_open(void)
+{
+    return page==LLP_VIEW && llp_field==LLP_NAME && llp_editing;
+}
+
+static void name_done(void)
+{
+    unsigned length=0;
+    while (length<FX_SLOTS && name_draft[length]) ++length;
+    llp_panel_result(rename_preset((const uint8_t *)name_draft,length));
+    llp_editing=0;
+}
+
 static unsigned llp_panel_push(void)
 {
     unsigned rc=FX_OK;
+    if (llp_field==LLP_BACK) {panel_home(); service=PRESET_SERVICE; return FX_OK;}
     if (llp_field==LLP_NAME) {
         if (!llp_editing) {
             preset_name(&llp_edit,name_draft);
@@ -85,10 +144,9 @@ static unsigned llp_panel_push(void)
         return rc;
     }
     if (llp_field==LLP_NEW_EMPTY || llp_field==LLP_NEW) {
-        unsigned dest=0;
-        while (dest<LLP_SLOTS && llp_exists(dest)) ++dest;
+        unsigned dest=first_free_preset();
         if (dest==LLP_SLOTS) rc=FX_FULL;
-        else if (llp_field==LLP_NEW_EMPTY) rc=llp_load(dest,1);
+        else if (llp_field==LLP_NEW_EMPTY) return request_preset(ASK_CREATE,dest);
         else rc=llp_save(dest,1);
     } else if (llp_field==LLP_SAVE) rc=llp_active<0 ? FX_ORDER : llp_save(llp_active,0);
     else if (!llp_editing) {
@@ -99,8 +157,9 @@ static unsigned llp_panel_push(void)
         return rc;
     } else {
         llp_editing=0;
-        if (llp_field==LLP_LOAD) rc=llp_apply(llp_value);
-        if (llp_field==LLP_COPY) rc=llp_active<0 ? FX_ORDER : llp_save(llp_value,0);
+        if (llp_field==LLP_LOAD) return request_preset(llp_exists(llp_value) ? ASK_LOAD : ASK_CREATE,llp_value);
+        if (llp_field==LLP_COPY && llp_active>=0) return request_preset(ASK_COPY,llp_value);
+        if (llp_field==LLP_COPY) rc=FX_ORDER;
         if (llp_field==LLP_SCENE) rc=llp_scene(llp_value);
         if (llp_field==LLP_MIDI_BPM) rc=llp_set_midi_bpm(llp_value);
         if (llp_field==LLP_BPM) rc=llp_set_bpm(llp_value);
@@ -119,6 +178,12 @@ static unsigned llp_panel_push(void)
         }
     }
     llp_panel_result(rc);
+    if (!rc && (llp_field==LLP_SAVE || llp_field==LLP_NEW)) {
+        memcpy(preset_receipt,"Saved ",6);
+        slot_number(preset_receipt+6,llp_active);
+        receipt_at=fm1_ticks();
+        llp_message=preset_receipt;
+    }
     return rc;
 }
 
@@ -169,21 +234,43 @@ static void tuner_prefs_service(void)
     }
 }
 
-static void preset_step(int step)
+static unsigned next_used_preset(unsigned slot,int step)
 {
-    unsigned slot=llp_active<0 ? (step>0 ? LLP_SLOTS-1 : 0) : (unsigned)llp_active;
     for (unsigned n=0;n<LLP_SLOTS;++n) {
         slot=wrapped(slot,step,LLP_SLOTS);
-        if (llp_exists(slot)) {
-            if ((int)slot!=llp_active) {
-                unsigned rc=llp_apply(slot);
-                if (rc) adaptive_notice(module_result(rc));
-                else if (page!=CHAIN_VIEW) {panel_home(); service=CHAIN_SERVICE;}
-                else chain_panel_open();
-            }
-            break;
-        }
+        if (llp_exists(slot)) return slot;
     }
+    return LLP_SLOTS;
+}
+
+static void live_bank_turn(int step)
+{
+    unsigned candidate=next_used_preset(llp_value,step);
+    if (candidate<LLP_SLOTS) llp_value=candidate;
+    llp_message=0;
+}
+
+static void live_bank_open(int step)
+{
+    llp_panel_open();
+    if (llp_active<0 && next_used_preset(0,1)==LLP_SLOTS) {panel_dirty=1; return;}
+    llp_field=LLP_LOAD;
+    llp_editing=1;
+    llp_value=llp_active>=0 ? (unsigned)llp_active : 0;
+    page=LIVE_BANK;
+    if (step || llp_active<0) {
+        if (llp_active<0) llp_value=step<0 ? 0 : LLP_SLOTS-1;
+        live_bank_turn(step<0 ? -1 : 1);
+        if (!llp_exists(llp_value)) llp_value=0;
+    }
+    panel_dirty=1;
+}
+
+static void preset_step(int step)
+{
+    unsigned start=llp_active<0 ? (step>0 ? LLP_SLOTS-1 : 0) : (unsigned)llp_active;
+    unsigned slot=next_used_preset(start,step);
+    if (slot<LLP_SLOTS && (int)slot!=llp_active) request_preset(ASK_LOAD,slot);
     panel_dirty=1;
 }
 
@@ -191,8 +278,10 @@ static int llp_active_for_feet(void) { return llp_active>=0; }
 
 static void llp_panel_foot(int step)
 {
-    llp_editing=0;
-    llp_panel_result(llp_scene(wrapped(llp_edit.scene,step,4)));
+    if (page!=LIVE_BANK) llp_editing=0;
+    unsigned rc=llp_scene(wrapped(llp_edit.scene,step,4));
+    if (rc) llp_panel_result(rc);
+    else {llp_message=0; panel_dirty=1;}
 }
 
 static void llp_panel_draw(void)
@@ -235,10 +324,10 @@ static void llp_panel_draw(void)
     panel_line(196,llp_editing && llp_field==LLP_NAME ? "# ends name" : "Feet: scene A-D");
 }
 
-enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_ACTIONS };
+enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_BACK, CH_ACTIONS };
 enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_ROUTING };
 enum { CH_ROUTE_ITEM=FX_SLOTS };
-static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Remove from chain"};
+static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Remove from chain","Back"};
 static unsigned chain_level, chain_cursor, chain_field, chain_choice;
 static const char *chain_message;
 
@@ -265,7 +354,7 @@ static void panel_default_page(void)
 {
     panel_home();
     live_mode=default_live;
-    service=CHAIN_SERVICE;
+    service=llp_active<0 ? PRESET_SERVICE : CHAIN_SERVICE;
 }
 
 static void chain_panel_turn(int step)
@@ -301,7 +390,7 @@ static void chain_panel_push(void)
         if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) {
             chain_choice=0;
             while (chain_choice<STORE_SLOTS && !library_choice(chain_choice)) ++chain_choice;
-            if (chain_choice==STORE_SLOTS) chain_message="Library empty";
+            if (chain_choice==STORE_SLOTS) chain_message="Install LLFX in editor";
             else chain_level=CH_LIBRARY;
         } else if (chain_cursor==CH_ROUTE_ITEM) {
             chain_choice=fx_live.parallel;
@@ -312,6 +401,7 @@ static void chain_panel_push(void)
         } else chain_panel_open();
         return;
     case CH_ACTION:
+        if (chain_field==CH_BACK) {chain_panel_back(); return;}
         if (chain_field==CH_PARAMS && fx_live.slot[chain_cursor]) {
             panel_effect_open(chain_cursor);
             return;
@@ -322,7 +412,7 @@ static void chain_panel_push(void)
             return;
         }
         if (chain_field==CH_BYPASS && fx_live.slot[chain_cursor]) rc=fx_toggle(chain_cursor);
-        if (chain_field==CH_REMOVE) rc=chain_remove(chain_cursor);
+        if (chain_field==CH_REMOVE) {confirm_open(ASK_CHAIN_REMOVE,chain_cursor); return;}
         break;
     case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice,chain_cursor); break;
     case CH_DEST:
@@ -332,8 +422,9 @@ static void chain_panel_push(void)
     case CH_ROUTING: rc=chain_route(chain_choice); break;
     }
     if (page==CHAIN_VIEW) {
+        chain_message=rc ? module_result(rc) : chain_level==CH_DEST ? "Moved" :
+            chain_level==CH_LIBRARY ? "Added to chain" : chain_level==CH_ROUTING ? "Routing applied" : 0;
         chain_level=CH_BLOCKS;
-        chain_message=module_result(rc);
     }
 }
 
@@ -390,6 +481,7 @@ static void setup_open_item(void)
 {
     const SetupItem *item=setup_item(setup_cursor);
     llp_message=0;
+    if (item->service==BACK_SETTING) {chain_panel_back(); return;}
     if (item->service==LLP_SETTING || item->service==ROUTE_SETTING) {
         page=SETTING_PICK;
         if (item->service==LLP_SETTING) {
@@ -437,7 +529,12 @@ static void direct_back(void);
 
 static void chain_panel_back(void)
 {
-    if (page==DIRECT_VIEW) direct_back();
+    if (page==CONFIRM_VIEW) {
+        page=confirm_origin;
+        if (page==LIVE_BANK || (page==LLP_VIEW && (llp_field==LLP_LOAD || llp_field==LLP_COPY))) llp_editing=1;
+        panel_dirty=1;
+    } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
+    else if (page==DIRECT_VIEW) direct_back();
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
     else if (page==SETTINGS_GROUP) {page=SETTINGS_HUB; service=SETUP_SERVICE; panel_dirty=1;}
     else if (page==EDIT_VALUE) {
@@ -600,7 +697,7 @@ static void direct_back(void)
     } else panel_home();
 }
 
-static void direct_push(void)
+static void direct_execute(void)
 {
     if (direct_level==DIRECT_EMPTY) {direct_library(DIRECT_ADD); return;}
     if (direct_level!=DIRECT_ADD && (!chain_present(direct_slot) || slot_id(direct_slot)!=direct_id)) {
@@ -680,4 +777,110 @@ static void button_assign_push(void)
         slot_set_buttons(&llp_edit.slot[i],mask);
     }
     page=SETTINGS;
+}
+
+static void direct_push(void)
+{
+    if (direct_level==DIRECT_MANAGE && direct_action==MANAGE_REMOVE)
+        confirm_open(ASK_DIRECT_REMOVE,direct_slot);
+    else if (direct_level==DIRECT_REPLACE && direct_candidate(direct_choice))
+        confirm_open(ASK_REPLACE,direct_slot);
+    else direct_execute();
+}
+
+// Internal scene journaling and external tempo clock do not change the
+// selected operation. A new preset, module or edited working sound does.
+static uint32_t confirmation_revision(void)
+{
+    llp_capture(&llp_edit);
+    uint32_t stamp[]={preset_epoch,library.revision,llp_missing};
+    return editor_hash(editor_hash(2166136261u,stamp,sizeof stamp),&llp_edit,sizeof llp_edit);
+}
+
+static void confirm_open(unsigned kind,unsigned slot)
+{
+    confirm_origin=page;
+    confirm_kind=kind;
+    confirm_slot=slot;
+    confirm_choice=0;
+    confirm_save=kind<=ASK_CREATE && sound_changed();
+    confirm_revision=confirmation_revision();
+    llp_message=0;
+    page=CONFIRM_VIEW;
+    panel_dirty=1;
+}
+
+static void finish_recall(unsigned origin)
+{
+    if (origin==LLP_VIEW) llp_editing=0;
+    else if (origin==CHAIN_VIEW) chain_panel_open();
+    else {panel_home(); service=CHAIN_SERVICE;}
+}
+
+static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
+{
+    int from=llp_active;
+    unsigned rc=kind==ASK_COPY ? llp_save(slot,0) : llp_load(slot,kind==ASK_CREATE);
+    llp_panel_result(rc);
+    if (rc) {
+        if (origin==LIVE_BANK || origin==LLP_VIEW) llp_editing=1;
+        else adaptive_notice(llp_message);
+        return rc;
+    }
+    if (kind==ASK_COPY) {
+        memcpy(preset_receipt,"Copied ",7);
+        char *end=slot_number(preset_receipt+7,from);
+        memcpy(end," > ",3); slot_number(end+3,slot);
+    } else {
+        const char *verb=kind==ASK_CREATE ? "Created " : "Loaded ";
+        unsigned n=kind==ASK_CREATE ? 8 : 7;
+        memcpy(preset_receipt,verb,n);
+        slot_number(preset_receipt+n,slot);
+    }
+    receipt_at=fm1_ticks();
+    llp_message=preset_receipt;
+    finish_recall(origin);
+    return FX_OK;
+}
+
+static unsigned request_preset(unsigned kind,unsigned slot)
+{
+    if ((kind==ASK_CREATE && (page==LIVE_BANK || (page==LLP_VIEW && llp_field==LLP_LOAD))) ||
+        (kind==ASK_COPY && llp_exists(slot)) ||
+        (kind!=ASK_COPY && sound_changed())) {
+        confirm_open(kind,slot);
+        return FX_OK;
+    }
+    return perform_preset(kind,slot,page);
+}
+
+static unsigned confirm_push(void)
+{
+    if (!confirm_choice) {chain_panel_back(); return FX_OK;}
+    if (confirm_revision!=confirmation_revision()) {
+        panel_home();
+        service=CHAIN_SERVICE;
+        adaptive_notice("Sound changed: reselect");
+        return FX_ORDER;
+    }
+    if (confirm_save && confirm_choice==1) {
+        unsigned save=llp_active<0 ? first_free_preset() : (unsigned)llp_active;
+        // Creating an empty slot and preserving a scratch chain need distinct slots.
+        if (llp_active<0 && save==confirm_slot && confirm_kind==ASK_CREATE) {
+            do ++save; while (save<LLP_SLOTS && llp_exists(save));
+        }
+        unsigned rc=save<LLP_SLOTS ? llp_save(save,llp_active<0) : FX_FULL;
+        if (rc) {llp_panel_result(rc); return rc;}
+    }
+    page=confirm_origin;
+    panel_dirty=1;
+    if (confirm_kind<=ASK_COPY) return perform_preset(confirm_kind,confirm_slot,confirm_origin);
+    if (confirm_kind==ASK_CHAIN_REMOVE) {
+        unsigned rc=chain_remove(confirm_slot);
+        chain_level=CH_BLOCKS;
+        chain_message=rc ? module_result(rc) : "Removed from all scenes";
+        return rc;
+    }
+    direct_execute();
+    return FX_OK;
 }

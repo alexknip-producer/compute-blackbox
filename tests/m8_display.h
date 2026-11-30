@@ -208,10 +208,14 @@ static void test_direct_access(void)
     panel_push(); assert(direct_level==DIRECT_REPLACE);
     while (library.entries[direct_choice].id!=fx_u32(mistress_file+12)) panel_turn(1);
     panel_push();
+    assert(page==CONFIRM_VIEW && !confirm_choice && slot_id(4)!=fx_u32(mistress_file+12));
+    panel_turn(1); panel_push();
     assert(page==FX_VIEW && fx_selected==4 && slot_id(4)==fx_u32(mistress_file+12));
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
     keys_at(KEY_PUSH,7200); keys_at(KEY_PUSH,7910); keys_at(0,7940);
+    panel_turn(1); panel_push();
+    assert(page==CONFIRM_VIEW && fx_live.slot[4]);
     panel_turn(1); panel_push();
     assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && !fx_live.slot[4] && assigned_slot(5)<0);
     assert(!llp_edit.midi[7].used && library.revision==library_revision);
@@ -219,7 +223,7 @@ static void test_direct_access(void)
     assert(!llp_apply(saved));
     // Both choices use the real Settings screen and survive reading Flash at boot.
     for (unsigned i=0;i<2;++i) {
-        panel_home(); service=SETUP_SERVICE; panel_push();
+        keys_at(KEY_HOME,9000+i*1100); keys_at(KEY_HOME,9720+i*1100); keys_at(0,9760+i*1100);
         panel_turn(1); panel_push(); panel_turn(1); panel_push();
         assert(page==EDIT_VALUE && service==DEFAULT_PAGE_SERVICE);
         panel_turn(1); panel_push();
@@ -233,6 +237,113 @@ static void test_direct_access(void)
         assert(live_mode==live && page==PLAY && logo_enabled);
     }
     puts("PASS direct FX add, bound/bypassed access, duplicate cycling, replace/remove, preserved library and default Chain/Live recall");
+}
+
+static void test_preset_review(void)
+{
+    unsigned preset=llp_active;
+    assert(!llp_apply(preset) && fx_live.slot[0] && !sound_changed());
+    unsigned old=fx_get(fx_live.slot[0],0);
+    FxControl range=fx_control(fx_live.slot[0]->image,0);
+    unsigned changed=old==range.max ? old-range.step : old+range.step;
+    uint8_t gain[]={0,0,changed,changed>>8};
+    unsigned scene=llp_edit.scene;
+    assert(!llp_scene((scene+1)%4) && !sound_changed());
+    assert(!fx_toggle(0) && sound_changed());
+    assert(!llp_scene(scene) && sound_changed());
+    assert(!llp_scene((scene+1)%4) && !fx_toggle(0) && !sound_changed());
+    assert(!llp_scene(scene));
+
+    panel_home(); live_mode=1;
+    assert(!editor_action(ED_PARAM,gain,sizeof gain) && sound_changed());
+    unsigned writes=mutations,opened=opens;
+    panel_turn(1);
+    for (unsigned i=0;i<10;++i) panel_turn(1);
+    unsigned destination=llp_value;
+    assert(destination!=preset && page==LIVE_BANK);
+    assert(llp_active==(int)preset && fx_get(fx_live.slot[0],0)==changed && mutations==writes && opens==opened);
+    panel_push(); assert(page==CONFIRM_VIEW && confirm_save && !confirm_choice);
+    keys_at(FOOT_UP,14000); keys_at(0,14050);
+    panel_push(); // Stay
+    assert(page==LIVE_BANK && llp_active==(int)preset && llp_value==destination);
+    assert(fx_get(fx_live.slot[0],0)==changed && mutations==writes && opens==opened);
+
+    panel_push(); panel_turn(-1); assert(confirm_choice==2);
+    panel_push(); assert(llp_active==(int)destination && !sound_changed());
+    assert(!llp_apply(preset) && fx_get(fx_live.slot[0],0)==old);
+    panel_home(); live_mode=0;
+    assert(!editor_action(ED_PARAM,gain,sizeof gain));
+    keys_at(FOOT_UP,15000); keys_at(0,15050);
+    assert(page==CONFIRM_VIEW && confirm_save && !confirm_choice);
+    panel_turn(1);
+    // A failed save must keep the playing preset and allow a retry.
+    int supported=store_supported;
+    store_supported=0;
+    assert(confirm_push()==FX_IO && page==CONFIRM_VIEW && sound_changed() && llp_active==(int)preset);
+    store_supported=supported;
+    panel_push(); assert(llp_active!=(int)preset && !sound_changed());
+    assert(!llp_apply(preset) && fx_get(fx_live.slot[0],0)==changed && !sound_changed());
+    gain[2]=old; gain[3]=old>>8;
+    assert(!editor_action(ED_PARAM,gain,sizeof gain) && sound_changed());
+    assert(!llp_save(preset,0) && !sound_changed());
+
+    llp_panel_open(); llp_field=LLP_COPY; panel_push(); llp_value=destination;
+    writes=mutations;
+    panel_push(); assert(page==CONFIRM_VIEW && !confirm_choice && !confirm_save);
+    panel_push(); assert(page==LLP_VIEW && llp_editing && preset==(unsigned)llp_active && mutations==writes);
+    puts("PASS Live preview, Stay, Discard, Save + load, Flash failure retry and occupied Copy cancellation");
+}
+
+static void test_horizontal_chain(void)
+{
+    chain_panel_open();
+    FxSetup original=fx_live;
+    LlpPreset preset=llp_edit;
+    unsigned writes=mutations, opened=opens, missing=llp_missing;
+    assert(original.slot[0]);
+    unsigned paths[][2]={{0,3},{3,0},{0,15},{15,0}};
+    for (unsigned i=0;i<sizeof paths/sizeof *paths;++i) {
+        unsigned from=paths[i][0], to=paths[i][1];
+        if (!original.slot[from]) llp_missing|=1u<<from;
+        chain_cursor=from; chain_level=CH_DEST; chain_choice=to; panel_dirty=1;
+        assert(frame(16000+300*i,51)<=12000);
+        assert(!strcmp(glass[4][0].text,slot_title(from)));
+        for (unsigned pos=0;pos<FX_SLOTS;++pos) {
+            unsigned expected=pos;
+            if (pos==to) expected=from;
+            else if (from<to && pos>=from && pos<to) ++expected;
+            else if (from>to && pos>to && pos<=from) --expected;
+            assert(path_source(pos)==expected);
+        }
+        check_frame(16100+300*i,51);
+        chain_panel_back(); assert(chain_level==CH_ACTION && page==CHAIN_VIEW);
+        assert(!memcmp(&original,&fx_live,sizeof original) && !memcmp(&preset,&llp_edit,sizeof preset));
+        assert(mutations==writes && opens==opened);
+        llp_missing=missing;
+    }
+    // Category tiles use short, large labels even when the full name fills the LLFX descriptor.
+    uint8_t descriptor[64]={0};
+    const char longest[]="WWWWWWWWWWWWWWWWWWW";
+    memcpy(descriptor+40,longest,sizeof longest);
+    FxInstance instance=*original.slot[0]; instance.image=descriptor;
+    fx_live.slot[0]=&instance;
+    chain_panel_open(); chain_cursor=0; panel_dirty=1;
+    assert(frame(17400,51)<=12000);
+    assert(!strcmp(glass[2][0].text,"FX") && !strcmp(glass[4][0].text,longest));
+    assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==WHT && strstr(glass[1][1].text,"01/16"));
+    memcpy(descriptor+40,"Example\0DRIVE",14);
+    fx_live.enabled|=1; panel_dirty=1;
+    frame(17420,51);
+    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==0xfe00);
+    fx_live.enabled&=~1u; panel_dirty=1;
+    frame(17440,51);
+    assert(framebuffer[122][8]==ft_mix(0xfe00,UI_CARD,9) && strstr(glass[1][1].text,"BYP"));
+    fx_live.parallel=1; panel_dirty=1;
+    frame(17460,51);
+    assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==ft_mix(0xfe00,UI_CARD,9));
+    check_frame(17500,51); ui_pixels=0; frame(17600,51); assert(!ui_pixels);
+    fx_live=original;
+    puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");
 }
 
 static void test_foot_holds(void)
@@ -283,8 +394,10 @@ static void test_display(void)
     ui_pixels=0; peak=frame(460,70);
     assert(ui_pixels==2*LIVE_TILE_W*LIVE_TILE_H && peak==LIVE_TILE_W*LIVE_TILE_H);
     check_frame(470,70);
-    panel_turn(1); assert(llp_active!=(int)preset);
-    panel_turn(-1); assert(llp_active==(int)preset);
+    panel_turn(1); assert(page==LIVE_BANK && llp_value!=preset && llp_active==(int)preset);
+    chain_panel_back(); assert(page==PLAY && live_mode && llp_active==(int)preset);
+    panel_turn(1); panel_push(); assert(page==PLAY && live_mode && llp_active!=(int)preset);
+    panel_turn(-1); panel_push(); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
     panel_lights(940); assert(!live_mode && (leds_byte&1) && page==CHAIN_VIEW && chain_level==CH_BLOCKS);
     keys_at(FOOT_UP,1000); keys_at(0,1050); assert(llp_active!=(int)preset);
@@ -293,13 +406,13 @@ static void test_display(void)
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
     llp_panel_open();
-    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME};
+    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
     for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
         assert(llp_field==actions[i]);
         panel_turn(1);
     }
     assert(llp_field==LLP_LOAD);
-    panel_turn(-1); assert(llp_field==LLP_NAME);
+    panel_turn(-1); assert(llp_field==LLP_BACK);
     panel_home();
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);
     assert(page==SETTINGS_HUB && !live_mode);
@@ -347,18 +460,14 @@ static void test_display(void)
     panel_home(); tuner_prefs_service();
     assert(!saved_reference_offset);
     assert(!llp_scene(current_scene));
-    lcd_rect(120,25,120,24,BLK); // scratch area for the reference status glyph
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
     const uint16_t colors[]={0x87f0,0xbfa3,YEL,RED,0x04a4};
-    const char *digits[]={"16","32","64","128","8"};
+    page=CPU_VIEW;
     for (unsigned i=0;i<5;++i) {
-        status_bar(78,mode_order[i]);
-        unsigned width=ft_width(&FT_DMA,digits[i]);
-        ft_box(236-width,25,width,digits[i],&FT_DMA,colors[i],BLK,0);
-        for (unsigned y=0;y<24;++y)
-            assert(!memcmp(&framebuffer[y][120],&framebuffer[25+y][120],120*sizeof(uint16_t)));
-        lcd_rect(120,25,120,24,BLK);
+        status_bar(78,mode_order[i],0,50,1000+i);
+        assert(dma_indicator_color(modes[mode_order[i]].frames)==colors[i]);
     }
+    ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
     wordmark_strip(0,LOGO_W,YEL);
     unsigned phase=8;
     for (unsigned ms=0;ms<1250;ms+=10) {
@@ -381,7 +490,7 @@ static void test_display(void)
     panel_home(); service=CHAIN_SERVICE;
     frame(100,50); ui_pixels=0;
     frame(200,50); assert(!ui_pixels);
-    frame(300,51); assert(ui_pixels && ui_pixels<2000);
+    frame(300,51); assert(!ui_pixels); // Master changes only its transient status field.
     panel_push(); assert(page==CHAIN_VIEW); frame(400,51);
     while (chain_cursor!=0) panel_turn(1);
     panel_push(); panel_push();
@@ -446,12 +555,15 @@ static void test_display(void)
     panel_buttons(0,1000); panel_buttons(0,1000);
     assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
     test_direct_access();
+    test_preset_review();
+    test_horizontal_chain();
     // Render a full bank of tiles, including repeated module descriptors.
     FxSetup saved_setup=fx_live;
     for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
-    assert(!strncmp(glass[2][0].text,"9 ",2) && !strncmp(glass[3][3].text,"16 ",3));
+    assert(!strcmp(glass[0][0].text,"Slots 14-16") && strstr(glass[1][1].text,"16/16"));
+    assert(glass[2][2].bar_color==WHT);
     check_frame(1230,51);
     fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;
