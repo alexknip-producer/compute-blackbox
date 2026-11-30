@@ -142,7 +142,7 @@ wet-test: wet-delay kentaur mistress
 .PHONY: m8 m8-test m7-test
 m8: wet-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-ui-01
+	python3 tests/package.py build/m8-ui-02
 
 m8-test: m7-test
 	node tests/editor.mjs

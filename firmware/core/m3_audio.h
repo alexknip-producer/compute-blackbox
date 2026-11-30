@@ -105,6 +105,10 @@ static int32_t scene_last[2], scene_delta[2];
 static const int32_t *scene_transition(const int32_t *input, const int32_t *mix, int32_t *out, unsigned frames)
 {
     if (!frames) return mix;
+    if (mix == input && !scene_arm && !scene_left) {
+        scene_last[0] = scene_last[1] = 0;
+        return mix;
+    }
     if (scene_arm) {
         for (unsigned ch=0; ch<2; ++ch)
             scene_delta[ch]=scene_last[ch]-(pcm24(mix[ch])-pcm24(input[ch]));

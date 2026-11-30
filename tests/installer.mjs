@@ -78,10 +78,10 @@ const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await import(new URL(entry, root));
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
-assert.equal(picker.value, "m8-ui-01");
-assert.deepEqual(picker.options.map(option => option.value), ["m8-ui-01", "m6-usb-01", "m6-wet-02", "m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
+assert.equal(picker.value, "m8-ui-02");
+assert.deepEqual(picker.options.map(option => option.value), ["m8-ui-02", "m8-ui-01", "m6-usb-01", "m6-wet-02", "m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
 await el("firmware-version").onchange();
-assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m8-ui-01");
+assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m8-ui-02");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
@@ -161,7 +161,7 @@ assert.equal(el("effect-route").disabled, true);
 await el("clear-slot").onclick();
 assert.equal(frames.at(-1)[6], 10);
 assert.equal(frames.at(-1)[11], 2);
-assert.equal((await loadBuild("m8-ui-01")).product, "BlackBox_972");
+assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
 globalThis.confirm = () => false;
 await el("install").onclick();
 assert.equal(installs, 0);
@@ -173,7 +173,7 @@ for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_
   assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
   assert.equal(btn.disabled, true);
 }
-for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-ui-01"],
+for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-ui-02"],
                                  ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
   picker.options = [];
   window.location.search = query;

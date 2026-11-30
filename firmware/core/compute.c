@@ -8,6 +8,7 @@
 #include "fm1_adc.h"
 #include "libc.c"
 #include "display.h"
+#include "lcd_value.h"
 #include "build_id.h"
 #include "iis.h"
 #if COMPUTE_M5
@@ -94,16 +95,17 @@ static void hex_word(char *out, uint32_t word)
     }
 }
 
-static void render_master(unsigned position)
+static void render_master(unsigned position, int redraw)
 {
     char line[20];
     char *end = number(line, position);
     *end++ = '%';
     *end = 0;
-    lcd_rect(8, 67, 148, 62, BLK);
-    lcd_text(8, 67, line, WHT, BLK, 2);
+    static char percent[20], decibels[20];
+    if (redraw) percent[0] = decibels[0] = 0;
+    lcd_update_text(8, 67, line, percent, WHT, BLK, 2);
     if (!position) {
-        lcd_text(8, 109, "Mute", WHT, BLK, 1);
+        lcd_update_text(8, 109, "Mute", decibels, WHT, BLK, 1);
         return;
     }
     int db = master_db_tenths(position);
@@ -116,7 +118,7 @@ static void render_master(unsigned position)
     *end++ = 'd';
     *end++ = 'B';
     *end = 0;
-    lcd_text(8, 109, line, WHT, BLK, 1);
+    lcd_update_text(8, 109, line, decibels, WHT, BLK, 1);
 }
 
 // Use a small ADC deadband around the previous bin to avoid chatter while
@@ -216,13 +218,15 @@ static void run(void)
     uint32_t started = usb_ms;
 #if COMPUTE_M7
     uint32_t splash_at=started;
+    int master_pending = 0, master_prime = 1;
+    uint32_t master_adc_at = 0;
 #endif
     int shown_mode = -2;
     unsigned position = 0, shown = 101, shown_clip = 2, last_status = 4;
 #if !COMPUTE_M3
     uint32_t home_since = 0;
 #endif
-    uint32_t previous_sample = 0, last_block = 0, last_progress = 0;
+    uint32_t master_drawn_at = 0, previous_sample = 0, last_block = 0, last_progress = 0;
     int filtered = -1, audible = 0, seen_audio = 0;
 #if COMPUTE_M3
     int seen_configured = -1;
@@ -299,6 +303,18 @@ static void run(void)
                 panel_dirty = 1;
         }
 #endif
+#if COMPUTE_M7
+        // Launch just before the 10 ms control tick. Only a mux change needs
+        // a discarded conversion. LCD and audio can run while the SAR settles.
+        if (!master_pending && now - previous_sample >= 8) {
+            if (master_prime) {
+                master_prime = fm1_adc_read(2) < 0;
+            }
+            fm1_adc_start(2, FM1_ADC_CON_SDK);
+            master_adc_at = now;
+            master_pending = 1;
+        }
+#endif
         if (now - previous_sample < 10) continue;
         previous_sample = now;
 #if COMPUTE_M3
@@ -312,8 +328,20 @@ static void run(void)
             last_block = 0;
         }
 #endif
+#if COMPUTE_M7
+        int sample = -1;
+        if (master_pending && fm1_adc_done()) {
+            sample = (int)fm1_adc_take();
+            master_pending = 0;
+            if (master_prime) sample = -1;
+        } else if (master_pending && now - master_adc_at >= 10) {
+            fm1_adc_abort();
+            master_pending = 0;
+        }
+#else
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
+#endif
         if (sample >= 0) {
             filtered = filtered < 0 ? sample * 8 : filtered + sample - filtered / 8;
             position = knob_position(filtered / 8, position);
@@ -355,6 +383,9 @@ static void run(void)
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
         if (now-battery_at>=2000) {
+            if (master_pending) fm1_adc_abort();
+            master_pending = 0;
+            master_prime = 1;
             battery=battery_percent();
             battery_at=now;
         }
@@ -452,8 +483,9 @@ static void run(void)
         if (page != PLAY) shown = 101;
         else
 #endif
-        if (position != shown) {
-            render_master(position);
+        if (position != shown && (shown == 101 || now - master_drawn_at >= 80)) {
+            render_master(position, shown == 101);
+            master_drawn_at = now;
             shown = position;
         }
         if (clipped != shown_clip) {
