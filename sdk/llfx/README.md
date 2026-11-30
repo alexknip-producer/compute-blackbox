@@ -2,6 +2,14 @@
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
+## Asynchronous wet modules
+
+On `m6-wet-01`, set `abi_minor` to 2 and declare `async_wet` with `block_frames` (32, 64 or 128), `return_blocks` (2), and `tail_quiet_ms` (1–65535). Choose a silence window longer than the longest possible gap between audible repeats. The package uses header byte 35 for the wet flag (1), bytes 60 and 61 for the two frame settings, and bytes 62–63 for the little-endian silence window. The SDK defines `LLFX_WET_FRAMES` when compiling this entry.
+
+The CPU1 entry receives one full block of signed 24-bit interleaved stereo, replacing its input with **wet only**. CPU0 adds dry. Sixteen parameter bytes contain the usual u16 controls. A nonzero byte 16 requests a reset after startup or dropped input. Drop any outstanding DSP history before processing that block. Each job gets an immutable control snapshot. Keep state private to the worker. Compensate the two-block transport in the audible output wherever the algorithm permits. A time effect whose desired first wet event is earlier than the transport cannot fully compensate it.
+
+The generic CPU1 mailbox accepts a function and a scalar job argument. A single CPU0 dispatcher submits work without waiting. A wet instance uses it only for a bounded block, so future parallel-chain or heavy-DSP clients can share it. When CPU1 is unavailable the firmware refuses new wet activations and keeps dry running.
+
 ## Serial-chain build
 
 Select `?version=m6-chain-01` in the installer. Connect the updated pedal and click **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM**. It verifies the three packages and replaces the live route as one operation. Loading a chain is temporary. Individual modules can also be installed in Flash. The serial engine supports 16 slot addresses, with actual capacity set by state memory, executable SRAM and deadline admission. Parallel uses slots 1 and 2. Clear higher occupied RAM slots before selecting Parallel.

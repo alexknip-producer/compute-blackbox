@@ -119,3 +119,22 @@ adaptive-test: kentaur mistress digital-delay
 	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 build/host/delay.o build/host/mistress.o $(M6_AUDIO) -DLLFX_SAMPLE_RATE=48000 modules/kentaur/kentaur.c tests/adaptive.c -lm -o build/host/adaptive
 	build/host/adaptive build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY.llfx
 	python3 tests/latency_modules.py
+
+.PHONY: wet wet-delay wet-test
+wet-delay:
+	python3 sdk/llfx/build.py modules/digital-delay/wet.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-WET.llfx
+
+wet: wet-delay
+	sh tools/build.sh wet
+	python3 tests/package.py build/m6-wet-01
+
+wet-test: wet-delay kentaur mistress
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=sync_delay -c modules/digital-delay/delay.c -o build/host/sync-delay.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
+	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
+	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx
+	python3 tests/wet_module.py

@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A deterministic asynchronous worker. Only the test clock may complete a job.
+#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <assert.h>
+static void (*pending)(uint32_t);
+static unsigned argument, online = 1, completed;
+static void worker_sync(void) { __asm__ volatile("" ::: "memory"); }
+static int worker_online(void) { return online; }
+static int worker_busy(void) { return pending != 0; }
+static int worker_submit(void (*fn)(uint32_t), unsigned arg)
+{
+    if (pending || !online) return 0;
+    pending = fn;
+    argument = arg;
+    return 1;
+}
+static void run_job(void)
+{
+    if (!pending) return;
+    pending(argument);
+    pending = 0;
+    ++completed;
+}
+// This entry is legal only after store_pause_audio has stopped the IRQ.
+static unsigned foreground_waits;
+static int fm1_cpu1_wait(void) { ++foreground_waits; run_job(); return 0; }
+#define main adaptive_suite
+#include "adaptive.c"
+#undef main
+
+extern LlfxProcess sync_delay;
+static uint32_t reference_state[192128/4];
+
+static void generic_job(uint32_t value) { assert(value == 42); }
+
+int main(int argc, char **argv)
+{
+    assert(argc == 4);
+    unsigned k = read_file(argv[1], fx_transfer, sizeof fx_transfer);
+    mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);
+    delay_size = read_file(argv[3], delay_file, sizeof delay_file);
+    require_drained = 1;
+    FxSetup empty = {0};
+    assert(!fx_publish(&empty));
+    assert(!fx_install(delay_file, delay_size, 0, 0));
+    assert(wet.owner && wet.frames == 64 && !foreground_waits);
+    mode_is(8);
+    assert(!set_latency(DMA48_8,80));
+    assert(set_latency(DMA48_128,80) == FX_MODE);
+    no_events = 1; // Drive every IRQ slice explicitly on the sample timeline below.
+    FxInstance *delay = wet.owner;
+    fx_put(delay->image,delay->value,0,20);
+    fx_put(delay->image,delay->value,1,80);
+    fx_put(delay->image,delay->value,2,100);
+    Master unity = {.gain = GAIN_ONE};
+    int first = -1;
+    uint8_t params[16];
+    memcpy(params, delay->value, sizeof params);
+    // Remove the route before the first echo. Its captured input and feedback
+    // must still match the synchronous module, including stereo isolation.
+    for (int t = 0; t < 6000; t += 8) {
+        if (t == 136) {
+            assert(!fx_serial(mistress_file,mistress_size));
+            assert(fx_live.slot[0] != delay && wet.owner == delay && !wet.active);
+        }
+        int32_t input[16] = {0}, output[16], ref[16];
+        if (!t) input[0] = 1048576;
+        memcpy(ref,input,sizeof ref);
+        sync_delay(reference_state, params, ref, 8);
+        m3_transfer(&unity,input,output,16);
+        for (unsigned i = 0; i < 16; ++i) {
+            assert(abs(output[i]-ref[i]) <= 1);
+            if (t && first < 0 && output[i]) first = t+i/2;
+        }
+        if (!t) assert(output[0] == input[0]);
+        run_job();
+    }
+    assert(first == 961 && completed > 80 && wet.owner == delay && !wet.active);
+    assert(!foreground_waits && !wet.misses);
+    assert(!fx_publish(&empty));
+    assert(!fx_install(delay_file,delay_size,2,0) && wet.owner == delay);
+    // A competing DSP job occupies the generic core. Dry must pass on time.
+    while (wet.offset) {
+        int32_t zeros[16] = {0};
+        m3_transfer(&unity,zeros,zeros,16);
+        run_job();
+    }
+    assert(worker_submit(generic_job,42));
+    unsigned jobs = completed;
+    for (unsigned i = 0; i < 40; ++i) {
+        int32_t in[16], out[16];
+        for (unsigned j=0; j<16; ++j) in[j] = (int)(i*256+j);
+        m3_transfer(&unity,in,out,16);
+        if (i >= 16) assert(!memcmp(in,out,sizeof in));
+    }
+    assert(wet.misses && completed == jobs && !foreground_waits);
+    run_job();
+    // Hold a wet job past its playback deadline and verify that it cannot
+    // write into a capture or playback bank, or emit a stale echo on recovery.
+    int32_t zeros[16] = {0}, out[16];
+    while (!worker_busy()) m3_transfer(&unity,zeros,out,16);
+    unsigned work = wet.work, missed = wet.misses;
+    int32_t snapshot[128];
+    memcpy(snapshot,wet_banks[work].pcm,sizeof snapshot);
+    for (unsigned i=0;i<24;++i) m3_transfer(&unity,zeros,out,16);
+    assert(wet.misses > missed && !memcmp(snapshot,wet_banks[work].pcm,sizeof snapshot));
+    run_job();
+    for (unsigned i=0;i<300;++i) {
+        m3_transfer(&unity,zeros,out,16);
+        assert(!memcmp(out,zeros,sizeof out));
+        run_job();
+    }
+    assert(!fx_publish(&empty));
+    for (unsigned i=0; wet.owner && i<16000; ++i) {
+        m3_transfer(&unity,zeros,out,16);
+        run_job();
+    }
+    assert(!wet.owner && !worker_busy());
+    assert(!fx_install(fx_transfer,k,0,0));
+    assert(!fx_install(mistress_file,mistress_size,1,0));
+    assert(!set_latency(-1,80));
+    online = 0;
+    assert(fx_install(delay_file,delay_size,2,0) == FX_MODE && guitar_route.count == 2);
+    online = 1;
+    assert(!fx_install(delay_file,delay_size,2,0));
+    mode_is(8);
+    unsigned headroom = adaptive_headroom;
+    no_events = 0;
+    next_event = clock_ticks + period;
+    while (!worker_busy()) m3_transfer(&unity,zeros,out,16);
+    int mode = store_pause_audio();
+    assert(mode == DMA48_8 && !worker_busy() && foreground_waits == 1 && !running);
+    store_resume_audio(mode);
+    mode_is(8);
+    assert(!set_latency(DMA48_16,80));
+    mode_is(16);
+    assert(!set_latency(DMA48_64,80));
+    mode_is(64);
+    printf("PASS dry DMA8, trio MINIMAL margin %u%%; 128-frame pipeline, compensated 20 ms tap at frame %d; tails, late jobs and reclaim\n",headroom,first);
+}

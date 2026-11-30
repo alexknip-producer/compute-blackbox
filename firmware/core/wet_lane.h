@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// CPU0 owns all routing and indices. Only the submitted bank and DSP history
+// belong to CPU1, until its mailbox publishes completion with a barrier.
+enum { WET_BANKS = 3, WET_MAX = 128 };
+typedef struct {
+    LlfxProcess *process;
+    void *state;
+    unsigned frames, ticks;
+    volatile unsigned done;
+    uint8_t params[2*FX_PARAMS + 1]; // byte 16 requests a discontinuity reset
+    int32_t pcm[2*WET_MAX];
+} WetBank;
+static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
+static struct {
+    FxInstance *volatile owner; // pinned through tail playback and final worker completion
+    unsigned frames, offset, capture, work, play, inflight, playable, sent;
+    uint8_t tail_params[2*FX_PARAMS];
+    unsigned peak_ticks;
+    unsigned active, tail_gain, quiet, reset, sequence, submitted, misses;
+} wet;
+
+static void wet_render(uint32_t bank)
+{
+    WetBank *job = &wet_banks[bank];
+    unsigned start = fm1_ticks();
+    job->process(job->state, job->params, job->pcm, job->frames);
+    job->ticks = fm1_ticks()-start;
+    worker_sync();
+    job->done = 1;
+    worker_sync();
+}
+
+static int wet_enabled(const FxInstance *inst) { return inst && inst->image[35] == 1; }
+
+static FxInstance *wet_requested(const FxSetup *g)
+{
+    for (unsigned i = 0; i < FX_SLOTS; ++i)
+        if ((g->enabled & (1u << i)) && wet_enabled(g->slot[i])) return g->slot[i];
+    return 0;
+}
+
+static void wet_commit(const FxSetup *g)
+{
+    FxInstance *inst = wet_requested(g);
+    if (!inst) {
+        if (wet.active) memcpy(wet.tail_params, wet.owner->value, sizeof wet.tail_params);
+        wet.active = 0;
+        return;
+    }
+    if (!wet.owner) {
+        wet.peak_ticks = 0;
+        wet.frames = inst->image[60];
+        wet.offset = wet.capture = wet.inflight = wet.playable = wet.sent = 0;
+        wet.reset = 1;
+        wet.owner = inst;
+    }
+    wet.active = 1;
+    wet.quiet = 0;
+    wet.tail_gain = g->parallel && g->slot[0] && g->slot[1] ? 2 : 1;
+}
+
+static int32_t wet_add(int32_t dry, int32_t echo)
+{
+    int sum = dry + pcm24(echo);
+    return sum < -8388608 ? -8388608 : sum > 8388607 ? 8388607 : sum;
+}
+
+static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
+{
+    if (inst != wet.owner || !wet.active) return;
+    unsigned at = wet.offset*2;
+    memcpy(wet_banks[wet.capture].pcm+at, pcm, n*2*sizeof *pcm);
+    if (wet.playable)
+        for (unsigned i = 0; i < 2*n; ++i)
+            pcm[i] = wet_add(pcm[i], wet_banks[wet.play].pcm[at+i]);
+    wet.sent = 1;
+}
+
+static void wet_boundary(void)
+{
+    wet.offset = 0;
+    ++wet.sequence;
+    wet.playable = 0;
+    worker_sync();
+    if (wet.inflight && (wet_banks[wet.work].done || (!worker_online() && !worker_busy()))) {
+        worker_sync();
+        if (wet_banks[wet.work].done && wet_banks[wet.work].ticks > wet.peak_ticks)
+            wet.peak_ticks = wet_banks[wet.work].ticks;
+        // Only the immediately preceding job can play in the coming window.
+        wet.playable = worker_online() && wet.sequence-wet.submitted == 1;
+        wet.play = wet.work;
+        wet.inflight = 0;
+    }
+    if (!wet.active && !wet.inflight &&
+        (!worker_online() || wet.quiet >= 48u*fx_u16(wet.owner->image+62) + 2*wet.frames)) {
+        wet.owner = 0;
+        return;
+    }
+    WetBank *job = &wet_banks[wet.capture];
+    if (!wet.inflight && worker_online()) {
+        job->process = wet.owner->process;
+        job->state = wet.owner->state;
+        job->frames = wet.frames;
+        job->done = 0;
+        memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, 2*FX_PARAMS);
+        job->params[2*FX_PARAMS] = wet.reset;
+        if (worker_submit(wet_render, wet.capture)) {
+            wet.submitted = wet.sequence;
+            wet.work = wet.capture;
+            wet.inflight = 1;
+            wet.reset = 0;
+            do wet.capture = (wet.capture+1)%WET_BANKS;
+            while (wet.capture == wet.work || (wet.playable && wet.capture == wet.play));
+            return;
+        }
+    }
+    // Drop this send. Reuse only the CPU0 capture bank and invalidate old
+    // history on the next accepted job, so missed time never replays later.
+    ++wet.misses;
+    wet.reset = 1;
+    wet.quiet = 0;
+}
+
+static unsigned wet_slice_room(void)
+{
+    return wet.owner ? wet.frames-wet.offset : EFFECT_FRAMES;
+}
+
+// Called once for every slice, including an empty graph. A removed effect
+// keeps processing silent input and contributes its tail before tuner/Master.
+static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, int guitar)
+{
+    if (!wet.owner) return dry;
+    if (!wet.sent) {
+        unsigned at = wet.offset*2;
+        memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);
+        if (wet.playable && !wet.active) {
+            unsigned loud = 0;
+            for (unsigned i = 0; i < 2*n; ++i) {
+                int echo = pcm24(wet_banks[wet.play].pcm[at+i]);
+                loud |= echo > 1 || echo < -1;
+                if (guitar) tx[i] = wet_add(pcm24(dry[i]), echo/(int)wet.tail_gain);
+            }
+            if (guitar) dry = tx;
+            wet.quiet = loud ? 0 : wet.quiet+n;
+        }
+    }
+    wet.sent = 0;
+    wet.offset += n;
+    if (wet.offset == wet.frames) wet_boundary();
+    return dry;
+}

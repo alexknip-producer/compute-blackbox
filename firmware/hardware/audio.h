@@ -293,8 +293,13 @@ static void store_resume_audio(int mode)
 static int store_pause_audio(void)
 {
     int mode = active_mode;
-    if (mode < 0) return mode;
-    if (drain_and_stop()) return mode;
+    if (mode < 0 || drain_and_stop()) {
+#if COMPUTE_WET
+        // Foreground only. Flash operations require CPU1 idle in its SRAM loop.
+        fm1_cpu1_wait();
+#endif
+        return mode;
+    }
     store_resume_audio(mode);
     return -2;
 }

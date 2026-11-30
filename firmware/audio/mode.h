@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <stdint.h>
+#ifndef COMPUTE_WET
+#define COMPUTE_WET 0
+#endif
 #ifndef COMPUTE_ADAPTIVE
 #define COMPUTE_ADAPTIVE 0
 #endif

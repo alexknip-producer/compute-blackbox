@@ -46,6 +46,12 @@ def build(module, source, output, defines, version):
     if rate not in (48000, 96000):
         raise ValueError("unsupported LLFX build rate")
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain"))
+    wet = spec.get("async_wet")
+    if wet is not None:
+        if (spec.get("abi_minor") != 2 or wet["block_frames"] not in (32, 64, 128) or
+                wet["return_blocks"] != 2 or not 1 <= wet["tail_quiet_ms"] <= 65535):
+            raise ValueError("unsupported wet block, return latency or silence window")
+        defines = [*defines, f"LLFX_WET_FRAMES={wet['block_frames']}"]
     with tempfile.TemporaryDirectory() as tmp:
         obj = Path(tmp) / "module.o"
         subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
@@ -81,6 +87,10 @@ def build(module, source, output, defines, version):
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
                          len(params)//16, 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+    if wet is not None:
+        header = bytearray(header)
+        header[35] = 1
+        struct.pack_into("<BBH", header, 60, wet["block_frames"], wet["return_blocks"], wet["tail_quiet_ms"])
     payload = header + params + code
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))

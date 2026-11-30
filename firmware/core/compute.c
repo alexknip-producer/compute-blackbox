@@ -13,6 +13,34 @@
 #if COMPUTE_M5
 #include "m5_cpu.h"
 #endif
+#if COMPUTE_WET
+#include "fm1_cpu1.h"
+static unsigned worker_started;
+#define worker_sync fm1_cpu1_sync
+static int worker_online(void) { return fm1_cpu1_on && !fm1_cpu1_fault.count && !fm1_cpu1_mb.rejected; }
+static int worker_busy(void)
+{
+    fm1_cpu1_sync();
+    int busy = fm1_cpu1_on && fm1_cpu1_mb.request != fm1_cpu1_mb.complete;
+    fm1_cpu1_sync();
+    return busy;
+}
+// Single CPU0 dispatcher: call from the audio IRQ or with that IRQ masked.
+static int worker_submit(fm1_cpu1_fn fn, unsigned arg)
+{
+    if (!worker_online() || !fm1_cpu1_run(fn, arg)) return 0;
+    worker_started = fm1_ticks();
+    return 1;
+}
+static void worker_health(void)
+{
+    fm1_irq_off();
+    fm1_cpu1_check();
+    if (worker_busy() && fm1_ticks()-worker_started > FM1_CPU1_TIMEOUT_US*FM1_TICKS_PER_US)
+        fm1_cpu1_retire(FM1_CPU1_LATE);
+    fm1_irq_on();
+}
+#endif
 #include "audio.h"
 #if COMPUTE_M3
 #include "m3_audio.h"
@@ -184,6 +212,9 @@ static void run(void)
             cpu_idle_interval(&cpu_window, idle_begin, cpu_stamp());
         }
         serviced_ms = usb_ms;
+#if COMPUTE_WET
+        worker_health();
+#endif
         int load = cpu_read(&cpu_window, fm1_ticks());
         if (load >= 0 && (load != cpu0_percent || page == CPU_VIEW)) {
             cpu0_percent = load;
@@ -414,5 +445,9 @@ void fm1_cstart(void)
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
+#if COMPUTE_WET
+    fm1_cpu1_bar_build(0x57455431u);
+    fm1_cpu1_start();
+#endif
     run();
 }

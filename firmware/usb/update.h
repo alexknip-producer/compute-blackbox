@@ -177,6 +177,10 @@ static void update_service(void)
         usb.ota_req = 0;
         if (flash_ok) {
             mute_hardware();
+#if COMPUTE_WET
+            fm1_cpu1_stop();
+            fm1_cpu1_on = 0;
+#endif
             ota_session();
             guard.pending = 0;
             fm1_reboot();

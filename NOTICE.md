@@ -32,3 +32,5 @@ Adapted from the `mistress_block` and control mappings in pitschmaschine, GPL-3.
 ## DIGITAL DELAY LLFX
 
 The delay ports the DIGITAL branch of Pitschmaschine’s `rc_delay` and `dly_loop` (GPL-3.0-or-later) to two independent 24 kHz delay lines with a 48 kHz stereo dry path. Its panel MOD input uses the Black Box wiring recorded in the same revision. [DSP source](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c#L4833) · [MOD wiring](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/firmware/openpocket.c#L393)
+
+The CPU1 mailbox, entry and stack setup in `firmware/hardware/bsp/fm1_cpu1.{h,S}` are from the Pitschmaschine copy of felucca-bsp (MPL-2.0, attribution retained in both files). COMPUTE adapts Pitschmaschine’s two-block wet return and separately compensated audible tap for its LLFX graph. [BSP and wet-lane source revision](https://github.com/alexknip-producer/pitschmaschine/tree/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8)

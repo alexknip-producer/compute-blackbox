@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m6-wet-01", title: "Experimental M6 · CPU1 wet delay · 48 kHz", digest: "a3ac2705483d9130f0966f22f220024a13725d4d08a28573575a96e48b69d440" },
   { version: "m6-chain-01", title: "Experimental M6 · Serial chains and Digital Delay", digest: "8b3915665b7b0e7a3e55672177001f35dc2b363ba80af330f8e57eea0882ce5c" },
   { version: "m6-latency-01", title: "Experimental M6 · Latency · DMA8–128", digest: "ea5b2a4671faef7fe95fd47744d6f4f87fb2fcb7f2fb3493606c07cc2d8588a0", linkOnly: true },
   { version: "m6-adaptive-01", title: "Experimental M6 · Adaptive DMA16/32/64 · 48 kHz", digest: "14b3e064179ae397506f4dfecd2a37f873a1c9886172b061be4fe1ebbb81845f", linkOnly: true },

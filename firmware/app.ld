@@ -10,7 +10,7 @@ MEMORY {
 }
 SECTIONS {
     .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
-    .ram_text : { _rt_start = .; *(.ram_text*) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
+    .ram_text : { _rt_start = .; *(.ram_text*) *(.c1_text) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     /* LLFX banks use the contiguous executable SRAM above resident RAM code. */
     .fx_pool (NOLOAD) : { *(.fx_pool) } > DSPPOOL
     /* LLFX descriptors are independent of the variable-sized DSP histories. */

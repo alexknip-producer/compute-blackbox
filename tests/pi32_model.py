@@ -10,7 +10,7 @@ import re
 import subprocess
 
 
-def translate(code, entry, work, state_bytes=512):
+def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home()/".jieli/toolchain"))
     (work/"text.bin").write_bytes(code)
     (work/"text.S").write_text('.text\n.globl module\n.type module,@function\nmodule:\n'
@@ -20,14 +20,14 @@ def translate(code, entry, work, state_bytes=512):
     dis = subprocess.check_output([tc/"common/bin/objdump", "-d", "-mcpu=r3", "-mattr=+fprev1", "text.o"], cwd=work, text=True)
     params_at = (state_bytes + 15) & ~15
     pcm_at = params_at + 128
-    stack_end = pcm_at + 512
+    stack_end = pcm_at + max_frames*8 + 384
     save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return;'
     output = ['#include <stdint.h>', '#include <string.h>',
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
               'void process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
               f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
-              f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,8); memcpy(mem+{pcm_at//4},pcm,frames*8);',
+              f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,{param_bytes}); memcpy(mem+{pcm_at//4},pcm,frames*8);',
               f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
     memory = rf'([bh]?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
@@ -38,7 +38,7 @@ def translate(code, entry, work, state_bytes=512):
         if not m:
             raise ValueError(expr)
         byte, base, index, shift = m.groups()
-        addr = f'({base}+({index or 0}<<{shift or 0}))'
+        addr = f'({base}+((uint32_t)({index or 0})<<{shift or 0}))'
         if byte == 'h':
             return f'((int16_t*)mem)[{addr}/2]'
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
@@ -68,6 +68,10 @@ def translate(code, entry, work, state_bytes=512):
         if test:
             a, mask, target = test.groups()
             return f'if ({a} & {mask}) goto pc_{target};'
+        store_pair = re.fullmatch(r'd(\[.+\]) = (r\d+)_(r\d+)', ins)
+        if store_pair:
+            addr, hi, lo = store_pair.groups()
+            return f'{operand(addr)} = {lo}; *(&{operand(addr)}+1) = {hi};'
         pair = re.fullmatch(r'(r\d+)_(r\d+) = d(\[.+\])', ins)
         if pair:
             hi, lo, addr = pair.groups()
@@ -139,6 +143,8 @@ def translate(code, entry, work, state_bytes=512):
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
             first = statement(ins[:-2].strip())
+            add = re.fullmatch(r'(r\d+) \+= (.+);', first)
+            if add: first = f'{add[1]} = {add[1]} + {add[2]};'
             m = re.fullmatch(r'(r\d+) = (.+);', first)
             if not m: raise ValueError(first)
             parallel, rhs = m.groups()

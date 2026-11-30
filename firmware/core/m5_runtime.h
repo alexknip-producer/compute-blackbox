@@ -111,8 +111,14 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 || p[35] ||
-        (p[6] < 2 && fx_u16(p+38)) || fx_u32(p+60)) return FX_ABI;
+        fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 ||
+#if COMPUTE_WET
+        (p[35] == 1 ? (p[6] != 2 || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
+                        p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u32(p+60))) ||
+#else
+        p[35] || fx_u32(p+60) ||
+#endif
+        (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
     if (p[32] > FX_PARAMS || fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || FX_HEADER + p[32]*FX_PARAM_SIZE + code + 4 != n) return FX_BOUNDS;
@@ -126,9 +132,15 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     return FX_OK;
 }
 
+#if COMPUTE_WET
+#include "wet_lane.h"
+#endif
 static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
+#if COMPUTE_WET
+    if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
+#endif
     inst->process(inst->state, inst->value, stereo, frames);
 }
 
@@ -138,6 +150,16 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 
 static unsigned fx_publish(const FxSetup *next)
 {
+#if COMPUTE_WET
+    unsigned count = 0;
+    FxInstance *requested = wet_requested(next);
+    for (unsigned i = 0; i < FX_SLOTS; ++i)
+        count += !!((next->enabled & (1u << i)) && wet_enabled(next->slot[i]));
+    if (requested && (!worker_online() || count > 1 || (wet.owner && wet.owner != requested))) {
+        adaptive_notice(worker_online() ? "Wet lane occupied" : "CPU1 offline");
+        return FX_MODE;
+    }
+#endif
     EffectSlot slots[FX_SLOTS];
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
@@ -183,14 +205,24 @@ static unsigned fx_publish(const FxSetup *next)
 #if COMPUTE_ADAPTIVE
 // First-fit allocation against both the audible and unpublished graphs. No
 // pool metadata needs rollback if validation or deadline admission fails.
+static FxInstance *fx_reserved(const FxSetup *next, unsigned i)
+{
+    if (i < FX_SLOTS) return fx_live.slot[i];
+    if (i < 2*FX_SLOTS) return next->slot[i-FX_SLOTS];
+#if COMPUTE_WET
+    return wet.owner;
+#else
+    return 0;
+#endif
+}
 static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 {
     uint8_t *base = state ? fx_state_pool : _llfx_banks;
     unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
     for (unsigned pos = 0; pos + size <= capacity;) {
         unsigned advance = pos;
-        for (unsigned i = 0; i < 2*FX_SLOTS; ++i) {
-            FxInstance *inst = i < FX_SLOTS ? fx_live.slot[i] : next->slot[i-FX_SLOTS];
+        for (unsigned i = 0; i <= 2*FX_SLOTS; ++i) {
+            FxInstance *inst = fx_reserved(next, i);
             if (!inst) continue;
             const uint8_t *start = state ? inst->state : inst->image;
             unsigned length = state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
@@ -217,8 +249,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #if COMPUTE_ADAPTIVE
     // Reordering an existing delay can keep its history even when a second
     // delay line would not fit. Never bind one mutable instance twice.
-    for (unsigned offset = 0; offset < FX_SLOTS; ++offset) {
-        FxInstance *current = fx_live.slot[(slot+offset)%FX_SLOTS];
+    for (unsigned offset = 0; offset < FX_SLOTS + COMPUTE_WET; ++offset) {
+        FxInstance *current = offset == FX_SLOTS ? fx_reserved(next,2*FX_SLOTS) : fx_live.slot[(slot+offset)%FX_SLOTS];
         if (!current || fx_u32(current->image+8) != len || memcmp(current->image,file,len)) continue;
         unsigned other = 0;
         while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
@@ -234,8 +266,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     FxInstance *fresh = 0;
 #if COMPUTE_ADAPTIVE
     unsigned used = 0;
-    for (unsigned i = 0; i < 2*FX_SLOTS; ++i) {
-        FxInstance *inst = i < FX_SLOTS ? fx_live.slot[i] : next->slot[i-FX_SLOTS];
+    for (unsigned i = 0; i <= 2*FX_SLOTS; ++i) {
+        FxInstance *inst = fx_reserved(next, i);
         if (!inst) continue;
         used |= 1u << (inst - fx_instances);
         if (!image && fx_u32(inst->image+8) == len && !memcmp(inst->image, file, len))
@@ -312,6 +344,13 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     // again while all controls slew. The published instance stays pristine.
     fresh->crc = fx_u32(image + len - 4);
     unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
+#if COMPUTE_WET
+    if (wet_enabled(fresh)) {
+        // CPU0 send/return budget. Measure real CPU0 callback peaks as usual.
+        fresh->ticks8 = 5*FM1_TICKS_PER_US;
+        fresh->ticks16 = 10*FM1_TICKS_PER_US;
+    } else
+#endif
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
         // This prepared instance is unpublished until admission succeeds.
         memset(fresh->state, 0, fx_state_bytes(image));

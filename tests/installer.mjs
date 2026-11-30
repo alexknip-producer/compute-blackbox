@@ -59,7 +59,7 @@ output.send = frame => {
     assert.deepEqual(d.slice(0, 3), [0, 0x59, 0x48]);
     frames.push(d);
     const body = [...d.slice(6,13), Number(rejectCommit && d[6] === 3)];
-    if (d[6] === 9) body.push(16);
+    if (d[6] === 9) body.push(16,1);
     if (d[6] === 4) installed = true;
     if (d[6] === 6) installed = false;
     if (d[6] === 5 && installed) body.push(...recorded);
@@ -78,10 +78,10 @@ const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
 await import(new URL(entry, root));
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
-assert.equal(picker.value, "m6-chain-01");
-assert.deepEqual(picker.options.map(option => option.value), ["m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
+assert.equal(picker.value, "m6-wet-01");
+assert.deepEqual(picker.options.map(option => option.value), ["m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
 await el("firmware-version").onchange();
-assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m6-chain-01");
+assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m6-wet-01");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
@@ -150,6 +150,7 @@ const bundle = Buffer.from(frames.filter(f => f[6] === 2).flatMap(f => f.slice(1
 let pos = 0;
 for (const name of ["KENTAUR", "MISTRESS", "DIGITAL DELAY"]) {
   assert.equal(bundle.toString("ascii", pos+40, bundle.indexOf(0,pos+40)), name);
+  if (name === "DIGITAL DELAY") assert.equal(bundle[pos+35], 1);
   pos += bundle.readUInt32LE(pos+8);
 }
 assert.equal(pos, bundle.length);
@@ -160,7 +161,7 @@ assert.equal(el("effect-route").disabled, true);
 await el("clear-slot").onclick();
 assert.equal(frames.at(-1)[6], 10);
 assert.equal(frames.at(-1)[11], 2);
-assert.equal((await loadBuild("m6-chain-01")).product, "BlackBox_972");
+assert.equal((await loadBuild("m6-wet-01")).product, "BlackBox_972");
 globalThis.confirm = () => false;
 await el("install").onclick();
 assert.equal(installs, 0);
@@ -172,7 +173,7 @@ for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_
   assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
   assert.equal(btn.disabled, true);
 }
-for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m6-chain-01"],
+for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m6-wet-01"],
                                  ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
   picker.options = [];
   window.location.search = query;

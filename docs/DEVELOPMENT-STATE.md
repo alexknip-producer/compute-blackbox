@@ -1,5 +1,13 @@
 # COMPUTE development state
 
+## Experimental CPU1 wet lane · m6-wet-01
+
+Build with `make wet` and run `make wet-test`. The Digital Delay v2 receives stereo sends in 64-frame jobs. CPU0 renders dry immediately and consumes only the wet result due for that sample window, 128 frames later (2.667 ms at 48 kHz). The audible tap advances 64 half-rate ticks. Feedback keeps its original tap. An unavailable or late job cannot block dry. A dropped send marks the next job for a history reset.
+
+On the firmware register model, MINIMAL selected DMA8 for KENTAUR → MISTRESS → DIGITAL DELAY (40% estimated CPU0 margin). Direct comparisons of packaged PI32 modules at 20, 363 and 2000 ms placed the first echo at frames 961, 17425 and 96001, matching the synchronous delay and feedback. Removing the effect before the first echo retained the tail. A competing CPU1 job and an intentionally late return exercised the drop and recovery paths.
+
+One wet instance may be active or ringing. A removed instance retains its SRAM and code and gets silent input until its declared silence window elapses. Its tail joins the new guitar output before Master. The driver admits DMA sizes up to the wet block size. USB size locking still applies. Hardware acceptance includes CPU1 startup, wet peak and miss count, sustained DMA8 under USB and Flash operations, and listening across actual preset changes.
+
 ## Experimental serial-chain build m6-chain-01
 
 Open the installer with `?version=m6-chain-01` and connect the updated Black Box. **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM** activates all three in order. MOD shifts numerical PARA edits across the firmware. TIME moves by 1 ms or by 50 ms with MOD. The other numeric controls move by one or ten steps. Individual modules retain their existing Flash installation path.

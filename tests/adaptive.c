@@ -411,4 +411,5 @@ int main(int argc, char **argv)
     assert(fx_live.slot[2] && fx_get(fx_live.slot[2], 0) == 363);
     assert(drain_and_stop() && opens == closes && !heap_bytes);
     puts("PASS: DMA8..128, graph and flash restore, fixed limits, USB pin and clock, rollback, PCM and private state");
+    return 0;
 }

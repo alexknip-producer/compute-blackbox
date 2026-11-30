@@ -90,6 +90,11 @@ static void m3_record_response(unsigned ticks)
 #endif
 }
 
+#if COMPUTE_WET
+static unsigned wet_slice_room(void);
+static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned frames, int guitar);
+#endif
+
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;
@@ -143,6 +148,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx = tx;
     }
 #endif
+#if COMPUTE_WET
+    rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
+#endif
     // Fade after route selection so the physical outputs also mute during reamp.
     // Master still tracks knob movements and detects clipping on the audible signal.
     if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {
@@ -162,7 +170,18 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 
 void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
-#if COMPUTE_M5
+#if COMPUTE_WET
+    while (words) {
+        unsigned frames = words/2, room = wet_slice_room();
+        if (frames > EFFECT_FRAMES) frames = EFFECT_FRAMES;
+        if (frames > room) frames = room;
+        m3_slice(m, rx, tx, frames*2);
+        rx += frames*2;
+        tx += frames*2;
+        words -= frames*2;
+    }
+    return;
+#elif COMPUTE_M5
     // Preserve the LLFX ABI and the USB/gate/tuner scratch bounds. Consume
     // each half immediately, passing a short DMA8 half directly to LLFX.
     while (words > EFFECT_FRAMES * SLOTS) {

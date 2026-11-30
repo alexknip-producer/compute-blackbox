@@ -10,6 +10,9 @@ static int store_service(const uint8_t *p, unsigned decoded)
     if (p[0] == FX_SLOT_COUNT && decoded == 14 && fx_u32(p+1) && !fx_u16(p+5)) {
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
+#if COMPUTE_WET
+        reply[n++] = 1; // asynchronous wet LLFX ABI
+#endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {
         unsigned slot = fx_u16(p+5);
         reply[7] = FX_BOUNDS;

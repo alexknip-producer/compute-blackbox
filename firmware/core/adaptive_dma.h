@@ -86,6 +86,11 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
     // Engineering allowances in TIMER4 ticks. The M5 DMA16 empty peak was
     // 70 us. Reserve 20 us once per IRQ and 50 us per internal slice.
     unsigned service_ticks = 50 * FM1_TICKS_PER_US;
+#if COMPUTE_WET
+    FxInstance *async = wet_requested(graph);
+    unsigned wet_frames = async ? async->image[60] : wet.owner ? wet.frames : 0;
+    if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
+#endif
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
     if (services & LOAD_GATE) service_ticks += 20 * FM1_TICKS_PER_US;
     if (services & LOAD_TUNER) service_ticks += 15 * FM1_TICKS_PER_US;
@@ -103,6 +108,9 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
         unsigned frames = modes[i].frames;
+#if COMPUTE_WET
+        if (wet_frames && frames > wet_frames) continue;
+#endif
         unsigned calls = frames <= EFFECT_FRAMES ? 1 : frames / EFFECT_FRAMES;
         unsigned demand = 20 * FM1_TICKS_PER_US + service_ticks * frames / EFFECT_FRAMES;
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
@@ -251,6 +259,9 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     if (record != observing)
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
     observing = record;
+#if COMPUTE_WET
+    wet_commit(next);
+#endif
     fx_live = *next;
     fixed_mode = fixed;
     dsp_limit = limit;

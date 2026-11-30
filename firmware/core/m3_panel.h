@@ -464,6 +464,12 @@ static void panel_render(int diagnostics)
         if (!diagnostics) {
             char gap[24] = "Gap est ";
             panel_time(gap+8, sample.gap / FM1_TICKS_PER_US, sample.have_gap);
+#if COMPUTE_WET
+            if (wet.misses) {
+                memcpy(gap, "Wet misses ", 11);
+                number(gap+11, wet.misses);
+            }
+#endif
             panel_line(196, gap);
         }
     }
@@ -502,11 +508,20 @@ static void panel_render(int diagnostics)
                         page == SETTINGS ? "Turn: select" : "MOD + PARA: coarse");
 #if COMPUTE_M5
     if (page == PLAY || page == CPU_VIEW) {
-        char load_line[24] = "CPU0 ";
+        char load_line[32] = "CPU0 ";
         char *end = load_line + 5;
         if (cpu0_percent < 0) { *end++ = '-'; *end++ = '-'; }
         else end = number(end, (unsigned)cpu0_percent);
+#if COMPUTE_WET
+        if (!worker_online()) memcpy(end, "%  CPU1 off", sizeof "%  CPU1 off");
+        else {
+            memcpy(end, "%  Wet pk ", 10);
+            end = number(end+10, wet.peak_ticks/FM1_TICKS_PER_US);
+            memcpy(end, "us", 3);
+        }
+#else
         memcpy(end, "%  CPU1 0%", sizeof "%  CPU1 0%");
+#endif
 #if COMPUTE_ADAPTIVE
         if (page == CPU_VIEW && m3_available()) {
             fm1_irq_off();
