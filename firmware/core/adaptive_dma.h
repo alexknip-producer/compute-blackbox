@@ -99,6 +99,7 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
     // 70 us. Reserve 20 us once per IRQ and 50 us per internal slice.
     unsigned service_ticks = 50 * FM1_TICKS_PER_US;
 #if COMPUTE_WET
+    uint32_t ringing=sync_tail_plan(graph);
     FxInstance *async = wet_requested(graph);
     unsigned wet_frames = async ? async->image[60] : wet.owner ? wet.frames : 0;
     if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
@@ -146,6 +147,12 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
                 unsigned measured = frames > 16 ? inst->window_ticks[j-3] : 0;
                 demand += measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
             }
+#if COMPUTE_WET
+        for (uint32_t bits=ringing;bits;bits&=bits-1) {
+            const FxInstance *tail=fx_instances+__builtin_ctz(bits);
+            demand+=calls*(frames==8 ? tail->ticks8 : tail->ticks16);
+        }
+#endif
         unsigned window = modes[i].period_ticks;
         if (record && fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
         // In size order. Separate cold probes can peak at different times.
@@ -369,6 +376,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
     observing = record;
 #if COMPUTE_WET
+    sync_tail_commit(next);
     wet_commit(next);
 #if COMPUTE_M7
     split_commit(next,restart || ((services^old_services)&LOAD_REAMP));

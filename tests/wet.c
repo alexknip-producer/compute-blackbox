@@ -40,6 +40,9 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 
 #include "usb_dma.h"
 #include "wet_levels.h"
+#ifdef TEST_REVERSE_TAILS
+#include "reverse_tails.h"
+#endif
 #if COMPUTE_M7
 #include "m7.h"
 #include "m8_display.h"
@@ -65,8 +68,14 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #endif
 int main(int argc, char **argv)
 {
+#ifdef TEST_REVERSE_TAILS
+    if (argc==3 && !strcmp(argv[1],"--reverse-tails")) {
+        test_reverse_tails(argv[2]);
+        return 0;
+    }
+#endif
     if (argc>2 && !strcmp(argv[1],"--levels")) {
-        for (int i=2;i<argc;++i) test_wet_levels(argv[i]);
+        for (int i=2;i<argc;++i) { test_wet_levels(argv[i]); test_tail_cut(argv[i]); }
         puts("PASS DMA8 stereo dry/wet, startup, ramp, boost, saturation and tail");
         return 0;
     }

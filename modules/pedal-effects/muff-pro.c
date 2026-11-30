@@ -14,9 +14,9 @@ typedef struct {
 typedef struct {
     Channel channel;
     unsigned controls;
-    float gain, level, mid_k, tone_k, blend;
+    float gain, level, dry_level, mid_k, tone_k, blend;
 } Muff;
-_Static_assert(sizeof(Muff) == 116, "manifest state size");
+_Static_assert(sizeof(Muff) == 120, "manifest state size");
 
 // First-order ADAA: integral of the rational tanh, linear past saturation.
 INLINE float primitive(float x)
@@ -93,6 +93,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float trim = dr < .25f ? -28.f - 12.f * dr : dr < .75f ? -33.f + 8.f * dr : -36.f + 12.f * dr;
         float boost = level > .5f ? 16.f * (level - .5f) : 0.f;
         s->gain = exp2_control((9.f + 54.f * dr) * .1660964f);
+        s->dry_level = 2.f * level * exp2_control(boost * .1660964f);
         s->level = 2.f * level * exp2_control((trim + boost) * .1660964f);
         float pot = 1.f - p[2] * .01f;
         float resistance = 1500.f + 1250.f * (exp2_control(6.33985f * pot) - 1.f);
@@ -112,7 +113,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float odd = second_stage(c, s, odd3(c->up + 3, x));
         float wet = .5f * (even3(c->down, odd) + odd3(c->down + 3, even)) * s->level;
         for (unsigned ch = 0; ch < 2; ++ch) {
-            float dry = pcm[ch] * (1.f / 8388608.f);
+            float dry = pcm[ch] * (s->dry_level / 8388608.f);
             pcm[ch] = pcm24((dry + s->blend * (wet - dry)) * 8388608.f);
         }
     }

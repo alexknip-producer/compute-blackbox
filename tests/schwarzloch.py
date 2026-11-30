@@ -25,7 +25,7 @@ zero = [0] * 64
 
 def packaged_entry(work):
     b = package.read_bytes()
-    assert b[6] == 4 and b[32] == 9 and b[35] == 1 and b[60:62] == bytes((32, 2))
+    assert b[6] == 4 and b[32] == 10 and b[35] == 1 and b[60:62] == bytes((32, 2))
     assert int.from_bytes(b[-4:], "little") == zlib.crc32(b[:-4])
     assert int.from_bytes(b[26:28], "little") + (int.from_bytes(b[38:40], "little") << 16) == ct.sizeof(State)
     payload = (68 + 24*b[32] + int.from_bytes(b[64:68], "little") + 15) & ~15

@@ -17,7 +17,7 @@ typedef struct {
 typedef struct {
     float pre_g, pre_r, pot_a, amp_hi, amp_lo, amp_lp;
     float feed_g, wiper_r, link_g, junction_r, clip_g, diode_r;
-    float port_scale, diode_slope, tone_hi, tone_lp, out_lp, volume;
+    float port_scale, diode_slope, tone_hi, tone_lp, out_lp, volume, dry_volume;
 } Coeff;
 
 typedef struct {
@@ -28,7 +28,7 @@ typedef struct {
     uint32_t controls;
     float target_gain, target_treble, target_level, target_mix;
 } Kentaur;
-_Static_assert(sizeof(Kentaur) == 172, "update declared LLFX state size");
+_Static_assert(sizeof(Kentaur) == 176, "update declared LLFX state size");
 
 INLINE float parallel(float a, float b) { return a*b/(a+b); }
 
@@ -84,6 +84,10 @@ INLINE void configure_level(Coeff *k, float level)
     float loaded = parallel(bottom,100.f);
     float total = 10.56f-bottom+loaded;
     k->volume = loaded/total;
+    // Normalize the clean branch to unity at the original Level 50 setting.
+    const float half_loaded=500.f/105.f;
+    const float half_gain=half_loaded/(10.56f-5.f+half_loaded);
+    k->dry_volume=k->volume/half_gain;
     k->out_lp = RC(4.7f)/(total+RC(4.7f));
 }
 
@@ -202,9 +206,9 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             if (s->mix != s->target_mix) s->mix = approach(s->mix, s->target_mix, step);
             float input = llfx_mono(pcm)*(1.f/8388608.f);
             float wet = wet_sample(&s->channel,&s->coeff,input);
-            if (s->mix == 0.f) continue;
+            if (s->mix == 0.f && s->coeff.dry_volume == 1.f) continue;
             for (unsigned ch = 0; ch < 2; ++ch) {
-                float dry = pcm[ch]*(1.f/8388608.f);
+                float dry = pcm[ch]*(s->coeff.dry_volume*(1.f/8388608.f));
                 float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
                 float out = mixed*8388608.f;
                 // The ABI requires a signed 24-bit output word.

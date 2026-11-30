@@ -3,6 +3,7 @@
 // belong to CPU1, until its mailbox publishes completion with a barrier.
 enum { WET_BANKS = 3, WET_MAX = 128 };
 typedef struct {
+    FxInstance *instance;
     LlfxProcess *process;
     void *state;
     unsigned frames, ticks;
@@ -20,7 +21,8 @@ static struct {
     uint8_t dry_field, wet_field; // one-based, zero for additive wet-only modules
     LlfxLevels levels;
     unsigned peak_ticks;
-    uint8_t active, tail_gain, reset;
+    uint8_t active, tail_gain, reset, cut;
+    uint8_t discard;
     unsigned quiet, sequence, submitted, misses;
 } wet;
 
@@ -49,19 +51,32 @@ static FxInstance *wet_requested(const FxSetup *g)
     return 0;
 }
 
+static int wet_add(int32_t dry, int32_t echo);
+#include "sync_tails.h"
+
+static void wet_cut(void)
+{
+    wet.active=wet.playable=wet.sent=wet.offset=0;
+    wet.cut=wet.reset=1;
+    wet.discard=wet.inflight;
+    if (!wet.inflight) wet.owner=0;
+}
+
 static void wet_commit(const FxSetup *g)
 {
     FxInstance *inst = wet_requested(g);
+    if (wet.owner && !wet.cut && wet.owner!=inst && !fx_tails_on(wet.owner)) wet_cut();
     if (!inst) {
         if (wet.active) memcpy(wet.tail_params, wet.owner->value, sizeof wet.tail_params);
         wet.tail_params[LLFX_FOOT_HELD]=0;
         wet.active = 0;
         return;
     }
-    if (!wet.owner) {
+    if (!wet.owner || wet.cut) {
         wet.peak_ticks = 0;
         wet.frames = inst->image[60];
-        wet.offset = wet.capture = wet.inflight = wet.playable = wet.sent = 0;
+        wet.offset = wet.playable = wet.sent = wet.cut = 0;
+        wet.capture = wet.inflight ? (wet.work+1)%WET_BANKS : 0;
         wet.reset = 1;
         wet.dry_field=wet.wet_field=0;
         wet.levels=(LlfxLevels){0};
@@ -117,9 +132,14 @@ static void wet_boundary(void)
         if (wet_banks[wet.work].done && wet_banks[wet.work].ticks > wet.peak_ticks)
             wet.peak_ticks = wet_banks[wet.work].ticks;
         // Only the immediately preceding job can play in the coming window.
-        wet.playable = worker_online() && wet.sequence-wet.submitted == 1;
+        wet.playable = !wet.discard && worker_online() && wet.sequence-wet.submitted == 1;
+        wet.discard=0;
         wet.play = wet.work;
         wet.inflight = 0;
+    }
+    if (wet.cut) {
+        if (!wet.inflight) wet.owner=0;
+        return;
     }
     if (!wet.active && !wet.inflight &&
         (!worker_online() || wet.quiet >= 48u*fx_u16(wet.owner->image+62) + 2*wet.frames)) {
@@ -128,6 +148,7 @@ static void wet_boundary(void)
     }
     WetBank *job = &wet_banks[wet.capture];
     if (!wet.inflight && worker_online()) {
+        job->instance = wet.owner;
         job->process = wet.owner->process;
         job->state = wet.owner->state;
         job->frames = wet.frames;
@@ -166,6 +187,8 @@ static unsigned wet_slice_room(void)
 // keeps processing silent input and contributes its tail before tuner/Master.
 static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, int guitar)
 {
+    if (sync_tails.ringing) dry=sync_tail_finish(dry,tx,n,guitar);
+    if (wet.owner && !wet.active && !wet.cut && !fx_tails_on(wet.owner)) wet_cut();
     if (!wet.owner) {
 #if COMPUTE_M7
         split_solo(n);

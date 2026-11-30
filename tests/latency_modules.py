@@ -39,20 +39,26 @@ def call(process, state, controls, pcm):
 
 
 def compare(new):
-    revised = new[1]()
-    stream = hashlib.sha256()
-    params = Params(45, 50, 50, 100)
-    rng = random.Random(728)
-    for block in range(1200):
-        if block % 31 == 0:
-            for i in range(4):
-                params[i] = rng.randrange(101)
-        pcm = [v for _ in range(16) for v in [rng.randrange(-8388608, 8388608)]*2]
-        result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
-        stream.update(struct.pack("<32i", *result))
-    # Reference PCM rendered by the released v4 at DMA16 using the seed above.
-    assert stream.hexdigest() == "6c60ed1a96c0e0c6e119056c72e03ae3bd71ccc450712bba7be5c585b6bcc615"
-    print("KENTAUR mono DMA8 equals the released circuit: 19,200 frames, four controls moving")
+    # Both configurations retain the v5 transfer. Intermediate mixes now route
+    # the dry signal through Level too, covered by the output-volume regression.
+    for fixed, value, reference in (
+        (2, 50, "c55635ac88ed01d4de80948e4854fd819b6fb1c3a7bb1a7ac1de13f400ce2362"),
+        (3, 100, "4dae475556394e96a67b62f075817922cfbce351bf308209b2831056c5063032"),
+    ):
+        revised = new[1]()
+        stream = hashlib.sha256()
+        params = Params(45, 50, 50, 100)
+        rng = random.Random(728)
+        for block in range(1200):
+            if block % 31 == 0:
+                for i in range(4):
+                    params[i] = rng.randrange(101)
+                params[fixed] = value
+            pcm = [v for _ in range(16) for v in [rng.randrange(-8388608, 8388608)]*2]
+            result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
+            stream.update(struct.pack("<32i", *result))
+        assert stream.hexdigest() == reference
+    print("KENTAUR matched the released circuit at unity dry trim and at full wet")
 
 
 def test_mistress(module):

@@ -1,10 +1,10 @@
 {
   "id": "0x4d554650",
-  "version": 2,
+  "version": 3,
   "name": "MUFF PRO",
   "category": "DRV",
   "abi_minor": 2,
-  "state_bytes": 116,
+  "state_bytes": 120,
   "latency_frames": 0,
   "parameters": [
     {"name": "SUSTAIN", "min": 0, "max": 100, "default": 50, "step": 1},

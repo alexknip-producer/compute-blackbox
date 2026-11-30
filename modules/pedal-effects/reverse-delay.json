@@ -1,15 +1,17 @@
 {
   "id": "0x52455644",
-  "version": 3,
+  "version": 4,
   "name": "REVERSE DELAY",
   "category": "DLY",
   "abi_minor": 2,
-  "state_bytes": 97176,
+  "state_bytes": 97180,
   "latency_frames": 0,
+  "sync_tail_ms": 2020,
   "parameters": [
     {"name": "TIME", "min": 250, "max": 1000, "default": 400, "step": 1, "unit": "ms"},
     {"name": "FDBK", "min": 0, "max": 100, "default": 30, "step": 1},
     {"name": "WET", "min": 0, "max": 67, "default": 52, "step": 1, "unit": "wet_db"},
-    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db"}
+    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db"},
+    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"}
   ]
 }

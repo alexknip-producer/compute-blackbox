@@ -1,6 +1,6 @@
 {
   "id": "0x47415444",
-  "version": 2,
+  "version": 3,
   "name": "GATED",
   "category": "REV",
   "abi_minor": 2,
@@ -15,6 +15,7 @@
     {"name": "HOLD", "min": 0, "max": 100, "default": 50, "step": 1},
     {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1},
     {"name": "WET", "min": 0, "max": 67, "default": 49, "step": 1, "unit": "wet_db"},
-    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db"}
+    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db"},
+    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"}
   ]
 }

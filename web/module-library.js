@@ -27,7 +27,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -40,7 +40,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (b[4]!==1 || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
       v.getUint16(24,true)!==16 || (b[33]!==1 && !(b[33]===2 && hostControls)) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
-  if ((!b[35] && v.getUint32(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
+  if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
   const code=v.getUint16(28,true), entry=v.getUint16(30,true);
   const state=v.getUint16(26,true)+65536*v.getUint16(38,true);
   const packed=b[6]===4, stride=packed ? 24 : 16, start=packed ? 68 : 64;
@@ -73,16 +73,20 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     return end>0 && field.subarray(0,end).every(x=>x>=32 && x<=126);
   }
   if (!v.getUint32(12,true) || !v.getUint32(16,true) || !label(40,20)) throw new Error("Invalid LLFX identity");
-  let bit=0, usedLabels=0, levels=0;
+  let bit=0, usedLabels=0, levels=0, tails=false;
   for (let i=0; i<b[32]; ++i) {
     const offset=start+stride*i, wide=b[6]>=2;
     const nameWidth=wide && !packed ? 8 : 12, values=offset+nameWidth;
     const [min,max,initial,step]=wide ?
       [v.getUint16(values,true),v.getUint16(values+2,true),v.getUint16(values+4,true),b[values+6]] :
       b.slice(offset+12,offset+16);
-    if (!label(offset,nameWidth) || (wide && b[values+7]>3) || min>initial ||
+    if (!label(offset,nameWidth) || (wide && b[values+7]>4) || min>initial ||
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
-    if (wide && b[values+7]>=2) {
+    if (wide && b[values+7]===4) {
+      if (b[35]>1 || !v.getUint16(62,true) || i+1!==b[32] || min!==0 || max!==1 || step!==1)
+        throw new Error("Invalid LLFX Tails control");
+      tails=true;
+    } else if (wide && b[values+7]>=2) {
       const flag=1<<(b[values+7]-2);
       if ((levels & flag) || min!==0 || max!==67 || step!==1) throw new Error("Invalid LLFX level control");
       levels|=flag;
@@ -103,6 +107,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   }
   if (levels && levels!==3) throw new Error("Incomplete LLFX level pair");
   if (levels && !levelControls) throw new Error("Dry/Wet controls require firmware m8-wet-01 or later");
+  if (!b[35] && v.getUint16(62,true) && !tails) throw new Error("Missing LLFX Tails control");
+  if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
   if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
 }

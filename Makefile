@@ -140,7 +140,8 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	$(CC) $(M6_MODEL) -Dllfx_process=sync_delay -c modules/digital-delay/delay.c -o build/host/sync-delay.o
 	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
 	$(CC) $(M6_MODEL) -Dllfx_process=ritmik_process -DLLFX_SAMPLE_RATE=48000 -c modules/pedal-effects/ritmik-amp/amp.c -o build/host/ritmik.o
-	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=reverse_process -c modules/pedal-effects/reverse-delay.c -o build/host/reverse.o
+	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DTEST_REVERSE_TAILS build/host/reverse.o -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE)
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
 	python3 tests/wet_module.py
@@ -148,13 +149,14 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-wet-01
+	python3 tests/package.py build/m8-tails-01
 
 .PHONY: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx
+m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx
+	build/host/wet --reverse-tails build/modules/pedal-effects/reverse-delay.llfx
 	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
 	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx
 	node tests/editor.mjs
@@ -294,11 +296,15 @@ abi14-test: m8-test ritmik-test
 
 ETTORE_SRC := modules/ettorebox
 ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(wildcard $(ETTORE_SRC)/*.json))
+.PHONY: output-volume-test
+output-volume-test: softfold
+	python3 tests/output_volume.py
+
 .PHONY: ettorebox ettorebox-test
 pedal-effects: ettorebox
 ettorebox: $(ETTORE_PACKAGES)
 
-build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcard $(ETTORE_SRC)/*.h) modules/digital-delay/side.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcard $(ETTORE_SRC)/*.h) sdk/llfx/volume.h modules/digital-delay/side.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 ettorebox-test: ettorebox

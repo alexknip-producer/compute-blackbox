@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // DSP adapted from OpenPocket and EttoreBox, engine/px_dsp.c. See README.md.
+#include "volume.h"
 #include "dsp.h"
 
 typedef struct {
@@ -28,6 +29,7 @@ typedef struct {
     float sag_pa;
     float sag_pre;
     uint8_t initialized, last[5];
+    LlfxVolume volume;
 } px_engine;
 
 #include "halfband.h"
@@ -81,6 +83,7 @@ INLINE float process_sample(px_engine *e, float x, float *side)
     return x;
 }
 
+#define OUTPUT_VOLUME 5
 #define CONTROL_COUNT 5
 #define OUTPUT_GAIN 1.0000000000f
 INLINE void before_block(px_engine *e, const uint8_t *q)

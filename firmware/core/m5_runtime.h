@@ -110,6 +110,8 @@ static FxControl fx_control(const uint8_t *image, unsigned field)
 
 static const char *fx_choice(const uint8_t *image, unsigned field, unsigned value)
 {
+    static const char tail_names[2][12]={"Off","On"};
+    if (fx_control(image,field).unit==LLFX_UNIT_TAILS && value<2) return tail_names[value];
     if (image[6]!=4) return 0;
     const uint8_t *d=fx_param(image,field);
     unsigned offset=fx_u16(d+22);
@@ -226,7 +228,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
                      p[61]<2 || p[61]>8 || fx_u16(p+62)!=16) :
 #endif
         (p[35] == 1 ? ((p[6] != 2 && p[6] != 4) || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
-                        p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u32(p+60)))
+                        p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u16(p+60)))
 #if COMPUTE_M7
         )
 #endif
@@ -267,9 +269,12 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_WET || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_TAILS || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
-        if (c.unit>=LLFX_UNIT_DRY) {
+        if (c.unit==LLFX_UNIT_TAILS) {
+            if (!COMPUTE_WET || p[35]>1 || !fx_u16(p+62) || i+1!=p[32] ||
+                c.min || c.max!=1 || c.step!=1) return FX_FORMAT;
+        } else if (c.unit>=LLFX_UNIT_DRY) {
             unsigned flag=1u<<(c.unit-LLFX_UNIT_DRY);
             if ((levels & flag) || c.min || c.max!=LLFX_LEVEL_MAX || c.step!=1) return FX_FORMAT;
             levels |= flag;
@@ -287,6 +292,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         }
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
+    if (!p[35] && fx_u16(p+62) && (!p[32] || fx_control(p,p[32]-1).unit!=LLFX_UNIT_TAILS)) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
@@ -305,8 +311,14 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
 #endif
     if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
+    // A muted DMA trial can publish a route before its tail transition commits.
+    // The ringing instance is already being rendered once by sync_tail_finish.
+    if (sync_tails.ringing && (sync_tails.ringing & (1u<<(inst-fx_instances)))) return;
 #endif
     inst->process(inst->state, inst->value, stereo, frames);
+#if COMPUTE_WET
+    inst->value[FX_CONTROL_BYTES]=0; // synchronous discontinuity consumed
+#endif
 }
 
 #if COMPUTE_ADAPTIVE
@@ -326,7 +338,7 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     FxInstance *requested = wet_requested(next);
     for (unsigned i = 0; i < FX_SLOTS; ++i)
         count += !!((next->enabled & (1u << i)) && wet_enabled(next->slot[i]));
-    if (requested && (!worker_online() || count > 1 || (wet.owner && wet.owner != requested))) {
+    if (requested && (!worker_online() || count > 1 || (wet.owner && wet.owner != requested && !wet.cut && fx_tails_on(wet.owner)))) {
         adaptive_notice(worker_online() ? "Wet lane occupied" : "CPU1 offline");
         return FX_MODE;
     }
@@ -387,12 +399,24 @@ static FxInstance *fx_reserved(const FxSetup *next, unsigned i)
     if (i < FX_SLOTS) return fx_live.slot[i];
     if (i < 2*FX_SLOTS) return next->slot[i-FX_SLOTS];
 #if COMPUTE_WET
+    if (i==2*FX_SLOTS) return wet.owner;
+    if (i==2*FX_SLOTS+1) return wet.inflight ? wet_banks[wet.work].instance : 0;
 #if COMPUTE_M7
-    if (i==2*FX_SLOTS+1) return spl.job_owner;
+    if (i==2*FX_SLOTS+2) return spl.job_owner;
 #endif
-    return wet.owner;
+    unsigned bank=i-(2*FX_SLOTS+2+COMPUTE_M7);
+    return (sync_tails.ringing & (1u<<bank)) ? fx_instances+bank : 0;
 #else
     return 0;
+#endif
+}
+
+static unsigned fx_reserved_count(void)
+{
+#if COMPUTE_WET
+    return 2*FX_SLOTS+2+COMPUTE_M7+(sync_tails.ringing ? FX_BANKS : 0);
+#else
+    return 2*FX_SLOTS;
 #endif
 }
 static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
@@ -401,7 +425,7 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
     unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
 #if COMPUTE_M7
     if (!state) {
-        for (unsigned i=0;i<=2*FX_SLOTS+1;++i)
+        for (unsigned i=0;i<fx_reserved_count();++i)
             if (split_effect(fx_reserved(next,i))) {
                 capacity=(uintptr_t)split_memory()-(uintptr_t)base;
                 break;
@@ -416,7 +440,7 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
             if (pos<at+spl.state_size && at<pos+size) advance=at+spl.state_size;
         }
 #endif
-        for (unsigned i = 0; i <= 2*FX_SLOTS + COMPUTE_M7; ++i) {
+        for (unsigned i = 0; i < fx_reserved_count(); ++i) {
             FxInstance *inst = fx_reserved(next, i);
             if (!inst) continue;
             const uint8_t *start = state ? inst->state : inst->image;
@@ -552,8 +576,18 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #if COMPUTE_ADAPTIVE
     // Reordering an existing delay can keep its history even when a second
     // delay line would not fit. Never bind one mutable instance twice.
-    for (unsigned offset = 0; offset < FX_SLOTS + COMPUTE_WET; ++offset) {
-        FxInstance *current = offset == FX_SLOTS ? fx_reserved(next,2*FX_SLOTS) : fx_live.slot[(slot+offset)%FX_SLOTS];
+    uint32_t ringing=0;
+#if COMPUTE_WET
+    ringing=sync_tails.ringing;
+#endif
+    for (unsigned offset=0;offset<FX_SLOTS+COMPUTE_WET || ringing;++offset) {
+        FxInstance *current;
+        if (offset<FX_SLOTS) current=fx_live.slot[(slot+offset)%FX_SLOTS];
+        else if (offset==FX_SLOTS) current=fx_reserved(next,2*FX_SLOTS);
+        else {
+            current=fx_instances+__builtin_ctz(ringing);
+            ringing &= ringing-1;
+        }
         if (!current || fx_u32(current->image+8) != len || memcmp(current->image,file,len)) continue;
         unsigned other = 0;
         while (other < FX_SLOTS && (other == slot || next->slot[other] != current)) ++other;
@@ -569,7 +603,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     FxInstance *fresh = 0;
 #if COMPUTE_ADAPTIVE
     unsigned used = 0;
-    for (unsigned i = 0; i <= 2*FX_SLOTS + COMPUTE_M7; ++i) {
+    for (unsigned i = 0; i < fx_reserved_count(); ++i) {
         FxInstance *inst = fx_reserved(next, i);
         if (!inst) continue;
         used |= 1u << (inst - fx_instances);
@@ -581,7 +615,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #if COMPUTE_M7
     if (file[35]==2) {
         uintptr_t limit=(uintptr_t)split_memory();
-        for (unsigned i=0;i<=2*FX_SLOTS+1;++i) {
+        for (unsigned i=0;i<fx_reserved_count();++i) {
             FxInstance *inst=fx_reserved(next,i);
             if (inst && (uintptr_t)inst->image+fx_u32(inst->image+8)>limit) {
                 return FX_CODE_RAM;

@@ -13,15 +13,22 @@ typedef struct {
     int16_t ring[LINE];
     Channel channel;
     DelaySide side;
-    unsigned write, start, count;
+    unsigned write, start, count, valid;
     float length;
     LlfxLevels levels;
 } Reverse;
-_Static_assert(sizeof(Reverse) == 97176, "manifest state size");
+_Static_assert(sizeof(Reverse) == 97180, "manifest state size");
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Reverse *s = state;
+    if (p[16]) {
+        s->write=s->start=s->count=s->valid=0;
+        s->length=0.f;
+        s->channel.lp.z1=s->channel.lp.z2=s->channel.hp.z1=s->channel.hp.z2=0.f;
+        s->channel.previous=s->channel.held=s->channel.envelope=0.f;
+        s->side.cursor=s->side.filled=0;
+    }
     float target = control(p, 0) * 24.f;
     float feedback = p[2] * .0095f;
     llfx_levels_set(&s->levels,p[6],p[4]);
@@ -42,7 +49,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         if (edge > s->count) edge = s->count;
         float gain = edge >= 240 ? 1.f : edge * (1.f / 240.f);
         Channel *c = &s->channel;
-        float wet = s->ring[tap] * gain; // work in Q14 ring units
+        float wet = 0.f;
+        if (s->valid==LINE) wet=s->ring[tap]*gain;
+        else {
+            int age=(int)s->write-tap;
+            if (age<=0) age+=LINE;
+            if ((unsigned)age<=s->valid) wet=s->ring[tap]*gain;
+            ++s->valid;
+        } // work in Q14 ring units
         float loop = filter(&c->hp, hp, filter(&c->lp, lp, wet, 2.f), -2.f);
         float v = (llfx_mono(pcm) + llfx_mono(pcm+2)) * (1.f / 1024.f) + feedback * loop;
         float mag = __builtin_fabsf(v);

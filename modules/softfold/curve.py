@@ -27,17 +27,22 @@ def tree(lo, hi, indent):
     tree(mid, hi, indent)
 
 
-print('#include "llfx.h"')
+print('#include "volume.h"')
+print('#include "levels.h"')
 print('static __attribute__((always_inline)) inline int32_t fold(int32_t x) {')
 tree(0, SEGMENTS, '    ')
 print('''}
 void llfx_process(void *state, const uint8_t *params, int32_t *stereo, unsigned frames)
 {
-    (void)state;
+    LlfxVolume *volume = state;
+    llfx_volume_set(volume,params[1]);
     int mix = params[0];
     for (unsigned i = 0; i < frames; ++i, stereo += 2) {
         int32_t wet = fold(llfx_mono(stereo));
         stereo[0] += ((wet - stereo[0]) * mix) / 100;
         stereo[1] += ((wet - stereo[1]) * mix) / 100;
+        float gain=llfx_volume_tick(volume);
+        stereo[0]=llfx_level_clip(stereo[0]*gain);
+        stereo[1]=llfx_level_clip(stereo[1]*gain);
     }
 }''')

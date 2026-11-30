@@ -2,7 +2,7 @@
 #pragma once
 #include "llfx.h"
 
-enum { LLFX_UNIT_MS=1, LLFX_UNIT_DRY=2, LLFX_UNIT_WET=3,
+enum { LLFX_UNIT_MS=1, LLFX_UNIT_DRY=2, LLFX_UNIT_WET=3, LLFX_UNIT_TAILS=4,
        LLFX_LEVEL_UNITY=61, LLFX_LEVEL_MAX=67, LLFX_LEVEL_RAMP=64 };
 
 typedef struct {

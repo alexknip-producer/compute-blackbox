@@ -98,6 +98,13 @@ def build(module, source, output, defines, version):
             raise ValueError("invalid SPL1 text or constant length")
         extension = struct.pack("<4sIHH4B", b"SPL1", split["state_bytes"], len(constants),
                                 tail_entry, resource, enable, split["phases"], 1)
+    sync_tail = spec.get("sync_tail_ms", 0)
+    tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
+    if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
+        raise ValueError("invalid synchronous tail window")
+    if tails and (minor < 2 or not (wet or sync_tail) or tails != spec["parameters"][-1:] or
+                  [tails[0][k] for k in ("min", "max", "step")] != [0, 1, 1]):
+        raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
     labels = bytearray()
     bit = 0
@@ -123,11 +130,11 @@ def build(module, source, output, defines, version):
                 offset = len(labels) + 1
                 for choice in choices:
                     labels.extend(label(choice, 12))
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4}[param.get("unit", "")]
             params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
@@ -156,6 +163,9 @@ def build(module, source, output, defines, version):
         header = bytearray(header)
         header[35] = 2
         struct.pack_into("<BBH", header, 60, split["block_frames"], split["return_blocks"], len(extension))
+    if sync_tail:
+        header = bytearray(header)
+        struct.pack_into("<H", header, 62, sync_tail)
     payload = header + controls + extension + code + constants
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))

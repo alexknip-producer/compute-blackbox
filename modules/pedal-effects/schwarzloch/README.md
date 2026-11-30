@@ -1,6 +1,6 @@
-# SCHWARZLOCH v3
+# SCHWARZLOCH v4
 
-Install **Reverb → SCHWARZLOCH** from the COMPUTE editor. On the pedal, open its REV slot, turn PARA to select a control, and press PARA to edit. Requires wet-capable LLFX 1.4 firmware, starting with `m8-wet-01`. [Download the module](../../../web/modules/pedal-effects-v1/schwarzloch.llfx) · [Open the library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library)
+Install **Reverb → SCHWARZLOCH** from the COMPUTE editor. On the pedal, open its REV slot, turn PARA to select a control, and press PARA to edit. Requires wet-capable LLFX 1.4 firmware, starting with `m8-tails-01`. [Download the module](../../../web/modules/pedal-effects-v1/schwarzloch.llfx) · [Open the library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library)
 
 | Mode | Sound and tuning | Decay 62 | Decay 100 |
 |---|---|---:|---:|

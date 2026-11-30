@@ -11,7 +11,7 @@ static int test_schwarzloch_host(char **paths)
     assert(rev && rev == fx_live.slot[3] && rev->process == schwarzloch_process);
     assert(!strcmp(fx_choice(rev->image,0,2), "BLACKHOLE"));
     panel_effect_open(3);
-    uint8_t settings[9];
+    uint8_t settings[10];
     for (unsigned i=0; i<9; ++i) {
         unsigned before = fx_get(rev,i);
         assert(page == FX_VIEW && fx_field == i);
@@ -22,6 +22,11 @@ static int test_schwarzloch_host(char **paths)
         panel_push();
         panel_turn(1);
     }
+    assert(page==FX_VIEW && fx_field==9 && fx_get(rev,9)==1);
+    panel_push(); panel_turn(-1);
+    assert(fx_get(rev,9)==0 && !strcmp(fx_choice(rev->image,9,0),"Off"));
+    panel_turn(1); panel_push();
+    settings[9]=1;
     // Restore unity dry after exercising every panel control.
     fx_put(rev->image,rev->value,8,LLFX_LEVEL_UNITY);
     settings[8]=LLFX_LEVEL_UNITY;
@@ -61,7 +66,7 @@ static int test_schwarzloch_host(char **paths)
                 assert(!llp_load(2,1) && !fx_live.slot[3] && !wet.active);
             } else {
                 assert(!llp_load(0,0) && fx_live.slot[3]==rev && wet.active);
-                for (unsigned i=0; i<9; ++i) assert(fx_get(rev,i) == settings[i]);
+                for (unsigned i=0; i<10; ++i) assert(fx_get(rev,i) == settings[i]);
             }
             assert(wet.owner==rev);
             assert(wet.misses==missed);

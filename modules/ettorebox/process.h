@@ -10,6 +10,9 @@ INLINE int32_t encode(float x)
 void llfx_process(void *state, const uint8_t *q, int32_t *pcm, unsigned frames)
 {
     px_engine *e = state;
+#ifdef OUTPUT_VOLUME
+    llfx_volume_set(&e->volume,q[OUTPUT_VOLUME]);
+#endif
     unsigned changed = !e->initialized;
     for (unsigned j = 0; j < CONTROL_COUNT; ++j)
         changed |= e->last[j] != q[j];
@@ -28,6 +31,9 @@ void llfx_process(void *state, const uint8_t *q, int32_t *pcm, unsigned frames)
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float side = 0.f;
         float mid = process_sample(e, llfx_mono(pcm) * (1.f / 8388608.f), &side);
+#ifdef OUTPUT_VOLUME
+        mid *= llfx_volume_tick(&e->volume); // these circuits have a mono output
+#endif
 #ifdef DRY_SIDE_GAIN
         side += (pcm[0] - pcm[1]) * (.5f / 8388608.f) * DRY_SIDE_GAIN;
 #endif

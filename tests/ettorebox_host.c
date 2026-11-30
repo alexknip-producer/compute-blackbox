@@ -13,6 +13,9 @@ int main(void)
     uint8_t p[21] = {0};
     int32_t pcm[64], copy[64];
     const unsigned n = WET ? 32 : 16;
+#ifdef OUTPUT_VOLUME
+    p[OUTPUT_VOLUME]=50;
+#endif
     double energy = 0, held = 0;
     for (unsigned at = 0; at < 262144; at += n) {
         if (!(at % 32768)) {

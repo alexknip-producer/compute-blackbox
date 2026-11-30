@@ -1,6 +1,6 @@
 {
   "id": "0x45420904",
-  "version": 2,
+  "version": 3,
   "name": "SPACE ECHO",
   "category": "DLY",
   "abi_minor": 4,
@@ -17,6 +17,7 @@
     {"name": "WET", "min": 0, "max": 67, "default": 49, "step": 1, "unit": "wet_db", "bits": 8},
     {"name": "HEADS", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
     {"name": "WOW", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
-    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db", "bits": 8}
+    {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db", "bits": 8},
+    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"}
   ]
 }

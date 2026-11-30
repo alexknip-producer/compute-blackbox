@@ -74,3 +74,56 @@ static void test_wet_levels(const char *path)
     assert(abs(output[2]-(int)(input[2]-50000*1.995262315))<=1);
     assert(abs(output[3]-(int)(input[3]+75000*1.995262315))<=1);
 }
+
+// An outstanding CPU1 job must stay pinned but never play after a hard bypass.
+static void check_reset_job(void *state,const uint8_t *params,int32_t *pcm,unsigned frames)
+{
+    *(unsigned *)state+=params[FX_CONTROL_BYTES] ? 1 : 100;
+    for (unsigned i=0;i<2*frames;++i) pcm[i]=123456;
+}
+
+static void test_tail_cut(const char *path)
+{
+    unsigned size=read_file(path,fx_transfer,sizeof fx_transfer), resets[2]={0};
+    assert(!fx_validate(fx_transfer,size));
+    FxInstance inst[2]={{.image=fx_transfer,.state=(void *)&resets[0],.process=check_reset_job},
+                        {.image=fx_transfer,.state=(void *)&resets[1],.process=check_reset_job}};
+    unsigned tails=fx_transfer[32]-1;
+    assert(!strcmp(fx_choice(fx_transfer,tails,1),"On") && !strcmp(fx_choice(fx_transfer,tails,0),"Off"));
+    FxSetup graph={.slot={inst},.enabled=1};
+    memset(&wet,0,sizeof wet);
+    for (unsigned k=0;k<2;++k) {
+        for (unsigned i=0;i<fx_transfer[32];++i)
+            fx_put(fx_transfer,inst[k].value,i,fx_control(fx_transfer,i).initial);
+        assert(fx_get(inst+k,tails));
+        fx_put(fx_transfer,inst[k].value,tails,0);
+    }
+    int32_t in[16],out[16];
+    for (unsigned i=0;i<16;++i) in[i]=1000+i;
+    wet_commit(&graph);
+    wet_boundary();
+    assert(wet.inflight && worker_busy());
+    wet.playable=1;
+    graph.enabled=0;
+    wet_commit(&graph);
+    assert(wet.cut && !wet.playable && wet.owner==inst && fx_reserved(&graph,2*FX_SLOTS+1)==inst);
+    assert(wet_finish(in,out,8,1)==in);
+    graph.slot[0]=inst+1; graph.enabled=1;
+    wet_commit(&graph);
+    assert(wet.owner==inst+1 && wet.capture!=wet.work && wet.discard);
+    run_job();
+    wet_boundary();
+    assert(!wet.playable && wet.inflight && resets[0]==1);
+    run_job(); wet_boundary();
+    assert(wet.playable && resets[1]==1);
+    // Rapid off/on on the same instance must reset history too.
+    graph.enabled=0; wet_commit(&graph);
+    graph.enabled=1; wet_commit(&graph);
+    run_job(); wet_boundary();
+    assert(!wet.playable);
+    run_job(); wet_boundary();
+    assert(wet.playable && resets[1]==102);
+    graph.enabled=0; wet_commit(&graph);
+    run_job(); wet_boundary();
+    assert(!wet.owner && !wet.inflight && !worker_busy());
+}
