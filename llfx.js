@@ -200,18 +200,19 @@ export async function editorState(link) {
 
 export async function editorSlot(link,slot,rev) {
   const params = [];
-  let name, count;
+  let name, category, count;
   for (let first=0; first===0 || first<count; first+=4) {
     const b=await exchange(link,transaction()(36,slot),[...le32(rev),first]);
     count=b[20];
     if (count>8 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
-    name=stringAt(b.slice(0,20));
+    const labels=new TextDecoder().decode(b.slice(0,20)).split("\0");
+    [name,category=""]=labels;
     const v=new DataView(b.buffer);
     for (let i=21; i<b.length; i+=22) params.push({name:stringAt(b.slice(i,i+12)),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
       value:v.getUint16(i+18,true),ms:!!b[i+20]});
   }
-  return {name,params};
+  return {name,category,params};
 }
 
 export async function editorNames(link,rev) {

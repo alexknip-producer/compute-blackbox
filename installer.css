@@ -68,12 +68,4 @@ footer { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 
 .load-command { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-#live-controls {border:0; padding:0; margin:0; min-width:0}
-#live-editor label,#module-library label {display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:.3em .5em .3em 0}
-#live-editor button,#module-library button,#live-editor select,#module-library select,#live-editor input,#module-library input {
-  font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:.25em .5em; max-width:100%
-}
-#live-editor button[aria-pressed="true"] {background:var(--ink);color:var(--bg)}
-#live-chain article {padding:.45em 0; border-top:1px solid var(--line)}
-#live-chain input[type=number] {width:5em}
-#live-controls[disabled] {opacity:.55}
+header nav a { color:var(--ink); }

@@ -31,3 +31,7 @@ MISTRESS LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
 Corresponding port source and attribution are in modules/mistress and NOTICE.md.
 
 M8 editor session and dynamic controls adapted from EttoreBox edcore.js and editor.js (GPL-3.0-only), alexknip-producer/pitschmaschine at 049b8bb.
+
+M8 graphical pedal screens and standalone web editor adapt EttoreBox firmware/ui.h,
+ui_colors.h, ui_text.h and docs/editor.html, editor.css and edsound.js (GPL-3.0-only).
+https://github.com/steponme82/ettorebox/tree/510f765ccc87809f6457d7df11ffeaa6cb87b028

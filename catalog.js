@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-ui-03", title: "Experimental M8 · Graphic pedal UI · LLP / LLFX / CAB", digest: "f317cc729e5934defd35391dd648e0eb674a1b5b673fce75bd079741463de898" },
   { version: "m8-ui-02", title: "Experimental M8 · Lower CPU0 overhead and Master redraw", digest: "242d5cce7a459277821f1bd256d62786238c9066f79e6c166828bca014535dcc" },
   { version: "m8-cab-01", title: "Experimental M8 · CAB head / CPU1 tail · shared IR library", digest: "23ab205ade108c64cd6305698b9621876524ee359e08c9d93958b91f16b76e19" },
   { version: "m8-ui-01", title: "Experimental M8 · Pedal and web editor · LLFX library", digest: "f173d1a8dd1a4ae81435c27ae09b4896b12a4d80409fcd4a4594cdcebf9ecfcf" },

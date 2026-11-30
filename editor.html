@@ -1,0 +1,113 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. Sound workspace adapted from EttoreBox docs/editor.html. See NOTICE.txt. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d0d0b">
+<title>COMPUTE — LLFX Preset Editor</title>
+<link rel="stylesheet" href="compute.css?v=terminal">
+<link rel="stylesheet" href="installer.css?v=m8-ui-03">
+<link rel="stylesheet" href="editor.css?v=m8-ui-03">
+</head>
+<body><main class="wrap">
+  <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
+  <nav class="tabs" aria-label="Editor views"><button id="tab-sound" aria-pressed="true">Sound</button><button id="tab-library" aria-pressed="false">LLFX library</button></nav>
+    <nav><a href="index.html">Firmware installer</a></nav>
+  </header>
+  <section class="card" id="nomidi" hidden>
+    <p class="msg err">Open this page in Chrome or Edge on a computer to connect to your pedal.</p>
+  </section>
+
+  <section class="device-bar" aria-label="Pedal connection">
+    <button class="go" id="connect">Connect</button><span class="pill" id="state" role="status">Waiting for USB</span>
+    <dl class="dev" id="devinfo" hidden>
+      <dt>Pedal</dt><dd id="d-model"></dd>
+      <dt>Firmware ID</dt><dd id="d-fw"></dd>
+      <dt>MIDI port</dt><dd id="d-port"></dd>
+    </dl>
+  </section>
+
+
+  <section class="card" id="live-editor">
+
+    <fieldset id="live-controls" disabled>
+      <aside class="presets"><h2>Presets</h2>
+      <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
+      <div class="row"><button id="live-load">Load preset</button><button id="live-save">Save active</button></div>
+      <details><summary>Manage presets</summary>
+      <div class="row"><button id="live-new">New in slot</button><button id="live-copy">Copy to slot</button></div>
+      <details><summary>Preset file</summary>
+        <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
+        <button id="live-import">Write to selected slot</button>
+      </details>
+      <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
+      </details>
+      </aside>
+      <section class="sound"><h2 id="live-status" role="status">Connect a Black Box running M8.</h2>
+      <div class="row" id="live-scenes" aria-label="Scenes"></div>
+      <label>Routing <select id="live-route"><option value="0">Serial</option><option value="1">Parallel</option></select></label>
+      <div class="chain-wrap"><span class="cap-io">IN</span><div id="live-chain" class="chain" role="group" aria-label="Signal chain"></div><span class="cap-io">OUT</span></div>
+      <section id="block" class="block" aria-label="Selected effect"></section>
+      <details><summary>Gate and latency</summary>
+        <label>Gate <input type="checkbox" id="live-gate"></label>
+        <label>Threshold <select id="live-threshold"></select></label><label>Attack <select id="live-attack"></select></label>
+        <label>Release <select id="live-release"></select></label>
+        <label>Latency <select id="live-latency"></select></label><label>DSP limit % <input type="number" id="live-limit" min="50" max="90"></label>
+        <button id="live-set-latency">Apply latency</button>
+      </details>
+      </section>
+    </fieldset>
+  </section>
+  <section class="card" id="module-library" hidden>
+    <h2>LLFX library</h2>
+    <label>GitHub catalog <select id="library-online"></select></label>
+    <div class="row"><button id="library-refresh">Refresh catalog</button><button id="library-download">Download .llfx</button><button id="library-install">Install / update</button></div>
+    <div id="ir-controls" hidden><label>Cabinet IR <select id="ir-source"></select></label>
+      <input type="file" id="ir-file" accept=".llir"><button id="ir-install">Install IR</button><output id="ir-timing"></output></div>
+    <label>Local .llfx <input id="library-file" type="file" accept=".llfx"></label>
+    <button id="library-local">Install local file</button>
+    <label>Installed on pedal <select id="library-installed"></select></label>
+    <div class="row"><button id="library-add">Add to chain</button><button id="library-remove">Uninstall</button></div>
+    <button class="alt" id="load-chain" hidden disabled>Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM</button>
+    <span id="library-space"></span>
+  </section>
+  <p id="library-status" class="msg" role="status"></p>
+  <p id="effect-status" class="msg" role="status"></p>
+  <section class="card" id="quick-loader" hidden>
+    <h2>KENTAUR · DRIVE</h2>
+    <p>Circuit-modelled germanium overdrive inspired by the original Klon Centaur.</p>
+    <p class="note">Install an effect to keep it after power-off. At startup M6 plays the first installed effect in slot 1. Loading to RAM uses the slot and route below until power-off.</p>
+    <div class="row">
+      <label class="version-select">Slot
+        <select id="effect-slot"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label class="version-select">Route
+        <select id="effect-route"><option value="serial">Serial</option><option value="parallel">Parallel</option></select>
+      </label>
+    </div>
+    <details><summary>Use a local .llfx file</summary>
+      <label>Effect file <input type="file" id="effect-file" accept=".llfx"></label>
+      <a href="modules/pedal-effects-v1/ritmik-amp.llfx" download>Download RITMIK AMP.llfx</a>
+      <a id="bundled-fold" href="modules/m6-store-02/SOFT-FOLD.llfx" download>Download SOFT FOLD.llfx</a>
+      <a id="delay-file" href="modules/m6-chain-01/DIGITAL-DELAY.llfx" download hidden>Download DIGITAL DELAY.llfx</a>
+      <a id="mistress-file" href="modules/m6-latency-01/MISTRESS.llfx" download hidden>Download MISTRESS.llfx</a>
+    </details>
+    <div class="row"><button class="go" id="persist-effect" disabled>Install effect to pedal</button>
+      <button class="alt" id="load-effect" disabled>Load effect to RAM</button>
+      <a id="bundled-effect" href="modules/m5-kentaur-01/KENTAUR.llfx" download>Download KENTAUR.llfx</a>
+    </div>
+    <button class="alt" id="clear-slot" hidden disabled>Clear selected RAM slot</button>
+    <div id="installed-effects" hidden>
+      <label class="version-select">Installed on this pedal
+        <select id="effect-list" aria-label="Installed effects"></select>
+      </label>
+      <button class="alt" id="activate-effect" disabled hidden>Load installed effect</button>
+      <button class="alt" id="remove-effect" disabled>Remove</button>
+    </div>
+
+    <a href="https://github.com/alexknip-producer/compute-blackbox/blob/m3-development-48k/sdk/llfx/README.md">SDK, setup and pedal controls</a> · <a href="modules/m5-kentaur-01/LICENSE.txt">Module license</a>
+  </section>
+  <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
+    <a href="NOTICE.txt">Licenses and credits</a></footer>
+</main><script type="module" src="editor-page.js?v=m8-ui-03"></script></body></html>
