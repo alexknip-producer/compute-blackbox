@@ -13,10 +13,10 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Glitch | [GLITSCHMASCHINE v4](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
-| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
+| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SCHWARZLOCH](schwarzloch.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 
-Digital Delay v4 requires tempo-capable firmware (`m8-tempo-01` or later). It and the eight reverbs use the CPU1 wet worker.
+Digital Delay v4 requires tempo-capable firmware (`m8-tempo-01` or later). SCHWARZLOCH requires wet-capable LLFX 1.4 firmware (`m8-llfx-04` or later). Digital Delay and the nine reverbs in this collection use the CPU1 wet worker.
 
 CAB OPEN runs six OpenPocket speaker models on CPU0 and includes a DI setting. [Model controls](../../../modules/pedal-effects/cab-open/)
 
