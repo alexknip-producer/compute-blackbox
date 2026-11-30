@@ -97,8 +97,8 @@ static void uac_service(void)
             uo_ep4_reset();
         }
         online = live;
-        uac_stream(uac.alt);
-        uo_stream(uo.alt);
+        uac_stream(uac.alt, live && uac.alt && m3_admit(m3_load() | LOAD_IN));
+        uo_stream(uo.alt, live && uo.alt && m3_admit(m3_load() | LOAD_OUT));
         usb_audio.clock.anchored = 0;
         waiting = 0;
     }

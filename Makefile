@@ -167,6 +167,7 @@ m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
+	build/host/wet --usb-admission build/modules/KENTAUR.llfx
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
 
 # Standalone 48 kHz pedal effects. Each manifest has a matching C entry.

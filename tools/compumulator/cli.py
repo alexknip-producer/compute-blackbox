@@ -94,6 +94,7 @@ def capture(args):
             "pcm": str(tmp / "input.pcm"),
             "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys(modules)],
             "usb_capture": args.usb_capture,
+            "usb_rate": args.usb_rate,
             "usb_playback": args.usb_playback or args.reamp,
             "reamp": args.reamp,
         }
@@ -208,6 +209,7 @@ def capture(args):
         "reamp": args.reamp,
         "usb_capture": args.usb_capture,
         "usb_playback": job["usb_playback"],
+        "usb_rate": args.usb_rate,
         "ir_sha256": digest(base / script["ir"]) if "ir" in script else None,
         "usb_sie_ns": os.getenv("FM1_USB_SIE_NS", "1000"),
         "patch_sha256": digest(HERE / "blackbox.patch"),
@@ -227,6 +229,8 @@ def capture(args):
         problems.append((0, r["failure"]))
     if r["frames"] != frames or not r["irqs"]:
         problems.append((0, "incomplete DMA/IRQ capture"))
+    if args.usb_capture and r["usb"]["rate"] != args.usb_rate:
+        problems.append((0, "USB capture rate differs from requested rate"))
     if args.usb_capture and not (out / "usb.wav").is_file():
         problems.append((0, "USB capture did not deliver audio"))
     if job["usb_playback"] and (not r["usb"]["out_packets"] or r["usb"]["out_lost"]):
@@ -304,6 +308,8 @@ def compare(args):
     for key in ("di_pcm_sha256", "scenario_sha256", "reamp", "usb_capture", "warmup_ms"):
         if a["provenance"][key] != b["provenance"][key]:
             raise ValueError("incompatible test input or scenario")
+    if a["provenance"].get("usb_rate", 48000) != b["provenance"].get("usb_rate", 48000):
+        raise ValueError("incompatible USB sample rates")
     for key in ("usb_playback", "ir_sha256"):
         default = a["provenance"]["reamp"] if key == "usb_playback" else None
         if a["provenance"].get(key, default) != b["provenance"].get(key, default):
@@ -392,8 +398,9 @@ def main():
         default="strict" if os.getenv("FM1_STRICT") == "1" else "fast",
     )
     p.add_argument(
-        "--reamp", action="store_true", help="feed WAV via 48 kHz USB EP4 OUT and select preset reamp"
+        "--reamp", action="store_true", help="feed WAV via USB EP4 OUT and select preset reamp"
     )
+    p.add_argument("--usb-rate", type=int, choices=(44100, 48000), default=48000, help="host UAC rate in Hz")
     p.add_argument("--usb-playback", action="store_true", help="stream EP4 OUT while processing guitar input")
     p.add_argument("--usb-capture", action="store_true")
     c = sub.add_parser("compare")

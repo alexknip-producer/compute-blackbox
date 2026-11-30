@@ -20,6 +20,10 @@ typedef struct {
 } GraphTiming;
 
 static GraphTiming timings[12], *observing;
+#if COMPUTE_WET
+// Measured subset retained between opening the two duplex interfaces.
+static GraphTiming *usb_baseline;
+#endif
 static unsigned next_timing, strikes, clean_blocks;
 static const FxSetup *staged_graph;
 static volatile unsigned adaptive_pending;
@@ -87,6 +91,9 @@ static GraphTiming *timing_for(const GraphKey *key)
         unsigned capacity = sizeof timings / sizeof timings[0];
         if (&timings[next_timing] == observing) next_timing = (next_timing + 1) % capacity;
         record = &timings[next_timing];
+#if COMPUTE_WET
+        if (record == usb_baseline) usb_baseline = 0;
+#endif
         next_timing = (next_timing + 1) % capacity;
         *record = (GraphTiming){.key = *key, .used = 1};
     }
@@ -99,6 +106,33 @@ typedef struct {
     unsigned headroom, warning;
     const char *reason;
 } DmaDecision;
+
+#if COMPUTE_WET
+static unsigned usb_copy_cost(unsigned io, unsigned frames)
+{
+    unsigned us = ((io & LOAD_IN) ? 6 : 0) + ((io & LOAD_OUT) ? 4 : 0);
+    return us * FM1_TICKS_PER_US * frames / EFFECT_FRAMES;
+}
+
+static int usb_observed_budget(const GraphTiming *sample, const GraphKey *target, int mode,
+                               unsigned *peak, unsigned *window)
+{
+    if (!sample) return 0;
+    unsigned changed = target->services ^ sample->key.services;
+    if (changed & ~(LOAD_IN | LOAD_OUT)) return 0;
+    unsigned added = changed & target->services;
+    unsigned removed = changed & sample->key.services;
+    // A running duplex peak also bounds the remaining simplex direction.
+    if (removed && (added || sample != observing)) return 0;
+    if (memcmp(target, &sample->key, __builtin_offsetof(GraphKey, services))) return 0;
+    if ((sample->faults | sample->budget) & (1u << mode)) return removed ? 0 : -1;
+
+    unsigned ticks = sample->demand[mode] + usb_copy_cost(added, modes[mode].frames);
+    if (ticks > *peak) *peak = ticks;
+    if (sample->window[mode] && sample->window[mode] < *window) *window = sample->window[mode];
+    return sample->paired[mode] >= SHORT_PROVEN_BLOCKS;
+}
+#endif
 
 static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
 {
@@ -116,13 +150,7 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
     if (services & LOAD_GATE) service_ticks += 20 * FM1_TICKS_PER_US;
     if (services & LOAD_TUNER) service_ticks += 15 * FM1_TICKS_PER_US;
-#if COMPUTE_WET
-    // Only PCM packing and ready-ring reads share the I2S deadline. Use
-    // measured whole-IRQ peaks for this route as soon as they are available.
-    unsigned usb_copy_ticks = 0;
-    if (services & LOAD_IN) usb_copy_ticks += 6 * FM1_TICKS_PER_US;
-    if (services & LOAD_OUT) usb_copy_ticks += 4 * FM1_TICKS_PER_US;
-#else
+#if !COMPUTE_WET
     if (services & LOAD_IN) service_ticks += 25 * FM1_TICKS_PER_US;
     if (services & LOAD_OUT) service_ticks += 60 * FM1_TICKS_PER_US;
 #endif
@@ -145,10 +173,8 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         unsigned calls = frames <= EFFECT_FRAMES ? 1 : frames / EFFECT_FRAMES;
         unsigned demand = 20 * FM1_TICKS_PER_US + service_ticks * frames / EFFECT_FRAMES;
 #if COMPUTE_WET
-        // Once the actual stream has run, its complete IRQ peak covers these
-        // copies. Preserve the DSP probe floor and the observed IRQ window.
-        if (!record || record->paired[i] < 32)
-            demand += usb_copy_ticks * frames / EFFECT_FRAMES;
+        if (!record || record->paired[i] < SHORT_PROVEN_BLOCKS)
+            demand += usb_copy_cost(services, frames);
 #endif
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
             if (d.key.enabled & (1u << slot)) {
@@ -167,6 +193,18 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         }
 #endif
         unsigned window = modes[i].period_ticks;
+#if COMPUTE_WET
+        if (fixed < 0 && graph == &fx_live && !adaptive_busy && i == active_mode &&
+            (services & (LOAD_IN | LOAD_OUT))) {
+            unsigned peak = 0;
+            int live = usb_observed_budget(observing, &d.key, i, &peak, &window);
+            int prior = usb_observed_budget(usb_baseline, &d.key, i, &peak, &window);
+            if (live < 0 || prior < 0) continue;
+            // Partial observations can increase the estimate. Only a warmed
+            // route can supersede the pessimistic sum of isolated LLFX peaks.
+            if (live || prior || peak > demand) demand = peak;
+        }
+#endif
         if (record && fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
         // In size order. Separate cold probes can peak at different times.
         // Repeated pressure from the complete route vetoes a trial above.
@@ -197,7 +235,7 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
     } else {
         d.mode = trial_mode >= 0 ? trial_mode : select_mode_limit(&work, limit);
         if (fixed >= 0) d.reason = "Wet block limit";
-        else if (pinned >= 0) d.reason = "USB DMA locked";
+        else if (pinned >= 0) d.reason = d.mode < 0 ? "USB DMA: no budget" : "USB DMA locked";
         else if (d.mode < 0 && larger_trial >= 0) {
             // Repeated live pressure, but all larger sizes fail the estimate.
             // Try the next compatible size that has no veto from actual playback.
@@ -239,7 +277,7 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
     if (paired) {
 #if COMPUTE_WET
         unsigned io = observing->key.services & (LOAD_IN|LOAD_OUT);
-        if (io && (processed_load & io) == io && observing->paired[active_mode] < 32)
+        if ((processed_load & io) == io && observing->paired[active_mode] < SHORT_PROVEN_BLOCKS)
             ++observing->paired[active_mode];
 #endif
         if (ticks > observing->demand[active_mode]) observing->demand[active_mode] = ticks;
@@ -286,7 +324,7 @@ static void adaptive_status(const DmaDecision *d)
     ++adaptive_revision;
 }
 
-enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE };
+enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES };
 
 // Route storage and all referenced instances are prepared before publication.
 
@@ -303,6 +341,19 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     DmaDecision d = plan_graph_for(next, services, hold_dma ? active_mode : fixed,
                                    hold_dma && fixed < 0 ? MINIMAL_DSP_LIMIT : limit, pressure_from);
     if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
+#if COMPUTE_WET
+    // EP0 has already admitted and enabled these interfaces on this DMA.
+    // A peak between ACK and foreground publication is running-stream
+    // pressure. Leaving the old service mask here would silently drop PCM.
+    unsigned io = services & (LOAD_IN | LOAD_OUT);
+    if (transition == DMA_SERVICES && d.mode < 0 && active_mode >= 0 && io &&
+        services != adaptive_services && !((services ^ adaptive_services) & ~(LOAD_IN | LOAD_OUT)) &&
+        (m3_load() & io) == io) {
+        d.mode = active_mode;
+        d.warning = 1;
+        d.reason = "Peak exceeds limit";
+    }
+#endif
     if (d.mode < 0) {
         fm1_irq_on();
         adaptive_notice(d.reason);
@@ -388,6 +439,17 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     }
 
     GraphTiming *record = timing_for(&d.key);
+#if COMPUTE_WET
+    if (restart || next != &fx_live || ((old_services ^ services) & ~(LOAD_IN | LOAD_OUT))) {
+        usb_baseline = 0;
+        record->paired[d.mode] = 0;
+    } else if (record != observing) {
+        if (observing && observing->paired[d.mode] == SHORT_PROVEN_BLOCKS)
+            usb_baseline = observing;
+        if (usb_baseline == record) usb_baseline = 0;
+        record->paired[d.mode] = 0;
+    }
+#endif
     if (record != observing)
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
     observing = record;
@@ -477,7 +539,7 @@ static void adaptive_service(void)
     // handles a stalled driver and callbacks still validate bank ownership.
     int pressure_only = pressure && services == adaptive_services;
     if (commit_latency(&fx_live, &guitar_route, fixed_mode, dsp_limit,
-                       pressure_only ? DMA_PRESSURE : DMA_EDIT)) {
+                       pressure_only ? DMA_PRESSURE : DMA_SERVICES)) {
         if (retry_services != services + 1) retry_shift = 0;
         else if (retry_shift < 5) ++retry_shift;
         retry_services = services + 1;

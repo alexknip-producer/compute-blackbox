@@ -68,6 +68,12 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #endif
 int main(int argc, char **argv)
 {
+    if (argc==3 && !strcmp(argv[1],"--usb-admission")) {
+        unsigned size=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        assert(!fx_install(fx_transfer,size,0,0));
+        usb_admission_test();
+        return 0;
+    }
 #ifdef TEST_REVERSE_TAILS
     if (argc==3 && !strcmp(argv[1],"--reverse-tails")) {
         test_reverse_tails(argv[2]);
@@ -169,6 +175,7 @@ int main(int argc, char **argv)
     assert(!fx_publish(&empty));
     assert(!fx_install(fx_transfer,k,0,0));
     usb_filter_test();
+    usb_admission_test();
     usb_epoch_test();
     usb_dma_trial(8,44100,LOAD_IN|LOAD_OUT,0);
     usb_dma_trial(16,48000,LOAD_IN|LOAD_OUT,0);
