@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-direct-01", title: "Experimental M8 · m8-direct-01 · Direct FX / Chain or Live startup", digest: "06ddf187e49942fe6058cd71e4818ba09b115e02e3c3e2292301ccd305ddba60" },
   { version: "m8-live-01", title: "Experimental M8 · m8-live-01 · Live scenes / HOME navigation", digest: "61f64ca25a8461664f605b8c1c7a7de4f346f662eda34071b010c51bf9bdb07e" },
   { version: "m8-slots-01", title: "Experimental M8 · m8-slots-01 · Add LLFX to selected slot", digest: "1310f71892db01472fed3f6d716f982d824db63ce9bcef91352c3929aa11877b" },
   { version: "m8-panel-03", title: "Experimental M8 · m8-panel-03 · Color DMA indicator", digest: "2e808fcd3936ac5353968c86f2b07711503e1e266009a4d2601dbbd643a79665" },
