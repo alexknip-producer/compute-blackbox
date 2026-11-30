@@ -27,7 +27,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -73,15 +73,20 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     return end>0 && field.subarray(0,end).every(x=>x>=32 && x<=126);
   }
   if (!v.getUint32(12,true) || !v.getUint32(16,true) || !label(40,20)) throw new Error("Invalid LLFX identity");
-  let bit=0, usedLabels=0;
+  let bit=0, usedLabels=0, levels=0;
   for (let i=0; i<b[32]; ++i) {
     const offset=start+stride*i, wide=b[6]>=2;
     const nameWidth=wide && !packed ? 8 : 12, values=offset+nameWidth;
     const [min,max,initial,step]=wide ?
       [v.getUint16(values,true),v.getUint16(values+2,true),v.getUint16(values+4,true),b[values+6]] :
       b.slice(offset+12,offset+16);
-    if (!label(offset,nameWidth) || (wide && b[values+7]>1) || min>initial ||
+    if (!label(offset,nameWidth) || (wide && b[values+7]>3) || min>initial ||
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
+    if (wide && b[values+7]>=2) {
+      const flag=1<<(b[values+7]-2);
+      if ((levels & flag) || min!==0 || max!==67 || step!==1) throw new Error("Invalid LLFX level control");
+      levels|=flag;
+    }
     if (packed) {
       const width=b[offset+21], names=v.getUint16(offset+22,true);
       if (b[offset+20]!==bit || !width || width>16 || bit+width>128 || max>=2**width)
@@ -96,6 +101,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       }
     }
   }
+  if (levels && levels!==3) throw new Error("Incomplete LLFX level pair");
+  if (levels && !levelControls) throw new Error("Dry/Wet controls require firmware m8-wet-01 or later");
   if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
 }
