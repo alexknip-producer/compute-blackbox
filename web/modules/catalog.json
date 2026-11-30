@@ -534,6 +534,51 @@
       "sha256": "fd8eb9e83904ba8da8ca79ea4bb7c6373f281da933fa03af1a6631713e295ce3"
     },
     {
+      "id": 1161956103,
+      "version": 1,
+      "name": "12-STRING",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/12-string.llfx",
+      "sha256": "757cf6539926216ab6d5cdcc0ce507e183185ff7051f45ef274aed30d1b3aaf0"
+    },
+    {
+      "id": 1161956104,
+      "version": 1,
+      "name": "ACOUSTIC",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/acoustic.llfx",
+      "sha256": "a3d087ad189566f371947ba618f2d00e3ccf734e4169dbbd641320c3d9fe6033"
+    },
+    {
+      "id": 1161956106,
+      "version": 1,
+      "name": "BARITONE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/baritone.llfx",
+      "sha256": "b70d29ee550fbfc4cbc175378bcfd9b2c553367cd22e590ba4a355790f675b49"
+    },
+    {
+      "id": 1161956102,
+      "version": 1,
+      "name": "BASS SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/bass-synth.llfx",
+      "sha256": "f9f494c4989ce35758e5ecc69a38c84f6f5034a2628c8cc4110bfa833c9a0234"
+    },
+    {
+      "id": 1161956099,
+      "version": 1,
+      "name": "CHOIR",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/choir.llfx",
+      "sha256": "d7e71e809d613dc6ad52bdef0b48ff7e1827666050052e122b1d9f271d494ebd"
+    },
+    {
       "id": 1129271879,
       "version": 2,
       "name": "CHURCH ORGAN",
@@ -541,6 +586,69 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/church-organ.llfx",
       "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
+    },
+    {
+      "id": 1161956100,
+      "version": 1,
+      "name": "MONO SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/mono-synth.llfx",
+      "sha256": "59a4bd5cb31ea4d2944670fbc3fa73330f4a1d1d03cd2dbcae96418d65e9b79a"
+    },
+    {
+      "id": 1161956096,
+      "version": 1,
+      "name": "ORGAN",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/organ.llfx",
+      "sha256": "43dc537f5812104fd62a1c882a24ad78c663d659fc314c4b9aafd2bad23446ff"
+    },
+    {
+      "id": 1161956107,
+      "version": 1,
+      "name": "PAD",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/pad.llfx",
+      "sha256": "1ad159c4353de4e9c3fb213365d187a1f62350c6f09ad138a6a6cf926b748b3d"
+    },
+    {
+      "id": 1161956101,
+      "version": 1,
+      "name": "PWM SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/pwm-synth.llfx",
+      "sha256": "b353be61cc0f8b9826c5ee94f05292e28337cb3250d7ce6f62336ad22cad28d0"
+    },
+    {
+      "id": 1161956105,
+      "version": 1,
+      "name": "SITAR",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/sitar.llfx",
+      "sha256": "fa2669c9796917b883369bdc1c4dea27c871aad0c9f2b00b0ad913c635457eb3"
+    },
+    {
+      "id": 1161956098,
+      "version": 1,
+      "name": "STRINGS",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/strings.llfx",
+      "sha256": "0928e0de912c516d1e6bb3cc510670d8c5d0de0e0956de760ae75592d9adbab9"
+    },
+    {
+      "id": 1161956108,
+      "version": 1,
+      "name": "TAPE FLUTE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/tape-flute.llfx",
+      "sha256": "3e3f97687b39db9de6cc1302937dd90596148131896b0f2683ad1ddbe6f8f0e2"
     }
   ]
 }

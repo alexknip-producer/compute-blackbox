@@ -1,0 +1,16 @@
+{
+  "id": "0x45420b0c",
+  "version": 1,
+  "name": "TAPE FLUTE",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 10036,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "ATTACK", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "BREATH", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "WOW", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "TONE", "min": 0, "max": 100, "default": 55, "step": 1, "bits": 8},
+    {"name": "DRY", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8}
+  ]
+}

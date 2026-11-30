@@ -1,0 +1,17 @@
+{
+  "id": "0x45420b0b",
+  "version": 1,
+  "name": "PAD",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 12844,
+  "latency_frames": 0,
+  "host_controls": true,
+  "parameters": [
+    {"name": "ATTACK", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
+    {"name": "RELEASE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "TONE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MOTION", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8}
+  ]
+}

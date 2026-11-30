@@ -1,0 +1,16 @@
+{
+  "id": "0x45420b06",
+  "version": 1,
+  "name": "BASS SYNTH",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 284,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "OCT -1", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "OCT -2", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "CUTOFF", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "ENV", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DRY", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}
