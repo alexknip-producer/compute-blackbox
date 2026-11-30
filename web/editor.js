@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-ir-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=library-checks-01";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -63,6 +63,7 @@ export function startEditor(session) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   const status=msg=>{$("library-status").textContent=msg;};
+  let packageControls=[];
   function controls() {
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
@@ -72,7 +73,15 @@ export function startEditor(session) {
     $("live-save").disabled=$("live-copy").disabled=!state || state.active===255;
     $("library-remove").disabled=!ready || !installed.length;
     $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
-    $("library-install").disabled=!ready || !online.length;
+    for (const {row,box,updateButton} of packageControls) {
+      const saved=installed.find(item=>item.id===row.id);
+      box.checked=!!saved;
+      box.indeterminate=!state;
+      box.disabled=!ready;
+      updateButton.hidden=!saved || (!saved.damaged && saved.version>=row.version);
+      updateButton.textContent=saved?.damaged ? "Repair" : "Update";
+      updateButton.disabled=!ready;
+    }
     const count=availableUpdates(online,installed).length;
     $("library-update-all").disabled=!ready || !count;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
@@ -82,7 +91,6 @@ export function startEditor(session) {
     $("ir-remove").disabled=!ready || !selectedDevice?.irRemove || !impulses.length;
     $("ir-installed").disabled=!ready || !impulses.length;
     $("ir-install").disabled=!ready || !selectedDevice?.split;
-    $("library-download").disabled=!online.length;
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
@@ -391,7 +399,7 @@ export function startEditor(session) {
     $("add-module").hidden=local;
     const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · v"+e.version,e.id,e.category]) :
       online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]);
-    options($("add-module"),rows,source==="installed" ? $("library-installed").value : $("library-online").value);
+    options($("add-module"),rows,source==="installed" ? $("library-installed").value : 0);
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
   }
@@ -438,25 +446,48 @@ export function startEditor(session) {
     });
   };
   $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
-  const chosen=()=>online[Number($("library-online").value)];
+  function packageRow(row) {
+    const box=h("input",{type:"checkbox"});
+    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},[row.category,"v"+row.version,row.variant].filter(Boolean).join(" · "))));
+    const updateButton=h("button",{type:"button",hidden:true});
+    box.onchange=()=>{
+      const add=box.checked, saved=installed.find(item=>item.id===row.id), device=selectedDevice;
+      if (!add && !saved) return;
+      status((add ? "Installing " : "Uninstalling ")+row.name+"…");
+      return transact(async link=>{
+        if (add) {
+          if (!(await installedEffects(link)).some(item=>item.id===row.id))
+            await installOnline(link,row,device);
+        } else await removeEffect(link,saved);
+        return row.name+(add ? " installed." : " uninstalled.");
+      });
+    };
+    updateButton.onclick=()=>transact(link=>installOnline(link,row,selectedDevice));
+    const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
+    download.setAttribute("aria-label","Download "+row.name);
+    download.onclick=async()=>{
+      try {saveFile(await downloadModule(row),row.file.split("/").pop());}
+      catch(error) {status(error.message);}
+    };
+    packageControls.push({row,box,updateButton});
+    const element=h("div",{className:"package-row"},label,updateButton,download);
+    element.style.setProperty("--c",categoryColor(row.category));
+    return element;
+  }
   async function refresh() {
     $("library-refresh").disabled=true;
     try {
       const list=await moduleCatalog();
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
-      options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]),0);
+      packageControls=[];
+      $("library-online").replaceChildren(...online.map(packageRow));
       $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
       if ($("add-dialog").open && addSource()==="github") sourceOptions();
-      status("");
     } catch(e) {status(e.message);}
     $("library-refresh").disabled=false;
     controls();
   }
   $("library-refresh").onclick=refresh;
-  $("library-install").onclick=()=>{
-    const row=chosen(), device=selectedDevice;
-    if (row) return transact(link=>installOnline(link,row,device));
-  };
   $("library-update-all").onclick=()=>{
     const catalog=online, device=selectedDevice;
     return transact(link=>updateInstalled(link,catalog,device,status));
@@ -487,12 +518,6 @@ export function startEditor(session) {
     }
     await uploadImpulse(link,new Uint8Array(await file.arrayBuffer()));
   });
-  $("library-download").onclick=async()=>{
-    try {
-      const e=chosen(), bytes=await downloadModule(e);
-      saveFile(bytes,e.file.split("/").pop());
-    } catch(e) {status(e.message);}
-  };
   refresh();
   window.setInterval(poll,1000);
   controls();

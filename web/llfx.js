@@ -22,6 +22,8 @@ async function exchange(link, header, data) {
       const d = unpack7(reply.slice(1, -1));
       if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
+      if (d[13]===7 && [4,11].includes(header[0]))
+        throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
     }

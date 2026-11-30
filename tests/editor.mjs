@@ -108,7 +108,7 @@ const [pitch,harmony,octave]=rows.filter(row=>row.category==="Pitch");
 const local={id:1,version:99};
 const directory=[{...pitch,version:pitch.version-1},{...harmony,version:harmony.version-1},
   {...octave,version:octave.version+1},local];
-let commitError=true, buffer, response;
+let commitError=8, buffer, response;
 const written=[];
 const store={
   send(frame) {
@@ -127,7 +127,7 @@ const store={
       const item=checkModule(buffer);
       const target=directory.find(row=>row.id===item.id);
       assert(target && target.version<item.version);
-      if (commitError && item.id===harmony.id) code=8;
+      if (commitError && item.id===harmony.id) code=commitError;
       else { target.version=item.version; written.push(item.id); }
     }
     const body=[...d.slice(6,13),code,...data];
@@ -140,7 +140,10 @@ const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>
   {wet:true,split:true,extended:true,hostControls:true},()=>{});
 await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
 assert.deepEqual(written,[pitch.id]);
-commitError=false;
+commitError=7;
+await assert.rejects(batch(),/Pedal storage is full.*Remove an unused module or impulse/);
+assert.deepEqual(written,[pitch.id]);
+commitError=0;
 assert.match(await batch(),/Updated 1 of 1/);
 assert.match(await batch(),/up to date/);
 assert.deepEqual(written,[pitch.id,harmony.id]);
