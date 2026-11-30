@@ -137,7 +137,7 @@ static void llp_panel_draw(void)
 
 enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_ACTIONS };
 enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_ROUTING };
-enum { CH_ADD_ITEM=FX_SLOTS, CH_ROUTE_ITEM };
+enum { CH_ROUTE_ITEM=FX_SLOTS };
 static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Remove from chain"};
 static unsigned chain_level, chain_cursor, chain_field, chain_choice;
 static const char *chain_message;
@@ -156,7 +156,7 @@ static void chain_panel_open(void)
 {
     page=CHAIN_VIEW;
     chain_level=CH_BLOCKS;
-    chain_cursor=chain_present(fx_selected) ? fx_selected : CH_ADD_ITEM;
+    chain_cursor=fx_live.parallel && fx_selected>=2 ? 0 : fx_selected;
     chain_message=0;
 }
 
@@ -165,9 +165,9 @@ static void chain_panel_turn(int step)
     chain_message=0;
     switch (chain_level) {
     case CH_BLOCKS:
-        do chain_cursor=wrapped(chain_cursor,step,FX_SLOTS+2);
-        while (chain_cursor<FX_SLOTS && !chain_present(chain_cursor));
-        if (chain_cursor<FX_SLOTS) fx_selected=chain_cursor;
+        do chain_cursor=wrapped(chain_cursor,step,FX_SLOTS+1);
+        while (fx_live.parallel && chain_cursor>=2 && chain_cursor!=CH_ROUTE_ITEM);
+        if (chain_cursor<FX_SLOTS && fx_live.slot[chain_cursor]) fx_selected=chain_cursor;
         break;
     case CH_ACTION:
         do chain_field=wrapped(chain_field,step,CH_ACTIONS);
@@ -190,7 +190,7 @@ static void chain_panel_push(void)
     chain_message=0;
     switch (chain_level) {
     case CH_BLOCKS:
-        if (chain_cursor==CH_ADD_ITEM) {
+        if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) {
             chain_choice=0;
             while (chain_choice<STORE_SLOTS && !library_choice(chain_choice)) ++chain_choice;
             if (chain_choice==STORE_SLOTS) chain_message="Library empty";
@@ -216,7 +216,7 @@ static void chain_panel_push(void)
         if (chain_field==CH_BYPASS && fx_live.slot[chain_cursor]) rc=fx_toggle(chain_cursor);
         if (chain_field==CH_REMOVE) rc=chain_remove(chain_cursor);
         break;
-    case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice); break;
+    case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice,chain_cursor); break;
     case CH_DEST:
         rc=chain_swap(chain_cursor,chain_choice);
         if (!rc) fx_selected=chain_cursor=chain_choice;
@@ -225,14 +225,13 @@ static void chain_panel_push(void)
     }
     if (page==CHAIN_VIEW) {
         chain_level=CH_BLOCKS;
-        if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) chain_cursor=CH_ADD_ITEM;
         chain_message=!rc ? "OK" : rc==FX_FULL ? "Chain full" : "Unavailable";
     }
 }
 
 static const char *chain_action_label(void)
 {
-    if (chain_level==CH_LIBRARY || chain_cursor==CH_ADD_ITEM) return "Add from library";
+    if (chain_level==CH_LIBRARY) return "Add from library";
     if (chain_level==CH_ROUTING || chain_cursor==CH_ROUTE_ITEM) return "Routing";
     if (chain_level==CH_DEST) return "Move to slot";
     return chain_level==CH_ACTION ? chain_actions[chain_field] : "Select block";

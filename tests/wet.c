@@ -57,7 +57,7 @@ int main(int argc, char **argv)
     return test_cab_host(argv);
 #endif
 #ifdef TEST_AMP_CHAIN
-    if (argc == 5) {
+    if (argc == 5 || argc == 6) {
         unsigned k=read_file(argv[1],fx_transfer,sizeof fx_transfer);
         mistress_size=read_file(argv[2],mistress_file,sizeof mistress_file);
         delay_size=read_file(argv[3],delay_file,sizeof delay_file);
@@ -79,10 +79,14 @@ int main(int argc, char **argv)
         assert(!fx_install(delay_file,delay_size,3,0) && wet.active);
         assert(requested_services() & LOAD_GATE);
         mode_is(8);
-        for (unsigned i=0;i<128;++i) {run_periods(1); run_job();}
 #if COMPUTE_M7
-        test_home_with_effects();
+        if (argc==6) {
+            assert(!strcmp(argv[5],"home"));
+            test_home_with_effects();
+            return 0;
+        }
 #endif
+        for (unsigned i=0;i<128;++i) {run_periods(1); run_job();}
         unsigned opened=opens;
         short_rx=1; run_periods(1); short_rx=0;
         run_periods(40);

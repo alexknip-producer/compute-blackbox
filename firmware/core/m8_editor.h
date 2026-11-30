@@ -24,9 +24,9 @@ static uint32_t editor_revision(void)
 static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
 {
     if (op==ED_NAME) return rename_preset(v,n);
-    if (op==ED_ADD && n==8) {
+    if (op==ED_ADD && n==9) {
         for (unsigned i=0; i<STORE_SLOTS; ++i)
-            if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i);
+            if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i,v[8]);
         return FX_ORDER;
     }
     if (!n) return FX_FORMAT;

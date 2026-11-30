@@ -143,6 +143,27 @@ static int test_presets(unsigned k)
     assert(!store_mount());
     assert(!store_change(fx_u32(kentaur+12),kentaur,k,0));
     assert(!store_change(fx_u32(delay_file+12),delay_file,delay_size,0));
+    // Start with a genuinely empty graph; PARA targets the sixteenth position.
+    fx_selected=0;
+    chain_panel_open();
+    for (unsigned i=1;i<FX_SLOTS;++i) chain_panel_turn(1);
+    assert(chain_cursor==15);
+    chain_panel_push(); assert(chain_level==CH_LIBRARY);
+    unsigned choice=chain_choice;
+    chain_panel_push(); assert(fx_live.slot[15] && !fx_live.slot[0]);
+    assert(chain_add(choice,15)==FX_ORDER);
+    uint8_t add[9];
+    memcpy(add,&library.entries[choice].id,4);
+    memcpy(add+4,&library.entries[choice].generation,4);
+    add[8]=5;
+    llp_missing=1u<<5;
+    assert(editor_action(ED_ADD,add,sizeof add)==FX_ORDER);
+    llp_missing=0;
+    assert(!editor_action(ED_ADD,add,sizeof add) && fx_live.slot[5] && fx_live.slot[15]);
+    assert(!chain_remove(15) && !chain_remove(5));
+    assert(!chain_route(1) && chain_add(choice,2)==FX_BOUNDS && !chain_route(0));
+    fx_selected=0;
+    panel_home();
     assert(!fx_install(kentaur,k,0,0));
     assert(!fx_install(kentaur,k,1,0));
     assert(!fx_install(delay_file,delay_size,2,0));

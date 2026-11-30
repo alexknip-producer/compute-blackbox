@@ -67,18 +67,12 @@ static unsigned chain_swap(unsigned a, unsigned b)
     return FX_OK;
 }
 
-static unsigned chain_add(unsigned entry)
+static unsigned chain_add(unsigned entry,unsigned slot)
 {
     if (!store_ready || entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_ORDER;
     unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
-    unsigned slot=0;
-    for (unsigned i=0; i<end; ++i)
-        if (fx_live.slot[i] || (llp_missing & (1u<<i))) slot=i+1;
-    if (slot==end) {
-        slot=0;
-        while (slot<end && (fx_live.slot[slot] || (llp_missing & (1u<<slot)))) ++slot;
-    }
-    if (slot==end) return FX_FULL;
+    if (slot>=end) return FX_BOUNDS;
+    if (fx_live.slot[slot] || (llp_missing & (1u<<slot)) || store_damaged[entry]) return FX_ORDER;
     fx_upload.id=0;
     return store_activate(library.entries[entry].id,library.entries[entry].generation,slot,fx_live.parallel);
 }

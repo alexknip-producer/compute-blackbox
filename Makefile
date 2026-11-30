@@ -144,13 +144,14 @@ wet-test: wet-delay kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: wet-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-panel-03
+	python3 tests/package.py build/m8-slots-01
 
 m8-test: m7-test
 	node tests/editor.mjs
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
+	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx build/modules/pedal-effects/ritmik-amp.llfx home
 
 # Standalone 48 kHz pedal effects. Each manifest has a matching C entry.
 PEDAL_FX := modules/pedal-effects

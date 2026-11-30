@@ -68,3 +68,7 @@
   .presets {border:0;border-bottom:1px solid var(--line)}
   #live-presets {max-height:8rem}
 }
+
+#add-dialog { max-width:min(32rem,90vw); background:var(--panel); color:var(--ink); border:1px solid var(--line); }
+#add-dialog label {display:block; margin-block:.5rem}
+#add-dialog select,#add-dialog input {max-width:100%; font:inherit}

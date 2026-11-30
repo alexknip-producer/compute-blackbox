@@ -8,7 +8,7 @@
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=m8-ui-03">
+<link rel="stylesheet" href="editor.css?v=m8-slots-01">
 </head>
 <body><main class="wrap">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
@@ -59,6 +59,14 @@
       </section>
     </fieldset>
   </section>
+  <dialog id="add-dialog" aria-labelledby="add-heading">
+    <h2 id="add-heading">Add FX</h2>
+    <label>Position <select id="add-position"></select></label>
+    <label>Source <select id="add-source"><option value="installed">Installed</option><option value="github">GitHub</option><option value="local">Local</option></select></label>
+    <select id="add-module" aria-label="Module"></select>
+    <input type="file" id="add-file" accept=".llfx" aria-label="Local LLFX file" hidden>
+    <div class="row"><button id="add-apply">Add</button><button id="add-cancel">Cancel</button></div>
+  </dialog>
   <section class="card" id="module-library" hidden>
     <h2>LLFX library</h2>
     <a href="https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k/web/modules/pedal-effects-v1">Browse files on GitHub</a>
@@ -112,4 +120,4 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="editor-page.js?v=m8-llfx-04"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m8-slots-01"></script></body></html>

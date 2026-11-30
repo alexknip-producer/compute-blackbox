@@ -53,6 +53,8 @@ static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const Ui
     unsigned room=w-2*pad, tw=ft_width(f,c->text);
     if (tw>room) tw=room;
     unsigned ty=y+(h-f->h)/2-(c->bar && h>=f->h+6u ? 3:0);
+    int stacked=tile && w==60 && !memcmp(c->text,"+ ADD FX",9);
+    if (stacked || (old->shape!=FLAT && !memcmp(old->text,"+ ADD FX",9))) fresh=1;
     if (fresh && tile) {
         lcd_rect(x,y,w,2,BLK); lcd_rect(x,y+h-2,w,2,BLK);
         lcd_rect(x,y+2,1,h-4,BLK); lcd_rect(x+w-1,y+2,1,h-4,BLK);
@@ -81,6 +83,12 @@ static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const Ui
         else if (ow>tw) lcd_rect(x+pad+tw,ty,ow-tw,f->h,c->bg);
         if (old->bar && !c->bar) lcd_rect(x+pad,y+h-5,room,3,c->bg);
     }
+    if (stacked) {
+        unsigned top=y+(h-2*f->h)/2;
+        ft_box(x+pad,top,room,"+ ADD",f,c->fg,c->bg,1);
+        ft_box(x+pad,top+f->h,room,"FX",f,c->fg,c->bg,1);
+        return;
+    }
     if (tw) ft_box(x+pad+(tile?(room-tw)/2:0),ty,tw,c->text,f,c->fg,c->bg,0);
     if (c->bar) {
         lcd_rect(x+pad,y+h-5,room,3,UI_TRACK);
@@ -107,19 +115,30 @@ static uint16_t category_color(const char *cat)
     return hash ? palette[hash%(sizeof palette/sizeof *palette)].rgb : YEL;
 }
 
-static void chain_tiles(unsigned select,int move)
+static void chain_tiles(unsigned select,int show_empty)
 {
     unsigned slots[FX_SLOTS],n=0,at=0;
-    for (unsigned i=0;i<FX_SLOTS;++i) if (chain_present(i) || (move && i==select)) {
-        if (i==select) at=n;
-        slots[n++]=i;
+    for (unsigned i=0;i<FX_SLOTS;) {
+        unsigned first=i++;
+        if (!chain_present(first)) {
+            if (!show_empty) continue;
+            while (i<FX_SLOTS && !chain_present(i)) ++i;
+            // One tile per free run. PARA still visits every position inside it.
+            if (select>=first && select<i) first=select;
+        }
+        if (first==select) at=n;
+        slots[n++]=first;
     }
     if (fx_live.parallel) {slots[0]=0;slots[1]=1;n=2;}
     unsigned cols=fx_live.parallel ? 1 : 4;
     for (unsigned k=0;k<cols*2;++k) {
-        unsigned i=(at/8)*8+k, row=2+k/cols, col=k%cols, w=240/cols;
+        unsigned i=at-at%(cols*2)+k, row=2+k/cols, col=k%cols, w=240/cols;
         if (i>=n) {cell(row,col,w,"",SMALL,WHT,BLK,FLAT);continue;}
         unsigned slot=slots[i];
+        if (show_empty && !chain_present(slot)) {
+            cell(row,col,w,"+ ADD FX",SMALL,YEL,UI_CARD,slot==select?SELECTED:TILE);
+            continue;
+        }
         char cat[21]={0},label[36];
         if (fx_live.slot[slot]) panel_category(fx_live.slot[slot],cat);
         char *s=number(label,slot+1); *s++=' ';
@@ -172,11 +191,11 @@ static void chain_view(void)
     char desc[32]="Signal order";
     if (slot<FX_SLOTS) {memcpy(desc,"Slot ",5); number(desc+5,slot+1);}
     line(1,desc,MEDIUM,UI_DIM,BLK);
-    chain_tiles(slot,chain_level==CH_DEST);
+    chain_tiles(slot,1);
     const char *label=chain_action_label();
     if (chain_level==CH_LIBRARY && library_choice(chain_choice)) label=(const char *)library.entries[chain_choice].name;
     else if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
-    else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=slot_title(slot);
+    else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(slot)?slot_title(slot):"+ ADD FX";
     line(4,label,NAME,BLK,YEL);
     line(5,chain_message ? chain_message : "PARA select     HOME back",SMALL,UI_DIM,BLK);
 }

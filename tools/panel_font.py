@@ -12,7 +12,7 @@ with out.open("w") as f:
     print("typedef struct { uint8_t h; const char *chars; uint8_t n; const uint8_t *adv; "
           "const uint32_t *off; const uint8_t *bits; } op_font;", file=f)
     for name, size, height, chars in [
-        ("SM", 11, 15, range(32,127)), ("MD", 15, 23, range(32,127)),
+        ("SM", 12, 15, range(32,127)), ("MD", 15, 23, range(32,127)),
         ("NM", 23, 32, range(32,127)), ("XL", 52, 45, range(48,58))
     ]:
         font = ImageFont.truetype(str(face), size)
