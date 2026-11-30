@@ -1,0 +1,190 @@
+"""Render NEBELMASCHINE and count the instructions in the shipped PI32 entry."""
+import ctypes as ct
+import json
+import math
+import os
+from pathlib import Path
+import random
+import subprocess
+import tempfile
+import zlib
+
+from latency_modules import call
+from pi32_model import translate
+
+src = Path("modules/pedal-effects/nebelmaschine")
+spec = json.loads((src / "module.json").read_text())
+State = ct.c_uint8 * spec["state_bytes"]
+Params = ct.c_uint8 * 21
+package = Path("build/modules/pedal-effects/nebelmaschine.llfx")
+parameters = spec["parameters"]
+
+
+def knobs(**edits):
+    bits = offset = 0
+    for field in parameters:
+        v = edits.pop(field["name"], field["default"])
+        assert field["min"] <= v <= field["max"]
+        bits |= v << offset
+        offset += field["max"].bit_length()
+    assert not edits and offset == 128
+    p = Params(*bits.to_bytes(16, "little"))
+    p[17] = 120
+    return p
+
+
+def compare(model, host):
+    counter = ct.c_uint.in_dll(model, "instruction_count")
+    for block in (8, 16):
+        target, ref = State(), State()
+        rng = random.Random(186)
+        p = knobs()
+        peaks = dict(cold=0, steady=0, edit=0)
+        max_voices = 0
+        for t in range(26000):
+            edit = False
+            if t in (1, 17500) or (t > 6000 and t % 61 == 0):
+                p = knobs(**{f["name"]: rng.randint(f["min"],f["max"]) for f in parameters} |
+                          {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 100, "SHAPE": t % 101,
+                           "FREEZE": 0, "FREEZE FOOT": 1, "FOOT MODE": t % 2})
+                p[17] = 30+t%221
+                p[20] = t%256
+                edit = True
+            if t%799 == 2:
+                p[18] ^= 2
+                p[20] = (p[20]+1)%256
+                edit = True
+            pcm = [rng.randrange(-8388608,8388608) for _ in range(2*block)]
+            counter.value = 0
+            y = call(model.process,target,p,pcm)
+            reference = call(host.llfx_process,ref,p,pcm)
+            assert max(abs(a-b) for a,b in zip(y,reference)) <= 1, (t,block,y,reference)
+            assert min(y) >= -8388608 and max(y) <= 8388607
+            kind = "cold" if t == 0 else "edit" if edit else "steady"
+            peaks[kind] = max(peaks[kind],counter.value)
+            max_voices = max(max_voices,host.voice_count(ref))
+        assert max(peaks.values()) <= {8:6100,16:11500}[block], peaks
+        assert max_voices == 8
+        print(f"CPU0 PI32 instruction peaks per DMA{block} callback: {peaks}", flush=True)
+
+
+def music(host):
+    run = host.llfx_process
+    # At unity output, dry stereo is bit-exact even at both PCM rails.
+    p, state = knobs(MIX=0), State()
+    pcm = [-8388608,8388607,17,-31]*8
+    assert call(run,state,p,pcm) == pcm
+
+    def render(p, seconds, state, frequency=220, block=16):
+        count = round(seconds*48000/block)*block
+        out = []
+        for t in range(0,count,block):
+            signal = [round(400000*math.sin((t+k)*frequency*2*math.pi/48000))
+                      for k in range(block)]
+            out.extend(call(run,state,p,[y for x in signal for y in (x,x)]))
+        return out
+
+    for semitones in (-24,-12,0,7,12,24):
+        p = knobs(PITCH=24+semitones, MIX=100, SPREAD=0, WIDTH=0, REVERSE=0,
+                  FEEDBACK=0, **{"MOTION DEP":0, "GRAIN SIZE":100, "SPRAY":0, "SYNC":10})
+        audio = render(p,1.5,State())[48000::2]
+        target = 220*2**(semitones/12)
+        # The median crossing period excludes the longer gaps between grains.
+        crossings = [i for i in range(1,len(audio)) if audio[i-1] <= 0 < audio[i]]
+        periods = sorted(b-a for a,b in zip(crossings,crossings[1:]))
+        actual = 48000/periods[len(periods)//2]
+        assert abs(actual/target-1) < .025, (semitones,actual)
+
+    p = knobs(MIX=100, WIDTH=31, FEEDBACK=0, SYNC=9)
+    for block in (8,16):
+        s = State()
+        audio = render(p,1.5,s,block=block)
+        if block == 8:
+            reference = audio
+        else:
+            assert audio == reference, "DMA slice changes the sound"
+        assert max(abs(a-b) for a,b in zip(audio[::2],audio[1::2])) > 20000
+    # The frozen texture survives longer than the entire history with zero input.
+    for foot in (1,2):
+        for mode in (0,1):
+            p = knobs(MIX=100, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"FREEZE FOOT":foot})
+            state = State()
+            render(p,1.5,state)
+            which = 2-foot
+            p[19+which] = 1
+            p[18] = 1<<which
+            start = host.write_head(state)
+            if mode:
+                call(run,state,p,[0]*32)
+                p[18] = 0
+            frozen = render(p,1.8,state,frequency=0)
+            assert start == host.write_head(state) and max(map(abs,frozen[-4800:])) > 10000
+            if mode:
+                p[19+which] += 1
+            p[18] = 0
+            tail = render(p,2.6,state,frequency=0)
+            assert host.write_head(state) != start and max(map(abs,tail[-4800:])) <= 1
+    # Source velocities at successive launches verify pitch choices even when
+    # overlapping notes would be inseparable in a zero-crossing measurement.
+    for scale,degrees in enumerate(([0],[0,7],[0,2,4,5,7,9,11],[0,2,3,5,7,8,10],[0,3,5,7,10]),1):
+        p = knobs(SCALE=scale, SPREAD=100, REVERSE=100, DENSITY=100,
+                  **{"MOTION DEP":0, "GRAIN SIZE":10})
+        s, heard = State(), set()
+        for _ in range(3000):
+            call(run,s,p,[0]*32)
+            rate = host.voice_rate(s,0)
+            if rate:
+                assert rate < 0
+                semi = 12*math.log2(-rate)
+                assert abs(semi-round(semi)) < .001 and abs(round(semi)) <= 24
+                heard.add(round(semi)%12)
+        assert heard == set(degrees), (scale,heard)
+
+    for glide in (-12,12):
+        p = knobs(GLIDE=glide+12, SPREAD=0, SYNC=1, **{"MOTION DEP":0, "GRAIN SIZE":100})
+        s = State()
+        for _ in range(299):
+            call(run,s,p,[0]*32)
+        # One 2400-sample grain, eight ticks short of its requested endpoint.
+        assert abs(12*math.log2(host.voice_rate(s,0))-glide) < .09
+
+    # A warmed instance must also settle to bit-exact unity dry.
+    p = knobs(MIX=0)
+    for _ in range(65):
+        result = call(run,s,p,pcm)
+    assert result == pcm
+    for div in range(1,16):
+        for bpm in (30,73,250):
+            p = knobs(SYNC=div)
+            p[17] = bpm
+            s = State()
+            call(run,s,p,[0]*16)
+            group,kind = divmod(div-1,3)
+            frequency = bpm/120*(2**group)*(1,1.5,2/3)[kind]
+            assert abs(host.grain_hz(s)-frequency) < .00001
+    print("PASS stereo dry, pitched audio, stereo cloud, freeze/release, all 15 tempo divisions")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        (work/"probe.c").write_text('#include "gx_engine.h"\n'
+            'unsigned voice_count(Nebel *e) {return e->voices;}\n'
+            'unsigned write_head(Nebel *e) {return e->write;}\n'
+            'float grain_hz(Nebel *e) {return e->density*GX_RATE;}\n'
+            'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')
+        subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
+                        "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000",
+                        src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)
+        host = ct.CDLL(str(work/"host.so"))
+        host.grain_hz.restype = ct.c_float
+        host.voice_rate.restype = ct.c_float
+        b = package.read_bytes()
+        assert b[6] == 4 and b[32:36] == bytes((23,2,1,0))
+        assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
+        assert b[40:50] == b"NEBEL\0SFX\0"
+        text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
+        model = translate(b[text:-4],int.from_bytes(b[30:32],"little"),work,
+                          ct.sizeof(State),21,16,count_instructions=True)
+        compare(model,host)
+        music(host)

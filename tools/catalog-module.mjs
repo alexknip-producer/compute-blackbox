@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// node tools/catalog-module.mjs web/modules/release/My.llfx Modulation
+// node tools/catalog-module.mjs web/modules/release/My.llfx category [variant [catalog-name]]
 import {readFile,writeFile,rename} from "node:fs/promises";
 import {relative,resolve,sep} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
 import {checkModule,panelButton} from "../web/module-library.js";
-const [path,category,variant]=process.argv.slice(2);
+const [path,category,variant,catalogName]=process.argv.slice(2);
 if (!path || !category) throw new Error("Supply an LLFX file under web/modules and a category.");
 const root=fileURLToPath(new URL("../web/modules/",import.meta.url));
 const file=relative(root,resolve(path)).split(sep).join("/");
@@ -16,7 +16,7 @@ const [name,tag]=bytes.toString("ascii",40,60).split("\0");
 const sha256=createHash("sha256").update(bytes).digest("hex");
 const dest=resolve(root,"catalog.json");
 const catalog=JSON.parse(await readFile(dest,"utf8"));
-const row={id,version,name,category,panelButton:panelButton(tag),file,sha256};
+const row={id,version,name:catalogName || name,category,panelButton:panelButton(tag),file,sha256};
 if (variant) row.variant=variant;
 if (catalog.modules.some(m=>m.id===id && m.version>version))
   throw new Error("A newer version of this module is already published.");

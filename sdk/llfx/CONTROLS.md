@@ -1,6 +1,6 @@
 # LLFX 1.4 controls
 
-Set `abi_minor` to 4 in the module manifest. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The total must fit 128 bits, allowing up to 128 switches or eight full-width u16 controls.
+Set `abi_minor` to 4 in the module manifest. An optional `lcd_name` supplies the short display name in the package header. The manifest’s `name` identifies the effect in the catalog. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The total must fit 128 bits, allowing up to 128 switches or eight full-width u16 controls.
 
 ```json
 [

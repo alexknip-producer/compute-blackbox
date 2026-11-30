@@ -137,7 +137,7 @@ def build(module, source, output, defines, version):
     if (total > 65534 or len(spec["parameters"]) > (128 if minor == 4 else 8) or not ident or not version or
             not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
-    display = label(spec["name"], 20)
+    display = label(spec.get("lcd_name", spec["name"]), 20)
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)

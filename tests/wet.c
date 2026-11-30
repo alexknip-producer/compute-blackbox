@@ -59,8 +59,15 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef TEST_SCHWARZLOCH
 #include "schwarzloch_host.h"
 #endif
+#ifdef TEST_NEBEL
+#include "nebelmaschine_host.h"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef TEST_NEBEL
+    assert(argc == 6);
+    return test_nebelmaschine_host(argv);
+#endif
 #ifdef TEST_SCHWARZLOCH
     assert(argc == 6);
     return test_schwarzloch_host(argv);

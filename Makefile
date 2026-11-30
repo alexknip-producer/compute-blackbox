@@ -167,15 +167,33 @@ PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(PEDAL_FX)/*.json))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
+pedal-effects-test: pedal-effects nebelmaschine-test schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) schwarzloch ritmik-amp glitschmaschine cab equalizers
+pedal-effects: $(PEDAL_LLFX) nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h
+
+NEBEL_SRC := $(PEDAL_FX)/nebelmaschine
+.PHONY: nebelmaschine nebelmaschine-test
+nebelmaschine: build/modules/pedal-effects/nebelmaschine.llfx
+
+build/modules/pedal-effects/nebelmaschine.llfx: $(NEBEL_SRC)/module.json $(NEBEL_SRC)/gx_engine.c $(NEBEL_SRC)/gx_engine.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+nebelmaschine-test: nebelmaschine
+	python3 tests/nebelmaschine.py
+
+.PHONY: nebelmaschine-host-test
+nebelmaschine-host-test: m8-test nebelmaschine schwarzloch cab-ir build/modules/pedal-effects/poly-pitch.llfx
+	$(CC) $(M6_MODEL) -Dllfx_process=pitch_process -DLLFX_SAMPLE_RATE=48000 -c $(PEDAL_FX)/poly-pitch.c -o build/host/pitch.o
+	$(CC) $(M6_MODEL) -Dllfx_process=cab_open_process -DLLFX_SAMPLE_RATE=48000 -c $(CAB_OPEN_SRC)/cab.c -o build/host/cab-open.o
+	$(CC) $(M6_MODEL) -Dllfx_process=schwarzloch_process -DLLFX_SAMPLE_RATE=48000 -DLLFX_WET_FRAMES=32 -c $(SCHWARZLOCH_SRC)/schwarzloch.c -o build/host/schwarzloch.o
+	$(CC) $(M6_MODEL) -DTEST_NEBEL -DTEST_PITCH_CHAIN -DTEST_SCHWARZLOCH -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(NEBEL_SRC)/gx_engine.c $(PEDAL_FX)/cab-ir/head.c $(PEDAL_FX)/cab-ir/tail.c build/host/pitch.o build/host/cab-open.o build/host/schwarzloch.o build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/nebelmaschine-host
+	build/host/nebelmaschine-host build/modules/pedal-effects/nebelmaschine.llfx build/modules/pedal-effects/poly-pitch.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir build/modules/pedal-effects/schwarzloch.llfx
 
 SCHWARZLOCH_SRC := $(PEDAL_FX)/schwarzloch
 .PHONY: schwarzloch schwarzloch-test

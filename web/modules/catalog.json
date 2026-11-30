@@ -616,6 +616,16 @@
       "sha256": "afcce65e00ac6e861419987381bc024b2de9b3c3899cfd0b6daae8c0bc74c291"
     },
     {
+      "id": 1313161804,
+      "version": 1,
+      "name": "NEBELMASCHINE",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/nebelmaschine.llfx",
+      "sha256": "88f52915aab195b9236d8bf30ea2e226ae5cd82aa4893f0d31f87bad797a7eb6",
+      "variant": "Granular"
+    },
+    {
       "id": 1161954050,
       "version": 1,
       "name": "RING MOD",
