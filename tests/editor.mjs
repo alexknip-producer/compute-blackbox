@@ -154,6 +154,7 @@ const store={
       const view=new DataView(data.buffer);
       directory.slice(offset,offset+4).forEach((row,i)=>{
         view.setUint32(33*i,row.id,true); view.setUint32(33*i+4,row.version,true);
+        data[33*i+12]=Number(!!row.damaged);
       });
     } else if (op===1) buffer=new Uint8Array(offset);
     else if (op===2) buffer.set(d.slice(13,-1),offset);
@@ -161,9 +162,9 @@ const store={
       assert.equal(op,4);
       const item=checkModule(buffer);
       const target=directory.find(row=>row.id===item.id);
-      assert(target && target.version<item.version);
+      assert(target && (target.version<item.version || (target.damaged && target.version===item.version)));
       if (commitError && item.id===harmony.id) code=commitError;
-      else { target.version=item.version; written.push(item.id); }
+      else { target.version=item.version; target.damaged=false; written.push(item.id); }
     }
     const body=[...d.slice(6,13),code,...data];
     response=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((s,v)=>s+v,0)&255]),0xf7];
@@ -182,4 +183,10 @@ commitError=0;
 assert.match(await batch(),/Updated 1 of 1/);
 assert.match(await batch(),/up to date/);
 assert.deepEqual(written,[pitch.id,harmony.id]);
+directory[0].damaged=true;
+directory[2].damaged=true; // even a damaged newer version must not be downgraded
+assert.match(await batch(),/Updated 1 of 1/);
+assert.deepEqual(written,[pitch.id,harmony.id,pitch.id]);
+directory.length=0;
+assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");
