@@ -130,12 +130,22 @@ def oracle(stereo, nonzero, volume=100, lowcut=0):
 
 
 def suite(dll):
-    for file in sorted(folder.glob("*.llir")):
+    # Preserve authored quiet and unity IRs, including inverted and silent ones.
+    for taps in ([0.], [1.], [-1.], [0.25, -0.125]):
+        assert ir.cabinet_taps(taps) == taps
+    names = ["Atlanta","212modern","1960A","1960V","Recto","SVT"]
+    for slot_expected, name in enumerate(names):
+        file = folder/(name+".llir")
         asset = checked(file.read_bytes())
         magic, version, slot, size, rate, n = struct.unpack_from("<4sHHIII",asset)
-        assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot<6
+        assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot==slot_expected
         taps = ir.samples(ROOT/"modules/pedal-effects/cab/irs"/(file.stem+".wav"))
-        assert n==len(taps) and asset==ir.encode(taps,slot,file.stem)
+        assert n==len(taps) and asset==ir.encode(ir.cabinet_taps(taps),slot,file.stem)
+        # Independent oracle from the unmodified WAV. A single scale must fit
+        # every tap in both modes, including the first worker partition.
+        peak_gain = sum(map(abs,taps))
+        scale = 0.99/peak_gain if peak_gain > 1 else 1.
+        taps = [h*scale for h in taps]
         stereo = [0]*(2*((n+255)//16*16))
         stereo[0],stereo[15] = 1048576,-524288
         errors = []
@@ -147,7 +157,22 @@ def suite(dll):
             peak = max(abs(a-b) for a,b in zip(expected,out))
             assert peak<100, (file, long, peak)
             errors.append(peak)
-        print(f"{file.stem}: {n} taps, peak short/full PCM error {errors}")
+            # Reversing the signs of the taps creates the largest attainable
+            # FIR sample for bounded PCM. It stresses gain more than an impulse.
+            used = taps if long else taps[:512]
+            frames = ((len(used)+511)//16)*16
+            peak_in = 8388607
+            signed = [0]*(2*frames)
+            for k,h in enumerate(reversed(used)):
+                signed[2*k] = peak_in if h>0 else -peak_in if h<0 else 0
+                signed[2*k+1] = -signed[2*k]
+            stress,_ = run(dll,asset,signed,long)
+            expected_peak = peak_in*sum(map(abs,used))
+            hit = 2*(len(used)-1)
+            assert abs(stress[hit]-expected_peak) < 0.002*peak_in, (name,long,stress[hit])
+            assert abs(stress[hit+1]+expected_peak) < 0.002*peak_in
+            assert max(map(abs,stress)) < peak_in, (name,long,"clipped")
+        print(f"{file.stem}: {n} taps, peak short/full PCM error {errors}; full-scale crest passed")
     rng = random.Random(789)
     stereo = [rng.randrange(-240000,240000) for _ in range(2*11008)]
     taps = [0.]*8192
