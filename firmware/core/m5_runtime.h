@@ -2,7 +2,11 @@
 // CPU0 foreground owns all descriptors. The IRQ sees only the published route.
 #include "llfx.h"
 
-enum { FX_SLOTS = 2, FX_BANKS = FX_SLOTS + 1, FX_CAPACITY = 4096,
+#ifndef COMPUTE_M6
+#define COMPUTE_M6 0
+#endif
+
+enum { FX_SLOTS = 2, FX_BANKS = FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
        FX_PARAMS = 8, FX_STATE = 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
@@ -17,7 +21,16 @@ typedef struct {
 } FxSetup;
 static FxSetup fx_live;
 static FxInstance fx_instances[FX_BANKS];
+static uint8_t fx_transfer[FX_CAPACITY];
+#if COMPUTE_M6
+extern uint8_t _llfx_banks[];
+#ifndef FX_POOL_BYTES
+extern char _llfx_end[];
+#define FX_POOL_BYTES ((uintptr_t)_llfx_end - (uintptr_t)_llfx_banks)
+#endif
+#else
 extern uint8_t _llfx_banks[FX_BANKS][FX_CAPACITY];
+#endif
 static unsigned fx_route_bank;
 typedef union {
     EffectInstance alignment;
@@ -117,6 +130,30 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
     const uint8_t *image = 0;
     uint8_t *free_bank = 0;
     FxInstance *fresh = 0;
+#if COMPUTE_M6
+    for (unsigned i = 0; i < FX_BANKS; ++i)
+        if (fx_live.slot[0] != &fx_instances[i] && fx_live.slot[1] != &fx_instances[i])
+            fresh = &fx_instances[i];
+    for (unsigned s = 0; s < FX_SLOTS; ++s) {
+        const FxInstance *live = fx_live.slot[s];
+        if (live && fx_u32(live->image+8) == len && !memcmp(live->image, file, len))
+            image = live->image;
+    }
+    // First fit in executable SRAM. Both old images remain live through admission.
+    for (unsigned offset = 0; !image && offset + len <= FX_POOL_BYTES;) {
+        unsigned advance = offset;
+        for (unsigned s = 0; s < FX_SLOTS; ++s) {
+            const FxInstance *live = fx_live.slot[s];
+            if (!live) continue;
+            unsigned start = live->image - _llfx_banks;
+            unsigned end = start + fx_u32(live->image+8);
+            if (offset < end && start < offset + len && end > advance) advance = end;
+        }
+        if (advance == offset) { free_bank = _llfx_banks + offset; break; }
+        offset = (advance + 15u) & ~15u;
+    }
+    if (!image && !free_bank) return FX_BOUNDS;
+#else
     for (unsigned i = 0; i < FX_BANKS; ++i) {
         uint8_t *bank = _llfx_banks[i];
         int used = 0, occupied = 0;
@@ -129,6 +166,7 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
         if (!used) free_bank = bank;
         else if (fx_u32(bank+8) == len && !memcmp(bank, file, len)) image = bank;
     }
+#endif
     if (!image) {
         memcpy(free_bank, file, len);
         FX_CODE_SYNC();

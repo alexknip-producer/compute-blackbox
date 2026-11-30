@@ -64,7 +64,7 @@ def build(module, source, output, defines, version):
     total = 64 + len(params) + len(code) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
-    if (total > 4096 or len(params) > 8*16 or not ident or not version or
+    if (total > 65534 or len(params) > 8*16 or not ident or not version or
             not 0 <= spec["state_bytes"] <= 512 or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec["name"], 20)

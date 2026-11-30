@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
-import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-store-01";
+import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-store-02";
 
-import { upload, installedEffects, removeEffect } from "./llfx.js?v=m6-store-01";
+import { upload, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-store-02";
 import { sha256hex } from "./pxpkg.js";
 
 const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
@@ -34,17 +34,20 @@ function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
+const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
 function render() {
   const id = device?.id;
   const loader = id && IS_OTA(id);
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
-  const persistent = id?.text === "BlackBox_971";
+  const persistent = hasStore(id);
   $("load-effect").disabled = writing || probing || !(persistent || id?.text === "BlackBox_970");
   $("persist-effect").disabled = writing || probing || !persistent;
   $("installed-effects").hidden = !persistent;
   $("effect-list").disabled = writing || probing || !catalog?.length;
+  $("activate-effect").hidden = id?.text !== "BlackBox_972";
+  $("activate-effect").disabled = writing || probing || !catalog?.length;
   $("remove-effect").disabled = writing || probing || !persistent || !catalog?.length;
   for (const control of ["effect-slot", "effect-route", "effect-file"]) $(control).disabled = writing;
   $("devinfo").hidden = !id;
@@ -122,9 +125,9 @@ async function connect() {
     }
     device = await updater.identify();
     $("state").textContent = device ? "Connected" : "Pedal not found";
-    if (device?.id.text === "BlackBox_971") {
+    if (hasStore(device?.id)) {
       const link = await selectedLink(device);
-      try { showCatalog(await installedEffects(link)); }
+      try { showCatalog(await installedEffects(link, device?.id.text === "BlackBox_972")); }
       catch (error) { $("effect-status").textContent = error.message; }
       finally { link.close(); }
     }
@@ -140,7 +143,7 @@ async function connect() {
 async function effectAction(action) {
   if (writing || probing || !device) return;
   const persistent = action !== "ram";
-  if (persistent && device.id.text !== "BlackBox_971") return;
+  if (persistent && !hasStore(device.id)) return;
   const selected = device;
   const file = $("effect-file").files[0];
   const slot = Number($("effect-slot").value);
@@ -152,6 +155,12 @@ async function effectAction(action) {
   render();
   try {
     link = await selectedLink(selected);
+    if (action === "activate") {
+      if (!entry) throw new Error("Select an installed effect.");
+      await activateEffect(link, entry, slot, parallel);
+      status.textContent = entry.name + " loaded in slot " + slot + ".";
+      return;
+    }
     if (action === "remove") {
       if (!entry) throw new Error("Select an installed effect.");
       await removeEffect(link, entry);
@@ -160,7 +169,8 @@ async function effectAction(action) {
     }
     let bytes;
     if (file) {
-      if (file.size < 68 || file.size > 4096) throw new Error("COMPUTE accepts LLFX files from 68 to 4096 bytes.");
+      const limit = selected.id.text === "BlackBox_972" ? 65534 : 4096;
+      if (file.size < 68 || file.size > limit) throw new Error("This pedal accepts LLFX files from 68 to " + limit + " bytes.");
       bytes = new Uint8Array(await file.arrayBuffer());
     } else {
       status.textContent = "Checking KENTAUR.llfx…";
@@ -179,7 +189,7 @@ async function effectAction(action) {
     if (persistent) {
       showCatalog(null);
       if (link && !link.lost) {
-        try { showCatalog(await installedEffects(link)); }
+        try { showCatalog(await installedEffects(link, device?.id.text === "BlackBox_972")); }
         catch (error) { status.textContent += " Catalog unavailable. " + error.message; }
       }
     }
@@ -196,7 +206,7 @@ async function effectAction(action) {
 async function install(resume) {
   if (writing || probing || !device || !build) return;
   const selected = device;
-  const legacy = device.id.text === "BlackBox_971" && build.product !== "BlackBox_971";
+  const legacy = hasStore(device.id) && device.id.text > build.product;
   if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
   writing = true;
   render();
@@ -229,6 +239,7 @@ $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 $("load-effect").onclick = () => effectAction("ram");
 $("persist-effect").onclick = () => effectAction("install");
+$("activate-effect").onclick = () => effectAction("activate");
 $("remove-effect").onclick = () => effectAction("remove");
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);

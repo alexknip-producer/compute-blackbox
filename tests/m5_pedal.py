@@ -190,6 +190,15 @@ for command in sys.stdin:
         pedal.model_foot(8)
         pedal.model_tuner()
         result = True
+    elif op == "fold":
+        # Exercise every segment of the published native curve, both stereo channels.
+        for batch in range(8):
+            x = [-8388608 + (batch*32+i)*65536 + 30171 for i in range(32)]
+            expected = [round(0.75*8388607*sin(0.75*tau*v/8388608)) for v in x]
+            assert max(abs(a-b) for a,b in zip(block(x), expected)) < 1200
+        pedal.model_parameter(0, 0)
+        assert block(x) == x
+        result = True
     elif op == "raw":
         dry = [-8388608,8388607,-1,1]*8
         assert not pedal.model_mask() and block(dry) == dry

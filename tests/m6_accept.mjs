@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {crc32} from "node:zlib";
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
-import {upload, installedEffects, removeEffect} from "../web/llfx.js";
+import {upload, installedEffects, removeEffect, activateEffect} from "../web/llfx.js";
 import {unpack7} from "../web/pxota.js";
 
 const model = spawn("python3", ["-u", "tests/m5_pedal.py"], {stdio: ["pipe", "pipe", "inherit"]});
@@ -67,5 +68,27 @@ try {
   assert.deepEqual(await installedEffects(link), []);
   assert.equal(await command("cold"), 0);
   assert(await command("raw"));
+  const fold = readFileSync("build/modules/SOFT-FOLD.llfx");
+  assert(fold.length > 4096);
+  await upload(link, file, 1, false, true);
+  await upload(link, fold, 1, false, true);
+  assert.equal(await command("cold"), 1);
+  assert(await command("coldplay"));
+  const pair = await installedEffects(link);
+  assert.deepEqual(pair.map(e => e.name), ["KENTAUR","SOFT FOLD"]);
+  lost.add(7);
+  await activateEffect(link, pair[1]);
+  assert(await command("fold"));
+  await removeEffect(link, pair[0]);
+  assert.equal(await command("cold"), 1);
+  assert(await command("fold"));
+  await removeEffect(link, pair[1]);
+  for (let i = 1; i <= 6; ++i) {
+    const copy = Buffer.from(probe);
+    copy.writeUInt32LE(i, 12);
+    copy.writeUInt32LE(crc32(copy.subarray(0,-4)), copy.length-4);
+    await upload(link, copy, 1, false, true);
+  }
+  assert.deepEqual((await installedEffects(link)).map(entry => entry.id), [1,2,3,4,5,6]);
   console.log("PASS: browser protocol, lost install/remove replies, cold native KENTAUR, defaults, PARA, foot bypass, tuner and empty RAW THRU");
 } finally { model.stdin.end(); }

@@ -15,7 +15,7 @@
 #endif
 static const volatile char product[32] __attribute__((used, aligned(4))) =
 #if COMPUTE_M6
-    "OP-PRODUCT:BlackBox_971";
+    "OP-PRODUCT:BlackBox_972";
 #else
     "OP-PRODUCT:BlackBox_970";
 #endif

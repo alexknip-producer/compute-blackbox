@@ -62,6 +62,10 @@ def translate(code, entry, work):
         if pre:
             dst, base, step = pre.groups()
             return f'{base} += {step}; {dst} = mem[{base}/4];'
+        post = re.fullmatch(r'\[(r\d+)\+\+=(\d+)\] = (r\d+)', ins)
+        if post:
+            base, step, src = post.groups()
+            return f'mem[{base}/4] = {src}; {base} += {step};'
         if ins.startswith('goto '):
             return 'goto pc_' + re.fullmatch(r'goto -?\d+ <.* : ([a-f0-9]+) >', ins)[1] + ';'
         branch = re.fullmatch(rf'if([sf]?) \(({arg}) (u?[<>=!]=?|==) ({arg})\) (.*)', ins)
@@ -113,6 +117,7 @@ def translate(code, entry, work):
         addr, raw, ins = m.groups()
         assert int(addr,16) == len(decoded)
         decoded.extend(bytes.fromhex(raw))
+        ins = re.sub(r' # <module[^>]*>', ' #', ins)
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
             first = statement(ins[:-2].strip())

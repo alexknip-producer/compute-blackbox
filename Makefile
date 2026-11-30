@@ -79,16 +79,22 @@ m5-accept: m5-dma-bench kentaur
 .PHONY: m6-dev m6-accept
 m6-dev:
 	sh tools/build.sh m6
-	python3 tests/package.py build/m6-store-01
+	python3 tests/package.py build/m6-store-02
 
 M6_MODEL = -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -DCOMPUTE_M6=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host
 M6_AUDIO = firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c
-m6-accept: m6-dev m5-accept
+.PHONY: softfold
+softfold:
+	mkdir -p build/modules
+	python3 modules/softfold/curve.py > build/modules/softfold.c
+	python3 sdk/llfx/build.py modules/softfold/module.json build/modules/softfold.c build/modules/SOFT-FOLD.llfx
+
+m6-accept: m6-dev m5-accept softfold
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation
 	build/host/m6-activation
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/m6_store.c -lz -lm -o build/host/m6-store
-	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin
+	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin build/modules/SOFT-FOLD.llfx
 	$(CC) $(M6_MODEL) -shared -fPIC $(M6_AUDIO) tests/m5_pedal.c -lm -o build/host/m6-pedal.so
 	PEDAL_MODEL=build/host/m6-pedal.so node tests/m6_accept.mjs
-	node tests/recovery.mjs --working-baseline build/m6-store-01
+	node tests/recovery.mjs --working-baseline build/m6-store-02
 	node tests/installer.mjs

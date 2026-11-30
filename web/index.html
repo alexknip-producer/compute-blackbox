@@ -63,6 +63,7 @@
     </div>
     <details><summary>Use a local .llfx file</summary>
       <label>Effect file <input type="file" id="effect-file" accept=".llfx"></label>
+      <a href="modules/m6-store-02/SOFT-FOLD.llfx" download>Download SOFT FOLD.llfx</a>
     </details>
     <div class="row"><button class="go" id="persist-effect" disabled>Install effect to pedal</button>
       <button class="alt" id="load-effect" disabled>Load effect to RAM</button>
@@ -72,6 +73,7 @@
       <label class="version-select">Installed on this pedal
         <select id="effect-list" aria-label="Installed effects"></select>
       </label>
+      <button class="alt" id="activate-effect" disabled hidden>Load installed effect</button>
       <button class="alt" id="remove-effect" disabled>Remove</button>
     </div>
     <p class="msg" id="effect-status" role="status"></p>
@@ -79,4 +81,4 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=m6-store-01"></script></body></html>
+</main><script type="module" src="installer.js?v=m6-store-02"></script></body></html>

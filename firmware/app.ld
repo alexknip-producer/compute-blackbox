@@ -12,7 +12,7 @@ SECTIONS {
     .ram_text : { _rt_start = .; *(.ram_text*) . = ALIGN(4); _rt_end = .; } > RAMTEXT AT > XIP
     /* LLFX banks use the contiguous executable SRAM above resident RAM code. */
     _llfx_banks = ALIGN(_rt_end, 16);
-    _llfx_end = _llfx_banks + 3 * 4096;
+    _llfx_end = LIBRARY_POOL ? ORIGIN(RAMTEXT) + LENGTH(RAMTEXT) : _llfx_banks + 3 * 4096;
     ASSERT(_llfx_end <= ORIGIN(RAMTEXT) + LENGTH(RAMTEXT), "LLFX banks exceed RAMTEXT")
     _rt_load = LOADADDR(.ram_text);
     .data : { _data_start = .; *(.data* .sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP

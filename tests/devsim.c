@@ -171,7 +171,7 @@ static const char *flash_app_id(void)
             memcpy(app_id, area + i + 11, 20);
             app_id[20] = 0;
 #if COMPUTE_M6
-            if (!strcmp(app_id, "BlackBox_971") && !store_image_layout(area)) return "BAD-LAYOUT";
+            if (!strcmp(app_id, "BlackBox_972") && !store_image_layout(area)) return "BAD-LAYOUT";
 #endif
             return app_id;
         }
@@ -197,7 +197,7 @@ int main(int argc, char **argv)
     cur_id = stock ? stock : flash_app_id();
     if (mode == 1) {
         if (ota_rd16(nor+OTA_RES+6) != 0x5441u || ota_rd32(nor+OTA_RES+72) != OTA_AREA) return 2;
-        cur_id = COMPUTE_M6 ? "ota-OpenPocket_901" : "ota-OpenPocket_900";
+        cur_id = COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900";
         printf("#port OpenPocket Update\n");
     } else printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : "COMPUTE BlackBox", cur_id);
     fflush(stdout);
@@ -226,7 +226,7 @@ int main(int argc, char **argv)
                 mode = 1;
                 ota_deadline = 0;                       /* the loader is a fresh program: step 1's 2-minute limit is not its own */
                 stock = 0;
-                cur_id = COMPUTE_M6 ? "ota-OpenPocket_901" : "ota-OpenPocket_900";
+                cur_id = COMPUTE_M6 ? "ota-OpenPocket_902" : "ota-OpenPocket_900";
                 printf("#port OpenPocket Update\n");
             }
         } else {

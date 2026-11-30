@@ -14,11 +14,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export const MODELS = ["BlackBox"];
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
-export const OUR_LOADER = (id) => /^ota-OpenPocket_90[01]$/i.test(id.text);
-export const matchingLoader = (id, product) => OUR_LOADER(id) &&
-  (id.text === "ota-OpenPocket_901") === (product === "BlackBox_971");
-export const m6SourceOK = (id, product) => product !== "BlackBox_971" ||
-  ["BlackBox_970", "BlackBox_971"].includes(id.text);
+const loaders = {BlackBox_970: "ota-OpenPocket_900", BlackBox_971: "ota-OpenPocket_901",
+  BlackBox_972: "ota-OpenPocket_902"};
+export const OUR_LOADER = id => Object.values(loaders).includes(id.text);
+export const matchingLoader = (id, product) => id.text === loaders[product] && OUR_LOADER(id);
+export const m6SourceOK = (id, product) => !["BlackBox_971","BlackBox_972"].includes(product) ||
+  ["BlackBox_970","BlackBox_971","BlackBox_972"].includes(id.text);
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && id.version >= 900;
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && id.version < 900;
 // M-VAVE's BlackBox firmware V22 (2026-11-12) and later put the app area at 0x6000, behind a boot loader that runs to

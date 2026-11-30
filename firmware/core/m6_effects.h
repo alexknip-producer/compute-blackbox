@@ -11,14 +11,17 @@ static unsigned store_boot_read(void)
 {
     if (!store_supported || store_mount()) return 0;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        if (!catalog[i].head.id || catalog[i].damaged) continue;
-        if (!store_read_file(i, &catalog[i])) return catalog[i].head.size;
+        if (!library.entries[i].id) continue;
+        unsigned rc = store_file(i, fx_transfer, NULL);
+        if (!rc) return library.entries[i].size;
+        if (rc == FX_IO) { store_ready = 0; return 0; }
+        store_damaged[i] = 1;
     }
     return 0;
 }
 static void store_boot_play(unsigned n)
 {
-    if (n && !fx_install(store_readback, n, 0, 0)) panel_effect_open(0);
+    if (n && !fx_install(fx_transfer, n, 0, 0)) panel_effect_open(0);
 }
 
 static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
@@ -51,4 +54,22 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
         }
     }
     return FX_OK;
+}
+
+static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)
+{
+    if (!store_ready) return FX_IO;
+    for (unsigned i = 0; i < STORE_SLOTS; ++i) {
+        const StoreEntry *e = &library.entries[i];
+        if (!id || e->id != id || e->generation != generation) continue;
+        int mode = store_pause_audio();
+        if (mode == -2) return FX_MODE;
+        unsigned rc = store_file(i, fx_transfer, NULL);
+        store_resume_audio(mode);
+        if (rc == FX_DAMAGED) store_damaged[i] = 1;
+        if (!rc) rc = fx_install(fx_transfer, e->size, slot, parallel);
+        if (!rc) panel_effect_open(slot);
+        return rc;
+    }
+    return FX_ORDER;
 }

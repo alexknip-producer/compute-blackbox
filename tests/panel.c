@@ -55,6 +55,7 @@ static void lcd_text(unsigned x, unsigned y, const char *s, unsigned fg, unsigne
 #include "llfx.h"
 static LlfxProcess *(*host_bind)(const uint8_t *, unsigned, unsigned);
 #define FX_CODE_SYNC() ((void)0)
+#define FX_POOL_BYTES (85u * 1024)
 #define FX_BIND(code, size, offset) host_bind(code, size, offset)
 #include "../firmware/core/m5_runtime.h"
 #endif

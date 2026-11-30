@@ -12,8 +12,8 @@ static int store_image_layout(const uint8_t *area)
     unsigned end = ota_rd32(area+8);
     if (!store_descriptor(area, "app_area_head", 13) || ota_rd32(area+4) != 0x02000120u ||
         !store_descriptor(app, "app.bin", 7) || ota_rd32(app+4) != 0x120u ||
-        ota_rd32(app+8) != 0x7a740u || end < 0x120u + 0x7a740u || end > limit-32u ||
-        !store_descriptor(tool, "cfg_tool.bin", 12) || ota_rd32(tool+4) != 0x120u + 0x7a740u ||
+        ota_rd32(app+8) != 0x3a740u || end < 0x120u + 0x3a740u || end > limit-32u ||
+        !store_descriptor(tool, "cfg_tool.bin", 12) || ota_rd32(tool+4) != 0x120u + 0x3a740u ||
         ota_rd32(tool+8) != end - ota_rd32(tool+4)) return 0;
     const uint8_t *cfg = area+end;
     return store_descriptor(cfg, "cfg", 3) && ota_rd32(cfg+4) == 32 &&

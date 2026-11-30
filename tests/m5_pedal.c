@@ -11,7 +11,7 @@
 #define FELUCCA_OTA 1
 #define FELUCCA_CDC 0
 #if COMPUTE_M6
-#define FELUCCA_ID "BlackBox_971"
+#define FELUCCA_ID "BlackBox_972"
 #else
 #define FELUCCA_ID "BlackBox_970"
 #endif
@@ -27,7 +27,11 @@ static int ota_fread(uint32_t o, void *p, uint32_t n) { (void)o; (void)p; (void)
 static void ota_show(uint32_t step, int32_t code) { (void)step; (void)code; abort(); }
 static void ota_commit(const uint8_t *p) { (void)p; abort(); }
 
+#if COMPUTE_M6
+uint8_t _llfx_banks[FX_POOL_BYTES] __attribute__((aligned(16)));
+#else
 uint8_t _llfx_banks[FX_BANKS][FX_CAPACITY] __attribute__((aligned(16)));
+#endif
 void model_init(LlfxProcess *(*bind)(const uint8_t *, unsigned, unsigned))
 {
     host_bind = bind;
@@ -179,8 +183,11 @@ void model_cpu_screen(void)
 #if COMPUTE_M6
 void model_damage(void)
 {
-    assert(catalog[0].head.id);
-    nor[store_base(0, catalog[0].bank) + DATA_START + 64] ^= 1;
+    assert(library.entries[0].id);
+    for (unsigned s = 2; s < STORE_SECTORS; ++s) {
+        if (library.owner[s] == 1) { nor[store_addr(s)+64] ^= 1; return; }
+    }
+    assert(0);
 }
 void model_read_failure(unsigned fail) { fail_read = fail; }
 void model_cold(void)
@@ -189,8 +196,8 @@ void model_cold(void)
     memset(_llfx_banks, 0, sizeof _llfx_banks);
     memset(fx_instances, 0, sizeof fx_instances);
     memset(&fx_upload, 0, sizeof fx_upload);
-    memset(store_readback, 0, sizeof store_readback);
-    memset(catalog, 0, sizeof catalog);
+    memset(fx_transfer, 0, sizeof fx_transfer);
+    memset(&library, 0, sizeof library);
     store_ready = 0;
     guitar_route = (EffectRoute){0};
     page = PLAY;

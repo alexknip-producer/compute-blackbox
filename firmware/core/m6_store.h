@@ -1,145 +1,186 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// A catalog entry owns two 8 KiB copies. Only the last four-byte program
-// publishes a generation. All offsets are physical, all metadata is LE32.
 #include "m6_layout.h"
-enum { STORE_SLOTS = 4, COPY_SIZE = 2 * M6_SECTOR, DATA_START = 256,
-       FIRST_BYTES = M6_SECTOR - 256 - DATA_START, STORE_MAGIC = 0x3646584c,
+enum { STORE_SECTORS = (M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_SLOTS = STORE_SECTORS-2,
+       STORE_PAYLOAD = M6_SECTOR-256, STORE_MAGIC = 0x3242494c, LEGACY_MAGIC = 0x3646584c,
        FX_FULL = 7, FX_IO, FX_DAMAGED };
-_Static_assert(STORE_SLOTS * 2 * COPY_SIZE == M6_STORE_HI - M6_STORE_LO, "store geometry");
 typedef struct {
-    uint32_t magic, generation, inverse, id, version, size, file_crc, header_crc;
-} StoreHead;
-_Static_assert(sizeof(StoreHead) == 32, "disk format");
-typedef struct {
-    StoreHead head;
-    unsigned bank, damaged;
-    uint8_t name[20];
+    uint32_t id, version, generation, file_crc;
+    uint16_t size;
+    uint8_t legacy, reserved, name[20];
 } StoreEntry;
-static StoreEntry catalog[STORE_SLOTS];
-static int store_ready;
-static uint8_t store_readback[FX_CAPACITY];
-
+typedef struct {
+    uint32_t magic, revision, inverse;
+    StoreEntry entries[STORE_SLOTS];
+    uint8_t owner[STORE_SECTORS]; // Zero or one-based entry index, in file order.
+    uint32_t checksum;
+} StoreDirectory;
+_Static_assert(sizeof(StoreEntry) == 40 && sizeof(StoreDirectory) <= STORE_PAYLOAD, "directory format");
+static StoreDirectory library;
+static uint8_t store_damaged[STORE_SLOTS];
+static int directory_bank, store_ready;
 static int store_read(uint32_t addr, void *p, unsigned n);
 static int store_program(uint32_t addr, const void *p, unsigned n);
 static int store_erase(uint32_t addr);
-
-static unsigned store_base(unsigned slot, unsigned bank)
-{
-    return M6_STORE_LO + (2 * slot + bank) * COPY_SIZE;
-}
-
 static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c);
 
-static uint32_t store_head_crc(const StoreHead *h)
+static unsigned store_addr(unsigned sector) { return M6_STORE_LO + sector*M6_SECTOR; }
+static unsigned store_checksum(const StoreDirectory *d)
 {
-    return ota_crc16((const uint8_t *)h+4, sizeof *h - 8, 0);
+    return ota_crc16((const uint8_t *)d+4, sizeof *d-8, 0);
 }
 
-static int store_valid(const StoreHead *h)
+// The released 971 format uses alternating pairs of sectors per module.
+// Import in place. Its header occupies the first page of the selected pair.
+static int store_import(void)
 {
-    if (h->magic != STORE_MAGIC || h->generation != ~h->inverse ||
-        h->header_crc != store_head_crc(h)) return 0;
-    if (!h->id) return !h->size && !h->version && !h->file_crc;
-    return h->version && h->size >= FX_HEADER+4 && h->size <= FX_CAPACITY;
-}
-
-// Keep every sector's last page clear of LLFX data (SPL update record scan).
-static int store_file_io(unsigned base, uint8_t *file, unsigned n, int write)
-{
-    unsigned first = n < FIRST_BYTES ? n : FIRST_BYTES;
-    unsigned addr = base + DATA_START;
-    while (n) {
-        int rc = write ? store_program(addr, file, first) : store_read(addr, file, first);
-        if (rc) return rc;
-        file += first;
-        n -= first;
-        addr = base + M6_SECTOR;
-        first = n;
+    typedef struct { uint32_t magic, gen, inverse, id, version, size, crc, seal; } OldHead;
+    for (unsigned i = 0; i < 4; ++i) {
+        OldHead best = {0};
+        unsigned sector = 0;
+        for (unsigned b = 0; b < 2; ++b) {
+            OldHead h;
+            unsigned s = (0x80000-M6_STORE_LO)/M6_SECTOR + i*4 + b*2;
+            if (store_read(store_addr(s), &h, sizeof h)) return FX_IO;
+            if (h.magic != LEGACY_MAGIC || h.gen != ~h.inverse ||
+                h.seal != ota_crc16((const uint8_t *)&h+4, 24, 0) ||
+                (h.id ? (!h.version || h.size < 68 || h.size > 4096) : (h.size || h.crc || h.version))) continue;
+            if (!best.magic || (int32_t)(h.gen-best.gen) > 0) { best = h; sector = s; }
+        }
+        if (best.gen > library.revision) library.revision = best.gen;
+        if (!best.id) continue;
+        StoreEntry *e = &library.entries[i];
+        *e = (StoreEntry){.id=best.id, .version=best.version, .generation=best.gen,
+                          .file_crc=best.crc, .size=best.size, .legacy=1};
+        library.owner[sector] = i+1;
+        if (best.size > STORE_PAYLOAD-256) library.owner[sector+1] = i+1;
+        if (store_read(store_addr(sector)+256+40, e->name, sizeof e->name)) return FX_IO;
     }
-    return 0;
-}
-
-static unsigned store_read_file(unsigned slot, const StoreEntry *e)
-{
-    const StoreHead *h = &e->head;
-    if (store_file_io(store_base(slot, e->bank), store_readback, h->size, 0)) return FX_IO;
-    unsigned rc = fx_validate(store_readback, h->size);
-    if (rc || h->id != fx_u32(store_readback+12) || h->version != fx_u32(store_readback+16) ||
-        h->file_crc != fx_u32(store_readback+h->size-4)) return FX_DAMAGED;
     return FX_OK;
 }
 
-static int store_mount(void)
+static unsigned store_mount(void)
 {
     store_ready = 0;
-    memset(catalog, 0, sizeof catalog);
-    for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        StoreEntry *e = &catalog[i];
-        for (unsigned b = 0; b < 2; ++b) {
-            StoreHead h;
-            if (store_read(store_base(i,b), &h, sizeof h)) return FX_IO;
-            if (store_valid(&h) && (!e->head.magic || h.generation == e->head.generation + 1u)) {
-                e->head = h;
-                e->bank = b;
-            }
+    directory_bank = -1;
+    memset(&library, 0, sizeof library);
+    memset(store_damaged, 0, sizeof store_damaged);
+    for (unsigned b = 0; b < 2; ++b) {
+        StoreDirectory d;
+        if (store_read(store_addr(b), &d, sizeof d)) return FX_IO;
+        if (d.magic != STORE_MAGIC || d.revision != ~d.inverse || d.checksum != store_checksum(&d)) continue;
+        if (directory_bank < 0 || (int32_t)(d.revision-library.revision) > 0) {
+            library = d;
+            directory_bank = b;
         }
-        if (!e->head.id) continue;
-        unsigned rc = store_read_file(i, e);
-        if (rc == FX_IO) return rc;
-        e->damaged = rc != FX_OK;
-        if (!rc) memcpy(e->name, store_readback+40, sizeof e->name);
     }
+    if (directory_bank < 0 && store_import()) return FX_IO;
     store_ready = 1;
     return FX_OK;
 }
 
-// Caller validates incoming LLFX before muting. NULL file commits a tombstone.
-static unsigned store_change(uint32_t id, uint8_t *file, unsigned n, uint32_t generation)
+static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
+{
+    uint8_t page[256];
+    while (n) {
+        unsigned count = n < sizeof page ? n : sizeof page;
+        if (store_read(addr, page, count)) return FX_IO;
+        if (memcmp(expected, page, count)) return FX_DAMAGED;
+        addr += count;
+        expected += count;
+        n -= count;
+    }
+    return FX_OK;
+}
+
+static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
+{
+    const StoreEntry *e = &library.entries[slot];
+    unsigned pos = 0;
+    if (!e->id || e->size < 68 || e->size > FX_CAPACITY) return FX_DAMAGED;
+    for (unsigned s = 2; s < STORE_SECTORS && pos < e->size; ++s) {
+        if (library.owner[s] != slot+1) continue;
+        unsigned skip = e->legacy && !pos ? 256 : 0;
+        unsigned n = STORE_PAYLOAD - skip;
+        if (n > e->size-pos) n = e->size-pos;
+        unsigned addr = store_addr(s) + skip;
+        if (compare) {
+            unsigned rc = store_verify(addr, compare+pos, n);
+            if (rc) return rc;
+        } else if (store_read(addr, dest+pos, n)) return FX_IO;
+        pos += n;
+    }
+    if (pos != e->size) return FX_DAMAGED;
+    if (!compare && (fx_validate(dest,pos) || fx_u32(dest+12) != e->id ||
+        fx_u32(dest+16) != e->version || fx_u32(dest+pos-4) != e->file_crc)) return FX_DAMAGED;
+    return FX_OK;
+}
+
+// Program the inactive directory body and read it back before sealing its magic.
+static unsigned store_commit(StoreDirectory *next)
+{
+    unsigned bank = directory_bank == 0 ? 1 : 0;
+    unsigned addr = store_addr(bank);
+    next->magic = UINT32_MAX;
+    next->inverse = ~next->revision;
+    next->checksum = store_checksum(next);
+    if (store_erase(addr) || store_program(addr+4, (uint8_t *)next+4, sizeof *next-4) ||
+        store_verify(addr, (uint8_t *)next, sizeof *next)) return FX_IO;
+    next->magic = STORE_MAGIC;
+    if (store_program(addr, &next->magic, 4) || store_verify(addr, (uint8_t *)next, 4)) return FX_IO;
+    library = *next;
+    directory_bank = bank;
+    store_ready = 1;
+    return FX_OK;
+}
+
+static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation)
 {
     if (!store_ready || !id) return FX_IO;
-    unsigned slot = STORE_SLOTS, empty = STORE_SLOTS;
+    unsigned slot = STORE_SLOTS;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        if (catalog[i].head.id == id) { slot = i; break; }
-        if (!catalog[i].head.id && empty == STORE_SLOTS) empty = i;
+        if (library.entries[i].id == id) { slot = i; break; }
+        if (!library.entries[i].id && slot == STORE_SLOTS) slot = i;
     }
-    if (slot == STORE_SLOTS) {
-        if (!file) return FX_OK;
-        if (empty == STORE_SLOTS) return FX_FULL;
-        slot = empty;
+    if (slot == STORE_SLOTS) return file ? FX_FULL : FX_OK;
+    const StoreEntry *old = &library.entries[slot];
+    if (!file && !old->id) return FX_OK;
+    if (!file && old->generation != generation) return FX_ORDER;
+    if (file && old->id && old->size == size && old->file_crc == fx_u32(file+size-4)) {
+        unsigned rc = store_file(slot, NULL, file);
+        if (rc != FX_DAMAGED) return rc;
     }
-    StoreEntry *e = &catalog[slot];
-    if (!file && e->head.generation != generation) return FX_ORDER;
-    if (file && e->head.id == id && e->head.size == n && !e->damaged) {
-        unsigned rc = store_read_file(slot, e);
-        if (rc == FX_IO) return rc;
-        if (!rc && !memcmp(file, store_readback, n)) return FX_OK;
-    }
-    unsigned bank = e->head.magic ? e->bank ^ 1u : 0;
-    unsigned base = store_base(slot, bank);
-    StoreHead next = {.magic = STORE_MAGIC, .generation = e->head.generation + 1};
-    next.inverse = ~next.generation;
+
+    StoreDirectory next = library;
+    ++next.revision;
+    StoreEntry *e = &next.entries[slot];
+    *e = (StoreEntry){0};
+    for (unsigned s = 2; s < STORE_SECTORS; ++s)
+        if (next.owner[s] == slot+1) next.owner[s] = 0;
     if (file) {
-        next.id = id;
-        next.version = fx_u32(file+16);
-        next.size = n;
-        next.file_crc = fx_u32(file+n-4);
+        *e = (StoreEntry){.id=id, .version=fx_u32(file+16), .generation=next.revision,
+                          .size=size, .file_crc=fx_u32(file+size-4)};
+        memcpy(e->name, file+40, sizeof e->name);
+        unsigned needed = (size+STORE_PAYLOAD-1)/STORE_PAYLOAD;
+        // Preserve all legacy headers until the very first new directory is sealed.
+        unsigned limit = directory_bank < 0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;
+        for (unsigned s = 2; s < limit && needed; ++s) {
+            if (library.owner[s]) continue;
+            next.owner[s] = slot+1;
+            --needed;
+        }
+        if (needed) return FX_FULL;
     }
-    next.header_crc = store_head_crc(&next);
-    // On any ambiguous I/O completion the next mutation must remount.
     store_ready = 0;
-    if (store_erase(base) || store_erase(base+M6_SECTOR)) return FX_IO;
-    StoreHead check;
-    if (store_read(base, &check, sizeof check) || check.magic != UINT32_MAX) return FX_IO;
-    if (file && (store_file_io(base, file, n, 1) ||
-                 store_file_io(base, store_readback, n, 0) ||
-                 memcmp(file, store_readback, n) || fx_validate(store_readback, n))) return FX_IO;
-    if (store_program(base+4, (const uint8_t *)&next+4, sizeof next-4) ||
-        store_read(base, &check, sizeof check) || check.magic != UINT32_MAX ||
-        memcmp((const uint8_t *)&check+4, (const uint8_t *)&next+4, sizeof next-4)) return FX_IO;
-    if (store_program(base, &next.magic, 4) || store_read(base, &check, sizeof check) ||
-        memcmp(&next, &check, sizeof next)) return FX_IO;
-    *e = (StoreEntry){.head = next, .bank = bank};
-    if (file) memcpy(e->name, file+40, sizeof e->name);
-    store_ready = 1;
-    return FX_OK;
+    unsigned pos = 0;
+    for (unsigned s = 2; s < STORE_SECTORS && pos < size; ++s) {
+        if (next.owner[s] != slot+1) continue;
+        unsigned addr = store_addr(s), n = size-pos;
+        if (n > STORE_PAYLOAD) n = STORE_PAYLOAD;
+        if (store_erase(addr) || store_program(addr, file+pos, n) ||
+            store_verify(addr, file+pos, n)) return FX_IO;
+        pos += n;
+    }
+    unsigned rc = store_commit(&next);
+    if (!rc) store_damaged[slot] = 0;
+    return rc;
 }

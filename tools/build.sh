@@ -18,8 +18,8 @@ case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
     m6)
         test "$#" -eq 1
-        id=m6-store-01; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
-        version=71; slot=0x7A740; package_flags=--m6 ;;
+        id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
+        version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
         case "${2:-16}" in
@@ -78,7 +78,7 @@ if [ "$m4" = 1 ]; then
     compile -c firmware/audio/effect_route.c -o "$b/effect_route.o"
     service_obj="$service_obj $b/effect_route.o"
 fi
-"$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot -T firmware/app.ld -Map "$b/compute.map" \
+"$ld" --gc-sections -e _start --defsym=APP_SIZE=$slot --defsym=LIBRARY_POOL=$m6 -T firmware/app.ld -Map "$b/compute.map" \
     "$b/crt0.o" "$b/fm1_vec.o" "$b/fm1_isr.o" "$b/core.o" "$b/raw.o" "$b/mode.o" $service_obj "$b/iis.o" -o "$b/compute.elf"
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"

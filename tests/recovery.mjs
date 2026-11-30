@@ -58,7 +58,7 @@ try {
         step2Idle:5000, afterWrite:50, backWait:5000, perRequest:0, poll:50};
     const dirM2 = resolve(process.argv[3] || "build");
     const pkgM2 = JSON.parse(readFileSync(join(dirM2, "manifest.json"))).packages[0];
-    const m6 = pkgM2.product === "BlackBox_971";
+    const m6 = pkgM2.product === "BlackBox_972";
     const m6Sim = join(tmp, "devsim-m6");
     if (m6) {
         execFileSync(process.env.CC || "cc", ["-O2","-DCOMPUTE_M6=1","tests/devsim.c","-o",m6Sim]);
@@ -87,6 +87,27 @@ try {
         const after = readFileSync(dump);
         assert(after.subarray(0,0xe0000).equals(incompatible.subarray(0,0xe0000)));
         assert(after.subarray(0xe5000).equals(incompatible.subarray(0xe5000)));
+
+        // Start stage one from the published 971 image with an existing effect.
+        const previousDir = resolve("web/firmware/m6-store-01");
+        const legacy = Buffer.from(original);
+        legacy.set(flashBytes(previousDir, JSON.parse(readFileSync(join(previousDir,"manifest.json"))).packages[0].file));
+        const kentaur = readFileSync("web/modules/m5-kentaur-01/KENTAUR.llfx");
+        const old = legacy.subarray(0x80000,0x80020);
+        [0x3646584c,1,0xfffffffe,kentaur.readUInt32LE(12),kentaur.readUInt32LE(16),kentaur.length,
+            kentaur.readUInt32LE(kentaur.length-4)].forEach((v,i) => old.writeUInt32LE(v,i*4));
+        old.writeUInt32LE(crc16(old.subarray(4,28)),28);
+        legacy.set(kentaur,0x80100);
+        const oldInput = join(tmp,"from-971"), oldOutput = join(tmp,"upgraded-971");
+        writeFileSync(oldInput,legacy);
+        const upgrade = simAccess([oldInput,"--dump",oldOutput],m6Sim);
+        try {
+            await upgrade.ready;
+            assert.equal(await main(["--confirm-flash","--manifest",join(dirM2,"manifest.json"),
+                "--package",join(dirM2,pkgM2.file)], {access:upgrade.access,timing,say() {}}),0);
+        } finally { assert.equal(await upgrade.end(),0); }
+        const upgraded = readFileSync(oldOutput);
+        assert(upgraded.subarray(0x40000,0xe0000).equals(legacy.subarray(0x40000,0xe0000)));
     }
     let installed = false;
     for (const [dir, file, id] of [
@@ -96,10 +117,10 @@ try {
     ]) {
         const output = join(tmp, file + ".nor");
         const prior = readFileSync(input);
-        const reinstall = installed && id === "BlackBox_971";
+        const reinstall = installed && id === "BlackBox_972";
         const args = ["--confirm-flash", "--manifest", join(dir,"manifest.json"), "--package", join(dir,file)];
         if (reinstall) {
-            prior.set(readFileSync("build/host/m6-installed.bin"), 0x80000);
+            prior.set(readFileSync("build/host/m6-installed.bin"), 0x40000);
             // A CRC-valid look-alike in protected VM must survive M6 cleanup.
             const record = prior.subarray(0xa3f00,0xa3f50);
             record.writeUInt16LE(0x5441,6);
@@ -112,18 +133,18 @@ try {
             assert.equal(await main(args, {access:interruptedSim.access, timing:{...timing, step2Idle:500}, say() {}}), 1);
             assert.equal(await interruptedSim.end(), 0);
             const partial = readFileSync(interrupted);
-            assert(partial.subarray(0x80000,0xe0000).equals(prior.subarray(0x80000,0xe0000)));
+            assert(partial.subarray(0x40000,0xe0000).equals(prior.subarray(0x40000,0xe0000)));
             assert(!partial.subarray(0x12000,0x13000).equals(prior.subarray(0x12000,0x13000)));
             input = interrupted;
             args.push("--rescue","--timeout","20");
         }
-        const sim = simAccess([input, "--dump", output, ...(reinstall ? ["--resume"] : [])], id === "BlackBox_971" ? m6Sim : undefined);
+        const sim = simAccess([input, "--dump", output, ...(reinstall ? ["--resume"] : [])], id === "BlackBox_972" ? m6Sim : undefined);
         try {
             await sim.ready;
             const dry = [];
             if (!reinstall) {
                 assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
-                assert(dry.some(line => line.includes("package COMPUTE-0.2.2-m6-store-01-BlackBox.fwsc")));
+                assert(dry.some(line => line.includes("package COMPUTE-0.2.2-m6-store-02-BlackBox.fwsc")));
             }
             const rc = await main(args, {access:sim.access, timing, say:console.log});
             assert.equal(rc, 0);

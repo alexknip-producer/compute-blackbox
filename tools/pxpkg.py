@@ -134,7 +134,7 @@ def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
 
 
 def flash_image(app, sdk, key=KEY, m6=False):
-    end = 0x80000 if m6 else AREA_END
+    end = 0x40000 if m6 else AREA_END
     slot = APP_SLOT - (AREA_END - end)
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"

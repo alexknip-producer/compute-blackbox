@@ -1,0 +1,9 @@
+{
+  "id": "0x53464f4c",
+  "version": 1,
+  "name": "SOFT FOLD",
+  "category": "DRIVE",
+  "state_bytes": 0,
+  "latency_frames": 0,
+  "parameters": [{"name":"MIX","min":0,"max":100,"default":100,"step":1}]
+}

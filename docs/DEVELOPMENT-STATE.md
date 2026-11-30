@@ -2,7 +2,25 @@
 
 ## M6 persistent effects
 
-Experimental default `m6-store-01` targets the 1 MiB Black Box with its application directory at `0x4000`, at 48 kHz / DMA16. The running app reports `BlackBox_971`, and the M6 RAM update loader reports `ota-OpenPocket_901`. The development base was `8303434ddd7b0037393151b5ba692b7637582f7b`. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-01) · [KENTAUR v3](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
+The experimental default is **m6-store-02**, 48 kHz / DMA16, application BlackBox_972 and RAM loader ota-OpenPocket_902. The application including its pedal UI occupies 45,240 bytes of its 239,424-byte executable slot. The installer is hosted separately. [Installer](https://alexknip-producer.github.io/compute-blackbox/) · [KENTAUR](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx) · [SOFT FOLD](https://alexknip-producer.github.io/compute-blackbox/modules/m6-store-02/SOFT-FOLD.llfx)
+
+The FWSC flash image ends at physical offset 0x40000. Both the packager and the loader enforce this boundary. The installed JLFS app and config descriptors must fit below it before the application enables writes. The 80 sectors in [0x40000,0x90000) belong to the module library. All protected ranges above and below it are as documented in the table for the previous release below.
+
+Two sectors alternate as directories. The other 78 supply 3840 bytes of LLFX payload each, reserving each final page for SPL compatibility. Capacity is 299,520 payload bytes before per-file sector rounding. A distinct KENTAUR-sized file uses one sector, and SOFT FOLD uses three. Installing an update requires free sectors for the whole replacement. Removal needs no free data sectors. The writer programs free sectors, verifies their bytes, writes and verifies the inactive directory, and seals its magic last. Cold boot reads the newest valid revision. The first edit on a 971 library imports its live entries in place and preserves the old headers through the first directory commit.
+
+The existing USB transfer uses 16-bit lengths and offsets. The SDK and firmware accept even-length LLFX images up to 65,534 bytes. Active images share 87,264 bytes of executable SRAM using aligned variable-sized allocations. The browser can load a catalog entry into either live slot without transmitting its file again. Startup selects the lowest occupied playable entry for slot 1. The player interface is unchanged.
+
+**Software acceptance.** Chromium installed KENTAUR (2536 bytes) and SOFT FOLD (8532 bytes). After clearing volatile state the model played KENTAUR, switched to the stored SOFT FOLD, checked its native transfer curve and dry MIX setting, and booted it directly after removal of KENTAUR. The NOR model exercised first install, multi-sector update and removal under four torn-command patterns, full capacity, retry and legacy import. The updater model preserved the library and protected regions across a supported firmware update and interrupted recovery. Physical standalone boot, audio, PARA, foot bypass, flash-write transients and cold RAW THRU still require the pedal.
+
+| Artifact | SHA-256 |
+|---|---|
+| m6-store-02 FWSC | `b39850813afc9c61b66a98591c960bad45395b8783bc81d0716f7657bbdb3317` |
+| KENTAUR v3 | `e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9` |
+| SOFT FOLD v1 | `61272e3ff1610ddf3ebe510837a1737573c2ed5749350a8354a6459c0411ed2c` |
+
+## Earlier M6 build m6-store-01
+
+The previous build `m6-store-01` targets the 1 MiB Black Box with its application directory at `0x4000`, at 48 kHz / DMA16. The running app reports `BlackBox_971`, and the M6 RAM update loader reports `ota-OpenPocket_901`. The development base was `8303434ddd7b0037393151b5ba692b7637582f7b`. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-01) · [KENTAUR v3](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
 
 ### Flash ownership and supported updates
 

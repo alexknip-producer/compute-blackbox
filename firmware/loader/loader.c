@@ -18,7 +18,7 @@
 #define FELUCCA_USB_PRODUCT "OpenPocket Update"
 #define FELUCCA_USB_MANUFACTURER "OpenPocket"
 #if COMPUTE_M6
-#define FELUCCA_ID "ota-OpenPocket_901"
+#define FELUCCA_ID "ota-OpenPocket_902"
 #else
 #define FELUCCA_ID "ota-OpenPocket_900"   /* hosts look for "ota-" */
 #endif
