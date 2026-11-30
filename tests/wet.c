@@ -60,8 +60,8 @@ int main(int argc, char **argv)
     return test_extended_amp(argv[1]);
 #endif
 #ifdef COMPUTE_CAB_TEST
-    assert(argc==5);
-    return test_cab_host(argv);
+    assert(argc==5 || argc==7);
+    return test_cab_host(argc,argv);
 #endif
 #ifdef TEST_AMP_CHAIN
     if (argc == 5 || argc == 6) {

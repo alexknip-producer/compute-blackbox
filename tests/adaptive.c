@@ -433,6 +433,15 @@ int main(int argc, char **argv)
     first->ticks16 = 200 * FM1_TICKS_PER_US;
     assert(!fx_publish(&heavy));
     mode_is(16);
+    // The isolated probe no longer forces a jump past 16. Exhaust its
+    // running budget first, then check the larger sizes' regular limits.
+    first->ticks16 = 235 * FM1_TICKS_PER_US;
+    assert(!fx_publish(&heavy));
+    mode_is(16);
+    dma_meter.block_window = period;
+    dma_meter.previous_service = period;
+    for (unsigned i=0; i<3; ++i) adaptive_observe(period,1,0);
+    adaptive_service();
     const unsigned cost[] = {235, 243, 246};
     for (unsigned i = 0; i < 3; ++i) {
         first->ticks16 = cost[i] * FM1_TICKS_PER_US;

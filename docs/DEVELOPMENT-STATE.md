@@ -8,7 +8,7 @@ Build with `make wet`. The `wet-test` register model exercises DMA8/16, both hos
 
 ## Experimental latency policy · m6-wet-02
 
-MINIMAL tries the smallest compatible size that fits 90% of the shorter of the nominal and observed DMA periods. Repeated runtime pressure still triggers reassessment. USB Audio holds the automatic size while streaming. FIXED applies the requested size even when the estimated peak exceeds DSP LIMIT or the graph previously incurred faults at that size. The LCD shows the warning, and edits to the graph use the same policy. The driver must still start successfully. An active or ringing 64-frame wet lane supports DMA8 through DMA64.
+With USB Audio idle, MINIMAL tries DMA8 and then DMA16 when the sum of cold probe estimates fits within 120% of the nominal period, or the graph has demonstrated 32 clean blocks at that size. During playback, three strikes from faults or callback times above 98% of their own windows trigger reassessment. After 32 clean blocks the strike count resets. Larger sizes use the 90% budget. USB Audio holds the automatic size while streaming. FIXED applies the requested size even when the estimated peak exceeds DSP LIMIT or the graph previously incurred faults at that size. The LCD shows the warning, and edits to the graph use the same policy. The driver must still start successfully. An active or ringing 64-frame wet lane supports DMA8 through DMA64.
 
 ## Experimental CPU1 wet lane · m6-wet-01
 

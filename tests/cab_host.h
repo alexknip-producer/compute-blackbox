@@ -22,7 +22,55 @@ static unsigned persist_ir(uint8_t *file,unsigned n,unsigned token)
     }
     return rc;
 }
-static int test_cab_host(char **argv)
+static void test_lead_cab_dma(const uint8_t *cab, unsigned n, char **argv)
+{
+    unsigned k=read_file(argv[5],fx_transfer,sizeof fx_transfer);
+    amp_size=read_file(argv[6],amp_file,sizeof amp_file);
+    gate.enabled=1;
+    assert(!set_latency(DMA48_32,80));
+    assert(!fx_install(fx_transfer,k,0,0));
+    assert(!fx_install(amp_file,amp_size,1,0));
+    FxInstance *amp=fx_live.slot[1];
+    assert(amp->process==ritmik_process);
+    fx_put(amp->image,amp->value,0,3);
+    assert(!fx_install(cab,n,2,0));
+    assert(fx_live.slot[2]->head && fx_live.slot[2]->tail);
+    fx_put(fx_live.slot[2]->image,fx_live.slot[2]->value,3,1);
+    split_service();
+    assert(spl.bound && spl.long_on);
+
+    // Model cold probes whose sum is 305 us at DMA16 (deadline 333 us)
+    // and 590 us at DMA32 (deadline 667 us). Execute the real chain.
+    amp->ticks8=190*FM1_TICKS_PER_US;
+    fx_live.slot[0]->ticks16=70*FM1_TICKS_PER_US;
+    amp->ticks16=110*FM1_TICKS_PER_US;
+    assert(!set_latency(-1,80));
+    printf("MINIMAL selected %u frames for KENTAUR / RITMIK LEAD / CAB\n",dma.mode->frames);
+    mode_is(16);
+    unsigned faults=dma.stats->faults, opens_before=opens;
+    for (unsigned i=0;i<128;++i) { run_periods(1); run_job(); }
+    assert(dma.stats->faults==faults);
+    dma_meter.block_window=period;
+    dma_meter.previous_service=period-1;
+    adaptive_observe(period-1,1,0);
+    adaptive_service();
+    assert(!set_latency(-1,80) && opens==opens_before);
+    mode_is(16);
+    for (unsigned i=0;i<3;++i) adaptive_observe(period-1,1,0);
+    adaptive_service();
+    mode_is(32);
+    assert(!set_latency(-1,80));
+    mode_is(32);
+    // Manual clean playback can qualify an earlier rejected size.
+    assert(!set_latency(DMA48_16,80));
+    amp->ticks16=400*FM1_TICKS_PER_US;
+    for (unsigned i=0;i<64;++i) { run_periods(1); run_job(); }
+    assert(!set_latency(-1,80));
+    mode_is(16);
+    puts("PASS isolated spike holds DMA16, repeated pressure selects DMA32, clean FIXED16 qualifies MINIMAL");
+}
+
+static int test_cab_host(int argc,char **argv)
 {
     static uint8_t cab[16000], ir[LIR_MAX+1];
     unsigned n=read_file(argv[1],cab,sizeof cab);
@@ -32,6 +80,7 @@ static int test_cab_host(char **argv)
     memset(nor,0xff,sizeof nor);
     store_supported=require_drained=1;
     assert(!store_mount() && !persist_ir(ir,len,1));
+    if (argc==7) { test_lead_cab_dma(cab,n,argv); return 0; }
     assert(!store_boot_read());
     ir[len-1]^=1;
     assert(persist_ir(ir,len,2)==FX_CRC);

@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
 
-The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-load-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-load-01/)
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-dma-02/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-dma-02/)
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
