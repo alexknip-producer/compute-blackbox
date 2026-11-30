@@ -3,7 +3,10 @@ import {sha256hex} from "./pxpkg.js";
 
 export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL) {
-  const response=await fetch(url,{cache:"no-store"});
+  // GitHub raw caches branch URLs for five minutes even across page reloads.
+  const request=new URL(url);
+  request.searchParams.set("refresh",crypto.randomUUID());
+  const response=await fetch(request,{cache:"no-store"});
   if (!response.ok) throw new Error("Could not read the GitHub LLFX catalog");
   const catalog=await response.json();
   if (catalog.format!==1 || !Array.isArray(catalog.modules)) throw new Error("Invalid LLFX catalog");
@@ -11,7 +14,9 @@ export async function moduleCatalog(url=catalogURL) {
     if (!m.name || !m.category || !Number.isInteger(m.id) || !Number.isInteger(m.version) ||
         !/^[\w./-]+\.llfx$/i.test(m.file) || m.file.includes("..") || m.file.startsWith("/") ||
         !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
-    return {...m,url:new URL(m.file,url).href};
+    const file=new URL(m.file,url);
+    file.searchParams.set("sha256",m.sha256);
+    return {...m,url:file.href};
   });
 }
 
