@@ -64,8 +64,8 @@ def capture(args):
         (base / path).resolve() for path in script.get("modules", [])
     ]
     dma = args.dma or script.get("dma")
-    if dma is not None and dma not in PROFILES:
-        raise ValueError(f"expected DMA in {PROFILES}")
+    if dma is not None and dma not in (*PROFILES, "minimal"):
+        raise ValueError(f"expected minimal or DMA in {PROFILES}")
     elf = args.elf
     if elf is None and (args.firmware.parent / "compute.elf").is_file():
         elf = args.firmware.parent / "compute.elf"
@@ -122,7 +122,7 @@ def capture(args):
             )
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")
-            job["dma"] = dma or 16
+            job["dma"] = 0 if dma == "minimal" else dma or 16
         if elf:
             segments, funcs, watches, memory, stacks = symbols.load(elf)
             image = bytearray()

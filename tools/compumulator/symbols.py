@@ -8,6 +8,7 @@ from pathlib import Path
 
 WATCH = """
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
+adaptive_reason adaptive_warning adaptive_services spl.state_size
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
 usb_audio.capture.underruns usb_audio.capture.overruns usb_audio.playback.underruns usb_audio.playback.overruns
@@ -111,7 +112,7 @@ def debug_fields(elf):
                     field = next((c for c in instance["children"] if c.get("name") == member), None)
                     if field is not None:
                         fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, 4, field["data_member_location"])
-                for key, n in [("held", 18), ("press_up", 19), ("press_down", 20)]:
+                for key, n in [("param_byte1", 1), ("held", 18), ("press_up", 19), ("press_down", 20)]:
                     fields[f"slot{i}.{key}"] = ("fx_live", 4 * i, 1, values["data_member_location"] + n)
         break
     for path in WATCH:
@@ -127,8 +128,9 @@ def debug_fields(elf):
             offset += child["data_member_location"]
             node = resolve(child)
         else:
-            if node.get("byte_size") in (1, 2, 4):
-                fields[path] = (base, offset, node["byte_size"])
+            size = node.get("byte_size", 4 if node["tag"] == "pointer_type" else None)
+            if size in (1, 2, 4):
+                fields[path] = (base, offset, size)
     return fields
 
 
