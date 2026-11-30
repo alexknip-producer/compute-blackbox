@@ -246,7 +246,7 @@ if __name__ == "__main__":
         b = package.read_bytes()
         assert b[6] == 4 and b[32:36] == bytes((23,2,1,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
-        assert b[40:54] == b"NEBEL D/W\0SFX\0"
+        assert b[40:50] == b"NEBEL\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
         model = translate(b[text:-4],int.from_bytes(b[30:32],"little"),work,
                           ct.sizeof(State),21,16,count_instructions=True)

@@ -25,6 +25,8 @@ assert.equal(lookedUp.size,2);
 const packages=new Set(rows.map(row=>row.file));
 const byId=new Map(rows.map(row=>[row.id,row]));
 assert.equal(byId.size,rows.length,"Publish one version per module ID");
+assert.deepEqual(rows.filter(row=>row.name==="NEBELMASCHINE").map(row=>row.id),[0x4e45424c],
+  "NEBEL updates in place under its original module ID");
 for (const file of await readdir(root,{recursive:true})) {
   if (!file.endsWith(".llfx")) continue;
   const content=await readFile(new URL(file,root));

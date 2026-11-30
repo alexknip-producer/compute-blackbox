@@ -1,8 +1,8 @@
 # NEBELMASCHINE
 
-A stereo granular processor for COMPUTE. It records the input into a rolling history and plays up to eight overlapping grains, each with its own position, direction, glide and pan. The default patch plays 250 ms grains from about 300 ms behind the input. The pedal shows **NEBEL D/W** in the **SFX** category.
+A stereo granular processor for COMPUTE. It records the input into a rolling history and plays up to eight overlapping grains, each with its own position, direction, glide and pan. The default patch plays 250 ms grains from about 300 ms behind the input. The pedal shows **NEBEL** in the **SFX** category.
 
-In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE v3 · Dry / Wet** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-freeze-01` or later with NEBEL D/W. The independent levels have a separate module ID. Existing NEBEL presets recall the original Mix and Volume controls. Choose Replace in a slot to switch it to the new module, then set the controls and save. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine-v3.llfx)
+In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-freeze-01` or later with NEBEL. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
 
 ## Controls
 
@@ -27,7 +27,7 @@ The 48 kHz stereo dry path stays on the current sample. The recording is the ave
 |---|---|
 | Private state | 66,280 bytes (64.73 KiB) per active instance, including 32,768 mono history samples (1.365 s). The host allocates state when it loads the slot. |
 | Dry and wet transport | Zero extra buffered frames. The down/up filter pair adds about 3.28 full-rate samples of group delay at 1 kHz (0.068 ms). Position, pitch geometry and the grain envelope determine the audible onset. |
-| Serial execution | CPU0 processes each DMA8 or DMA16 slice directly. The module submits zero CPU1 jobs. COMPUTE's single async wet lane adds returns to unity dry and can serve only one active or ringing effect. NEBEL D/W leaves the worker available for reverb and long CAB IR. |
+| Serial execution | CPU0 processes each DMA8 or DMA16 slice directly. The module submits zero CPU1 jobs. COMPUTE's single async wet lane adds returns to unity dry and can serve only one active or ringing effect. NEBEL leaves the worker available for reverb and long CAB IR. |
 | Observed PI32 peaks | 5,548 instructions per 8-frame call and 10,538 per 16-frame call in the packaged-instruction stress test, including parameter edits. Physical IRQ peaks in microseconds and AC791N load percentages still require a pedal. |
 
 ## Rebuild and verification
@@ -38,11 +38,11 @@ From the repository root, run the following commands on x86-64 Linux. The first 
 sh tools/setup-toolchain.sh
 make nebelmaschine
 make nebelmaschine-test nebelmaschine-host-test
-cmp build/modules/pedal-effects/nebelmaschine.llfx web/modules/pedal-effects-v1/nebelmaschine-v3.llfx
+cmp build/modules/pedal-effects/nebelmaschine.llfx web/modules/pedal-effects-v1/nebelmaschine.llfx
 ```
 
 The DSP test compares packaged PI32 samples against host C at DMA8/16. It checks full-scale dry, pitch, scale, reverse, glide, stereo width, freeze and tempo divisions. The M8 model edits all 23 parameters with the production LCD renderer, learns MIDI, writes and recalls a Flash preset, and exercises NEBEL, POLY PITCH, long CAB IR and SCHWARZLOCH together under duplex USB at both sizes. The register-model clock is simulated. A board is required to measure headroom against a particular chain's DSP LIMIT.
 
 ## Source and license
 
-Derived from NEBULA's granular core by the NEBULA and OpenPocket contributors, distributed under GPL-3.0-only. The November 2026 COMPUTE port changes the sample rates, memory layout, voice cap, window generation, routing and control interface. The amp and reverb are separate COMPUTE modules. The release tag includes the corresponding source, manifest, build scripts and LLFX SDK. [Upstream engine](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/firmware/apps/nebula) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [v3 source tree](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v3) · [GPL v3](../../../LICENSE)
+Derived from NEBULA's granular core by the NEBULA and OpenPocket contributors, distributed under GPL-3.0-only. The November 2026 COMPUTE port changes the sample rates, memory layout, voice cap, window generation, routing and control interface. The amp and reverb are separate COMPUTE modules. [Upstream engine](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/firmware/apps/nebula) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [GPL v3](../../../LICENSE)

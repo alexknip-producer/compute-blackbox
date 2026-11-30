@@ -1,8 +1,8 @@
 {
-  "id": "0x4e454257",
+  "id": "0x4e45424c",
   "version": 3,
   "name": "NEBELMASCHINE",
-  "lcd_name": "NEBEL D/W",
+  "lcd_name": "NEBEL",
   "category": "SFX",
   "abi_minor": 4,
   "host_controls": true,
