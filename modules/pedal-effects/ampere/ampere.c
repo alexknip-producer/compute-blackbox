@@ -4,7 +4,7 @@
 #include "../dsp.h"
 #define RCAP(nF) (1.e6f/(48000.f*(nF)))
 #define INPUT_VOLTS 1.f
-#define OUTPUT_COUNTS (8388608.f/2.f)
+#define OUTPUT_COUNTS (8388608.f*.4f)
 #define BASE_KNEE .028f
 #define SAT_BASE_R .55f
 
@@ -52,6 +52,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     Ampere *s=state;
     unsigned key=1u+p[0]+(p[1]<<8)+(p[2]<<16);
     if (key!=s->config) { configure(s,p); s->config=key; }
+    // Opposing headroom changes on the D2 feedback and T1 saturation branches.
+    // Zero offset reproduces the v1 characteristic on both halves.
+    float skew=((int)p[5]-50)*.013f;
+    float diode_swing=.29f*(1.f+skew), saturation=1.25f*(1.f-skew);
     float volume=p[3]*.01f*OUTPUT_COUNTS, dry=p[4]*.01f;
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         float x=llfx_mono(pcm)*(INPUT_VOLTS/8388608.f);
@@ -71,18 +75,18 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         if (u<0.f) {
             current=u/(r+.15f);
             float diode=-current;
-            collector=.15f*current+.29f*diode/(.00025f+diode);
+            collector=.15f*current+diode_swing*diode/(.00025f+diode);
             // Once R2 has supplied the entire quiescent collector current,
             // additional base sink current pulls its collector down through R2.
             if (diode>.3775f) {
                 current=(u-20.f*.3775f)/(r+20.f);
-                collector=.29f+20.f*(current+.3775f);
+                collector=diode_swing+20.f*(current+.3775f);
             }
         } else {
             current=u<=BASE_KNEE*(1.f+r/1200.f) ? u/(r+1200.f) :
                     (u-BASE_KNEE+SAT_BASE_R*BASE_KNEE/1200.f)/(r+SAT_BASE_R);
             float vb=u-r*current;
-            collector=bjt(-140.f*vb,7.55f,1.25f);
+            collector=bjt(-140.f*vb,7.55f,saturation);
         }
         s->c8+=RCAP(22.f)*current;
         float wiper=open-s->source_r*current;

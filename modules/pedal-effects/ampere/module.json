@@ -1,6 +1,6 @@
 {
   "id": "0x414d5034",
-  "version": 1,
+  "version": 2,
   "name": "Ampere Distiortion",
   "category": "DRIVE",
   "abi_minor": 4,
@@ -45,6 +45,14 @@
       "min": 0,
       "max": 100,
       "default": 0,
+      "step": 1
+    },
+    {
+      "name": "BIAS",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
       "step": 1
     }
   ],

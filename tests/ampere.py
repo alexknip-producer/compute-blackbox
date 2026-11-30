@@ -7,8 +7,8 @@ from latency_modules import module, call
 
 with tempfile.TemporaryDirectory() as work:
     process, State = module("web/modules/pedal-effects-v1/ampere.llfx", Path(work)/"model", True)
-    def render(size=8, hz=440, amp=1500000, gain=60, bass=50, tone=50, volume=70, dry=0):
-        knobs=(ct.c_uint8*16)(gain,bass,tone,volume,dry)
+    def render(size=8, hz=440, amp=1500000, gain=60, bass=50, tone=50, volume=70, dry=0, bias=50):
+        knobs=(ct.c_uint8*16)(gain,bass,tone,volume,dry,bias)
         state=State()
         src=[]; out=[]; peak=0
         for at in range(0,8192,size):
@@ -20,7 +20,14 @@ with tempfile.TemporaryDirectory() as work:
             src.extend(block)
         return src,out,peak
     src,wet,peak=render()
-    assert render(16)[1]==wet
+    half_ratios=[]
+    for bias in (0,50,100):
+        wave=render(hz=220,bias=bias)[1]
+        assert wave==render(16,hz=220,bias=bias)[1]
+        settled=wave[-4096::2]
+        half_ratios.append(max(settled)/abs(min(settled)))
+    assert min(half_ratios[0],half_ratios[2]) < half_ratios[1] < max(half_ratios[0],half_ratios[2])
+    assert max(half_ratios)/min(half_ratios)>1.2
     assert render(volume=0,dry=100)[1]==src
     mix=render(dry=100)[1]
     assert max(abs(m-w-x) for m,w,x in zip(mix,wet,src))<=2
@@ -39,7 +46,7 @@ with tempfile.TemporaryDirectory() as work:
     # C8 starts at its quiescent DC offset (represented as zero excursion).
     # A strong AC burst rectifies at T1, then the coupling charge relaxes.
     state=State()
-    knobs=(ct.c_uint8*16)(90,80,50,70,0)
+    knobs=(ct.c_uint8*16)(90,80,50,70,0,50)
     for at in range(0,4800,8):
         signal=[round(5e6*math.sin(2*math.pi*400*i/48000)) for i in range(at,at+8)]
         call(process,state,knobs,[v for x in signal for v in (x,x)])
