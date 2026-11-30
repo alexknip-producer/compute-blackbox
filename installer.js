@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-wet-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-wet-02";
 
 import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-wet-01";
 import { sha256hex } from "./pxpkg.js";
@@ -42,6 +42,9 @@ function log(text) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
+const wetBuild = version => ["m6-wet-01", "m6-wet-02"].includes(version);
+const chainBuild = version => version === "m6-chain-01" || wetBuild(version);
+const latencyBuild = version => version === "m6-latency-01" || chainBuild(version);
 function render() {
   const id = device?.id;
   const loader = id && IS_OTA(id);
@@ -50,8 +53,8 @@ function render() {
   picker.disabled = writing;
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
-  $("delay-file").hidden = !["m6-wet-01", "m6-chain-01"].includes(picker.value) && slots < 3;
-  $("delay-file").href = (device ? device.wet : picker.value === "m6-wet-01") ? wetDelay[0] : syncDelay[0];
+  $("delay-file").hidden = !chainBuild(picker.value) && slots < 3;
+  $("delay-file").href = (device ? device.wet : wetBuild(picker.value)) ? wetDelay[0] : syncDelay[0];
   const selector = $("effect-slot");
   if (selector.options.length !== slots) {
     const keep = Number(selector.value) || 1;
@@ -61,7 +64,7 @@ function render() {
   $("clear-slot").hidden = slots < 3;
   $("clear-slot").disabled = writing || probing || slots < 3;
   $("load-chain").disabled = writing || probing || slots < 3;
-  $("load-chain").hidden = slots < 3 && !["m6-wet-01", "m6-chain-01"].includes(picker.value);
+  $("load-chain").hidden = slots < 3 && !chainBuild(picker.value);
   if (Number(selector.value) > 2) $("effect-route").value = "serial";
   $("load-effect").disabled = writing || probing || !(persistent || id?.text === "BlackBox_970");
   $("persist-effect").disabled = writing || probing || !persistent;
@@ -87,7 +90,7 @@ function render() {
 }
 async function loadManifest() {
   const token = ++selection;
-  const latency = ["m6-latency-01", "m6-chain-01", "m6-wet-01"].includes(picker.value);
+  const latency = latencyBuild(picker.value);
   $("bundled-effect").href = latency ? "modules/m6-latency-01/KENTAUR.llfx" : "modules/m5-kentaur-01/KENTAUR.llfx";
   $("bundled-fold").href = latency ? "modules/m6-latency-01/SOFT-FOLD.llfx" : "modules/m6-store-02/SOFT-FOLD.llfx";
   $("mistress-file").hidden = !latency;
@@ -227,7 +230,7 @@ async function effectAction(action) {
       const response = await fetch($("bundled-effect").href);
       if (!response.ok) throw new Error("Could not download KENTAUR.llfx.");
       bytes = new Uint8Array(await response.arrayBuffer());
-      if (await sha256hex(bytes) !== (["m6-latency-01", "m6-chain-01", "m6-wet-01"].includes(picker.value) ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
+      if (await sha256hex(bytes) !== (latencyBuild(picker.value) ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
     }
     status.textContent = persistent ? "Installing effect…" : "Loading into slot " + slot + "…";
     await upload(link, bytes, slot, parallel, persistent);
