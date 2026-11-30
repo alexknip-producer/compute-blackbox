@@ -34,7 +34,8 @@ export function startEditor(session) {
     $("live-new").disabled=used;
     $("live-load").disabled=$("live-export").disabled=!used;
     $("live-save").disabled=$("live-copy").disabled=!state || state.active===255;
-    $("library-add").disabled=$("library-remove").disabled=!ready || !installed.length;
+    $("library-remove").disabled=!ready || !installed.length;
+    $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     $("library-install").disabled=!ready || !online.length;
     $("library-local").disabled=!ready;
     $("ir-controls").hidden=!selectedDevice?.split;
@@ -54,6 +55,7 @@ export function startEditor(session) {
     },skipBusy);
   }
   function reset() {
+    if ($("add-dialog").open) $("add-dialog").close();
     state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
@@ -93,7 +95,7 @@ export function startEditor(session) {
         focusSlot=to;
       });
     }
-    chain.replaceChildren(...slots.map(({i,name,missing,category},index)=>{
+    const tiles=slots.map(({i,name,missing,category},index)=>{
       const on=!!(s.masks[s.scene]&(1<<i)) && !missing;
       const choose=h("button",{className:"tsel",tabIndex:i===focusSlot?0:-1,onclick:()=>select(i)},
         h("span",{className:"tt",textContent:"Slot "+(i+1)}),h("strong",{className:"tl",textContent:name}));
@@ -124,11 +126,21 @@ export function startEditor(session) {
       };
       tile.ondragend=()=>{dragSlot=null;};
       return tile;
-    }));
+    });
+    const strip=[];
+    const end=s.parallel ? 2 : 16;
+    for (let i=0,occupied=0;i<end;) {
+      if (s.ids[i]) {strip.push(tiles[occupied++]); ++i; continue;}
+      const first=i++;
+      while (i<end && !s.ids[i]) ++i;
+      const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
+      strip.push(h("button",{className:"tile",onclick:()=>openAdd(s,first)},
+        h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"})));
+    }
+    chain.replaceChildren(...strip);
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     const block=$("block");
     if (!selected) {
-      chain.textContent="Empty chain";
       block.replaceChildren();
       return;
     }
@@ -286,7 +298,60 @@ export function startEditor(session) {
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
   const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
-  $("library-add").onclick=()=>{const e=entry(); if(e) send(edit.add,[...le32(e.id),...le32(e.generation)]);};
+  let addState;
+  const addSource=()=>$("add-source").value;
+  function sourceOptions() {
+    const source=addSource();
+    const local=source==="local";
+    $("add-file").hidden=!local;
+    $("add-module").hidden=local;
+    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · v"+e.version,e.id]) :
+      online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]);
+    options($("add-module"),rows,source==="installed" ? $("library-installed").value : $("library-online").value);
+    $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
+    $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
+  }
+  function openAdd(s,first) {
+    const free=s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
+    if (!free.length) {status("No free slots");return;}
+    addState=s;
+    options($("add-position"),free,first ?? free[0][1]);
+    $("add-source").value="installed";
+    $("add-file").value="";
+    sourceOptions();
+    $("add-dialog").showModal();
+  }
+  $("add-source").onchange=$("add-file").onchange=sourceOptions;
+  $("add-cancel").onclick=()=>$("add-dialog").close();
+  $("library-add").onclick=()=>openAdd(state);
+  $("add-apply").onclick=()=>{
+    const slot=Number($("add-position").value), source=addSource(), s=addState;
+    const selection=Number($("add-module").value), file=$("add-file").files[0];
+    const remote=online[selection], device=selectedDevice;
+    $("add-dialog").close();
+    transact(async link=>{
+      let rev=s.rev;
+      let effect=installed.find(e=>e.id===selection);
+      if (source!=="installed") {
+        if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
+        const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended);
+        if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
+        const existing=installed.find(e=>e.id===id);
+        if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
+        await upload(link,bytes,1,false,true);
+        const current=await editorState(link);
+        if (current.active!==s.active || current.bank!==s.bank || current.parallel!==s.parallel ||
+            current.scene!==s.scene || current.ids.some((id,i)=>id!==s.ids[i])) throw new Error("Installed only. Chain changed.");
+        rev=current.rev;
+        effect=(await installedEffects(link)).find(e=>e.id===id);
+      }
+      if (!effect || effect.damaged) throw new Error("Module unavailable");
+      await editorEdit(link,rev,edit.add,[...le32(effect.id),...le32(effect.generation),slot]);
+      focusSlot=slot;
+      $("tab-sound").click();
+    });
+  };
   $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   const chosen=()=>online[Number($("library-online").value)];
   async function refresh() {
@@ -296,6 +361,7 @@ export function startEditor(session) {
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
       options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]),0);
       $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
+      if ($("add-dialog").open && addSource()==="github") sourceOptions();
       status("");
     } catch(e) {status(e.message);}
     $("library-refresh").disabled=false;
