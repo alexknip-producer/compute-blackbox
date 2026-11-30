@@ -11,12 +11,13 @@ typedef struct {
     float rate, multiplier;       // signed Q16 step, exponential glide/sample
     uint32_t phase, increment;    // one envelope cycle over the grain
     float left, right;
-    unsigned remaining, release;
+    unsigned remaining;
 } Grain;
 
 typedef struct {
     Grain grains[GX_VOICES];
-    unsigned write, voices, random;
+    unsigned write, voices, random, resume_left;
+    float resume_from;
     uint8_t saved[16], bpm, assignment, last_press, latch, frozen;
     float window[65];
     unsigned window_cursor, window_pending, gain_ramp;

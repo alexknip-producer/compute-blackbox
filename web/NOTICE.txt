@@ -59,8 +59,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-NEBELMASCHINE v1 (NEBEL), November 2026. This COMPUTE LLFX adapts the
+NEBELMASCHINE v2 (NEBEL), November 2026. This COMPUTE LLFX adapts the
 granular engine by the NEBULA and OpenPocket contributors. GPL-3.0-only.
 License: LICENSE.txt
 Upstream: https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a
-Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v1
+Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2

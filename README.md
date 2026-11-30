@@ -4,7 +4,7 @@ Standalone digital RAW THRU firmware for the M-VAVE Black Box with AC791N and th
 
 ## NEBELMASCHINE
 
-NEBELMASCHINE is an eight-voice granular effect for COMPUTE. In the editor, choose **+ ADD FX → GitHub → NEBELMASCHINE → Install and add**. The pedal displays **NEBEL** in the **SFX** category. [Download nebelmaschine.llfx](https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/nebelmaschine-v1/web/modules/pedal-effects-v1/nebelmaschine.llfx) · [Controls and source](modules/pedal-effects/nebelmaschine/) · [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html)
+NEBELMASCHINE is an eight-voice granular effect for COMPUTE. In the editor, choose **+ ADD FX → GitHub → NEBELMASCHINE → Install and add**. The pedal displays **NEBEL** in the **SFX** category. [Download nebelmaschine.llfx](https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/nebelmaschine-v2/web/modules/pedal-effects-v1/nebelmaschine.llfx) · [Controls and source](modules/pedal-effects/nebelmaschine/) · [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html)
 
 ## Build and test
 

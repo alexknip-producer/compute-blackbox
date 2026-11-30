@@ -63,7 +63,7 @@ def compare(model, host):
             kind = "cold" if t == 0 else "edit" if edit else "steady"
             peaks[kind] = max(peaks[kind],counter.value)
             max_voices = max(max_voices,host.voice_count(ref))
-        assert max(peaks.values()) <= {8:6100,16:11500}[block], peaks
+        assert max(peaks.values()) <= {8:5781,16:10896}[block], peaks
         assert max_voices == 8
         print(f"CPU0 PI32 instruction peaks per DMA{block} callback: {peaks}", flush=True)
 
@@ -83,6 +83,50 @@ def music(host):
                       for k in range(block)]
             out.extend(call(run,state,p,[y for x in signal for y in (x,x)]))
         return out
+
+    # At a slow launch rate an abrupt bank retirement leaves a long gap.
+    # Fork an audible mid-grain trajectory well away from the recording seam.
+    for block in (8,16):
+        for mode in (0,1):
+            p = knobs(MIX=100, SYNC=4, POSITION=175, WIDTH=0, SPREAD=0,
+                      **{"GRAIN SIZE":450, "MOTION DEP":0,"FREEZE FOOT":1,"FOOT MODE":mode})
+            s = State()
+            render(p,1.2,s,block=block)
+            untouched = State.from_buffer_copy(s)
+            q = Params.from_buffer_copy(p)
+            pcm = [1500000]*(2*block)
+            peak = 0
+            for step in range(384):
+                if step in (0,12,16,32):
+                    p[18] ^= 2
+                    if p[18]:
+                        p[20] += 1
+                old_head = host.write_head(s)
+                y = call(run,s,p,pcm)
+                frozen = bool(p[20] & 1) if mode else bool(p[18])
+                assert (host.write_head(s)-old_head)%32768 == (0 if frozen else block//2)
+                assert y == call(run,untouched,q,pcm), (block,mode,step)
+                peak = max(peak,max(map(abs,y)))
+            assert peak > 10000
+
+    # Resume with an opposite-polarity input. The stored seam itself must
+    # stay continuous for a future grain crossing it in either direction.
+    p = knobs(FEEDBACK=0, **{"FREEZE FOOT":1,"FOOT MODE":1})
+    s = State()
+    for _ in range(100):
+        call(run,s,p,[4194304]*32)
+    head = host.write_head(s)
+    last = host.recorded(s,(head-1)%32768)
+    p[20] = 255  # an odd number of presses, independent of held state
+    for _ in range(100):
+        call(run,s,p,[-4194304]*32)
+    assert host.write_head(s)==head
+    p[20] = 0
+    for _ in range(17):
+        call(run,s,p,[-4194304]*32)
+    splice = [host.recorded(s,(head+i)%32768) for i in range(129)]
+    assert splice[0]==last and last>1000 and abs(splice[-1]+last)<=1, (head,last,splice[0],splice[-1])
+    assert max(abs(a-b) for a,b in zip(splice,splice[1:])) <= 2*last/128+2
 
     for semitones in (-24,-12,0,7,12,24):
         p = knobs(PITCH=24+semitones, MIX=100, SPREAD=0, WIDTH=0, REVERSE=0,
@@ -170,6 +214,7 @@ if __name__ == "__main__":
         work = Path(tmp)
         (work/"probe.c").write_text('#include "gx_engine.h"\n'
             'unsigned voice_count(Nebel *e) {return e->voices;}\n'
+            'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
             'float grain_hz(Nebel *e) {return e->density*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')

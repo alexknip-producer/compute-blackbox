@@ -617,12 +617,12 @@
     },
     {
       "id": 1313161804,
-      "version": 1,
+      "version": 2,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "88f52915aab195b9236d8bf30ea2e226ae5cd82aa4893f0d31f87bad797a7eb6",
+      "sha256": "7a5b60cfd6f6b9ad271f6bd9a8b5079460e0a3df772e3bd69abe8b20318d5b29",
       "variant": "Granular"
     },
     {
