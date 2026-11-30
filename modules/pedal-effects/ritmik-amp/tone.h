@@ -12,10 +12,9 @@ INLINE void configure_passive(Passive *k, unsigned model, float bass, float mid,
     const float rt=250.f, load=1000.f;
     float rb=1000.f*bass*bass*bass, rm=(model==0 ? 10.f : 25.f)*mid;
     if (model==1) rb+=25.f-rm; // 5F6-A mid wiper feeds C3.
-    float slope = model==0 ? 100.f : model==1 ? 56.f : model==2 ? 39.f : 33.f;
-    float source = model==1 ? 1.3f : 38.f;
-    float z1 = model<2 ? 1.f/(96.f*.000250f) :
-               model==2 ? 1.f/(96.f*.000470f) : 1.f/(96.f*.000500f);
+    float slope = model==0 ? 100.f : model==1 ? 56.f : model==2 ? 39.f : 47.f;
+    float source = model==1 || model==3 ? 1.3f : 38.f;
+    float z1 = model<2 ? 1.f/(96.f*.000250f) : 1.f/(96.f*.000470f);
     float z2 = model==0 ? 1.f/(96.f*.1f) : model==1 ? 1.f/(96.f*.020f) :
                model==2 ? 1.f/(96.f*.047f) : 1.f/(96.f*.022f);
     float z3 = model==0 ? 1.f/(96.f*.047f) : model==1 ? 1.f/(96.f*.020f) : 1.f/(96.f*.022f);

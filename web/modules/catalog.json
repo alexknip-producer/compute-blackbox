@@ -3,11 +3,11 @@
   "modules": [
     {
       "id": 1381253453,
-      "version": 2,
+      "version": 3,
       "name": "RITMIK AMP",
       "category": "Amp",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
-      "sha256": "7ee54a0af20273a33cbbf2eb14a3e695930c6c3fe24b5075c6126f33c9585977"
+      "sha256": "9b0745b2d1781a283d6e205da39e8ebbebb2e63de323dd5a90e6bd324ed1a5d6"
     },
     {
       "id": 1128350257,

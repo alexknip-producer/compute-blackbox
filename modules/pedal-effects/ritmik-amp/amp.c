@@ -11,11 +11,11 @@ enum { CLEAN, BREAKUP, CRUNCH, LEAD };
 typedef struct {
     ToneMemory tone;
     Adaa first;
-    float input_lp, coupling_lp, plate_lp, presence_lp, sag, output_dc;
+    float input_lp, coupling_lp, plate_lp, presence_lp, sag, output_dc, cold_dc;
 } Lane;
 typedef struct {
     Stack stack;
-    float drive, coupling, bandwidth, inter_gain, last_gain, bias;
+    float drive, coupling, bandwidth, inter_gain, bias;
     float presence_pole, presence_gain, mid_gain, makeup, power, sag_depth;
     float cut, level;
 } Coeff;
@@ -27,7 +27,7 @@ typedef struct {
     unsigned ready;
     float fade;
 } Amp;
-_Static_assert(sizeof(Amp)==324, "match module.json state_bytes");
+_Static_assert(sizeof(Amp)==328, "match module.json state_bytes");
 
 INLINE void configure(Amp *s, unsigned tone_changed)
 {
@@ -36,12 +36,14 @@ INLINE void configure(Amp *s, unsigned tone_changed)
     volatile unsigned model=p[CHANNEL];
     Coeff *k=&s->k;
     float gain=p[GAIN]*.01f, bass=p[BASS]*.01f, mid=p[MID]*.01f, treble=p[TREBLE]*.01f;
-    // Fullerton, Tweed, Citrus and Meridian voicings use the component
+    // Fullerton, Tweed and Citrus voicings use the component
     // families of 0xFX. Drive is referred to normalized guitar input.
     if (model==CLEAN) {
-        k->drive=.65f+3.3f*gain*gain; k->inter_gain=1.25f;
+        // Recover the tone stack's insertion loss after the first triode so
+        // quiet pickups come up without clipping the Twin's input stage.
+        k->drive=.45f+1.6f*gain*gain; k->inter_gain=1.15f;
         k->coupling=.003f; k->bandwidth=.79f; k->bias=.06f;
-        k->power=1.05f; k->sag_depth=.12f; k->makeup=5.f;
+        k->power=1.09f; k->sag_depth=.12f; k->makeup=12.f;
     } else if (model==BREAKUP) {
         k->drive=.9f+10.f*gain*gain; k->inter_gain=2.2f;
         k->coupling=.006f; k->bandwidth=.70f; k->bias=.22f;
@@ -51,11 +53,14 @@ INLINE void configure(Amp *s, unsigned tone_changed)
         k->coupling=.010f; k->bandwidth=.61f; k->bias=.16f;
         k->power=1.35f; k->sag_depth=.26f; k->makeup=2.1f;
     } else {
-        k->drive=2.2f+44.f*gain*gain; k->inter_gain=3.1f;
-        k->coupling=.021f; k->bandwidth=.72f; k->bias=.28f;
-        k->power=1.25f; k->sag_depth=.15f; k->makeup=2.3f;
+        // SLO Overdrive pot feeds the second triode. The first stage keeps
+        // its headroom as the pot drives the following cascade harder.
+        k->drive=5.2f; k->inter_gain=1.4f+69.f*gain*gain;
+        k->coupling=.033f; k->bandwidth=.64f; k->bias=.10f;
+        k->power=1.15f; k->sag_depth=.13f; k->makeup=1.50f;
     }
-    k->last_gain=model==CRUNCH ? 1.8f : 2.35f;
+    // +6 dB instrument sensitivity, folded into the first stage coefficient.
+    k->drive*=2.f;
     k->presence_pole=model==CRUNCH || model==BREAKUP ? .436f : .473f;
     k->presence_gain=(p[PRESENCE]-50)*.018f;
     k->mid_gain=1.25f*((.5f+1.5f*mid)/(2.f-1.5f*mid)-1.f);
@@ -66,7 +71,9 @@ INLINE void configure(Amp *s, unsigned tone_changed)
     float omega=p[LOW_CUT]*(6.2831853f/48000.f);
     k->cut=omega/(1.f+.5f*omega);
     k->level=p[VOLUME]*.01f;
-    k->level *= k->level;
+    // The clean channel has more useful output in the middle of the pot.
+    if (model==CLEAN) k->level *= 1.7f-.7f*k->level;
+    else k->level *= k->level;
 }
 
 INLINE float lp(float x, float coeff, float *z)
@@ -88,12 +95,21 @@ INLINE float sample(Amp *s, Lane *ch, float x)
     x -= lp(x,k->cut,&ch->input_lp);
     x=adaa(s->curve,&ch->first,x*k->drive);
     if (model==CLEAN) x=tone(k,&ch->tone,x,stomp);
-    x -= lp(x,k->coupling,&ch->coupling_lp);
+    float lows=lp(x,k->coupling,&ch->coupling_lp);
+    // Partially bypassed SLO cathodes retain some bass below the shelf.
+    x -= model==LEAD ? .59f*lows : lows;
     x=lp(x,k->bandwidth,&ch->plate_lp);
     // Offset the grid operating point inside the curve's linear segment.
     x=shape(s->curve,x*k->inter_gain+k->bias)-.96f*k->bias;
-    if (model>=CRUNCH) x=shape(s->curve,x*k->last_gain);
-    if (model==LEAD) x=shape(s->curve,1.85f*x-.19f)+(.96f*.19f);
+    if (model==LEAD) {
+        // Reduced-order 39k cold-biased triode. Cutoff has a third of the
+        // swing of the other lobe, with the same small-signal slope at zero.
+        x *= 2.2f;
+        x=x<0.f ? shape(s->curve,3.f*x)*(1.f/3.f) : shape(s->curve,x);
+        // AC coupling removes the rectified offset before the recovery triode.
+        x-=lp(x,.00235f,&ch->cold_dc);
+        x=shape(s->curve,4.1f*x);
+    } else if (model==CRUNCH) x=shape(s->curve,x*1.8f);
     if (model!=CLEAN) x=tone(k,&ch->tone,x,stomp);
     x += k->presence_gain*(x-lp(x,k->presence_pole,&ch->presence_lp));
     // Supply draw follows the pick attack; the reservoir recovers more

@@ -103,6 +103,40 @@ def check_sound(proc, state_type):
         assert call(proc, state_type(), p, [1000000]*16) == [0]*16
 
 
+def check_pickup_level(proc, state_type):
+    # Release 2 small-signal gains at the default controls, in dB.
+    for channel, old_db, increase in ((0, -7.15, 12), (1, 14.99, 5.5), (2, 22.87, 5.5)):
+        controls = DEFAULT.copy()
+        controls[0] = channel
+        gain, _ = response(proc, state_type, controls, 234.375, .001)
+        assert 20*math.log10(gain) > old_db + increase
+    for stomp in (0, 1):
+        controls = DEFAULT.copy()
+        controls[8] = stomp
+        gain, distortion = response(proc, state_type, controls, 234.375, .25)
+        assert gain > 1.8 and distortion < .02
+
+
+def check_lead_drive(proc, state_type):
+    # v2 LEAD at 234.375 Hz, gain 45, stock stack: 36.63 dB gain at
+    # 0.1% FS and 4.45% harmonics at 0.5% FS. Compare at the same Volume.
+    controls = [3, *DEFAULT[1:]]
+    for stomp in (0, 1):
+        controls[8] = stomp
+        controls[1] = 45
+        small_gain, _ = response(proc, state_type, controls, 234.375, .001)
+        _, distortion = response(proc, state_type, controls, 234.375, .005)
+        loud_gain, _ = response(proc, state_type, controls, 234.375, .25)
+        assert 20*math.log10(small_gain) > 45 and distortion > .15
+        # The fundamental on a hard attack stays within 1 dB of v2.
+        assert abs(20*math.log10(loud_gain) - (7.75 if stomp else 6.77)) < 1
+        controls[1] = 5
+        _, low = response(proc, state_type, controls, 234.375, .005)
+        controls[1] = 100
+        _, high = response(proc, state_type, controls, 234.375, .005)
+        assert low < .03 and high > distortion > low
+
+
 def check_adaa(directory):
     # Inspect the first nonlinearity in isolation. At 9 kHz every odd harmonic
     # after the fundamental folds. Measure folded energy relative to the carrier.
@@ -158,4 +192,6 @@ if __name__ == "__main__":
                         "-DLLFX_SAMPLE_RATE=48000", SOURCE/"amp.c", "-o", lib], check=True)
         check_dma(proc, ct.CDLL(str(lib)).llfx_process, state_type, size)
         check_sound(proc, state_type)
+        check_pickup_level(proc, state_type)
+        check_lead_drive(proc, state_type)
         check_adaa(root)

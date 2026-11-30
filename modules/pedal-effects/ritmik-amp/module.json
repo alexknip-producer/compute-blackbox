@@ -1,10 +1,10 @@
 {
   "id": "0x5254414D",
-  "version": 2,
+  "version": 3,
   "name": "RITMIK AMP",
   "category": "AMP",
   "sample_rate": 48000,
-  "state_bytes": 324,
+  "state_bytes": 328,
   "latency_frames": 0,
   "parameters": [
     {
