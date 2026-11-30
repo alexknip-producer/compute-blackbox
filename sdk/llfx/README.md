@@ -2,7 +2,7 @@
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
-The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, reverse delay and eight CPU1 reverbs. Build the amplifier and the 19 ABI 1.2 effects with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
+The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, Church Organ, reverse delay and eight CPU1 reverbs. Build the amplifier and the 20 ABI 1.2 effects with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
 
 ## Split modules and shared impulse responses
 

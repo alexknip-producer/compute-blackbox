@@ -24,6 +24,18 @@ def controls(spec, field):
     return (ct.c_uint8 * 17).from_buffer_copy(raw)
 
 
+# Short-window quadrature tolerates the donor's SOLA grain sidebands.
+def band_power(rendered, hz):
+    size = 1600
+    co = [math.cos(math.tau*hz*i/48000) for i in range(size)]
+    si = [math.sin(math.tau*hz*i/48000) for i in range(size)]
+    power = 0
+    for t in range(6400, len(rendered)-size+1, size):
+        chunk = rendered[t:t+size]
+        power += sum(x*c for x, c in zip(chunk, co))**2 + sum(x*s for x, s in zip(chunk, si))**2
+    return power
+
+
 def pitch_range(process, State, p):
     # Two independent notes exercise a polyphonic input at both extremes.
     # Each shifted note must dominate its original frequency at 100% MIX.
@@ -38,18 +50,32 @@ def pitch_range(process, State, p):
                 sample = int(1200000*sum(math.sin(math.tau*f*j/48000) for f in frequencies))
                 data.extend((sample, sample))
             rendered.extend(call(process, state, p, data)[::2])
-        # Short-window quadrature tolerates the donor's SOLA grain sidebands.
-        def band(hz):
-            size = 1600
-            co = [math.cos(math.tau*hz*i/48000) for i in range(size)]
-            si = [math.sin(math.tau*hz*i/48000) for i in range(size)]
-            power = 0
-            for t in range(6400, len(rendered)-size+1, size):
-                chunk = rendered[t:t+size]
-                power += sum(x*c for x, c in zip(chunk, co))**2 + sum(x*s for x, s in zip(chunk, si))**2
-            return power
         for f in frequencies:
-            assert band(f*ratio) > 5*band(f), ("pitch range", shift, f)
+            assert band_power(rendered, f*ratio) > 5*band_power(rendered, f), ("pitch range", shift, f)
+
+
+def church_registers(process, State):
+    # Solo each stop on the same two-note chord, left channel only.
+    chord = [int(900000*(math.sin(math.tau*240*t/48000) + math.sin(math.tau*360*t/48000)))
+             for t in range(25600)]
+    for stop, ratio in enumerate((.5, 1, 2, 4)):
+        state, p = State(), (ct.c_uint8 * 17)()
+        p[2*stop] = 100
+        rendered = []
+        for t in range(0, len(chord), 16):
+            src = [v for x in chord[t:t+16] for v in (x, 0)]
+            y = call(process, state, p, src)
+            assert not any(y[1::2]), ("organ stereo isolation", stop)
+            rendered.extend(y[::2])
+        # The 1600-frame windows have 30 Hz bins. The adjacent bin falls
+        # outside either note for all four registrations.
+        for f in (240, 360):
+            hz = f*ratio
+            assert band_power(rendered, hz) > 5*band_power(rendered, hz+30), ("organ stop", stop, hz)
+    state, p = State(), (ct.c_uint8 * 17)()
+    p[8] = 100
+    src = [8388607, -8388608]*8
+    assert call(process, state, p, src) == src
 
 
 def reverse_grain(process, State, p):
@@ -133,6 +159,8 @@ def check(path, work):
         assert bytes(actual) == bytes(short), path.stem
     if path.stem == "poly-pitch":
         pitch_range(native, State, p)
+    if path.stem == "church-organ":
+        church_registers(native, State)
     if path.stem == "reverse-delay":
         reverse_grain(native, State, p)
     print(path.stem, "OK", flush=True)
