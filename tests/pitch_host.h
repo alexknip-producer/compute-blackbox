@@ -25,6 +25,23 @@ static int test_pitch_chain(char **argv)
     next.enabled &= ~(1u << 4);
     probe_on = 0;
     assert(!fx_publish(&next));
+    llp_bind_chain();
+    assert(assigned_slot(0)==0 && llp_category_button(pitch)==0);
+    assert(!fx_toggle(0)); // Bypass KENTAUR, leave POLY PITCH running.
+    panel_lights(100);
+    assert((~leds_byte & 2) && shortcut_slot(0)==3);
+    panel_home(); panel_shortcut(0);
+    assert(page==FX_VIEW && fx_selected==3);
+    shortcut_tap(0);
+    panel_lights(200);
+    assert(!(~leds_byte & 2));
+    shortcut_hold(0);
+    assert(fx_selected==0);
+    shortcut_hold(0);
+    assert(fx_selected==3);
+    shortcut_tap(0);
+    assert(!fx_toggle(0));
+    panel_home();
     for (unsigned j = 1; j <= 5; ++j) {
         assert(!set_latency(latency_modes[j], 80));
         unsigned before = dma.stats->transfers, faults = dma.stats->faults;

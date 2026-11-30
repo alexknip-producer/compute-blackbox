@@ -22,11 +22,8 @@ static void panel_lights(unsigned now)
     if (!panel_dirty && now-last<50) return;
     last=now;
     unsigned lit=live_mode;
-    for (unsigned key=0;key<6;++key) {
-        int slot=assigned_slot(key);
-        if (slot>=0 && (fx_live.enabled & (1u<<slot)))
-            lit |= 2u<<key;
-    }
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (fx_live.enabled & (1u<<i)) lit |= panel_slot_keys(i)<<1;
     uint8_t wire=(uint8_t)~lit;
     if (wire!=leds_byte) leds_write(wire);
 }

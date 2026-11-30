@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
-import {moduleCatalog, downloadModule, checkModule, catalogURL} from "../web/module-library.js";
+import {moduleCatalog, downloadModule, checkModule, catalogURL, panelButton} from "../web/module-library.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
@@ -43,6 +43,9 @@ for (const file of await readdir(sources,{recursive:true})) {
 }
 for (const row of rows) {
   const bytes=await downloadModule(row);
+  const tag=new TextDecoder().decode(bytes.slice(40,60)).split("\0")[1];
+  assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
+  assert.equal(row.panelButton,({Amp:"AMP",Cabinet:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
   if (bytes[33]===2) assert.throws(()=>checkModule(bytes,true,true,true,false),/profile/);
   if (bytes[35]) assert.throws(()=>checkModule(bytes,false),/profile/);

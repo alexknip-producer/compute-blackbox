@@ -6,6 +6,7 @@
       "version": 4,
       "name": "RITMIK AMP",
       "category": "Amp",
+      "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
       "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
     },
@@ -14,6 +15,7 @@
       "version": 4,
       "name": "CAB IR",
       "category": "Cabinet",
+      "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
       "sha256": "45402f66a1391ddccac2ccfae5c46465b463376ecb0f58bf17ff2318b15e0e55"
     },
@@ -22,6 +24,7 @@
       "version": 1,
       "name": "CAB OPEN",
       "category": "Cabinet",
+      "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-OPEN.llfx",
       "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba"
     },
@@ -30,6 +33,7 @@
       "version": 4,
       "name": "DIGITAL DELAY",
       "category": "Delay",
+      "panelButton": "DLY",
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "141f68a1be8112b926fcf1420fd6aeed124858d3bb4c6710eeed9446a34b5043",
       "variant": "CPU1 wet · tempo sync"
@@ -39,6 +43,7 @@
       "version": 2,
       "name": "REVERSE DELAY",
       "category": "Delay",
+      "panelButton": "DLY",
       "file": "pedal-effects-v1/reverse-delay.llfx",
       "sha256": "90265690502da22ff432543c7d8d377efcc94c742a97ae57e561103ed4f48517"
     },
@@ -47,6 +52,7 @@
       "version": 5,
       "name": "KENTAUR",
       "category": "Drive",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/KENTAUR.llfx",
       "sha256": "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f"
     },
@@ -55,6 +61,7 @@
       "version": 2,
       "name": "MUFF PRO",
       "category": "Drive",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/muff-pro.llfx",
       "sha256": "97f6256242057b203467273db7c561c933360c780656947be9bab51489123b95"
     },
@@ -63,6 +70,7 @@
       "version": 3,
       "name": "SOFT FOLD",
       "category": "Drive",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/SOFT-FOLD.llfx",
       "sha256": "6a5a1e2c31295ccf41f98d4c63278d872a8a31b9233c6f7fc52abbceb532cc70"
     },
@@ -71,6 +79,7 @@
       "version": 2,
       "name": "TRIANGLE MUFF",
       "category": "Drive",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/triangle-muff.llfx",
       "sha256": "bdbd597ad69aadd4ad8c84810d6f1a6c27b88421ff8c95957ead06746f7524fa"
     },
@@ -79,6 +88,7 @@
       "version": 2,
       "name": "SQUASH",
       "category": "Dynamics",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/squash.llfx",
       "sha256": "064530ae37322aaa4303df7fa3211d56805ebd2cdde6f8c3ff9fa9636db3a24a"
     },
@@ -87,6 +97,7 @@
       "version": 2,
       "name": "GRAPHIC 10",
       "category": "EQ",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-10.llfx",
       "sha256": "2ba38c3011691d715c8b9d8ed496797764ef53be41e431443eb669349f21cf5c"
     },
@@ -95,6 +106,7 @@
       "version": 2,
       "name": "GRAPHIC 5",
       "category": "EQ",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-5.llfx",
       "sha256": "59cc3595a93c5916747fb53742a777e07b9b7d6d714c44ebbb7079f2803c9508"
     },
@@ -103,6 +115,7 @@
       "version": 2,
       "name": "PARAMETRIC EQ",
       "category": "EQ",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/parametric-eq.llfx",
       "sha256": "d104b22a9efda81b5d64c4deb0616a327b17d9f4ba58ff876968c6a4db6098e2"
     },
@@ -111,6 +124,7 @@
       "version": 2,
       "name": "STUDIO EQ",
       "category": "EQ",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/studio-eq.llfx",
       "sha256": "382b88663f98b7069cd229f4f670dda34dc7390732623c05e1630d9e9c8e43d8"
     },
@@ -119,6 +133,7 @@
       "version": 4,
       "name": "GLITSCHMASCHINE",
       "category": "Glitch",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/glitschmaschine.llfx",
       "sha256": "07125447eec01b327fca32e3a06da739a5701684b711a6a077882d9f838c40d9"
     },
@@ -127,6 +142,7 @@
       "version": 1,
       "name": "CE CHORUS",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/ce-chorus.llfx",
       "sha256": "dfdc9d6b590fae699decaf35e9ddcdf380f1fef0c42b363a2e2bec3f22a891a1"
     },
@@ -135,6 +151,7 @@
       "version": 1,
       "name": "DIMENSION",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/dimension.llfx",
       "sha256": "85fe1b34c33a49bdc152b64fae6a1b80f7ff4584f88d8f67e58818849db8860c"
     },
@@ -143,6 +160,7 @@
       "version": 2,
       "name": "MISTRESS",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/MISTRESS.llfx",
       "sha256": "f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"
     },
@@ -151,6 +169,7 @@
       "version": 1,
       "name": "PHASE 90",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "5e45b81547632ff0a075264aba8bdb57fe04c933208022799e123bb9d4ebc1f7"
     },
@@ -159,6 +178,7 @@
       "version": 1,
       "name": "SMALL STONE",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/small-stone.llfx",
       "sha256": "bdde56e3632ad505dcaf92be093f02b15f90d764edc078604bebd63c12ad6e3b"
     },
@@ -167,6 +187,7 @@
       "version": 1,
       "name": "UNI-VIBE",
       "category": "Modulation",
+      "panelButton": "MOD",
       "file": "pedal-effects-v1/uni-vibe.llfx",
       "sha256": "3196e6c3020723d7a6ad9fdf83b95da32071c4c3f20a04bc2ce37fa2547be7c4"
     },
@@ -175,6 +196,7 @@
       "version": 3,
       "name": "HARMONIZER",
       "category": "Pitch",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/harmonizer.llfx",
       "sha256": "4dbe2630b195c01147b9ab8af3fb3225508eac06bfa6fbcf9be12b767e3ea4bc"
     },
@@ -183,6 +205,7 @@
       "version": 3,
       "name": "POLY OCTAVE",
       "category": "Pitch",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/poly-octave.llfx",
       "sha256": "b76fb8ba40eab795d166965eeb463466ad7dc600798fc36ec9cb486a64f9dde5"
     },
@@ -191,6 +214,7 @@
       "version": 3,
       "name": "POLY PITCH",
       "category": "Pitch",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/poly-pitch.llfx",
       "sha256": "f6bd2ccb114948bb206c4fc1cbfa9efb080b9420a86b09b427e6aefed679ddc3"
     },
@@ -199,6 +223,7 @@
       "version": 1,
       "name": "AMBIENT",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/ambient.llfx",
       "sha256": "09550e974712154f9c2e583b6ae5945f392693e98bb58639054e09c5885c3686"
     },
@@ -207,6 +232,7 @@
       "version": 1,
       "name": "CATHEDRAL",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/cathedral.llfx",
       "sha256": "270ed131c9d8745469e849674f3a0917fdff4eac3f9b1cfa4ee3f260d827bd72"
     },
@@ -215,6 +241,7 @@
       "version": 1,
       "name": "GATED",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/gated.llfx",
       "sha256": "f960f0100887742864460389272fdf262bcdc175bce8c89d8ff595b82b334a96"
     },
@@ -223,6 +250,7 @@
       "version": 1,
       "name": "HALL",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/hall.llfx",
       "sha256": "9494bf5492828931e35702ff88267d047584d5e757d59b641b739801363456f1"
     },
@@ -231,6 +259,7 @@
       "version": 1,
       "name": "PLATE",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/plate.llfx",
       "sha256": "eebdd032dca857c6aff9f4af727129a745b68eef242402115ed07fbe6eaa92b8"
     },
@@ -239,6 +268,7 @@
       "version": 1,
       "name": "ROOM",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/room.llfx",
       "sha256": "dd4f5f372badb7e37f5f418e231e1db5ed226d0fc1fa74a0d2d41d5fd9d9943e"
     },
@@ -247,6 +277,7 @@
       "version": 2,
       "name": "SHIMMER",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/shimmer.llfx",
       "sha256": "8b77d182ace9c6d9e0d1ec9c4e7c2a327a365cbbb4849ec037726860ffa974c0"
     },
@@ -255,6 +286,7 @@
       "version": 1,
       "name": "SPRING",
       "category": "Reverb",
+      "panelButton": "REV",
       "file": "pedal-effects-v1/spring.llfx",
       "sha256": "e1623b7c7304223b1ba3774098702689750c195130089bb16922be0292540446"
     },
@@ -263,6 +295,7 @@
       "version": 2,
       "name": "CHURCH ORGAN",
       "category": "Synth",
+      "panelButton": "FX",
       "file": "pedal-effects-v1/church-organ.llfx",
       "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
     }

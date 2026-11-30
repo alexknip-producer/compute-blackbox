@@ -563,7 +563,32 @@ static int assigned_slot(unsigned key)
         if (chain_present(i) && (slot_buttons(&llp_edit.slot[i]) & (1u<<key))) return i;
     return -1;
 }
-// Hardware shortcuts are LLP bindings. Browsing another copy is only a view.
+// Every loaded module belongs to its hardware group, even when the preset
+// gives the user an additional shortcut or the primary binding is missing.
+static unsigned panel_slot_keys(unsigned slot)
+{
+    FxInstance *inst=fx_live.slot[slot];
+    if (!inst) return 0;
+    return (1u<<llp_category_button(inst)) | slot_buttons(&llp_edit.slot[slot]);
+}
+
+static int shortcut_slot(unsigned key)
+{
+    int assigned=assigned_slot(key), first=-1;
+    if (assigned>=0 && fx_live.slot[assigned]) {
+        unsigned natural=1u<<llp_category_button(fx_live.slot[assigned]);
+        if ((fx_live.enabled & (1u<<assigned)) || slot_buttons(&llp_edit.slot[assigned])!=natural)
+            return assigned; // Keep a custom preset shortcut usable even in bypass.
+    }
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (!(panel_slot_keys(i) & (1u<<key))) continue;
+        if (fx_live.enabled & (1u<<i)) return i;
+        if (first<0) first=i;
+    }
+    if (assigned>=0 && fx_live.slot[assigned]) return assigned;
+    return first>=0 ? first : assigned;
+}
+
 enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE };
 enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_BACK, MANAGE_COUNT };
 static unsigned direct_level, direct_slot, direct_choice, direct_action;
@@ -596,7 +621,7 @@ static void panel_shortcut(unsigned key)
     if (page==TUNER) panel_home();
     direct_key=key;
     fx_from_chain=in_setup=0;
-    int slot=assigned_slot(key);
+    int slot=shortcut_slot(key);
     if (slot<0) {direct_page(DIRECT_EMPTY); return;}
     if (!fx_live.slot[slot]) {
         direct_slot=slot;
@@ -614,7 +639,8 @@ static int shortcut_targets_selected(unsigned key)
 {
     int anchor=assigned_slot(key);
     return (unsigned)anchor==fx_selected ||
-        (direct_key==key && anchor>=0 && fx_live.slot[anchor] && slot_id(anchor)==slot_id(fx_selected));
+        (direct_key==key && ((panel_slot_keys(fx_selected) & (1u<<key)) ||
+         (anchor>=0 && fx_live.slot[anchor] && slot_id(anchor)==slot_id(fx_selected))));
 }
 
 static void shortcut_tap(unsigned key)
@@ -635,9 +661,12 @@ static void shortcut_hold(unsigned key)
     }
     if ((page!=FX_VIEW && page!=FX_EDIT) || !fx_live.slot[fx_selected]) return;
     if (!shortcut_targets_selected(key)) return;
+    int anchor=assigned_slot(key);
     for (unsigned n=1;n<FX_SLOTS;++n) {
         unsigned slot=(fx_selected+n)%FX_SLOTS;
-        if ((fx_live.enabled & (1u<<slot)) && fx_live.slot[slot] && slot_id(slot)==slot_id(fx_selected)) {
+        if ((panel_slot_keys(slot) & (1u<<key)) ||
+            (anchor>=0 && fx_live.slot[anchor] && fx_live.slot[slot] &&
+             (fx_live.enabled & (1u<<slot)) && slot_id(slot)==slot_id(anchor))) {
             panel_effect_open(slot);
             direct_key=key;
             return;
@@ -718,7 +747,7 @@ static void direct_execute(void)
         if (direct_revision!=library.revision) {direct_library(direct_level); return;}
         if (!direct_candidate(direct_choice)) return;
         if (direct_level==DIRECT_ADD) {
-            if (assigned_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
+            if (shortcut_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
             unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
             unsigned i=0;
             while (i<end && chain_present(i)) ++i;

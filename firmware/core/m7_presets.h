@@ -63,7 +63,7 @@ static void panel_category(const uint8_t name[20],char category[21])
 
 static unsigned llp_category_button(const FxInstance *inst)
 {
-    char category[21];
+    char category[21]={0};
     panel_category(inst->image+40,category);
     for (unsigned k=1;k<BUTTON_NONE;++k)
         if (!memcmp(category,button_names[k],3)) return k;
