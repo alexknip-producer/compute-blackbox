@@ -16,7 +16,7 @@ def label(value, width):
     return raw.ljust(width, b"\0")
 
 
-def native_text(elf):
+def native_text(elf, symbol="llfx_process"):
     if elf[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", elf, 16) != (1, 0xf1):
         raise ValueError("expected a pi32v2 relocatable object")
     shoff, = struct.unpack_from("<I", elf, 32)
@@ -33,11 +33,11 @@ def native_text(elf):
     strings = sections[symbols[6]][4]
     for at in range(symbols[4], symbols[4] + symbols[5], symbols[9]):
         name, entry, size, info, _, section = struct.unpack_from("<IIIBBH", elf, at)
-        if elf.startswith(b"llfx_process\0", strings + name) and section == index and info == 0x12:
+        if elf.startswith(symbol.encode("ascii") + b"\0", strings + name) and section == index and info == 0x12:
             if entry % 2 or not size or entry + size > code[5]:
                 raise ValueError("invalid process symbol")
             return elf[code[4]:code[4]+code[5]], entry
-    raise ValueError("missing public llfx_process entry")
+    raise ValueError(f"missing public {symbol} entry")
 
 
 def build(module, source, output, defines, version):
@@ -52,33 +52,63 @@ def build(module, source, output, defines, version):
                 wet["return_blocks"] != 2 or not 1 <= wet["tail_quiet_ms"] <= 65535):
             raise ValueError("unsupported wet block, return latency or silence window")
         defines = [*defines, f"LLFX_WET_FRAMES={wet['block_frames']}"]
-    with tempfile.TemporaryDirectory() as tmp:
-        obj = Path(tmp) / "module.o"
-        subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
-                        "-Os", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
-                        "-I", Path(__file__).parent, *["-D" + d for d in defines],
-                        f"-DLLFX_SAMPLE_RATE={rate}", "-c", source, "-o", obj], check=True)
-        code, entry = native_text(obj.read_bytes())
-
     minor = spec.get("abi_minor", 1)
-    if minor not in (1, 2):
-        raise ValueError("unsupported ABI minor")
+    split = spec.get("split")
+    if minor not in (1, 2, 3) or (minor == 3) != (split is not None):
+        raise ValueError("ABI 1.3 requires the split execution descriptor")
+    if split is not None and not isinstance(split, dict):
+        raise ValueError("split must be a descriptor object")
+    if split is not None and (wet or rate != 48000 or spec["latency_frames"] != 0):
+        raise ValueError("SPL1 requires synchronous 48 kHz head with zero latency")
+
+    def compile_entry(path, symbol):
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = Path(tmp) / "module.o"
+            subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
+                            "-Os", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
+                            "-I", Path(__file__).parent, *["-D" + d for d in defines],
+                            f"-DLLFX_SAMPLE_RATE={rate}", "-c", path, "-o", obj], check=True)
+            return native_text(obj.read_bytes(), symbol)
+
+    code, entry = compile_entry(source, "llfx_head" if split is not None else "llfx_process")
+    extension = constants = b""
+    if split is not None:
+        params_spec = spec["parameters"]
+        resource, enable = split["resource_control"], split["enable_control"]
+        if (split["resource"] != "LIR1" or split["block_frames"] not in (32, 64, 128)
+                or not 2 <= split["return_blocks"] <= 8 or not 1 <= split["phases"] <= 8
+                or resource == enable or not all(0 <= i < len(params_spec) for i in (resource, enable))
+                or [params_spec[enable][k] for k in ("min", "max", "default", "step")] != [0, 1, 0, 1]
+                or params_spec[resource]["max"] > 31 or not 0 < split["state_bytes"] <= 0x3e000
+                or split["state_bytes"] + spec["state_bytes"] > 0x3e000):
+            raise ValueError("invalid SPL1 resource, worker configuration or state limit")
+        tail_code, tail_entry = compile_entry(module.parent / split["tail"], "llfx_tail")
+        code += bytes(-len(code) % 16)  # preserve the second object's section alignment
+        tail_entry += len(code)
+        code += tail_code
+        code += bytes(-len(code) % 4)  # keep the following constants four-byte aligned
+        if "constants" in split:
+            constants = (module.parent / split["constants"]).read_bytes()
+        if len(code) > 65534 or len(constants) > 65534 or len(constants) % 4:
+            raise ValueError("invalid SPL1 text or constant length")
+        extension = struct.pack("<4sIHH4B", b"SPL1", split["state_bytes"], len(constants),
+                                tail_entry, resource, enable, split["phases"], 1)
     params = bytearray()
     for param in spec["parameters"]:
         lo, hi, initial, step = [param[k] for k in ("min", "max", "default", "step")]
-        if not (0 <= lo <= initial <= hi <= (65535 if minor == 2 else 255) and 0 < step <= 255
+        if not (0 <= lo <= initial <= hi <= (65535 if minor >= 2 else 255) and 0 < step <= 255
                 and (hi-lo) % step == 0 and (initial-lo) % step == 0):
             raise ValueError("invalid parameter range")
-        if minor == 2:
+        if minor >= 2:
             unit = {"": 0, "ms": 1}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
-    total = 64 + len(params) + len(code) + 4
+    total = 64 + len(params) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
     if (total > 65534 or len(params) > 8*16 or not ident or not version or
-            not 0 <= spec["state_bytes"] <= (0x3e000 if minor == 2 else 4800) or not code or len(code) % 2):
+            not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec["name"], 20)
     if spec.get("category"):
@@ -91,7 +121,11 @@ def build(module, source, output, defines, version):
         header = bytearray(header)
         header[35] = 1
         struct.pack_into("<BBH", header, 60, wet["block_frames"], wet["return_blocks"], wet["tail_quiet_ms"])
-    payload = header + params + code
+    if split is not None:
+        header = bytearray(header)
+        header[35] = 2
+        struct.pack_into("<BBH", header, 60, split["block_frames"], split["return_blocks"], len(extension))
+    payload = header + params + extension + code + constants
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))
 

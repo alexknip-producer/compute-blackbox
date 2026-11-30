@@ -169,3 +169,16 @@ build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_
 
 ritmik-test: ritmik-amp
 	python3 tests/ritmik_amp.py
+
+# Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
+.PHONY: cab cab-test
+cab:
+	python3 sdk/llfx/build.py modules/pedal-effects/cab/module.json modules/pedal-effects/cab/head.c build/modules/cab/CAB.llfx
+	set -e; slot=0; for ir in Atlanta 212modern 1960A 1960V Recto SVT; do \
+	    python3 sdk/llfx/ir.py --slot $$slot modules/pedal-effects/cab/irs/$$ir.wav build/modules/cab/$$ir.llir; \
+	    slot=$$((slot + 1)); \
+	done
+
+cab-test: cab
+	python3 tests/cab.py
+	node tests/cab_transport.mjs

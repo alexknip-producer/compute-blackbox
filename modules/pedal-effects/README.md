@@ -1,6 +1,6 @@
 # LLFX pedal effects
 
-20 independent version 1 modules for COMPUTE at 48 kHz. RITMIK AMP uses LLFX ABI 1.1 and the other effects use ABI 1.2. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the entire set, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes RITMIK AMP (ABI 1.1), 19 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
@@ -25,6 +25,10 @@
 The synchronous modules process the current 8 or 16 stereo frames and retain per-instance history. The grain shifters share stereo read positions and spread the donor's overlap search across samples. Wet grain delay varies with the read heads and alignment. Poly Pitch declares 765 frames for the fully wet default at unison. Poly Octave and Harmonizer have an immediate dry path.
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 passes stereo dry at unity and adds the stereo wet return two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. The firmware supports one active or ringing wet module at a time. A dropped job invalidates histories without clearing the audio rings in the callback.
+
+## CAB · LLFX ABI 1.3
+
+CAB provides Cabinet, Volume, Low Cut and Long controls. Long defaults to Off. It requires a host with SPL1 and LIR1 support. Run `make cab-test` to build and test the module with all six IRs. [CAB.llfx](../../web/modules/pedal-effects-v1/CAB.llfx) · [Impulse library](../../web/modules/pedal-effects-v1/ir/) · [Firmware handoff](cab/FIRMWARE-HANDOFF.md)
 
 ## Build and verify
 
