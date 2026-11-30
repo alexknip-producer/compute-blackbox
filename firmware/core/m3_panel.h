@@ -39,6 +39,10 @@ enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<
 static volatile unsigned mod_used;
 static unsigned mod_replace_preview;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
+static unsigned tap_mode;
+static volatile uint32_t usb_ms;
+static void tap_reset(uint32_t ms);
+static void tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
 enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
@@ -511,6 +515,9 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static uint32_t home_release, key_since[6], push_since;
     static unsigned held, push_pending, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
+    static unsigned drain_keys;
+    drain_keys &= keys;
+    keys &= ~drain_keys;
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static unsigned pending_tap, second_tap;
@@ -528,17 +535,15 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
-    int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (keys & FEET)==FEET;
+    int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (!tap_mode && (keys & FEET)==FEET);
     if (chord) {
         shortcut_cancel();
         mod_replace_preview=0;
         if (keys & KEY_MOD) mod_used=1;
-    } else shortcut_contacts(down,ticks);
-    // A chord takes ownership until both contacts are released.
-    if ((keys & FEET)==FEET || (keys & ROM_KEYS)==ROM_KEYS || rom_chord) {
-        if (single_foot) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_CANCEL);
+        // A chord takes ownership until both contacts are released.
+        if (single_foot==FOOT_UP && !tap_mode) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
         single_foot=foot_long=0;
-    }
+    } else if (!tap_mode) shortcut_contacts(down,ticks);
 #endif
     if ((keys & ROM_KEYS) == ROM_KEYS) {
 #if COMPUTE_M7
@@ -551,6 +556,29 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (!(keys & ROM_KEYS)) rom_chord = 0;
         return 0;
     }
+#if COMPUTE_M7
+    if (single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
+        single_foot=0;
+        tap_mode=!tap_mode;
+        panel_dirty=1;
+        if (tap_mode) {
+            tap_reset(usb_ms);
+            pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
+            shortcut_cancel();
+        } else {
+            // Contacts already down belong to the overlay until released.
+            drain_keys=keys;
+            previous=stable=0;
+        }
+        return 0;
+    }
+    if (tap_mode) {
+        if (down & FOOT_DOWN) { single_foot=FOOT_DOWN; foot_at=ticks; }
+        if (up & FOOT_DOWN) single_foot=foot_long=0;
+        if (down & FOOT_UP) tap_press(usb_ms);
+        return 0;
+    }
+#endif
     if ((keys & FEET) == FEET) {
         if (!foot_chord) { feet_since = ticks; foot_chord = 1; }
         if (foot_chord == 1 && ticks - feet_since >= 700000u * FM1_TICKS_PER_US) {
@@ -567,10 +595,11 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned released=up & FEET;
     up &= ~FEET;
     if (single_foot) {
-        unsigned foot=single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN;
         if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
         if (released & single_foot) {
-            fx_foot(foot,FX_FOOT_RELEASE);
+            if (single_foot==FOOT_DOWN && page!=TUNER)
+                foot_claimed=fx_foot(LLFX_FOOT_DOWN,FX_FOOT_PRESS);
+            fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_RELEASE);
             if (!foot_long && !foot_claimed) up |= single_foot;
             single_foot=foot_long=0;
         }
@@ -578,7 +607,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (!foot_chord && (down & FEET)) {
         single_foot=down & FEET;
         foot_at=ticks;
-        foot_claimed=page!=TUNER && fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_PRESS);
+        foot_claimed=single_foot==FOOT_UP && page!=TUNER && fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     }
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
@@ -682,6 +711,9 @@ static int panel_poll(void)
     while (encoder_read != encoder_write) {
         int event = encoder_events[encoder_read % ENC_QUEUE];
         ++encoder_read;
+#if COMPUTE_M7
+        if (tap_mode) continue;
+#endif
         panel_adjust(event > 0 ? 1 : -1, event == 2 || event == -2);
     }
     unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ idle_pa) & 15;

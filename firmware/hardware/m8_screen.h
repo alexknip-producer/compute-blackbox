@@ -56,7 +56,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         if (last_volume!=101) volume_at=now;
         last_volume=volume;
     }
-    const char *title=page==PLAY ? (live_mode?"LIVE":"MAIN") :
+    const char *title=tap_mode ? "TAP MODE" : page==PLAY ? (live_mode?"LIVE":"MAIN") :
         page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
         page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
         page==TUNER?"TUNER":page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";

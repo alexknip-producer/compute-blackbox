@@ -76,6 +76,7 @@ static void fm1_adc_start(unsigned channel,unsigned config)
 
 static void keys_at(unsigned keys,unsigned ms)
 {
+    usb_ms=ms;
     uint32_t t=ms*1000u*FM1_TICKS_PER_US;
     panel_buttons(keys,t);
     panel_buttons(keys,t);
@@ -474,21 +475,29 @@ static void test_foot_holds(void)
     FxInstance listener={.image=image}, bypassed={.image=image};
     fx_live=(FxSetup){.slot={&listener,&bypassed},.enabled=1};
     panel_home();
-    for (unsigned i=0;i<2;++i) {
-        unsigned key=i ? FOOT_DOWN : FOOT_UP, start=1000*i;
-        live_mode=i;
-        keys_at(key,start);
-        assert(llfx_foot_held(listener.value,i) && llfx_foot_presses(listener.value,i)==1);
-        keys_at(key,start+290);
-        assert(llfx_foot_held(listener.value,i) && llfx_foot_presses(listener.value,i)==1);
-        assert(!llfx_foot_held(bypassed.value,i));
-        keys_at(0,start+(i ? 620 : 300));
-        assert(!llfx_foot_held(listener.value,i) && llp_active==(int)preset && llp_edit.scene==scene);
-    }
+    unsigned bpm=preset_bpm;
+    keys_at(FOOT_UP,10);
+    assert(llfx_foot_held(listener.value,0) && !llfx_foot_held(bypassed.value,0));
+    keys_at(0,320);
+    page=SETTINGS_HUB;
+    keys_at(FOOT_DOWN,400); keys_at(FOOT_DOWN,700);
+    assert(tap_mode && !listener.value[LLFX_FOOT_HELD]);
+    keys_at(0,730);
+    keys_at(FOOT_UP,800); keys_at(0,810);
+    keys_at(FOOT_UP,1400); keys_at(0,1450);
+    frame(1460,50);
+    assert(!strcmp(glass[0][0].text,"100") && glass[3][0].bg==YEL);
+    frame(1650,50);
+    assert(glass[3][0].bg==UI_CARD);
+    assert(master_bpm==100 && llfx_foot_presses(listener.value,0)==1);
+    keys_at(FOOT_UP,1690); keys_at(FEET,1700); keys_at(FEET,2000);
+    keys_at(FOOT_UP,2020); keys_at(0,2050);
+    assert(!tap_mode && page==SETTINGS_HUB && !llp_set_bpm(bpm));
+    panel_home();
     keys_at(FOOT_UP,2100); keys_at(FEET,2200); keys_at(FOOT_DOWN,2300); keys_at(0,2400);
     keys_at(FEET,2500); keys_at(0,2550);
     assert(!listener.value[LLFX_FOOT_HELD]);
-    assert(llfx_foot_presses(listener.value,0)==2 && llfx_foot_presses(listener.value,1)==1);
+    assert(llfx_foot_presses(listener.value,0)==2 && llfx_foot_presses(listener.value,1)==0);
     assert(llp_active==(int)preset && llp_edit.scene==scene);
     fx_live=saved; live_mode=0;
 }

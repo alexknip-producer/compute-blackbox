@@ -815,15 +815,24 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     static unsigned due;
     static uint32_t updated;
     int preview=mod_replace_preview && !mod_used;
-    if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
-    unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
+    if (!tap_mode && !preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
+    unsigned screen=tap_mode ? 11 : preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==TUNER ? 9 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
-    if (screen!=ui_screen || panel_dirty || now-updated>=100) {
+    unsigned external=0;
+    uint16_t beat_color=UI_CARD;
+    if (tap_mode) {
+        external=midi_bpm_on && tempo_clock.bpm;
+        uint32_t beat=external ? tempo_clock.start : tap.beat;
+        unsigned period=(60000u+master_bpm/2)/master_bpm;
+        if ((now-beat)%period<period/4) beat_color=YEL;
+    }
+    if (screen!=ui_screen || panel_dirty || now-updated>=100 ||
+        (tap_mode && target[3][0].bg!=beat_color)) {
         if (!ui_screen || ui_screen==LIVE_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
@@ -842,7 +851,16 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==9) tuner_view();
-        if (preview) {
+        if (screen==11) {
+            char bpm[5];
+            number(bpm,master_bpm);
+            line(0,bpm,DIGITS,WHT,BLK);
+            line(1,external?"BPM   MIDI CLOCK":"BPM",MEDIUM,UI_DIM,BLK);
+            cell(3,0,36,"",SMALL,WHT,beat_color,FLAT);
+            cell(3,1,204,"",SMALL,WHT,BLK,FLAT);
+            line(5,"Right: tap   Hold left: exit",SMALL,UI_DIM,BLK);
+        }
+        if (screen==10) {
             int slot=shortcut_target(2);
             line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
             line(2,slot<0 ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);

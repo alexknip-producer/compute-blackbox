@@ -245,6 +245,49 @@ static unsigned llp_set_bpm(unsigned bpm)
     return FX_OK;
 }
 
+// Keep recent raw intervals so a sustained change of pace can replace
+// the old tempo, while an isolated missed beat has little influence.
+static struct {
+    uint32_t last, beat;
+    unsigned started, count, next;
+    unsigned interval[5];
+} tap __attribute__((section(".noinit")));
+
+static void tap_reset(uint32_t ms)
+{
+    memset(&tap,0,sizeof tap);
+    tap.beat=ms;
+}
+
+static void tap_press(uint32_t ms)
+{
+    unsigned elapsed=ms-tap.last;
+    if (!tap.started || elapsed>60000u/LLFX_MIN_BPM) {
+        tap_reset(ms);
+        tap.started=1;
+    } else {
+        if (elapsed<60000u/LLFX_MAX_BPM) return;
+        tap.interval[tap.next]=elapsed;
+        tap.next=(tap.next+1)%5;
+        if (tap.count<5) ++tap.count;
+        unsigned sorted[5];
+        for (unsigned i=0;i<tap.count;++i) {
+            unsigned j=i, value=tap.interval[i];
+            while (j && sorted[j-1]>value) { sorted[j]=sorted[j-1]; --j; }
+            sorted[j]=value;
+        }
+        unsigned median=sorted[(tap.count-1)/2], sum=0, used=0;
+        for (unsigned i=0;i<tap.count;++i) {
+            if (sorted[i]*4<median*3 || sorted[i]*4>median*5) continue;
+            sum+=sorted[i];
+            ++used;
+        }
+        llp_set_bpm((60000u*used+sum/2)/sum);
+    }
+    tap.last=tap.beat=ms;
+    panel_dirty=1;
+}
+
 static unsigned llp_set_midi_bpm(unsigned on)
 {
     if (on>1) return FX_BOUNDS;
@@ -255,6 +298,7 @@ static unsigned llp_set_midi_bpm(unsigned on)
 
 static void llp_settings(const LlpPreset *p)
 {
+    tap_reset(usb_ms);
     if (!gate.enabled) gate.floor=0.f;
     gate.prime=p->gate_on;
     gate.enabled=p->gate_on;

@@ -290,6 +290,18 @@ static int test_presets(unsigned k)
     uint32_t beat_start=UINT32_MAX-250;
     for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24);
     assert(master_bpm==120 && llfx_master_bpm(delay->value)==120 && preset_bpm==97);
+    // A missed beat, a bounce and millisecond wrap during a tap series.
+    uint32_t ms=UINT32_MAX-400;
+    tap_reset(ms);
+    tap_press(ms);
+    tap_press(ms+=620); tap_press(ms+50); tap_press(ms+=618);
+    tap_press(ms+=1240); tap_press(ms+=618);
+    assert(preset_bpm==97 && master_bpm==120);
+    tap_press(ms+=4000);
+    assert(preset_bpm==97);
+    tap_press(ms+=750);
+    assert(preset_bpm==80 && master_bpm==120);
+    tap_press(ms+=3000); tap_press(ms+=619);
     LlpPreset clocked=llp_edit;
     llp_capture(&clocked);
     assert(clocked.bpm==97 && (clocked.usb_flags&4) && llp_valid(&clocked));

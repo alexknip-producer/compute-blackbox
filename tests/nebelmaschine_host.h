@@ -56,11 +56,11 @@ static int test_nebelmaschine_host(char **files)
         for (unsigned mode=0; mode<2; ++mode) {
             fx_put(inst->image,inst->value,11,mode);
             uint8_t presses=llfx_foot_presses(inst->value,foot);
-            for (unsigned tap=0; tap<3; ++tap) {
+            for (unsigned tap=0; tap<(foot==LLFX_FOOT_UP ? 3u : 2u); ++tap) {
                 live_mode=tap!=0; // exercise both preset and scene navigation
                 keys_at(key,now);
                 keys_at(key,now+=tap==2 ? 1200 : 30);
-                assert(llfx_foot_held(inst->value,foot));
+                assert(!!llfx_foot_held(inst->value,foot)==(foot==LLFX_FOOT_UP));
                 keys_at(0,++now);
                 assert(!llfx_foot_held(inst->value,foot));
                 assert(llfx_foot_presses(inst->value,foot)==(uint8_t)(++presses));
@@ -71,7 +71,7 @@ static int test_nebelmaschine_host(char **files)
         }
     }
     // Left remains assigned, right still navigates. A staggered chord
-    // withdraws the provisional left press and enters the tuner only once.
+    // consumes the pending left tap and enters the tuner only once.
     uint8_t left=llfx_foot_presses(inst->value,LLFX_FOOT_DOWN);
     keys_at(FOOT_DOWN,++now); keys_at(FEET,now+=30); keys_at(FEET,now+=750);
     assert(page==TUNER && llfx_foot_presses(inst->value,LLFX_FOOT_DOWN)==left);
