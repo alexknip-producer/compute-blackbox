@@ -51,20 +51,27 @@ installer-check: check
 	node tests/installer.mjs
 	node tests/recovery.mjs
 
-.PHONY: m5-dev kentaur
+.PHONY: m5-dev m5-dma-bench kentaur
 m5-dev:
 	sh tools/build.sh m5
-	python3 tests/package.py build/m5-kentaur-01
+	python3 tests/package.py build/m5-dma16-01
+
+m5-dma-bench: m5-dev
+	set -e; for frames in 32 64; do sh tools/build.sh m5 $$frames; python3 tests/package.py build/m5-dma$$frames-01; done
 
 kentaur:
 	python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 
 .PHONY: m5-accept
-m5-accept: m5-dev kentaur
+m5-accept: m5-dma-bench kentaur
 	python3 -c 'import json; s=json.load(open("modules/kentaur/module.json")); s.update(name="Probe", parameters=s["parameters"][:3], state_bytes=0, version=1); print(json.dumps(s))' > build/modules/probe.json
 	python3 sdk/llfx/build.py build/modules/probe.json tests/llfx_probe.c build/modules/probe.llfx
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
-	$(CC) -std=c11 -O2 -shared -fPIC -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c tests/m5_pedal.c -lm -o build/host/m5-pedal.so
-	node tests/m5_accept.mjs
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c tests/activation.c -o build/host/m5-activation
+	build/host/m5-activation
+	set -e; for profile in 5:16 4:32 3:64; do \
+	$(CC) -DBOOT_MODE=$${profile%:*} -std=c11 -O2 -shared -fPIC -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c tests/m5_pedal.c -lm -o build/host/m5-pedal-$${profile#*:}.so; \
+	DMA_FRAMES=$${profile#*:} node tests/m5_accept.mjs; \
+	done

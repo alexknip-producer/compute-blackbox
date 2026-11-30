@@ -7,11 +7,12 @@ from math import sin, tau
 from pathlib import Path
 import cmath
 import sys
+import os
 import tempfile
 import traceback
 from pi32_model import translate
 
-pedal = ct.CDLL(str(Path("build/host/m5-pedal.so").resolve()))
+pedal = ct.CDLL(str(Path("build/host/m5-pedal-" + os.environ.get("DMA_FRAMES", "16") + ".so").resolve()))
 root = tempfile.TemporaryDirectory()
 bind_type = ct.CFUNCTYPE(ct.c_void_p, ct.c_void_p, ct.c_uint, ct.c_uint)
 block_type = ct.c_int32 * 32
@@ -108,6 +109,7 @@ def ac(hz, gain, treble, level):
 def parameters():
     setp = pedal.model_parameter
     pedal.model_screen(b"KENTAUR / DRIVE", b"1  Active", b"GAIN 45")
+    pedal.model_halves()
     worst = 0
     for gain, tone in [(0,0),(45,50),(100,100)]:
         setp(0,gain)
@@ -135,6 +137,7 @@ def parameters():
 
 
 def independent():
+    pedal.model_halves()
     assert pedal.model_shared() and pedal.model_split() and pedal.model_mask() == 3
     assert pedal.model_value(0,3) == 0 and pedal.model_value(1,3) == 100
     pedal.model_parameter(2,0)
@@ -178,6 +181,7 @@ for command in sys.stdin:
         assert block([10000]*32) != [5000]*32
         result = True
     elif op == "serial":
+        pedal.model_halves()
         assert not pedal.model_split() and pedal.model_shared() and pedal.model_mask() == 3
         settle()
         assert block([1234]*32) == [0]*32  # Second slot LEVEL is still zero.

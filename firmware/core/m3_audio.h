@@ -40,7 +40,11 @@ static unsigned m3_load(void)
 static int m3_available(void)
 {
     return active_mode == BOOT_MODE && dma.mode && dma.mode->rate == 48000 &&
+#if COMPUTE_M5
+           (dma.mode->frames == 16 || dma.mode->frames == 32 || dma.mode->frames == 64);
+#else
            dma.mode->frames == 16;
+#endif
 }
 
 // Experimental admission. A known over-budget response rejects reactivation;
@@ -55,7 +59,7 @@ static void m3_record_response(unsigned ticks)
     if (ticks > m3_response[processed_load]) m3_response[processed_load] = ticks;
 }
 
-void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
+static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;
     const int32_t *raw = rx;
@@ -67,7 +71,7 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         gate_process(&gate, raw, raw, tx, frames);
         rx = tx;
     }
-    uint32_t packet[16]; // M3 admission limits the audio half to 16 stereo frames.
+    uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
     if (processed_load & LOAD_IN) {
         const int32_t *send = send_gated ? rx : raw;
         int level = tuner_level;
@@ -114,4 +118,19 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx = tx;
     }
     raw_transfer(m, rx, tx, words);
+}
+
+void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
+{
+#if COMPUTE_M5
+    // Preserve the LLFX ABI and the USB/gate/tuner scratch bounds. Consume
+    // each hardware half immediately in chronological 16-frame slices.
+    while (words > EFFECT_FRAMES * SLOTS) {
+        m3_slice(m, rx, tx, EFFECT_FRAMES * SLOTS);
+        rx += EFFECT_FRAMES * SLOTS;
+        tx += EFFECT_FRAMES * SLOTS;
+        words -= EFFECT_FRAMES * SLOTS;
+    }
+#endif
+    m3_slice(m, rx, tx, words);
 }

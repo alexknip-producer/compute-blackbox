@@ -157,6 +157,7 @@ static void run(void)
 #if COMPUTE_M5
     CpuWindow cpu_window = {.start = fm1_ticks()};
     uint32_t serviced_ms = usb_ms - 1;
+    int shown_run_faults = 0;
 #endif
     uint32_t displayed_faults = UINT32_MAX;
     for (;;) {
@@ -170,7 +171,7 @@ static void run(void)
         }
         serviced_ms = usb_ms;
         int load = cpu_read(&cpu_window, fm1_ticks());
-        if (load >= 0 && load != cpu0_percent) {
+        if (load >= 0 && (load != cpu0_percent || page == CPU_VIEW)) {
             cpu0_percent = load;
             if (page == PLAY || page == CPU_VIEW) panel_dirty = 1;
         }
@@ -307,11 +308,24 @@ static void run(void)
             lcd_text(8, 132, labels[status], status == 2 ? GRN : YEL, BLK, 1);
             last_status = status;
         }
-        if (faults != displayed_faults) {
-            char line[20] = "Faults ";
-            number(line + 7, faults);
+        char fault_line[24] = "Faults ";
+        unsigned digits = 7;
+#if COMPUTE_M5
+        int run_faults = page == CPU_VIEW && configured;
+        if (run_faults) {
+            faults -= dma_meter.fault_base;
+            memcpy(fault_line, "Run faults ", 12);
+            digits = 11;
+        }
+        int fault_page_changed = run_faults != shown_run_faults;
+        shown_run_faults = run_faults;
+#else
+        int fault_page_changed = 0;
+#endif
+        if (fault_page_changed || faults != displayed_faults) {
+            number(fault_line + digits, faults);
             lcd_rect(8, 175, 224, LCD_FONT_HEIGHT, BLK);
-            lcd_text(8, 175, line, WHT, BLK, 1);
+            lcd_text(8, 175, fault_line, WHT, BLK, 1);
             displayed_faults = faults;
         }
 #if COMPUTE_M3

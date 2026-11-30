@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // ALNK0 is owned by CPU0. Foreground enters with global IRQs enabled.
+#if COMPUTE_M5
+#include "../core/m5_dma_meter.h"
+#endif
 static DmaPair dma;
 static Master master;
 static AudioStats stats[MODE_COUNT];
@@ -83,17 +86,36 @@ void fm1_alnk0_irq(void)
     PC_OUT &= ~PC7; // button-light enable, visible alongside LRCK on the analyzer
 #endif
     uint32_t begin = fm1_ticks();
-    iis_irq_handler(0);
-    uint32_t elapsed = fm1_ticks() - begin;
     AudioStats *s = dma.stats;
 #if COMPUTE_M5
-    cpu_audio_ticks += elapsed;
+    uint32_t transfers = s->transfers, faults = s->faults;
+    uint32_t since = dma.since;
+    int split = dma.pending[RX] || dma.pending[TX];
 #endif
+    iis_irq_handler(0);
+    uint32_t end = fm1_ticks();
+    uint32_t elapsed = end - begin;
     if (elapsed > s->max_irq_ticks) s->max_irq_ticks = elapsed;
     if (elapsed >= dma.mode->period_ticks) {
         ++s->overruns;
         ++s->faults;
     }
+#if COMPUTE_M5
+    if (s->transfers != transfers) {
+        if (!split || (dma_meter.split_valid && dma.since == since))
+            dma_meter_block(split ? dma_meter.split_start : begin, end, dma.mode->period_ticks);
+        dma_meter.split_valid = 0;
+    } else if (!split && (dma.pending[RX] || dma.pending[TX])) {
+        dma_meter.split_start = begin;
+        dma_meter.split_valid = 1;
+    }
+    if (s->faults != faults) {
+        dma_meter.gap = 0;
+        dma_meter.have_gap = 1;
+        dma_meter.consecutive = dma_meter.split_valid = 0;
+    }
+    cpu_audio_ticks += fm1_ticks() - begin;
+#endif
 #if COMPUTE_TRACE
     PC_OUT |= PC7;
 #endif
@@ -146,6 +168,9 @@ static int start_audio(unsigned id)
     AudioStats *s = &stats[id];
     const AudioStats before = *s;
     arena_mismatch[0] = arena_mismatch[1] = 0;
+#if COMPUTE_M5
+    dma_meter = (DmaMeter){.fault_base = s->faults};
+#endif
     ++s->starts;
     pins.sr_points = mode->words;
     requested_bytes = 4 * mode->half_bytes;

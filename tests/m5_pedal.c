@@ -56,6 +56,28 @@ void model_block(const int32_t *in, int32_t *out)
     m3_transfer(&unity, in, out, 32);
 }
 
+// Compare a whole hardware half to contiguous ABI-size calls on the same
+// initialized route, including all private filter histories and a Master ramp.
+void model_halves(void)
+{
+    int32_t in[MAX_FRAMES * 2], expected[MAX_FRAMES * 2], out[MAX_FRAMES * 2];
+    unsigned words = dma.mode->words;
+    FxInstance before[FX_BANKS], after[FX_BANKS];
+    memcpy(before, fx_instances, sizeof before);
+    Master reference = {.gain = GAIN_ONE, .position = 50};
+    master_set(&reference, 47);
+    Master actual = reference;
+    for (unsigned i = 0; i < words; ++i) in[i] = (int32_t)(i*i*599u) - 30000;
+    for (unsigned i = 0; i < words; i += 2*EFFECT_FRAMES)
+        m3_transfer(&reference, in+i, expected+i, 2*EFFECT_FRAMES);
+    memcpy(after, fx_instances, sizeof after);
+    memcpy(fx_instances, before, sizeof before);
+    m3_transfer(&actual, in, out, words);
+    assert(!memcmp(out, expected, words*sizeof *out));
+    assert(!memcmp(after, fx_instances, sizeof after) && !memcmp(&actual, &reference, sizeof actual));
+    memcpy(fx_instances, before, sizeof before);
+}
+
 // Exercise real encoder detents, both PARA contacts and foot release/chord logic.
 void model_parameter(unsigned index, unsigned desired)
 {
@@ -120,6 +142,23 @@ void model_cpu_screen(void)
     while (service != CPU_SERVICE) turn(1);
     tap(0, 1u<<4);
     panel_render(0);
-    assert(!strcmp(fx_title, "CPU usage") && !strcmp(note, "CPU0 37%") &&
-           !strcmp(fx_value, "CPU1 0% (stopped)"));
+    assert(!strcmp(fx_title, "CPU usage") && !strcmp(note, "Peak --"));
+    assert(!strcmp(fx_value, "CPU0 37%  CPU1 0%"));
+    uint32_t begin = UINT32_MAX - 200;
+    dma_meter_block(begin, begin+300, 8000);
+    dma_meter_block(begin+7900, begin+7900+400, 8000);
+    dma_meter_block(begin+16000, begin+16100, 8000);
+    assert(dma_meter.peak == 400 && dma_meter.gap == 7600);
+    panel_render(0);
+    assert(!strcmp(note, "Peak 17 us") && !strcmp(gap_text, "Gap est 316 us"));
+    AudioStats st = {.faults = 7};
+    dma.stats = &st;
+    unsigned mask = fx_live.enabled;
+    tap(0, 1u<<4);
+    assert(dma_meter.fault_base == 7 && st.faults == 7 && fx_live.enabled == mask);
+    panel_render(0);
+    assert(!strcmp(note, "Peak --") && !strcmp(gap_text, "Gap est --"));
+    tap(KEY_HOME, 0);
+    assert(page == PLAY);
+    dma.stats = NULL;
 }

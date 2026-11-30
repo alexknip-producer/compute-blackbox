@@ -6,7 +6,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef BOOT_MODE
 #define BOOT_MODE 5
+#endif
 static int active_mode = BOOT_MODE;
 static DmaPair dma = {.mode = &modes[BOOT_MODE]};
 #include "../firmware/core/m3_audio.h"
@@ -27,7 +29,7 @@ static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n);
 static char title[32], note[16], status[24];
 static unsigned marker;
 #if COMPUTE_M5
-static char fx_title[32], fx_value[32], bottom[32];
+static char fx_title[32], fx_value[32], bottom[32], gap_text[32];
 #endif
 static void lcd_rect(unsigned x, unsigned y, unsigned w, unsigned h, unsigned color)
 {
@@ -41,6 +43,7 @@ static void lcd_text(unsigned x, unsigned y, const char *s, unsigned fg, unsigne
 #if COMPUTE_M5
     if (x == 8 && y == 47) snprintf(fx_title, sizeof fx_title, "%s", s);
     if (x == 8 && y == 96) snprintf(fx_value, sizeof fx_value, "%s", s);
+    if (x == 8 && y == 196) snprintf(gap_text, sizeof gap_text, "%s", s);
     if (x == 8 && y == 218) snprintf(bottom, sizeof bottom, "%s", s);
 #endif
     if (x == 12 && y == 46) snprintf(title, sizeof title, "%s", s);
@@ -48,6 +51,7 @@ static void lcd_text(unsigned x, unsigned y, const char *s, unsigned fg, unsigne
     if (y == 81) snprintf(status, sizeof status, "%s", s);
 }
 #if COMPUTE_M5
+#include "../firmware/core/m5_dma_meter.h"
 #include "llfx.h"
 static LlfxProcess *(*host_bind)(const uint8_t *, unsigned, unsigned);
 #define FX_CODE_SYNC() ((void)0)

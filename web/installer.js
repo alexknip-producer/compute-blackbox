@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, OUR_LOADER } from "./pxota.js?v=port-identity-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m5-kentaur-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m5-dma-01";
 
 import { upload } from "./llfx.js";
 import { sha256hex } from "./pxpkg.js";

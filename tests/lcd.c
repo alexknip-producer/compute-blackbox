@@ -47,7 +47,11 @@ int main(void)
     fits("Push: edit  HOME: back", 8, 218, 1, 240);
     fits("Push: set  HOME: back", 8, 218, 1, 240);
     fits("CPU0 100%  CPU1 0%", 8, 218, 1, 240);
-    fits("CPU1 0% (stopped)", 8, 96, 1, 240);
+    fits("Peak >9999 us", 8, 69, 1, 160);
+    fits("Gap est >9999 us", 8, 196, 1, 240);
+    fits("Run faults 4294967295", 8, 175, 1, 240);
+    fits("Push reset  HOME back", 8, 218, 1, 240);
+    fits("CPU0 100%  CPU1 0%", 8, 96, 1, 240);
     fits("Down: bypass   Up: slot", 8, 196, 1, 240);
     fits("2  Bypassed", 8, 69, 1, 160);
     fits("Output 100", 8, 96, 1, 240);

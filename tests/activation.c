@@ -30,6 +30,10 @@ static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp
 static unsigned alnk_banks(void) { return banks; }
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
 static uint32_t fm1_ticks(void);
+#if COMPUTE_M5
+static uint32_t cpu_audio_ticks;
+static unsigned split_irq;
+#endif
 #define COMPUTE_BENCH 1
 #include "../firmware/hardware/audio.h"
 #if COMPUTE_M3
@@ -100,12 +104,22 @@ void iis_close(uint8_t index)
 void iis_irq_handler(uint8_t index)
 {
     assert(!index && running && !masked);
+#if COMPUTE_M5
+    if (split_irq != 2)
+#endif
     banks ^= 3;
     unsigned n = settings->sr_points, offset = (1 - (banks & 1)) * n;
     uint8_t *in = (uint8_t *)(jl_heap + 2*n + offset), *out = (uint8_t *)(jl_heap + offset);
     if (active_tx) out = (uint8_t *)(jl_heap + n - offset);
     for (unsigned i = 0; i < n; ++i)
         jl_heap[2*n + offset + i] = (i & 1) ? -200000 : 200000;
+#if COMPUTE_M5
+    if (split_irq) {
+        if (split_irq == 1) rx(0, in, n*4, 1);
+        else tx(0, out, n*4, 0);
+        return;
+    }
+#endif
     if (banks && !drop_tx) tx(0, out, n*4, 0);
     if (!drop_rx) rx(0, in, n*4 - (short_rx ? 4 : 0), 1);
     if (!banks && !drop_tx) tx(0, out, n*4, 0);
@@ -250,6 +264,32 @@ int main(void)
     assert(!activate_audio(BASELINE) && !strcmp(audio_stop_reason, "TX half reclaimed"));
     reclaim = 0;
     assert(activate_audio(BASELINE) && !audio_stop_reason);
+#if COMPUTE_M5
+    assert(dma_meter.have_peak && dma_meter.have_gap && dma_meter.gap > 0);
+    fm1_irq_off();
+    split_irq = 1;
+    fm1_alnk0_irq();
+    assert(dma_meter.split_valid);
+    uint32_t start = dma_meter.split_start;
+    clock_ticks += 600;
+    split_irq = 2;
+    fm1_alnk0_irq();
+    assert(!dma_meter.split_valid && dma_meter.peak >= 600);
+    assert(dma_meter.last_service == dma_meter.last_end - start);
+    split_irq = 1;
+    fm1_alnk0_irq();
+    dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
+    split_irq = 2;
+    fm1_alnk0_irq();
+    assert(!dma_meter.have_peak && !dma_meter.have_gap);
+    split_irq = 0;
+    fm1_alnk0_irq();
+    assert(dma_meter.have_peak && !dma_meter.have_gap);
+    reclaim = 1;
+    fm1_alnk0_irq();
+    assert(dma_meter.have_gap && dma_meter.gap == 0 && dma.stats->faults > dma_meter.fault_base);
+    fm1_irq_on();
+#endif
     stop_audio();
     assert(!heap_bytes && opens == closes && enable_checks >= 120);
     puts("PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics");

@@ -1,5 +1,17 @@
 # COMPUTE development state
 
+## M5 DMA diagnostics
+
+The installer defaults to `m5-dma16-01`. The companion builds `m5-dma32-01` and `m5-dma64-01` start directly in their respective 48 kHz profiles. Each processes the released KENTAUR in consecutive 16-frame stereo slices within the current hardware half. Each image uses a fixed DMA size during playback. Reproduce the three images and loader, audio and timing tests with `make m5-accept`.
+
+On Master, turn PARA to **CPU usage** and press. Press PARA again to start a fresh timing run. HOME returns to Master. The run reset keeps the audio route, effect histories, lifetime fault count and workload admission history. The LCD shows the hardware DMA size and rate, CPU0/CPU1, peak service time, estimated minimum gap and faults since reset. The timing display refreshes once a second. A dash means the meter is waiting for a complete observation.
+
+* **Peak** spans the first observed ALNK C-handler entry for a completed RX/TX pair through return from the vendor handler that finished it. It includes the intervening wait for split interrupts. The display rounds microseconds up.
+* **Gap est** is the smallest observed interval from that return to the first IRQ of the next completed pair, capped at the nominal period minus the preceding service time. A DMA fault observed in the IRQ sets the run gap to zero. The display rounds down. Interrupt entry delay, the hardware bank edge and the final return to interrupted code require independent timing for M2 qualification.
+* **Run faults** is the increase in the DMA fault counter since reset. The Master screen retains the lifetime count for the active profile.
+
+Start with DMA16. Reset after each route change and compare empty, one active KENTAUR, two in series and two in parallel under the same playing conditions. Record CPU0, Peak, Gap est, Run faults and the run duration. Repeat with DMA32 and DMA64 for the same module. All three packages passed the loader, route, LCD and simulated flash/rollback checks. For each hardware half size, the host compared PCM and private KENTAUR histories with consecutive ABI-size calls. The timing tests covered split interrupts, timer wrap, a fault, and reset between the two callbacks. Physical runs of these diagnostic builds are pending. The M2 criterion uses worst response including uncertainty and at least 30% of the shortest measured ownership window in reserve. The qualification table awaits those hardware measurements. [Physical timing procedure](BENCH.md#m2-acceptance-and-rejection)
+
 ## KENTAUR
 
 `m5-kentaur-01` runs the four-control DRIVE module at 48 kHz / DMA16. KENTAUR uses the original module ID and parameter positions, with MIX appended at 100%. The runtime migrates compatible values when replacing a live three-control instance. This branch has RAM slots. Persistent presets, scenes and the browser editor are future milestones.

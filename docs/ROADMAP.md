@@ -4,7 +4,7 @@ COMPUTE is ready to use as a modular pedal when a guitarist can install an effec
 
 ## Current work
 
-Develop on the fixed 48 kHz / DMA16 profile. The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
+M5 defaults to 48 kHz / DMA16. Matched DMA32 and DMA64 bench builds run the same LLFX module for physical timing comparisons. [DMA diagnostics](DEVELOPMENT-STATE.md#m5-dma-diagnostics) The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
 
 **M4 serial and parallel routing passed host checks in `m4-route-02`.** Two branches can process the same post-gate block and mix before tuner mute and Master. The firmware sizes the execution list for its active instances. Tests exercised 16 in series and 16 split across both branches. The public build boots with an empty route. Listening and DMA headroom measurements remain open for the combined pedal session. [M4 build and results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
 

@@ -4,7 +4,7 @@ M5 loads a native CPU0 stereo block processor into the Black Box's executable SR
 
 ## Build and load KENTAUR
 
-The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The current pedal admits 48 kHz / DMA16.
+The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The M5 module ABI uses 16-frame calls at 48 kHz. The DMA32 and DMA64 bench builds issue two and four such calls per hardware half.
 
 Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
 

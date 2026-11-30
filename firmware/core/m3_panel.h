@@ -178,7 +178,11 @@ static void panel_push(void)
         if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }
     else if (page == PLAY && service == CPU_SERVICE) page = CPU_VIEW;
-    else if (page == CPU_VIEW) panel_home();
+    else if (page == CPU_VIEW) {
+        fm1_irq_off();
+        dma_meter = (DmaMeter){.fault_base = dma.stats ? dma.stats->faults : 0};
+        fm1_irq_on();
+    }
 #endif
     else if (page == PLAY && service == TUNER_SERVICE) panel_open_tuner();
     else if (page == PLAY) {
@@ -320,6 +324,16 @@ static const char *panel_value(void)
     }
 }
 
+#if COMPUTE_M5
+// Peak rounds up and gap rounds down. Limit screen width even on a stalled run.
+static void panel_time(char *out, uint32_t us, unsigned valid)
+{
+    if (!valid) { memcpy(out, "--", 3); return; }
+    if (us > 9999) { memcpy(out, ">9999 us", 9); return; }
+    memcpy(number(out, us), " us", 4);
+}
+#endif
+
 // Keep CLIP, build ID, DMA mode and fault counts visible on every page.
 static void panel_render(int diagnostics)
 {
@@ -365,15 +379,18 @@ static void panel_render(int diagnostics)
     }
 #if COMPUTE_M5
     if (page == CPU_VIEW) {
-        char line[24] = "CPU0 ";
-        if (cpu0_percent < 0) memcpy(line + 5, "...", 4);
-        else {
-            char *end = number(line + 5, (unsigned)cpu0_percent);
-            *end++ = '%'; *end = 0;
+        fm1_irq_off();
+        DmaMeter sample = dma_meter;
+        fm1_irq_on();
+        char peak[24] = "Peak ";
+        panel_time(peak+5, sample.peak / FM1_TICKS_PER_US + !!(sample.peak % FM1_TICKS_PER_US), sample.have_peak);
+        lcd_rect(8, 69, 152, LCD_FONT_HEIGHT, BLK);
+        lcd_text(8, 69, peak, WHT, BLK, 1);
+        if (!diagnostics) {
+            char gap[24] = "Gap est ";
+            panel_time(gap+8, sample.gap / FM1_TICKS_PER_US, sample.have_gap);
+            panel_line(196, gap);
         }
-        lcd_rect(8, 69, 151, 59, BLK);
-        lcd_text(8, 69, line, WHT, BLK, 1);
-        lcd_text(8, 96, "CPU1 0% (stopped)", WHT, BLK, 1);
     }
     if (page == FX_VIEW || page == FX_EDIT) {
         const FxInstance *inst = fx_live.slot[fx_selected];
@@ -399,27 +416,27 @@ static void panel_render(int diagnostics)
         lcd_text(8, 69, fields[field], WHT, BLK, 1);
         lcd_text(8, 96, panel_value(), page == EDIT_VALUE ? YEL : WHT, BLK, 1);
     }
-    if (!diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
+    if (page != CPU_VIEW && !diagnostics && (changed_page || last_service != service || diagnostics != last_diagnostics))
         panel_line(196, page == PLAY ? panel_service_name() : page == TUNER ? "Play a note" :
 #if COMPUTE_M5
-                        page == CPU_VIEW ? "One-second average" :
                         page == FX_VIEW || page == FX_EDIT ? "Down: bypass   Up: slot" :
 #endif
                         page == SETTINGS ? "Turn: select" : "Turn: adjust");
 #if COMPUTE_M5
-    if (page == PLAY) {
+    if (page == PLAY || page == CPU_VIEW) {
         char load_line[24] = "CPU0 ";
         char *end = load_line + 5;
         if (cpu0_percent < 0) { *end++ = '-'; *end++ = '-'; }
         else end = number(end, (unsigned)cpu0_percent);
         memcpy(end, "%  CPU1 0%", sizeof "%  CPU1 0%");
-        panel_line(218, load_line);
-    } else
+        panel_line(page == PLAY ? 218 : 96, load_line);
+    }
+    if (page != PLAY)
 #endif
     if (changed_page)
         panel_line(218, page == PLAY ? "PARA: open  Feet: tuner" : page == TUNER ? "Any switch: close" :
 #if COMPUTE_M5
-                        page == CPU_VIEW ? "HOME: back" :
+                        page == CPU_VIEW ? "Push reset  HOME back" :
                         page == FX_VIEW ? "PARA: select / edit" : page == FX_EDIT ? "PARA: adjust / set" :
 #endif
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
