@@ -13,7 +13,7 @@ static unsigned store_boot_read(void)
 {
     if (!store_supported || store_mount()) return 0;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        if (!library.entries[i].id) continue;
+        if (!library.entries[i].id || library.entries[i].kind) continue;
         unsigned rc = store_file(i, fx_transfer, NULL);
         if (!rc) return library.entries[i].size;
         if (rc == FX_IO) { store_ready = 0; return 0; }
@@ -77,7 +77,7 @@ static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, 
     if (!store_ready) return FX_IO;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
         const StoreEntry *e = &library.entries[i];
-        if (!id || e->id != id || e->generation != generation) continue;
+        if (e->kind || !id || e->id != id || e->generation != generation) continue;
         int mode = store_pause_audio();
         if (mode == -2) return FX_MODE;
         unsigned rc = store_file(i, fx_transfer, NULL);

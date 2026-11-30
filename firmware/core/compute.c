@@ -155,6 +155,7 @@ static void run(void)
     FM1_PR(FM1_PC,FM1_DIE)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
+    memset(&spl,0,sizeof spl);
     startup_wordmark();
     lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
     int battery=battery_percent(), splash=1;
@@ -262,6 +263,7 @@ static void run(void)
         adaptive_service();
 #endif
 #if COMPUTE_M7
+        split_service();
         llp_idle_service();
 #endif
         uint32_t now = usb_ms;

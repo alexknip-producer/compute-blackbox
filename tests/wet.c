@@ -39,8 +39,15 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "m7.h"
 #endif
 
+#ifdef COMPUTE_CAB_TEST
+#include "cab_host.h"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef COMPUTE_CAB_TEST
+    assert(argc==5);
+    return test_cab_host(argv);
+#endif
     assert(argc == 4);
     unsigned k = read_file(argv[1], fx_transfer, sizeof fx_transfer);
     mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);

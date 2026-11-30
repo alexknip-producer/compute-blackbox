@@ -6,6 +6,7 @@ typedef struct {
     LlfxProcess *process;
     void *state;
     unsigned frames, ticks;
+    unsigned split;
     volatile unsigned done;
     uint8_t params[2*FX_PARAMS + 1]; // byte 16 requests a discontinuity reset
     int32_t pcm[2*WET_MAX];
@@ -26,8 +27,13 @@ static void wet_render(uint32_t bank)
     job->process(job->state, job->params, job->pcm, job->frames);
     job->ticks = fm1_ticks()-start;
     worker_sync();
+    unsigned shared=job->split;
+    (void)shared;
     job->done = 1;
     worker_sync();
+#if COMPUTE_M7
+    if (shared) split_render(0);
+#endif
 }
 
 static int wet_enabled(const FxInstance *inst) { return inst && inst->image[35] == 1; }
@@ -104,6 +110,9 @@ static void wet_boundary(void)
         job->done = 0;
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, 2*FX_PARAMS);
         job->params[2*FX_PARAMS] = wet.reset;
+#if COMPUTE_M7
+        job->split=split_offer(wet.frames);
+#endif
         if (worker_submit(wet_render, wet.capture)) {
             wet.submitted = wet.sequence;
             wet.work = wet.capture;
@@ -113,6 +122,9 @@ static void wet_boundary(void)
             while (wet.capture == wet.work || (wet.playable && wet.capture == wet.play));
             return;
         }
+#if COMPUTE_M7
+        if (job->split) spl.running=0;
+#endif
     }
     // Drop this send. Reuse only the CPU0 capture bank and invalidate old
     // history on the next accepted job, so missed time never replays later.
@@ -130,7 +142,12 @@ static unsigned wet_slice_room(void)
 // keeps processing silent input and contributes its tail before tuner/Master.
 static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, int guitar)
 {
-    if (!wet.owner) return dry;
+    if (!wet.owner) {
+#if COMPUTE_M7
+        split_solo(n);
+#endif
+        return dry;
+    }
     if (!wet.sent) {
         unsigned at = wet.offset*2;
         memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);

@@ -32,6 +32,14 @@
       "category": "Drive",
       "file": "m6-latency-01/SOFT-FOLD.llfx",
       "sha256": "6284bacc82d56bc10d48ece4bd17f90601c76263f656fbbd346abee8ca4f9e68"
+    },
+    {
+      "id": 1128350257,
+      "version": 1,
+      "name": "CAB",
+      "category": "Cabinet",
+      "file": "pedal-effects-v1/CAB.llfx",
+      "sha256": "cd6e9e4aa26e99c1307692cd54e2f05e919fa4b11e1dcc83cda020bc82396df8"
     }
   ]
 }

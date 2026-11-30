@@ -17,7 +17,7 @@ async function exchange(link, header, data) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,32,33,35,36,37].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
@@ -67,6 +67,20 @@ export async function uploadImpulse(link, file) {
       view.getUint32(12, true) !== 48000 || taps < 1 || taps > 8192 ||
       file.length !== 172 + small * 132 + large * 516)
     throw new Error("Invalid LIR1 header or partition lengths");
+  const name=file.subarray(20,40), end=name.indexOf(0);
+  if (end<1 || !name.subarray(0,end).every(x=>x>=32 && x<=126)) throw new Error("Invalid LIR1 name");
+  for (let off=40;off<168;off+=4)
+    if ((view.getUint32(off,true)&0x7fffffff)>0x41800000) throw new Error("Invalid LIR1 tap");
+  for (let i=0,off=168;i<small+large;++i) {
+    if (view.getUint32(off,true)>0x41800000) throw new Error("Invalid LIR1 scale");
+    off+=i<small ? 132 : 516;
+  }
+  let crc=0xffffffff;
+  for (const byte of file.subarray(0,-4)) {
+    crc^=byte;
+    for (let bit=0;bit<8;++bit) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  }
+  if ((~crc>>>0)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
   if (!(await effectCapabilities(link)).split) throw new Error("Pedal requires LLFX ABI 1.3 with LIR1 support");
   return transfer(link, file, 1, false, 11);
 }
@@ -84,11 +98,11 @@ export function clearSlot(link, slot) {
   return exchange(link, transaction()(10, slot-1), []);
 }
 
-export async function installedEffects(link, paged = true) {
+export async function installedEffects(link, paged = true, op = 5) {
   const entries = [];
   const header = transaction();
   do {
-    const bytes = await exchange(link, header(5, entries.length), []);
+    const bytes = await exchange(link, header(op, entries.length), []);
     if (bytes.length % 33 || bytes.length > 132) throw new Error("Invalid pedal catalog");
     const view = new DataView(bytes.buffer);
     for (let i = 0; i < bytes.length; i += 33) {
@@ -99,6 +113,13 @@ export async function installedEffects(link, paged = true) {
     if (!paged || bytes.length < 132) return entries;
   } while (entries.length <= 78);
   throw new Error("Invalid pedal catalog size");
+}
+
+export async function splitStats(link) {
+  const b=await exchange(link,transaction()(13,0),[]);
+  if (b.length!==36) throw new Error("Invalid CAB stats");
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  return Array.from({length:9},(_,i)=>v.getUint32(i*4,true));
 }
 
 function entryKey(entry) {

@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "split.h"
+
+// A single phased lane shares the mailbox with the ordinary wet lane. CPU0
+// owns the queue. Once submitted, the worker's arguments stay immutable until
+// done (including when a foreground edit invalidates their generation).
+enum { SPL_MAX=128, SPL_RETURNS=9, LIR_MAX=33112 };
+typedef struct {
+    int32_t input[2][2*SPL_MAX];
+    float output[SPL_RETURNS][2*SPL_MAX];
+    uint8_t ir[LIR_MAX];
+} SplitBuffers;
+
+// Borrow the top of the code arena only while a split instance is pinned.
+// Ordinary chains retain the full executable SRAM budget.
+static SplitBuffers *split_memory(void)
+{
+    uintptr_t end=(uintptr_t)_llfx_banks+FX_POOL_BYTES;
+    return (SplitBuffers *)((end-sizeof(SplitBuffers)) & ~(uintptr_t)31);
+}
+
+typedef struct {
+    FxInstance *owner, *job_owner;
+    uint8_t *state;
+    unsigned state_size, ir_slot, ir_generation, bound, long_on;
+    unsigned epoch, sequence, offset, capture, head_reset, tail_reset, playing;
+    unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
+    unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
+    unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
+    uint8_t params[2*FX_PARAMS];
+    LlfxTailJob job;
+    volatile unsigned done, elapsed, finished;
+} SplitLane;
+static SplitLane spl __attribute__((section(".fx_states")));
+
+static const uint8_t *split_desc(const FxInstance *i) { return fx_param(i->image,i->image[32]); }
+static int split_effect(const FxInstance *i) { return i && i->image[35]==2; }
+static const uint8_t *split_constants(const FxInstance *i)
+{
+    return split_desc(i)+16+fx_u16(i->image+28);
+}
+static void split_epoch(void)
+{
+    ++spl.epoch;
+    spl.sequence=spl.offset=spl.playing=spl.strikes=spl.late_phases=0;
+    spl.head_reset=spl.tail_reset=1;
+    if (!spl.running) { spl.pending=0; spl.job_owner=0; }
+}
+static void split_tail_epoch(void)
+{
+    unsigned head_reset=spl.head_reset;
+    split_epoch();
+    spl.head_reset=head_reset;
+}
+static void split_commit(const FxSetup *g,int restart)
+{
+    FxInstance *next=0;
+    unsigned resident=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (!split_effect(g->slot[i])) continue;
+        resident=1;
+        if (g->enabled & (1u<<i)) next=g->slot[i];
+    }
+    // Bypassed slots still pin scratch RAM. Re-enabling the same IR must
+    // not stop audio for another NOR read during a scene change.
+    if (!resident) spl.bound=0;
+    if (restart || next!=spl.owner) {
+        split_epoch();
+        if (next!=spl.owner) spl.long_on=0;
+        spl.owner=next;
+        if (next) {
+            spl.phases=split_desc(next)[14];
+            spl.block=next->image[60]; spl.delay=next->image[61];
+        }
+    }
+}
+static void split_reap(void)
+{
+    if (!spl.running) return;
+    worker_sync();
+    if (!spl.done && (worker_online() || worker_busy())) return;
+    spl.running=0;
+    if (spl.elapsed>spl.peak) spl.peak=spl.elapsed;
+    if (spl.work_epoch==spl.epoch && spl.done) {
+        if (spl.finished-spl.offered_at>spl.due_ticks) {
+            ++spl.overruns;
+            ++spl.late_phases;
+        } else spl.late_phases=0;
+        spl.phase=spl.job.end;
+        if (spl.phase<spl.phases) return;
+        unsigned bank=spl.work_block%SPL_RETURNS;
+        spl.ready_epoch[bank]=spl.epoch;
+        spl.ready_block[bank]=spl.work_block;
+    }
+    spl.pending=0; spl.job_owner=0;
+}
+static int split_offer(unsigned quantum)
+{
+    split_reap();
+    if (!spl.pending || spl.running || !spl.long_on || !worker_online()) return 0;
+    unsigned n=(quantum*spl.phases+spl.block-1)/spl.block;
+    spl.job.begin=spl.phase;
+    spl.job.end=spl.phase+n<spl.phases ? spl.phase+n : spl.phases;
+    spl.running=1; spl.done=0;
+    spl.offered_at=fm1_ticks();
+    spl.due_ticks=quantum*FM1_TICKS_PER_US*1000/48;
+    worker_sync();
+    return 1;
+}
+static void split_render(uint32_t unused)
+{
+    (void)unused;
+    unsigned start=fm1_ticks();
+    spl.job_owner->tail(spl.state,&spl.job);
+    spl.finished=fm1_ticks();
+    spl.elapsed=spl.finished-start;
+    worker_sync();
+    spl.done=1;
+    worker_sync();
+}
+static void split_solo(unsigned frames)
+{
+    if (!spl.long_on || !spl.pending || worker_busy()) return;
+    unsigned quantum=(spl.block+spl.phases-1)/spl.phases;
+    if (frames>quantum) quantum=frames;
+    if (spl.phase && spl.offset*spl.phases/spl.block < spl.phase) return;
+    if (!split_offer(quantum)) return;
+    if (!worker_submit(split_render,0)) spl.running=0;
+}
+static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
+{
+    const uint8_t *d=split_desc(inst);
+    if (spl.owner!=inst || !spl.bound || spl.ir_slot!=fx_get(inst,d[12])) return;
+    split_reap();
+    unsigned block=spl.block;
+    while (frames) {
+        unsigned n=block-spl.offset;
+        if (n>frames) n=frames;
+        unsigned seq=spl.sequence, source=seq-spl.delay, bank=source%SPL_RETURNS;
+        if (!spl.offset && spl.long_on) {
+            spl.playing=spl.ready_epoch[bank]==spl.epoch && spl.ready_block[bank]==source;
+            if (seq>=spl.delay && !spl.playing) { ++spl.misses; ++spl.strikes; }
+            else if (spl.playing) spl.strikes=0;
+        }
+        const float *ret=0;
+        if (spl.long_on) {
+            memcpy(split_memory()->input[spl.capture]+2*spl.offset,pcm,2*n*sizeof *pcm);
+            if (spl.playing) ret=split_memory()->output[bank]+2*spl.offset;
+        }
+        LlfxHeadContext ctx={inst->value,split_memory()->ir,split_constants(inst),ret,spl.head_reset};
+        inst->head(inst->state,&ctx,pcm,n);
+        spl.head_reset=0;
+        pcm+=2*n; frames-=n;
+        spl.offset+=n;
+        if (spl.offset!=block) continue;
+        spl.offset=0; ++spl.sequence;
+        if (!spl.long_on) continue;
+        if (spl.pending) { ++spl.drops; spl.tail_reset=1; continue; }
+        bank=seq%SPL_RETURNS;
+        spl.ready_epoch[bank]=0;
+        memcpy(spl.params,inst->value,sizeof spl.params);
+        spl.job=(LlfxTailJob){spl.params,split_memory()->ir,ctx.constants,split_memory()->input[spl.capture],
+                              split_memory()->output[bank],0,0,spl.tail_reset};
+        spl.capture^=1;
+        spl.phase=spl.tail_reset=0;
+        spl.work_block=seq; spl.work_epoch=spl.epoch;
+        spl.job_owner=inst; spl.pending=1;
+    }
+}

@@ -302,6 +302,9 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     observing = record;
 #if COMPUTE_WET
     wet_commit(next);
+#if COMPUTE_M7
+    split_commit(next,restart || ((services^old_services)&LOAD_REAMP));
+#endif
 #endif
 #if COMPUTE_M7
     if (hold_dma && !(services & LOAD_REAMP)) {

@@ -139,7 +139,7 @@ static unsigned chain_field, chain_level, chain_choice, chain_from;
 static const char *chain_message;
 static int chain_choice_ok(unsigned i)
 {
-    if (chain_field==CH_ADD) return store_ready && library.entries[i].id && !store_damaged[i];
+    if (chain_field==CH_ADD) return store_ready && !library.entries[i].kind && library.entries[i].id && !store_damaged[i];
     if (chain_field==CH_ROUTE || chain_level==2) return 1;
     return fx_live.slot[i] || ((chain_field==CH_REMOVE || chain_field==CH_MOVE) && (llp_missing>>i&1));
 }

@@ -142,7 +142,7 @@ wet-test: wet-delay kentaur mistress
 .PHONY: m8 m8-test m7-test
 m8: wet-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-ui-02
+	python3 tests/package.py build/m8-cab-01
 
 m8-test: m7-test
 	node tests/editor.mjs
@@ -185,3 +185,10 @@ cab:
 cab-test: cab
 	python3 tests/cab.py
 	node tests/cab_transport.mjs
+
+.PHONY: cab-host-test
+cab-host-test: m8-test cab
+	python3 -c 'import sys; sys.path.insert(0,"sdk/llfx"); from ir import encode; t=[0.]*8192; t[0],t[511],t[512],t[-1]=1,.25,.5,.125; open("build/host/edges.llir","wb").write(encode(t,0,"Edges"))'
+	$(CC) $(M6_MODEL) -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab/head.c modules/pedal-effects/cab/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
+	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 0
+	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 1

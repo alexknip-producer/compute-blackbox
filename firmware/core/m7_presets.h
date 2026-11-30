@@ -104,7 +104,7 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         unsigned id=p->slot[i].id;
         if (!id) continue;
         unsigned entry=0;
-        while (entry<STORE_SLOTS && library.entries[entry].id!=id) ++entry;
+        while (entry<STORE_SLOTS && (library.entries[entry].kind || library.entries[entry].id!=id)) ++entry;
         unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;

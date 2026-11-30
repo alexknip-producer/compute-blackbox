@@ -6,7 +6,7 @@ enum { STORE_SECTORS = (M6_STORE_HI-M6_STORE_LO)/M6_SECTOR, STORE_SLOTS = STORE_
 typedef struct {
     uint32_t id, version, generation, file_crc;
     uint16_t size;
-    uint8_t legacy, reserved, name[20];
+    uint8_t legacy, kind, name[20];
 } StoreEntry;
 typedef struct {
     uint32_t magic, revision, inverse;
@@ -92,11 +92,36 @@ static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
     return FX_OK;
 }
 
+// Directory kind zero is an executable module. Resource IDs are slot+1
+// within their own namespace, so slot zero remains usable.
+enum { STORE_FX, STORE_IR };
+#if COMPUTE_M7
+static unsigned lir_validate(const uint8_t *p,unsigned n)
+{
+    if (n<172 || n>LIR_MAX || memcmp(p,"LIR1",4) || fx_u16(p+4)!=1 ||
+        fx_u16(p+6)>=32 || fx_u32(p+8)!=n || fx_u32(p+12)!=48000 ||
+        !fx_label(p+20,20)) return FX_FORMAT;
+    unsigned taps=fx_u32(p+16);
+    if (!taps || taps>8192) return FX_BOUNDS;
+    unsigned small=((taps<512?taps:512)-1)/32;
+    unsigned large=taps>512 ? (taps-512+127)/128 : 0;
+    if (n!=172+132*small+516*large) return FX_BOUNDS;
+    for (unsigned i=40;i<168;i+=4)
+        if ((fx_u32(p+i)&0x7fffffffu)>0x41800000u) return FX_FORMAT;
+    unsigned off=168;
+    for (unsigned i=0;i<small+large;++i) {
+        if (fx_u32(p+off)>0x41800000u) return FX_FORMAT;
+        off+=i<small ? 132 : 516;
+    }
+    return fx_crc_ok(p,n) ? FX_OK : FX_CRC;
+}
+#endif
+
 static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
 {
     const StoreEntry *e = &library.entries[slot];
     unsigned pos = 0;
-    if (!e->id || e->size < 68 || e->size > FX_CAPACITY) return FX_DAMAGED;
+    if (!e->id || (e->kind==STORE_IR && e->size>33112) || e->size < 68 || e->size > FX_CAPACITY) return FX_DAMAGED;
     for (unsigned s = 2; s < STORE_SECTORS && pos < e->size; ++s) {
         if (library.owner[s] != slot+1) continue;
         unsigned skip = e->legacy && !pos ? 256 : 0;
@@ -110,6 +135,13 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
         pos += n;
     }
     if (pos != e->size) return FX_DAMAGED;
+    if (e->kind!=STORE_FX) {
+#if COMPUTE_M7
+        if (e->kind==STORE_IR && (compare || (!lir_validate(dest,pos) &&
+            1+fx_u16(dest+6)==e->id && fx_u32(dest+pos-4)==e->file_crc))) return FX_OK;
+#endif
+        return FX_DAMAGED;
+    }
     if (!compare && (fx_validate(dest,pos) || fx_u32(dest+12) != e->id ||
         fx_u32(dest+16) != e->version || fx_u32(dest+pos-4) != e->file_crc)) return FX_DAMAGED;
     return FX_OK;
@@ -133,12 +165,12 @@ static unsigned store_commit(StoreDirectory *next)
     return FX_OK;
 }
 
-static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation)
+static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation, unsigned kind)
 {
     if (!store_ready || !id) return FX_IO;
     unsigned slot = STORE_SLOTS;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        if (library.entries[i].id == id) { slot = i; break; }
+        if (library.entries[i].id == id && library.entries[i].kind==kind) { slot = i; break; }
         if (!library.entries[i].id && slot == STORE_SLOTS) slot = i;
     }
     if (slot == STORE_SLOTS) return file ? FX_FULL : FX_OK;
@@ -157,9 +189,9 @@ static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, ui
     for (unsigned s = 2; s < STORE_SECTORS; ++s)
         if (next.owner[s] == slot+1) next.owner[s] = 0;
     if (file) {
-        *e = (StoreEntry){.id=id, .version=fx_u32(file+16), .generation=next.revision,
+        *e = (StoreEntry){.id=id, .kind=kind, .version=kind==STORE_IR ? 1 : fx_u32(file+16), .generation=next.revision,
                           .size=size, .file_crc=fx_u32(file+size-4)};
-        memcpy(e->name, file+40, sizeof e->name);
+        memcpy(e->name, file+(kind==STORE_IR ? 20 : 40), sizeof e->name);
         unsigned needed = (size+STORE_PAYLOAD-1)/STORE_PAYLOAD;
         // Preserve all legacy headers until the very first new directory is sealed.
         unsigned limit = directory_bank < 0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;
@@ -183,4 +215,9 @@ static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, ui
     unsigned rc = store_commit(&next);
     if (!rc) store_damaged[slot] = 0;
     return rc;
+}
+
+static unsigned store_change(uint32_t id, const uint8_t *file, unsigned size, uint32_t generation)
+{
+    return store_change_kind(id,file,size,generation,STORE_FX);
 }

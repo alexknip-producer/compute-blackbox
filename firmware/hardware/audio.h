@@ -137,6 +137,9 @@ static void mute_hardware(void)
     fm1_irq_mask(FM1_IRQ_ALNK0);
 }
 
+#if COMPUTE_M7
+static void split_epoch(void);
+#endif
 static void stop_audio(void)
 {
     mute_hardware();
@@ -145,6 +148,9 @@ static void stop_audio(void)
         iis_close(0);
     }
     fm1_irq_off();
+#if COMPUTE_M7
+    split_epoch();
+#endif
     dma = (DmaPair){0};
     active_mode = -1;
     fm1_irq_on();

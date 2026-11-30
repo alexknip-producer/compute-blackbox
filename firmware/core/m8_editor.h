@@ -26,7 +26,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     if (op==ED_NAME) return rename_preset(v,n);
     if (op==ED_ADD && n==8) {
         for (unsigned i=0; i<STORE_SLOTS; ++i)
-            if (library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i);
+            if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i);
         return FX_ORDER;
     }
     if (!n) return FX_FORMAT;
@@ -114,7 +114,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             const uint8_t *param=fx_param(inst->image,i);
             uint8_t *d=out+*size;
             memset(d,0,22);
-            memcpy(d,param,inst->image[6]==2 ? 8 : 12);
+            memcpy(d,param,inst->image[6]>=2 ? 8 : 12);
             FxControl c=fx_control(inst->image,i);
             unsigned value=fx_get(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);

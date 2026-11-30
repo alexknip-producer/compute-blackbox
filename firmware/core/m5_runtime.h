@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // CPU0 foreground owns all descriptors. The IRQ sees only the published route.
 #include "llfx.h"
+#if COMPUTE_M7
+#include "split.h"
+#endif
+
+#ifndef COMPUTE_M7
+#define COMPUTE_M7 0
+#endif
 
 #ifndef COMPUTE_M6
 #define COMPUTE_M6 0
@@ -12,6 +19,10 @@ enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
+#if COMPUTE_M7
+    LlfxHeadProcess *head;
+    LlfxTailProcess *tail;
+#endif
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16;
     uint8_t *state;
@@ -65,19 +76,19 @@ typedef struct { unsigned min, max, initial, step, ms; } FxControl;
 static FxControl fx_control(const uint8_t *image, unsigned field)
 {
     const uint8_t *p = fx_param(image, field);
-    if (image[6] == 2)
+    if (image[6] >= 2)
         return (FxControl){fx_u16(p+8), fx_u16(p+10), fx_u16(p+12), p[14], p[15]};
     return (FxControl){p[12], p[13], p[14], p[15], 0};
 }
 
 static unsigned fx_get(const FxInstance *inst, unsigned field)
 {
-    return inst->image[6] == 2 ? fx_u16(inst->value+2*field) : inst->value[field];
+    return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
 
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
-    if (image[6] == 2) {
+    if (image[6] >= 2) {
         values[field*2] = value;
         values[field*2+1] = value >> 8;
     } else values[field] = value;
@@ -93,52 +104,92 @@ static int fx_label(const uint8_t *p, unsigned n)
     return 0;
 }
 
-static unsigned fx_validate(const uint8_t *p, unsigned n)
+static int fx_crc_ok(const uint8_t *p, unsigned n)
 {
-    if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
-        fx_u32(p+8) != n) return FX_FORMAT;
     uint32_t crc = ~0u;
     for (unsigned i = 0; i < n-4; ++i) {
         crc ^= p[i];
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
-    if (~crc != fx_u32(p+n-4)) return FX_CRC;
+    return ~crc == fx_u32(p+n-4);
+}
+
+static unsigned fx_validate(const uint8_t *p, unsigned n)
+{
+    if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
+        fx_u32(p+8) != n) return FX_FORMAT;
+    if (!fx_crc_ok(p,n)) return FX_CRC;
     if (p[4] != 1 || p[5] != 1 ||
 #if COMPUTE_ADAPTIVE
-        (p[6] != 1 && p[6] != 2) ||
+        (p[6] != 1 && p[6] != 2
+#if COMPUTE_M7
+         && p[6] != 3
+#endif
+        ) ||
 #else
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
         fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 ||
 #if COMPUTE_WET
+#if COMPUTE_M7
+        (p[6]==3 ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
+                     p[61]<2 || p[61]>8 || fx_u16(p+62)!=16) :
+#endif
         (p[35] == 1 ? (p[6] != 2 || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
-                        p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u32(p+60))) ||
+                        p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u32(p+60)))
+#if COMPUTE_M7
+        )
+#endif
+        ||
 #else
         p[35] || fx_u32(p+60) ||
 #endif
         (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
+    unsigned extra=0;
+#if COMPUTE_M7
+    if (p[6]==3) {
+        unsigned end=FX_HEADER+p[32]*FX_PARAM_SIZE;
+        if (p[32]>FX_PARAMS || end+16+4>n) return FX_BOUNDS;
+        const uint8_t *d=p+end;
+        unsigned tail=fx_u16(d+10);
+        if (memcmp(d,"SPL1",4) || !fx_u32(d+4) || fx_u32(d+4)>FX_STATE ||
+            (code&3) || (fx_u16(d+8)&3) || (tail&1) || tail>=code || tail==entry ||
+            d[12]>=p[32] || d[13]>=p[32] || d[12]==d[13] || !d[14] || d[14]>8 ||
+            d[15]!=1) return FX_BOUNDS;
+        FxControl enable=fx_control(p,d[13]), resource=fx_control(p,d[12]);
+        if (enable.min || enable.max!=1 || enable.step!=1 || enable.initial ||
+            resource.max>31) return FX_FORMAT;
+        extra=16+fx_u16(d+8);
+    }
+#endif
     if (p[32] > FX_PARAMS || fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
-        entry >= code || FX_HEADER + p[32]*FX_PARAM_SIZE + code + 4 != n) return FX_BOUNDS;
+        entry >= code || FX_HEADER + p[32]*FX_PARAM_SIZE + extra + code + 4 != n) return FX_BOUNDS;
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, p[6] == 2 ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
+        if (!fx_label(v, p[6] >= 2 ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
     }
     return FX_OK;
 }
 
 #if COMPUTE_WET
+#if COMPUTE_M7
+#include "split_lane.h"
+#endif
 #include "wet_lane.h"
 #endif
 static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
 #if COMPUTE_WET
+#if COMPUTE_M7
+    if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
+#endif
     if (wet_enabled(inst)) { wet_insert(inst, stereo, frames); return; }
 #endif
     inst->process(inst->state, inst->value, stereo, frames);
@@ -151,6 +202,12 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
+#if COMPUTE_M7
+    unsigned split_count=0;
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if ((next->enabled & (1u<<i)) && split_effect(next->slot[i])) ++split_count;
+    if (split_count>1) { adaptive_notice("CAB lane occupied"); return FX_MODE; }
+#endif
     unsigned count = 0;
     FxInstance *requested = wet_requested(next);
     for (unsigned i = 0; i < FX_SLOTS; ++i)
@@ -216,6 +273,9 @@ static FxInstance *fx_reserved(const FxSetup *next, unsigned i)
     if (i < FX_SLOTS) return fx_live.slot[i];
     if (i < 2*FX_SLOTS) return next->slot[i-FX_SLOTS];
 #if COMPUTE_WET
+#if COMPUTE_M7
+    if (i==2*FX_SLOTS+1) return spl.job_owner;
+#endif
     return wet.owner;
 #else
     return 0;
@@ -225,9 +285,24 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 {
     uint8_t *base = state ? fx_state_pool : _llfx_banks;
     unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
+#if COMPUTE_M7
+    if (!state) {
+        for (unsigned i=0;i<=2*FX_SLOTS+1;++i)
+            if (split_effect(fx_reserved(next,i))) {
+                capacity=(uintptr_t)split_memory()-(uintptr_t)base;
+                break;
+            }
+    }
+#endif
     for (unsigned pos = 0; pos + size <= capacity;) {
         unsigned advance = pos;
-        for (unsigned i = 0; i <= 2*FX_SLOTS; ++i) {
+#if COMPUTE_M7
+        if (state && spl.state) {
+            unsigned at=spl.state-base;
+            if (pos<at+spl.state_size && at<pos+size) advance=at+spl.state_size;
+        }
+#endif
+        for (unsigned i = 0; i <= 2*FX_SLOTS + COMPUTE_M7; ++i) {
             FxInstance *inst = fx_reserved(next, i);
             if (!inst) continue;
             const uint8_t *start = state ? inst->state : inst->image;
@@ -272,7 +347,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     FxInstance *fresh = 0;
 #if COMPUTE_ADAPTIVE
     unsigned used = 0;
-    for (unsigned i = 0; i <= 2*FX_SLOTS; ++i) {
+    for (unsigned i = 0; i <= 2*FX_SLOTS + COMPUTE_M7; ++i) {
         FxInstance *inst = fx_reserved(next, i);
         if (!inst) continue;
         used |= 1u << (inst - fx_instances);
@@ -281,8 +356,26 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     }
     for (unsigned i = 0; i < FX_BANKS; ++i)
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
+#if COMPUTE_M7
+    if (file[35]==2) {
+        uintptr_t limit=(uintptr_t)split_memory();
+        for (unsigned i=0;i<=2*FX_SLOTS+1;++i) {
+            FxInstance *inst=fx_reserved(next,i);
+            if (inst && (uintptr_t)inst->image+fx_u32(inst->image+8)>limit) {
+                adaptive_notice("CAB: code RAM full");
+                return FX_BOUNDS;
+            }
+        }
+    }
+#endif
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
+#if COMPUTE_M7
+    if (file[35]==2 && free_bank && (uintptr_t)free_bank+len>(uintptr_t)split_memory()) {
+        adaptive_notice("CAB: code RAM full");
+        return FX_BOUNDS;
+    }
+#endif
     if (!fresh || !state || (!image && !free_bank)) return FX_BOUNDS;
 #elif COMPUTE_M6
     for (unsigned i = 0; i < FX_BANKS; ++i)
@@ -331,6 +424,18 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->state = state;
 #endif
     fresh->image = image;
+#if COMPUTE_M7
+    if (image[35]==2) {
+#ifdef FX_BIND_HEAD
+        fresh->head=FX_BIND_HEAD;
+        fresh->tail=FX_BIND_TAIL;
+#else
+        const uint8_t *d=split_desc(fresh), *text=d+16;
+        fresh->head=(LlfxHeadProcess *)(text+fx_u16(image+30));
+        fresh->tail=(LlfxTailProcess *)(text+fx_u16(d+10));
+#endif
+    } else
+#endif
     fresh->process = FX_BIND(fx_param(image, image[32]), fx_u16(image+28), fx_u16(image+30));
     for (unsigned i = 0; i < image[32]; ++i) fx_put(image, fresh->value, i, fx_control(image,i).initial);
     // A revision that appends controls keeps compatible positional values.
@@ -351,6 +456,12 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->crc = fx_u32(image + len - 4);
     unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
 #if COMPUTE_WET
+#if COMPUTE_M7
+    if (split_effect(fresh)) {
+        // First complete IRQ measurements supersede this DMA8 trial allowance.
+        fresh->ticks8=fresh->ticks16=35*FM1_TICKS_PER_US;
+    } else
+#endif
     if (wet_enabled(fresh)) {
         // CPU0 send/return budget. Measure real CPU0 callback peaks as usual.
         fresh->ticks8 = 5*FM1_TICKS_PER_US;

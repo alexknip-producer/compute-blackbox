@@ -7,6 +7,17 @@ static int store_service(const uint8_t *p, unsigned decoded)
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
+    if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
+        fm1_irq_off();
+        unsigned stats[]={spl.peak/FM1_TICKS_PER_US,spl.overruns,spl.misses,spl.drops,
+                          spl.long_on,spl.bound,spl.due_ticks/FM1_TICKS_PER_US,
+                          dma_meter.peak/FM1_TICKS_PER_US,active_mode>=0 ? dma.stats->faults : 0};
+        fm1_irq_on();
+        reply[7]=FX_OK;
+        for (unsigned i=0;i<sizeof stats/sizeof stats[0];++i,n+=4) ota_wr32(reply+n,stats[i]);
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
     if (p[0]>=ED_STATE && p[0]<=ED_EDIT) {
         unsigned size=0;
         reply[7]=editor_exchange(p,decoded-7,reply+8,&size);
@@ -25,7 +36,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
-        reply[n++] = 1; // asynchronous wet LLFX ABI
+        reply[n++] = COMPUTE_M7 ? 3 : 1; // wet, split head/tail + IR library
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
 #endif
@@ -48,15 +59,15 @@ static int store_service(const uint8_t *p, unsigned decoded)
         }
     } else
 #endif
-    if (p[0] == FX_LIST && decoded == 14 && fx_u32(p+1)) {
+    if ((p[0] == FX_LIST || (COMPUTE_M7 && p[0]==IR_LIST)) && decoded == 14 && fx_u32(p+1)) {
         reply[7] = store_ready ? FX_OK : FX_IO;
         if (store_ready) {
             unsigned skip = fx_u16(p+5);
             for (unsigned i = 0; i < STORE_SLOTS && n < sizeof reply; ++i) {
                 const StoreEntry *e = &library.entries[i];
-                if (!e->id) continue;
+                if (!e->id || e->kind!=(p[0]==IR_LIST ? STORE_IR : STORE_FX)) continue;
                 if (skip) { --skip; continue; }
-                ota_wr32(reply+n, e->id);
+                ota_wr32(reply+n, p[0]==IR_LIST ? e->id-1 : e->id);
                 ota_wr32(reply+n+4, e->version);
                 ota_wr32(reply+n+8, e->generation);
                 reply[n+12] = store_damaged[i];

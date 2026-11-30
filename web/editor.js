@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-02";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-cab-01";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-cab-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -23,7 +23,7 @@ function saveFile(bytes,filename) {
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
 export function startEditor(session) {
-  let state=null, names=[], installed=[], online=[], selectedDevice=null, locked=false;
+  let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   const status=msg=>{$("library-status").textContent=msg;};
   function controls() {
@@ -36,6 +36,8 @@ export function startEditor(session) {
     $("library-add").disabled=$("library-remove").disabled=!ready || !installed.length;
     $("library-install").disabled=!ready || !online.length;
     $("library-local").disabled=!ready;
+    $("ir-controls").hidden=!selectedDevice?.split;
+    $("ir-install").disabled=!ready || !selectedDevice?.split;
     $("library-download").disabled=!online.length;
   }
   let midi=null;
@@ -51,7 +53,7 @@ export function startEditor(session) {
   }
   function reset() {
     release();
-    state=null; names=[]; installed=[];
+    state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
     $("library-installed").replaceChildren(); $("library-space").textContent="";
@@ -89,13 +91,22 @@ export function startEditor(session) {
     $("live-chain").replaceChildren(...slots.map(({i,name,params,missing})=>{
       const enabled=!!(s.masks[s.scene]&(1<<i));
       const widgets=params.map((p,k)=>{
+        const cab=s.ids[i]===0x43414231;
+        if (cab && (p.name==="Cabinet" || p.name==="Long")) {
+          const pick=h("select",{});
+          const rows=p.name==="Long" ? [["Off",0],["On",1]] : impulses.map(e=>[e.name+" · "+e.id,e.id]);
+          if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
+          options(pick,rows,p.value);
+          pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
+          return h("label",{},p.name,pick);
+        }
         const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
         value.onchange=()=>{
           if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
           const n=Number(value.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{},p.name+(p.ms ? " (ms)" : ""),value);
+        return h("label",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : ""),value);
       });
       const button=(text,op,args,off=false)=>h("button",{textContent:text,disabled:off,onclick:()=>send(op,args,s.rev)});
       return h("article",{},h("strong",{textContent:(i+1)+" · "+name}),h("div",{className:"row"},
@@ -110,9 +121,16 @@ export function startEditor(session) {
   async function sync(link,device) {
     const s=await editorState(link);
     if (selectedDevice!==device) return;
+    if (device.split && s.ids.includes(0x43414231)) {
+      const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
+      if (selectedDevice!==device) return;
+      $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
+        " · CPU1 CAB peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
+    } else $("ir-timing").textContent="";
     if (state && s.rev===state.rev && s.dma===state.dma) return;
     const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
     const lib=!state || state.library!==s.library ? await installedEffects(link) : installed;
+    if (device.split && (!state || state.library!==s.library)) impulses=await installedEffects(link,true,12);
     const slots=[];
     for (const [i,id] of s.ids.entries()) {
       if (!id) continue;
@@ -210,16 +228,38 @@ export function startEditor(session) {
   }
   $("library-refresh").onclick=refresh;
   $("library-install").onclick=()=>{
-    const e=chosen(); if (e) transact(async link=>upload(link,await downloadModule(e),1,false,true));
+    const e=chosen(); if (e) transact(async link=>{
+      const bytes=await downloadModule(e);
+      checkModule(bytes,selectedDevice.wet,selectedDevice.split);
+      await upload(link,bytes,1,false,true);
+    });
   };
   $("library-local").onclick=()=>{
     const file=$("library-file").files[0];
     if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes);
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split);
       await upload(link,bytes,1,false,true);
     });
   };
+  const impulseNames=["Atlanta","212modern","1960A","1960V","Recto","SVT"];
+  options($("ir-source"),[...impulseNames.map(name=>[name,name]),["Local .llir","local"]],"Atlanta");
+  $("ir-file").onchange=()=>{$("ir-source").value="local";};
+  $("ir-install").onclick=()=>transact(async link=>{
+    const name=$("ir-source").value;
+    let data;
+    if (name==="local") {
+      const file=$("ir-file").files[0];
+      if (!file || file.size>33112) throw new Error("Select a .llir file up to 33112 bytes");
+      data=await file.arrayBuffer();
+    } else {
+      if (!impulseNames.includes(name)) throw new Error("Select a cabinet IR");
+      const response=await fetch("modules/pedal-effects-v1/ir/"+name+".llir",{cache:"no-store"});
+      if (!response.ok) throw new Error("Could not download cabinet IR");
+      data=await response.arrayBuffer();
+    }
+    await uploadImpulse(link,new Uint8Array(data));
+  });
   $("library-download").onclick=async()=>{
     try {
       const e=chosen(), bytes=await downloadModule(e);

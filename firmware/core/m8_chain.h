@@ -69,7 +69,7 @@ static unsigned chain_swap(unsigned a, unsigned b)
 
 static unsigned chain_add(unsigned entry)
 {
-    if (!store_ready || entry>=STORE_SLOTS || !library.entries[entry].id) return FX_ORDER;
+    if (!store_ready || entry>=STORE_SLOTS || library.entries[entry].kind || !library.entries[entry].id) return FX_ORDER;
     unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
     unsigned slot=0;
     for (unsigned i=0; i<end; ++i)
