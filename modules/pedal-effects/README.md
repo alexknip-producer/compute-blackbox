@@ -1,6 +1,6 @@
 # LLFX pedal effects
 
-The collection includes RITMIK AMP (ABI 1.1), 19 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes RITMIK AMP (ABI 1.1), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
@@ -15,6 +15,7 @@ The collection includes RITMIK AMP (ABI 1.1), 19 ABI 1.2 effects and CAB (ABI 1.
 | Reverse Delay | Time (250–1000 ms), feedback, mix. A 24 kHz stereo line reads each window backwards. It uses 192,072 bytes of the shared 248 KiB state arena. |
 | Poly Pitch | The pitchmaschine-v44 Whammy controls. SHIFT 0/25/50/75/100 corresponds to −24/−12/0/+12/+24 semitones. MIX blends dry and shifted sound. GLIDE slews the ratio over 3–603 ms. |
 | Poly Octave | DRY, OCT −1 and OCT +1 independently mix the original and both shifted voices. |
+| [Church Organ](../../web/modules/pedal-effects-v1/church-organ.llfx) | Pipe organ with independent 16′, 8′, 4′ and 2′ stops and DRY. The stops sound at −12, 0, +12 and +24 semitones. The wet path retains the 60 ms attack, 450 ms release and 0.4 Hz celeste. |
 | Harmonizer | Ettorebox beta 54 fixed interval and mix, with unity dry. INTVL selects −12, −7, −5, −4, −3, +3, +4, +5, +7 or +12 semitones in order. |
 | Room, Hall, Cathedral, Ambient | Each has its own eight-line feedback network tuning, modulation and decay. Controls are decay, tone and mix. |
 | Plate | Dattorro cross-coupled plate. Decay, tone and mix. |
