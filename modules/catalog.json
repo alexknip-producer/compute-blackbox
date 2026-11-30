@@ -175,12 +175,12 @@
     },
     {
       "id": 1095585844,
-      "version": 1,
+      "version": 2,
       "name": "Ampere Distiortion",
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/ampere.llfx",
-      "sha256": "b7aa05ab4104d9b3da33b913317e14db42b6bf3d1c7db70bdd18fb27c352a384"
+      "sha256": "e82112448ea8001ecbe0c0e9720af20543ddc6aa88bf298c82e4bded0ee9e6a3"
     },
     {
       "id": 1263292238,
