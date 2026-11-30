@@ -1,0 +1,15 @@
+{
+  "id": "0x45420307",
+  "version": 1,
+  "name": "WAH",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 40,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "PEDAL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "Q", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RANGE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

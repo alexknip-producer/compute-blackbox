@@ -1,0 +1,16 @@
+{
+  "id": "0x45420700",
+  "version": 1,
+  "name": "5 BAND",
+  "category": "EQ",
+  "abi_minor": 4,
+  "state_bytes": 152,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "100 HZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "400 HZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "1 KHZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "2.5 KHZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "6 KHZ", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

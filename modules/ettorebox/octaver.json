@@ -1,0 +1,16 @@
+{
+  "id": "0x45420200",
+  "version": 1,
+  "name": "OCTAVER",
+  "category": "PIT",
+  "abi_minor": 4,
+  "state_bytes": 208,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "DRY", "min": 0, "max": 100, "default": 70, "step": 1, "bits": 8},
+    {"name": "SUB -1", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SUB -2", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8},
+    {"name": "UP +1", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 8},
+    {"name": "TONE", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 8}
+  ]
+}

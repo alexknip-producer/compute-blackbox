@@ -1,0 +1,14 @@
+{
+  "id": "0x45420103",
+  "version": 1,
+  "name": "SLOW SWELL",
+  "category": "CMP",
+  "abi_minor": 4,
+  "state_bytes": 556,
+  "latency_frames": 127,
+  "parameters": [
+    {"name": "RISE", "min": 0, "max": 100, "default": 35, "step": 1, "bits": 8},
+    {"name": "SENS", "min": 0, "max": 100, "default": 55, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

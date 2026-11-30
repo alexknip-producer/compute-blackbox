@@ -1,0 +1,14 @@
+{
+  "id": "0x45420303",
+  "version": 1,
+  "name": "BITCRUSHER",
+  "category": "SFX",
+  "abi_minor": 4,
+  "state_bytes": 24,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "BITS", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SR DIV", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

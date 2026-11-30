@@ -84,6 +84,24 @@
       "sha256": "bdbd597ad69aadd4ad8c84810d6f1a6c27b88421ff8c95957ead06746f7524fa"
     },
     {
+      "id": 1161953538,
+      "version": 1,
+      "name": "OPTO LA-2",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/opto-la-2.llfx",
+      "sha256": "69a37f8596a32ee8a6f08ad489403005b35133c3a5d44897fb0c6fccb0552f12"
+    },
+    {
+      "id": 1161953539,
+      "version": 1,
+      "name": "SLOW SWELL",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/slow-swell.llfx",
+      "sha256": "c6d41b739f6f3a7fbc691e5946273447b71f7077f3c61c5db2d49345d9dad19d"
+    },
+    {
       "id": 1397838664,
       "version": 2,
       "name": "SQUASH",
@@ -91,6 +109,24 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/squash.llfx",
       "sha256": "064530ae37322aaa4303df7fa3211d56805ebd2cdde6f8c3ff9fa9636db3a24a"
+    },
+    {
+      "id": 1161953537,
+      "version": 1,
+      "name": "STUDIO",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/studio.llfx",
+      "sha256": "d2afe09f5c48ffdf4e90ae3f2d8bfaf87d626e700962e83e7bb70c38e944a1fd"
+    },
+    {
+      "id": 1161955072,
+      "version": 1,
+      "name": "5 BAND",
+      "category": "EQ",
+      "panelButton": "FX",
+      "file": "ettorebox/5-band.llfx",
+      "sha256": "f4f8152dc7377ec599b085b6fd77893c94fb9fb7396880ed752f67a3d5659d0d"
     },
     {
       "id": 1162948912,
@@ -192,6 +228,15 @@
       "sha256": "3196e6c3020723d7a6ad9fdf83b95da32071c4c3f20a04bc2ce37fa2547be7c4"
     },
     {
+      "id": 1161953796,
+      "version": 1,
+      "name": "DETUNE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/detune.llfx",
+      "sha256": "d6151240d209af867b3d9a4a075803301199250f66ed8ee42161298fad758348"
+    },
+    {
       "id": 1212240461,
       "version": 3,
       "name": "HARMONIZER",
@@ -199,6 +244,24 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/harmonizer.llfx",
       "sha256": "4dbe2630b195c01147b9ab8af3fb3225508eac06bfa6fbcf9be12b767e3ea4bc"
+    },
+    {
+      "id": 1161953797,
+      "version": 1,
+      "name": "LOW OCTAVE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/low-octave.llfx",
+      "sha256": "cb205de054510078d85fce3372141c9e0e728fc735e2f7c9291aeb8bc8152531"
+    },
+    {
+      "id": 1161953792,
+      "version": 1,
+      "name": "OCTAVER",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/octaver.llfx",
+      "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb"
     },
     {
       "id": 1347371860,
@@ -289,6 +352,78 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/spring.llfx",
       "sha256": "e1623b7c7304223b1ba3774098702689750c195130089bb16922be0292540446"
+    },
+    {
+      "id": 1161954049,
+      "version": 1,
+      "name": "AUTO WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/auto-wah.llfx",
+      "sha256": "2238f7cc874377d7a3be3fe745d4e5eedd62f6e161513f13f3dac928c1aed4e5"
+    },
+    {
+      "id": 1161954051,
+      "version": 1,
+      "name": "BITCRUSHER",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/bitcrusher.llfx",
+      "sha256": "af35480844d510a1b5a3eeb7ab3300b5a8070570aacc22e2879946946e3f5ffb"
+    },
+    {
+      "id": 1161954048,
+      "version": 1,
+      "name": "ENVELOPE WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/envelope-wah.llfx",
+      "sha256": "f09424d264602ec477fa8b10f2cdc36320d4e2b95a16146bc03862d66cbe2704"
+    },
+    {
+      "id": 1161954053,
+      "version": 1,
+      "name": "LO-FI RADIO",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/lo-fi-radio.llfx",
+      "sha256": "afcce65e00ac6e861419987381bc024b2de9b3c3899cfd0b6daae8c0bc74c291"
+    },
+    {
+      "id": 1161954050,
+      "version": 1,
+      "name": "RING MOD",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/ring-mod.llfx",
+      "sha256": "c4f04b22e3a9a88f3c715faec60c928c79a9f6dbf60f584ac168ccde08c7ccf2"
+    },
+    {
+      "id": 1161954052,
+      "version": 1,
+      "name": "SLICER",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/slicer.llfx",
+      "sha256": "8494f5cf1e15d47dbab09496d32471b0bceff252cc351b3ac12eff45a3559425"
+    },
+    {
+      "id": 1161954054,
+      "version": 1,
+      "name": "SQUARE SYNTH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/square-synth.llfx",
+      "sha256": "6343c49c7fea124eacab60ea0c5660571e1a24f5261ecda259940281533eccd2"
+    },
+    {
+      "id": 1161954055,
+      "version": 1,
+      "name": "WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/wah.llfx",
+      "sha256": "fd8eb9e83904ba8da8ca79ea4bb7c6373f281da933fa03af1a6631713e295ce3"
     },
     {
       "id": 1129271879,
