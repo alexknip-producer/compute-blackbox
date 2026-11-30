@@ -2,7 +2,7 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-03";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-ui-03";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=llfx-library-02";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -281,12 +281,15 @@ export function startEditor(session) {
   $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   const chosen=()=>online[Number($("library-online").value)];
   async function refresh() {
+    $("library-refresh").disabled=true;
     try {
       const list=await moduleCatalog();
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
       options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]),0);
+      $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
       status("");
     } catch(e) {status(e.message);}
+    $("library-refresh").disabled=false;
     controls();
   }
   $("library-refresh").onclick=refresh;

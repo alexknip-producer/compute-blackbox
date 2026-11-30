@@ -5,8 +5,23 @@ import {moduleCatalog, downloadModule, checkModule, catalogURL} from "../web/mod
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
-globalThis.fetch=async url=>new Response(await readFile(new URL(String(url).slice(source.length),root)));
+const lookedUp=new Set();
+const current=JSON.parse(await readFile(new URL("catalog.json",root)));
+globalThis.fetch=async url=>{
+  const request=new URL(url);
+  if (request.href===catalogURL) return Response.json({...current,modules:current.modules.slice(0,5)});
+  if (request.pathname.endsWith("/catalog.json")) {
+    assert(request.searchParams.has("refresh"));
+    assert(!lookedUp.has(request.href),"Refresh reused a cached catalog URL");
+    lookedUp.add(request.href);
+    return Response.json(current);
+  }
+  return new Response(await readFile(new URL(request.pathname.slice(new URL(source).pathname.length),root)));
+};
 const rows=await moduleCatalog();
+assert.equal(rows.length,current.modules.length);
+assert.equal((await moduleCatalog()).length,current.modules.length);
+assert.equal(lookedUp.size,2);
 const packages=new Set(rows.map(row=>row.file));
 const byVersion=new Map(rows.map(row=>[row.id+"@"+row.version,row]));
 assert.equal(byVersion.size,rows.length,"Duplicate module ID and version");

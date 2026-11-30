@@ -1,5 +1,5 @@
 import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-ui-03";
-import { startEditor } from "./editor.js?v=llfx-library-01";
+import { startEditor } from "./editor.js?v=llfx-library-02";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
