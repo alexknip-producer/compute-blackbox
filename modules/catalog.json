@@ -255,6 +255,15 @@
       "sha256": "69a37f8596a32ee8a6f08ad489403005b35133c3a5d44897fb0c6fccb0552f12"
     },
     {
+      "id": 1330860378,
+      "version": 1,
+      "name": "ORANGE SQUEEZER",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/orange-squeezer.llfx",
+      "sha256": "f60dba267c3b2e4f6429fda1cb0e053af67bad3ae8e296bb4ab07b33d5532f17"
+    },
+    {
       "id": 1161953539,
       "version": 1,
       "name": "SLOW SWELL",
