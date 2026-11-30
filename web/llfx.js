@@ -41,7 +41,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -193,7 +193,7 @@ export async function writePreset(link, slot, generation, file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -202,14 +202,15 @@ export function le32(n) {
 }
 const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
 
-export async function editorState(link) {
-  const b = await exchange(link,transaction()(35,0),[]);
-  if (b.length !== 117 && b.length !== 120 && b.length !== 128) throw new Error("Invalid live state");
+export async function editorState(link,colors=false) {
+  const b = await exchange(link,transaction()(35,colors ? 1 : 0),[]);
+  if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129) throw new Error("Invalid live state");
   const v = new DataView(b.buffer);
   return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
     free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
     bpm:b[117], midiBpm:b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
-    sceneColors:b.length===128 ? Array.from({length:4},(_,i)=>v.getUint16(120+2*i,true)) : undefined,
+    color:b.length===129 ? b[128] : undefined,
+    sceneColors:b.length>=128 ? Array.from({length:4},(_,i)=>v.getUint16(120+2*i,true)) : undefined,
     missing:v.getUint16(34,true), name:stringAt(b.slice(36,53)),
     ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
 }
@@ -248,6 +249,16 @@ export async function editorNames(link,rev) {
     for (let i=0;i<b.length;i+=18) slots.push(b[i] ? stringAt(b.slice(i+1,i+18)) : null);
   }
   return slots;
+}
+export async function editorColors(link,rev) {
+  const bytes=await exchange(link,transaction()(37,40),le32(rev));
+  if (bytes.length!==56) throw new Error("Incomplete preset colors");
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const palette=Array.from({length:8},(_,i)=>{
+    const rgb=view.getUint16(i*2,true);
+    return `rgb(${Math.round((rgb>>11)*255/31)},${Math.round(((rgb>>5)&63)*255/63)},${Math.round((rgb&31)*255/31)})`;
+  });
+  return {palette,slots:bytes.slice(16)};
 }
 export function editorEdit(link,rev,op,values) {
   return exchange(link,transaction()(38,op),[...le32(rev),...values]);

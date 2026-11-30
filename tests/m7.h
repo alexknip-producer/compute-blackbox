@@ -70,12 +70,13 @@ static void test_full_bank(const uint8_t *bytes)
     memcpy(&file,bytes,sizeof file);
     test_old_scene_colors(&file.preset);
     for (unsigned slot=0; slot<40; ++slot) {
+        set_preset_color(&file.preset,slot%8);
         file.preset.slot[0].parameter[0] = slot+1;
         file.preset.scene = slot%4;
         file.crc = llp_crc(&file,sizeof file);
         assert(!llp_import(slot,llp_generation,&file));
     }
-    uint8_t info[7]={LLP_INFO,1}, reply[128];
+    uint8_t info[7]={LLP_INFO,1}, reply[132];
     unsigned n=0;
     assert(!llp_exchange(info,sizeof info,reply,&n));
     assert(n==12 && reply[4]==40 && reply[10]==0);
@@ -88,7 +89,11 @@ static void test_full_bank(const uint8_t *bytes)
     for (unsigned slot=0; slot<40; ++slot) {
         llp_midi(0x0000c20c | (slot<<16));
         assert(llp_active==(int)slot && llp_edit.scene==slot%4);
-        assert(fx_get(fx_live.slot[0],0)==slot+1);
+        assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%8);
+        assert(llp_groups[slot/8].color[slot%8]==slot%8);
+        LlpBank raw;
+        memcpy(&raw,nor+llp_address(slot/8,llp_groups[slot/8].side),sizeof raw);
+        assert(!preset_color(&raw.preset[slot%8]) && raw.crc==llp_crc(&raw,sizeof raw));
     }
     assert(store_pause_audio()>=0);
     // Interleave cursor records from the first and last groups across rollover.
@@ -107,9 +112,9 @@ static void test_full_bank(const uint8_t *bytes)
     unsigned before=mutations;
     llp_field=LLP_NEW_EMPTY;
     assert(llp_panel_push()==FX_FULL && before==mutations);
-    llp_field=LLP_NEW;
+    llp_field=LLP_SAVE_AS;
     llp_panel_push();
-    assert(!strcmp(llp_message,"Preset bank full") && before==mutations);
+    assert(llp_editing==AS_SLOT && before==mutations);
     uint8_t read[13]={LLP_READ,1,0,0,0,0,0};
     memcpy(read+7,&llp_generation,4);
     assert(!llp_exchange(read,sizeof read,reply,&n) && n==128);
@@ -184,6 +189,14 @@ static void test_full_bank(const uint8_t *bytes)
     request[5]=0;
     assert(!editor_exchange(request,7,reply,&n) && n==128 && reply[117]==preset_bpm && reply[119]==master_bpm && !strcmp((char*)reply+36,"Recalled"));
     assert(fx_u16(reply+124)==0x1234 && before_open==opens && before_write==mutations);
+    request[5]=1;
+    assert(!editor_exchange(request,7,reply,&n) && n==129 && reply[128]==7);
+    request[0]=ED_NAMES; request[5]=LLP_SLOTS;
+    memcpy(request+7,&(uint32_t){editor_revision()},4);
+    assert(!editor_exchange(request,11,reply,&n) && n==56 && !memcmp(reply,preset_palette,16));
+    for (unsigned i=0;i<40;++i) assert(reply[16+i]==i%8);
+    assert(opens==before_open && mutations==before_write);
+
     puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
     puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
@@ -262,8 +275,9 @@ static int test_presets(unsigned k)
     assert(!set_latency(DMA48_16,77));
     page=PLAY; service=PRESET_SERVICE; panel_push();
     assert(page==LLP_VIEW);
-    while (llp_field!=LLP_NEW) panel_turn(1);
-    panel_push();
+    for (unsigned i=1;i<4;++i) llp_edit.enabled[i]=fx_live.enabled;
+    while (llp_field!=LLP_SAVE_AS) panel_turn(1);
+    panel_push(); panel_push(); assert(editing_copy_name()); name_done(); panel_push();
     assert(llp_active==0 && llp_bank.used==1);
     assert(!llp_scene(1));
     assert(!fx_toggle(0) && !fx_toggle(2));
@@ -452,7 +466,7 @@ static int test_presets(unsigned k)
     LlpPreset previous=llp_bank.preset[0];
     llp_panel_open();
     for (unsigned i=0;i<LLP_NEW_EMPTY;++i) panel_turn(1);
-    assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New preset"));
+    assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New empty preset"));
     panel_push();
     assert(llp_active==2 && llp_selected==2 && llp_exists(2));
     assert(!memcmp(&previous,&llp_bank.preset[0],sizeof previous));

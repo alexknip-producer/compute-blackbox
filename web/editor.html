@@ -8,7 +8,7 @@
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=library-checks-01">
+<link rel="stylesheet" href="editor.css?v=preset-color-01">
 </head>
 <body><main class="wrap">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
@@ -29,19 +29,27 @@
   </section>
 
 
+  <dialog id="save-as-dialog" aria-labelledby="save-as-title">
+    <h2 id="save-as-title">Save preset as</h2>
+    <p id="save-as-target"></p>
+    <label>Name <input id="save-as-name" maxlength="16" autocomplete="off"></label>
+    <label>Color <select id="save-as-color"></select></label>
+    <div class="row"><button id="save-as-cancel" autofocus>Cancel</button><button id="save-as-write">Save</button></div>
+  </dialog>
   <p id="library-status" class="msg" role="status"></p>
   <section class="card" id="live-editor">
 
     <fieldset id="live-controls" disabled>
       <aside class="presets"><h2>Presets</h2>
       <label><span class="visually-hidden">Preset bank</span><select id="live-presets" size="10"></select></label>
-      <div class="row"><button id="live-load">Load preset</button><button id="live-save">Save active</button></div>
+      <div class="row"><button id="live-load">Load preset</button><button id="live-save">Save preset</button></div>
       <details><summary>Manage presets</summary>
-      <div class="row"><button id="live-new">New in slot</button><button id="live-copy">Copy to slot</button></div>
+      <div class="row"><button id="live-new">New empty preset</button><button id="live-copy">Save preset as…</button></div>
       <details><summary>Preset file</summary>
         <button id="live-export">Export saved .llp</button><label>Import .llp <input type="file" id="live-file" accept=".llp"></label>
         <button id="live-import">Write to selected slot</button>
       </details>
+      <label>Preset color <select id="preset-color"></select></label>
       <label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
@@ -129,4 +137,4 @@
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="editor-page.js?v=panel-groups-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=preset-color-01"></script></body></html>

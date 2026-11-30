@@ -60,7 +60,7 @@ assert.equal((await moduleCatalog())[0].name,"Published later");
 console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and wet compatibility");
 
 // Exercise paging over actual SysEx frames, including choice names on the last page.
-const {editorSlot}=await import("../web/llfx.js");
+const {editorSlot,editorState,editorColors,editorEdit,edit}=await import("../web/llfx.js");
 const {pack7,unpack7}=await import("../web/pxota.js");
 const amp=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
 assert.throws(()=>checkModule(amp,true,true,false),/profile/);
@@ -103,6 +103,38 @@ assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
 assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
+
+// Extended reads are negotiated. The original 128-byte state remains usable.
+const presetLink={
+  send(frame) {
+    const d=unpack7(frame.slice(1,-1));
+    let data=[];
+    if (d[6]===35) {
+      data=new Uint8Array(d[11]===1 ? 129 : 128);
+      if (data.length===129) data[128]=5;
+    } else if (d[6]===37) {
+      assert.equal(d[11],40);
+      data=new Uint8Array(56);
+      new DataView(data.buffer).setUint16(2,0xfd20,true);
+      for (let i=0;i<40;++i) data[16+i]=i%8;
+    } else {
+      assert.equal(d[6],38);
+      assert.equal(d[11],19);
+      assert.deepEqual([...d.slice(17,-1)],[39,3,...encode.encode("1234567890123456")]);
+    }
+    const body=[...d.slice(6,13),0,...data];
+    answer=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((s,v)=>s+v,0)&255]),0xf7];
+    return true;
+  },
+  async read() {return answer;}
+};
+assert.equal((await editorState(presetLink)).color,undefined);
+assert.equal((await editorState(presetLink,true)).color,5);
+const bankColors=await editorColors(presetLink,17);
+assert.equal(bankColors.palette[1],"rgb(255,166,0)");
+assert.equal(bankColors.slots[39],7);
+await editorEdit(presetLink,17,edit.saveAs,[39,3,...encode.encode("1234567890123456")]);
+console.log("PASS old and extended preset state, device palette, slot 40 and atomic Save As request");
 
 // Run the editor batch against a paged pedal directory and the real catalog bytes.
 const {updateInstalled}=await import("../web/editor.js");

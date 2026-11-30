@@ -100,7 +100,7 @@ static void llp_capture(LlpPreset *p)
     p->threshold=gate.threshold;
     p->attack=gate.attack;
     p->release=gate.release;
-    p->usb_flags=send_gated | (reamp<<1) | (midi_bpm_on<<2);
+    p->usb_flags=(p->usb_flags&0x38) | send_gated | (reamp<<1) | (midi_bpm_on<<2);
     p->bpm=preset_bpm;
     unsigned mask=p->enabled[p->scene] & llp_missing;
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -179,16 +179,24 @@ static void llp_idle_service(void)
     }
 }
 
-static unsigned llp_save(unsigned slot, int create)
+static unsigned store_working_preset(unsigned slot,int create,const uint8_t *name,unsigned n,unsigned color)
 {
+    if (name) {
+        if (slot==(unsigned)llp_active || n>FX_SLOTS || color>=8) return FX_BOUNDS;
+        for (unsigned i=0;i<n;++i) if (name[i]<32 || name[i]>126) return FX_FORMAT;
+    }
     int previous=llp_pause();
     if (previous==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
     if (!rc && (slot>=LLP_SLOTS || (create && llp_exists(slot)))) rc=FX_ORDER;
-    if (!rc && (int)slot!=llp_active) rc=llp_flush_scene();
+    if (!rc && !name && (int)slot!=llp_active) rc=llp_flush_scene();
     if (!rc) {
         LlpPreset p=llp_edit;
         llp_capture(&p);
+        if (name) {
+            for (unsigned i=0;i<FX_SLOTS;++i) p.slot[i].name_char=i<n ? name[i] : 0;
+            set_preset_color(&p,color);
+        }
         if (create)
             for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
         rc=llp_write(slot,p.scene,&p);
@@ -196,6 +204,11 @@ static unsigned llp_save(unsigned slot, int create)
     }
     store_resume_audio(previous);
     return rc;
+}
+
+static unsigned llp_save(unsigned slot,int create)
+{
+    return store_working_preset(slot,create,0,0,0);
 }
 
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)

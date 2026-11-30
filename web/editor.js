@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=cab-ir-04";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=preset-color-01";
 import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=panel-groups-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -62,15 +62,27 @@ export async function updateInstalled(link,catalog,device,status) {
 export function startEditor(session) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
+  let bankColors=null, saveTarget=null;
+  const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
+  function colorOptions(select,selected) {
+    options(select,colorNames.map((label,i)=>[label,i]),selected);
+    select.style.color=bankColors.palette[selected];
+    for (const option of select.options) {
+      option.style.color=bankColors.palette[Number(option.value)];
+      option.style.backgroundColor="#10131a";
+    }
+  }
   const status=msg=>{$("library-status").textContent=msg;};
   let packageControls=[];
   function controls() {
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     const used=names[Number($("live-presets").value)]!=null;
-    $("live-new").disabled=used;
+    $("live-new").disabled=used || !selectedDevice?.presetColors;
     $("live-load").disabled=$("live-export").disabled=!used;
-    $("live-save").disabled=$("live-copy").disabled=!state || state.active===255;
+    $("live-save").disabled=!state || state.active===255;
+    $("live-copy").disabled=!selectedDevice?.presetColors || !state || Number($("live-presets").value)===state.active;
+    $("preset-color").disabled=!selectedDevice?.presetColors;
     $("library-remove").disabled=!ready || !installed.length;
     $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     for (const {row,box,updateButton} of packageControls) {
@@ -273,6 +285,15 @@ export function startEditor(session) {
     const activeChanged=!state || state.active!==s.active;
     const prior=$("live-presets").value || "0";
     options($("live-presets"),names.map((name,i)=>[(i+1)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    if (bankColors && s.color!==undefined) {
+      colorOptions($("preset-color"),s.color);
+      for (const opt of $("live-presets").options) {
+        const i=Number(opt.value);
+        if (names[i]===null) continue;
+        opt.style.color=bankColors.palette[bankColors.slots[i]];
+        opt.style.backgroundColor="#10131a";
+      }
+    }
     $("live-midi-bpm").disabled=s.midiBpm===undefined;
     $("live-midi-bpm").checked=!!s.midiBpm;
     $("live-bpm").disabled=s.bpm===undefined;
@@ -296,7 +317,7 @@ export function startEditor(session) {
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
-    const s=await editorState(link);
+    const s=await editorState(link,device.presetColors);
     if (selectedDevice!==device) return;
     if (device.split && s.ids.includes(0x43414231)) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
@@ -306,6 +327,7 @@ export function startEditor(session) {
     } else $("ir-timing").textContent="";
     if (state && s.rev===state.rev && s.dma===state.dma) return;
     const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
+    const colors=device.presetColors && (!state || state.bank!==s.bank) ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
     const lib=!state || state.library!==s.library ? await installedEffects(link) : installed;
     if (device.split && (!state || state.library!==s.library))
       impulses=await installedEffects(link,true,12);
@@ -316,7 +338,7 @@ export function startEditor(session) {
       else slots.push({i,...await editorSlot(link,i,s.rev)});
     }
     if (device!==selectedDevice || dragSlot) return;
-    names=bank; installed=lib;
+    names=bank; bankColors=colors; installed=lib;
     paint(s,slots);
     state=s;
     controls();
@@ -354,9 +376,30 @@ export function startEditor(session) {
   $("live-presets").onchange=controls;
   $("live-load").onclick=()=>send(edit.load,[dest()]);
   $("live-save").onclick=()=>send(edit.save,[state.active]);
-  $("live-new").onclick=()=>send(edit.create,[dest()]);
+  $("live-new").onclick=()=>send(edit.empty,[dest()]);
   $("live-copy").onclick=()=>{
-    if (state.active!==255 && (names[dest()]===null || confirm("Replace preset "+(dest()+1)+"?"))) send(edit.save,[dest()]);
+    const slot=dest();
+    if (!bankColors || slot===state.active) return;
+    saveTarget={slot,rev:state.rev,device:selectedDevice};
+    $("save-as-target").textContent="Slot "+(slot+1)+" · "+(names[slot]===null ? "Empty" : names[slot]||"Untitled");
+    $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+(slot+1);
+    $("save-as-name").value=state.name;
+    $("save-as-name").setCustomValidity("");
+    colorOptions($("save-as-color"),state.color);
+    $("save-as-dialog").showModal();
+    $("save-as-cancel").focus();
+  };
+  $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
+  $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("preset-color").onchange=()=>send(edit.presetColor,[Number($("preset-color").value)]);
+  $("save-as-cancel").onclick=()=>$("save-as-dialog").close();
+  $("save-as-write").onclick=()=>{
+    const draft=saveTarget, name=$("save-as-name").value;
+    if (!/^[ -~]{0,16}$/.test(name)) { $("save-as-name").setCustomValidity("Use up to 16 printable ASCII characters."); $("save-as-name").reportValidity(); return; }
+    $("save-as-dialog").close();
+    if (!draft || selectedDevice!==draft.device || state?.rev!==draft.rev) {status("Preset changed. Select the destination again."); return;}
+    send(edit.saveAs,[draft.slot,Number($("save-as-color").value),...new TextEncoder().encode(name)],draft.rev);
+
   };
   $("live-export").onclick=()=>{
     const slot=dest(), gen=state.bank;

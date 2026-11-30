@@ -41,25 +41,13 @@ static int battery_percent(void)
     return raw<528 ? 0 : raw>635 ? 100 : (raw*100-52700)/109;
 }
 
-static uint16_t dma_indicator_color(unsigned frames)
-{
-    switch (frames) {
-    case 8:   return 0x04a4; // dark green
-    case 16:  return 0x87f0; // light green
-    case 32:  return 0xbfa3; // yellow-green
-    case 64:  return YEL;
-    case 128: return RED;
-    default:  return WHT;
-    }
-}
-
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
     static unsigned last_volume=101;
     static uint32_t volume_at, checked;
     static const char *last_title;
     static char last_middle[12], last_right[16];
-    static uint16_t last_color;
+    static int last_mode=-2;
     if (panel_dirty || now-checked>=200) {
         ui_unsaved=sound_changed();
         checked=now;
@@ -84,19 +72,21 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     *end=0;
     if (clip) memcpy(middle,"CLIP",5);
     if (memcmp(middle,last_middle,sizeof middle)) {
-        ft_box(79,4,67,middle,&FT_SM,clip?RED:WHT,BLK,1);
+        ft_box(78,4,49,middle,&FT_SM,clip?RED:WHT,BLK,1);
         memcpy(last_middle,middle,sizeof middle);
     }
-    char right[16]="BAT --";
-    uint16_t color=UI_DIM;
-    if (page==CPU_VIEW && mode>=0) {
-        memcpy(right,"DMA ",4); number(right+4,modes[mode].frames);
-        color=dma_indicator_color(modes[mode].frames);
-    } else if (volume_at && now-volume_at<1000) {
-        memcpy(right,"VOL ",4); end=number(right+4,volume); memcpy(end,"%",2);
-    } else if (battery>=0) {end=number(right+4,battery); memcpy(end,"%",2);}
-    if (color!=last_color || memcmp(right,last_right,sizeof right)) {
-        ft_box(147,4,89,right,&FT_SM,color,BLK,2);
-        memcpy(last_right,right,sizeof right); last_color=color;
+    if (mode!=last_mode) {
+        char label[9]="DMA--";
+        if (mode>=0) number(label+3,modes[mode].frames);
+        ft_box(128,4,55,label,&FT_SM,UI_DIM,BLK,1);
+        last_mode=mode;
+    }
+    char right[16]="B --";
+    if (volume_at && now-volume_at<1000) {
+        memcpy(right,"V ",2); end=number(right+2,volume); memcpy(end,"%",2);
+    } else if (battery>=0) {end=number(right+2,battery); memcpy(end,"%",2);}
+    if (memcmp(right,last_right,sizeof right)) {
+        ft_box(184,4,54,right,&FT_SM,UI_DIM,BLK,2);
+        memcpy(last_right,right,sizeof right);
     }
 }

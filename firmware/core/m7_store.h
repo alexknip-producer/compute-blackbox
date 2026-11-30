@@ -17,7 +17,16 @@ typedef struct {
     uint16_t scene_color[LLP_SCENES];
 } LlpPreset;
 
-static const uint16_t default_scene_colors[]={0x47ff,0xfb20,0x8fe0,0xc31f};
+#include "../hardware/panel_palette.h"
+// RGB565 values from the original COMPUTE category palette (284b146).
+enum { PANEL_AMBER=0xfe00, PANEL_ORANGE=0xfb20, PANEL_CYAN=0x47ff, PANEL_BLUE=0x7d5f,
+       PANEL_GREEN=0x8fe0, PANEL_PURPLE=0xc31f, PANEL_PINK=0xf8b2 };
+static const uint16_t preset_palette[]={0xffe0,COMPUTE_ORANGE,COMPUTE_CYAN,PANEL_BLUE,
+                                        PANEL_GREEN,PANEL_PURPLE,PANEL_PINK,PANEL_AMBER};
+static const char *const preset_colors[]={"Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"};
+static unsigned preset_color(const LlpPreset *p) {return (p->usb_flags>>3)&7;}
+static void set_preset_color(LlpPreset *p,unsigned color) {p->usb_flags=(p->usb_flags&7)|(color<<3);}
+static const uint16_t default_scene_colors[]={PANEL_CYAN,PANEL_ORANGE,PANEL_GREEN,PANEL_PURPLE};
 enum { LLP1_PRESET_BYTES=436, LLP1_BANK_BYTES=20+LLP_PER_GROUP*LLP1_PRESET_BYTES };
 typedef struct {
     uint32_t magic, generation, used, selected;
@@ -34,7 +43,7 @@ typedef struct {
     uint32_t generation;
     uint16_t offset;
     int8_t side;
-    uint8_t used, scene[LLP_PER_GROUP];
+    uint8_t used, scene[LLP_PER_GROUP], color[LLP_PER_GROUP];
     char name[LLP_PER_GROUP][FX_SLOTS+1];
 } LlpGroup;
 static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".fx_states")));
@@ -93,7 +102,7 @@ static int llp_valid(const LlpPreset *p)
     if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
         p->release >= GATE_CHOICES || p->channel >= 16 || p->scene_cc > 127 ||
-        (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || p->usb_flags>7)) return 0;
+        (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || p->usb_flags>63)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
         if (!m->used) continue;
@@ -115,6 +124,11 @@ static int llp_valid(const LlpPreset *p)
 
 // Read one copy, then replay its selection journal. Revisions are global:
 // writes to other groups can separate successive records in this journal.
+// LLP2 leaves 12 erased bytes between the snapshot CRC and the aligned
+// journal. Older firmware skips this space and can still load every sound.
+typedef struct {uint32_t colors, inverse;} LlpColors;
+_Static_assert(sizeof(LlpBank)+sizeof(LlpColors)<=LLP_LOG,"palette outside journal");
+
 static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigned *next)
 {
     unsigned addr = llp_address(group, side);
@@ -135,6 +149,13 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
             b->preset[i]=preset;
         }
         b->crc=0; // Recomputed at the next checkpoint.
+    }
+    if (!old) {
+        LlpColors meta;
+        if (llp_read(addr+size,&meta,sizeof meta)) return FX_IO;
+        if (meta.colors==~meta.inverse && (meta.colors>>24)==0x43)
+            for (unsigned i=0;i<LLP_PER_GROUP;++i)
+                set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
     }
     if (b->selected >= LLP_SLOTS ||
         !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
@@ -164,6 +185,7 @@ static void llp_remember(unsigned group, int side, unsigned offset)
     g->used = llp_bank.used;
     g->offset = offset;
     for (unsigned i=0; i<LLP_PER_GROUP; ++i) {
+        g->color[i]=preset_color(&llp_bank.preset[i]);
         g->scene[i] = llp_bank.preset[i].scene;
         for (unsigned j=0; j<FX_SLOTS; ++j) g->name[i][j]=llp_bank.preset[i].slot[j].name_char;
     }
@@ -242,11 +264,23 @@ static unsigned llp_checkpoint(LlpBank *b)
     unsigned addr = llp_address(group, side);
     b->magic=LLP_MAGIC;
     b->generation=llp_generation+1;
-    b->crc=llp_crc(b,sizeof *b);
-    if (llp_erase(addr) || llp_seal(addr,b,sizeof *b)) {
-        llp_ready=0;
-        return FX_IO;
+    LlpColors meta={.colors=0x43000000};
+    for (unsigned i=0;i<LLP_PER_GROUP;++i) {
+        meta.colors|=preset_color(&b->preset[i])<<(3*i);
+        set_preset_color(&b->preset[i],0);
     }
+    meta.inverse=~meta.colors;
+    b->crc=llp_crc(b,sizeof *b);
+    int failed=llp_erase(addr);
+    if (!failed && meta.colors!=0x43000000) {
+        LlpColors verify;
+        failed=llp_program(addr+sizeof *b,&meta,sizeof meta) ||
+               llp_read(addr+sizeof *b,&verify,sizeof verify) || memcmp(&verify,&meta,sizeof meta);
+    }
+    if (!failed) failed=llp_seal(addr,b,sizeof *b)!=FX_OK;
+    for (unsigned i=0;i<LLP_PER_GROUP;++i)
+        set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
+    if (failed) {llp_ready=0; return FX_IO;}
     llp_bank=*b;
     llp_remember(group, side, LLP_LOG);
     return FX_OK;

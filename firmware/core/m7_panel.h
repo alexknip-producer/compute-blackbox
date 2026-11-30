@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New preset","New from chain","Copy to","Copy scene to","Name preset","Back"};
+static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New empty preset","Save preset as","Copy scene to","Name preset","Back"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
 static char preset_receipt[34] __attribute__((section(".noinit")));
@@ -41,7 +41,10 @@ static unsigned first_free_preset(void)
     return slot;
 }
 static char name_draft[FX_SLOTS+1] __attribute__((section(".noinit")));
-static unsigned name_at;
+static unsigned name_at, draft_color;
+static uint32_t draft_epoch;
+enum { AS_SLOT=1, AS_NAME, AS_COLOR };
+static int editing_copy_name(void) {return llp_field==LLP_SAVE_AS && llp_editing==AS_NAME;}
 static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.";
 
 static int has_chain(void)
@@ -54,14 +57,14 @@ static void llp_panel_open(void)
 {
     page=LLP_VIEW;
     llp_editing=0;
-    llp_field=llp_active<0 ? (has_chain() ? LLP_NEW : LLP_NEW_EMPTY) : LLP_LOAD;
+    llp_field=llp_active<0 ? (has_chain() ? LLP_SAVE_AS : LLP_NEW_EMPTY) : LLP_LOAD;
     llp_message=0;
 }
 
 static void llp_panel_turn(int step, int shifted)
 {
     llp_message=0;
-    if (llp_editing && llp_field==LLP_NAME) {
+    if ((llp_editing && llp_field==LLP_NAME) || editing_copy_name()) {
         unsigned i=0;
         while (letters[i] && letters[i]!=name_draft[name_at]) ++i;
         unsigned n=sizeof letters;
@@ -69,6 +72,8 @@ static void llp_panel_turn(int step, int shifted)
         name_draft[name_at]=letters[i];
         return;
     }
+    if (llp_field==LLP_SAVE_AS && llp_editing==AS_COLOR) {draft_color=wrapped(draft_color,step,8); return;}
+    if (llp_editing && llp_field==LLP_COLOR) {llp_value=wrapped(llp_value,step,8); return;}
     if (llp_editing && llp_field==LLP_MIDI_BPM) {llp_value^=1; return;}
     if (llp_editing && llp_field==LLP_BPM) {
         int value=(int)llp_value+step*(shifted?10:1);
@@ -116,11 +121,12 @@ static void llp_panel_result(unsigned rc)
 
 static int name_is_open(void)
 {
-    return page==LLP_VIEW && llp_field==LLP_NAME && llp_editing;
+    return page==LLP_VIEW && ((llp_field==LLP_NAME && llp_editing) || editing_copy_name());
 }
 
 static void name_done(void)
 {
+    if (editing_copy_name()) {llp_editing=AS_COLOR; panel_dirty=1; return;}
     unsigned length=0;
     while (length<FX_SLOTS && name_draft[length]) ++length;
     llp_panel_result(rename_preset((const uint8_t *)name_draft,length));
@@ -131,6 +137,25 @@ static unsigned llp_panel_push(void)
 {
     unsigned rc=FX_OK;
     if (llp_field==LLP_BACK) {panel_home(); service=PRESET_SERVICE; return FX_OK;}
+    if (llp_field==LLP_SAVE_AS) {
+        if (!llp_editing) {
+            llp_value=first_free_preset();
+            if (llp_value==LLP_SLOTS) llp_value=wrapped(llp_active,1,LLP_SLOTS);
+            llp_editing=AS_SLOT;
+        } else if (llp_editing==AS_SLOT) {
+            if ((int)llp_value==llp_active) {llp_message="Use Save for this slot"; return FX_ORDER;}
+            preset_name(&llp_edit,name_draft);
+            name_at=0; draft_color=preset_color(&llp_edit); draft_epoch=preset_epoch;
+            llp_editing=AS_NAME;
+        } else if (llp_editing==AS_NAME) {
+            if (!name_draft[name_at] || name_at+1==FX_SLOTS) name_done();
+            else ++name_at;
+        } else if (draft_epoch!=preset_epoch) {
+            llp_editing=AS_SLOT; llp_message="Bank changed: reselect"; return FX_ORDER;
+        } else return request_preset(ASK_SAVE_AS,llp_value);
+        llp_message=0; panel_dirty=1;
+        return FX_OK;
+    }
     if (llp_field==LLP_NAME) {
         if (!llp_editing) {
             preset_name(&llp_edit,name_draft);
@@ -143,23 +168,21 @@ static unsigned llp_panel_push(void)
         } else ++name_at;
         return rc;
     }
-    if (llp_field==LLP_NEW_EMPTY || llp_field==LLP_NEW) {
+    if (llp_field==LLP_NEW_EMPTY) {
         unsigned dest=first_free_preset();
         if (dest==LLP_SLOTS) rc=FX_FULL;
-        else if (llp_field==LLP_NEW_EMPTY) return request_preset(ASK_CREATE,dest);
-        else rc=llp_save(dest,1);
+        else return request_preset(ASK_CREATE,dest);
     } else if (llp_field==LLP_SAVE) rc=llp_active<0 ? FX_ORDER : llp_save(llp_active,0);
     else if (!llp_editing) {
         llp_editing=1;
         llp_message=0;
-        llp_value=(llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
+        llp_value=llp_field==LLP_COLOR ? preset_color(&llp_edit) : (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
                   llp_field==LLP_MIDI_BPM ? midi_bpm_on : llp_field==LLP_BPM ? preset_bpm : llp_field==LLP_CC ? llp_edit.scene_cc : llp_active<0 ? 0 : (unsigned)llp_active;
         return rc;
     } else {
         llp_editing=0;
         if (llp_field==LLP_LOAD) return request_preset(llp_exists(llp_value) ? ASK_LOAD : ASK_CREATE,llp_value);
-        if (llp_field==LLP_COPY && llp_active>=0) return request_preset(ASK_COPY,llp_value);
-        if (llp_field==LLP_COPY) rc=FX_ORDER;
+        if (llp_field==LLP_COLOR) set_preset_color(&llp_edit,llp_value);
         if (llp_field==LLP_SCENE) rc=llp_scene(llp_value);
         if (llp_field==LLP_MIDI_BPM) rc=llp_set_midi_bpm(llp_value);
         if (llp_field==LLP_BPM) rc=llp_set_bpm(llp_value);
@@ -178,7 +201,7 @@ static unsigned llp_panel_push(void)
         }
     }
     llp_panel_result(rc);
-    if (!rc && (llp_field==LLP_SAVE || llp_field==LLP_NEW)) {
+    if (!rc && llp_field==LLP_SAVE) {
         memcpy(preset_receipt,"Saved ",6);
         slot_number(preset_receipt+6,llp_active);
         receipt_at=fm1_ticks();
@@ -307,7 +330,7 @@ static void llp_panel_draw(void)
         } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) { text[0]='A'+llp_value; text[1]=0; }
         else {
             end=number(text,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
-            if (llp_field==LLP_LOAD || llp_field==LLP_COPY)
+            if (llp_field==LLP_LOAD || llp_field==LLP_SAVE_AS)
                 {
                     *end++=' ';
                     if (llp_exists(llp_value)) {
@@ -531,8 +554,10 @@ static void chain_panel_back(void)
 {
     if (page==CONFIRM_VIEW) {
         page=confirm_origin;
-        if (page==LIVE_BANK || (page==LLP_VIEW && (llp_field==LLP_LOAD || llp_field==LLP_COPY))) llp_editing=1;
+        if (page==LIVE_BANK || (page==LLP_VIEW && (llp_field==LLP_LOAD || llp_field==LLP_SAVE_AS))) llp_editing=1;
         panel_dirty=1;
+    } else if (page==LLP_VIEW && llp_field==LLP_SAVE_AS && llp_editing>AS_SLOT) {
+        --llp_editing; panel_dirty=1;
     } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
     else if (page==DIRECT_VIEW) direct_back();
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
@@ -848,18 +873,18 @@ static void finish_recall(unsigned origin)
 
 static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
 {
-    int from=llp_active;
-    unsigned rc=kind==ASK_COPY ? llp_save(slot,0) : llp_load(slot,kind==ASK_CREATE);
+    unsigned n=0;
+    if (kind==ASK_SAVE_AS) while (n<FX_SLOTS && name_draft[n]) ++n;
+    unsigned rc=kind==ASK_SAVE_AS ? store_working_preset(slot,0,(const uint8_t *)name_draft,n,draft_color) : llp_load(slot,kind==ASK_CREATE);
     llp_panel_result(rc);
     if (rc) {
-        if (origin==LIVE_BANK || origin==LLP_VIEW) llp_editing=1;
+        if (origin==LIVE_BANK || origin==LLP_VIEW) llp_editing=kind==ASK_SAVE_AS ? AS_COLOR : 1;
         else adaptive_notice(llp_message);
         return rc;
     }
-    if (kind==ASK_COPY) {
-        memcpy(preset_receipt,"Copied ",7);
-        char *end=slot_number(preset_receipt+7,from);
-        memcpy(end," > ",3); slot_number(end+3,slot);
+    if (kind==ASK_SAVE_AS) {
+        memcpy(preset_receipt,"Saved as ",9);
+        slot_number(preset_receipt+9,slot);
     } else {
         const char *verb=kind==ASK_CREATE ? "Created " : "Loaded ";
         unsigned n=kind==ASK_CREATE ? 8 : 7;
@@ -875,8 +900,8 @@ static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
 static unsigned request_preset(unsigned kind,unsigned slot)
 {
     if ((kind==ASK_CREATE && (page==LIVE_BANK || (page==LLP_VIEW && llp_field==LLP_LOAD))) ||
-        (kind==ASK_COPY && llp_exists(slot)) ||
-        (kind!=ASK_COPY && sound_changed())) {
+        (kind==ASK_SAVE_AS && llp_exists(slot)) ||
+        (kind!=ASK_SAVE_AS && sound_changed())) {
         confirm_open(kind,slot);
         return FX_OK;
     }
@@ -903,7 +928,7 @@ static unsigned confirm_push(void)
     }
     page=confirm_origin;
     panel_dirty=1;
-    if (confirm_kind<=ASK_COPY) return perform_preset(confirm_kind,confirm_slot,confirm_origin);
+    if (confirm_kind<=ASK_SAVE_AS) return perform_preset(confirm_kind,confirm_slot,confirm_origin);
     if (confirm_kind==ASK_CHAIN_REMOVE) {
         unsigned rc=chain_remove(confirm_slot);
         chain_level=CH_BLOCKS;

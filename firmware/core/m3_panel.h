@@ -39,7 +39,7 @@ enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<
 static volatile unsigned mod_used;
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
-enum { ASK_LOAD, ASK_CREATE, ASK_COPY, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
+enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
 static unsigned confirm_kind, confirm_choice, confirm_origin, confirm_slot, confirm_save;
 static uint32_t confirm_revision;
 static void confirm_open(unsigned kind, unsigned slot);
@@ -53,8 +53,8 @@ static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
-       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM };
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
+       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR };
 enum { PRESET_GROUP, GLOBAL_GROUP };
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
@@ -65,6 +65,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
     {USB_SERVICE,OUTPUT,"USB output"},
+    {LLP_SETTING,LLP_COLOR,"Color"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
 static const SetupItem global_items[]={
@@ -142,6 +143,7 @@ static void pref_saved(unsigned logo,unsigned value);
 static void chain_panel_back(void);
 static void llp_panel_draw(void);
 static void chain_panel_open(void);
+static int chain_present(unsigned slot);
 static void chain_panel_turn(int step);
 static void chain_panel_push(void);
 static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t ticks);
@@ -327,9 +329,12 @@ static void panel_adjust(int step, int shifted)
     if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);
     else if (page == PLAY) {
         do service = wrapped(service, step, SERVICE_COUNT);
-        while ((service >= FX_SERVICE && !fx_live.slot[service-FX_SERVICE])
+        while (
 #if COMPUTE_M7
+               (service>=FX_SERVICE && !chain_present(service-FX_SERVICE))
                || service<PRESET_SERVICE || service==BUTTON_SERVICE || service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE
+#else
+               (service>=FX_SERVICE && !fx_live.slot[service-FX_SERVICE])
 #endif
         );
         if (service >= FX_SERVICE) fx_selected = service - FX_SERVICE;

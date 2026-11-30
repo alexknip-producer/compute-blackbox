@@ -287,10 +287,36 @@ static void test_preset_review(void)
     assert(!editor_action(ED_PARAM,gain,sizeof gain) && sound_changed());
     assert(!llp_save(preset,0) && !sound_changed());
 
-    llp_panel_open(); llp_field=LLP_COPY; panel_push(); llp_value=destination;
+    llp_panel_open(); llp_field=LLP_SAVE_AS; panel_push(); llp_value=destination;
     writes=mutations;
+    panel_push(); assert(editing_copy_name()); name_done();
+    panel_turn(1);
     panel_push(); assert(page==CONFIRM_VIEW && !confirm_choice && !confirm_save);
     panel_push(); assert(page==LLP_VIEW && llp_editing && preset==(unsigned)llp_active && mutations==writes);
+    // Confirming Save As commits the complete working sound to a different slot.
+    LlpPreset source_record=saved_sound, stored_source=llp_bank.preset[preset%8];
+    assert(!llp_scene((llp_edit.scene+1)%4));
+    uint8_t pick=2;
+    assert(!editor_action(ED_PRESET_COLOR,&pick,1) && sound_changed());
+    llp_panel_open(); llp_field=LLP_SAVE_AS; panel_push(); llp_value=destination;
+    panel_push(); assert(draft_color==2);
+    memcpy(name_draft,"Stage 2",8); name_done(); panel_turn(1);
+    LlpPreset expected=llp_edit;
+    llp_capture(&expected);
+    set_preset_color(&expected,3);
+    for (unsigned i=0;i<FX_SLOTS;++i) expected.slot[i].name_char=i<7 ? "Stage 2"[i] : 0;
+    panel_push(); assert(page==CONFIRM_VIEW && !confirm_choice);
+    panel_turn(1);
+    int storage=store_supported; store_supported=0;
+    assert(confirm_push()==FX_IO && llp_active==(int)preset && preset_color(&llp_edit)==2);
+    store_supported=storage;
+    assert(page==LLP_VIEW && llp_editing==AS_COLOR && draft_color==3 && !strcmp(name_draft,"Stage 2"));
+    panel_push(); panel_turn(1); panel_push();
+    assert(llp_active==(int)destination && !memcmp(&expected,&llp_edit,sizeof expected) && !sound_changed());
+    assert(!llp_apply(preset) && !memcmp(&source_record,&saved_sound,sizeof saved_sound));
+    assert(!memcmp(&stored_source,&llp_bank.preset[preset%8],sizeof stored_source));
+    assert(!llp_apply(destination) && !memcmp(&expected,&saved_sound,sizeof saved_sound));
+    assert(!llp_apply(preset));
     puts("PASS Live preview, Stay, Discard, Save + load, Flash failure retry and occupied Copy cancellation");
 }
 
@@ -406,7 +432,7 @@ static void test_display(void)
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
     llp_panel_open();
-    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
+    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_SAVE_AS,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
     for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
         assert(llp_field==actions[i]);
         panel_turn(1);
@@ -461,13 +487,18 @@ static void test_display(void)
     assert(!saved_reference_offset);
     assert(!llp_scene(current_scene));
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
-    const uint16_t colors[]={0x87f0,0xbfa3,YEL,RED,0x04a4};
-    page=CPU_VIEW;
+    const char *const labels[]={"DMA16","DMA32","DMA64","DMA128","DMA8"};
+    const unsigned views[]={PLAY,FX_VIEW,FX_EDIT,CPU_VIEW,PLAY};
     for (unsigned i=0;i<5;++i) {
-        status_bar(78,mode_order[i],0,50,1000+i);
-        assert(dma_indicator_color(modes[mode_order[i]].frames)==colors[i]);
+        page=views[i]; live_mode=i==4;
+        status_bar(78,mode_order[i],i==2,50,1000+i);
+        memcpy(reference_frame,framebuffer,sizeof framebuffer);
+        assert(ft_width(&FT_SM,labels[i])<=55);
+        ft_box(128,4,55,labels[i],&FT_SM,UI_DIM,BLK,1);
+        assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
     }
     ui_pixels=0; status_bar(78,DMA48_8,0,50,1010); assert(!ui_pixels);
+    live_mode=0;
     wordmark_strip(0,LOGO_W,YEL);
     unsigned phase=8;
     for (unsigned ms=0;ms<1250;ms+=10) {
@@ -562,8 +593,8 @@ static void test_display(void)
     for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
-    assert(!strcmp(glass[0][0].text,"Slots 14-16") && strstr(glass[1][1].text,"16/16"));
-    assert(glass[2][2].bar_color==WHT);
+    assert(!strcmp(glass[0][0].text,"Slots 13-16") && strstr(glass[1][1].text,"16/16"));
+    assert(glass[2][3].bar_color==WHT);
     check_frame(1230,51);
     fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;

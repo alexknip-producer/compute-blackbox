@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -31,6 +31,10 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     }
     if (!n) return FX_FORMAT;
     unsigned a=v[0];
+    if (op==ED_PRESET_COLOR && n==1 && a<8) {set_preset_color(&llp_edit,a); return FX_OK;}
+    if (op==ED_SAVE_AS && n>=2 && n<=2+FX_SLOTS)
+        return store_working_preset(a,0,v+2,n-2,v[1]);
+    if (op==ED_EMPTY && n==1 && a<LLP_SLOTS) return llp_load(a,1);
     if (op==ED_SCENE_COLOR && n==3 && a<LLP_SCENES) {
         llp_edit.scene_color[a]=fx_u16(v+1);
         return FX_OK;
@@ -70,14 +74,14 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
 
 static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
-    static uint8_t last_edit[11+FX_SLOTS];
+    static uint8_t last_edit[13+FX_SLOTS] __attribute__((section(".noinit")));
     static unsigned last_size;
     *size=0;
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned index=fx_u16(p+5);
     if (p[0]==ED_EDIT && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && n==7 && !index) {
+    if (p[0]==ED_STATE && n==7 && index<=1) {
         memcpy(out,&rev,4);
         memcpy(out+4,&llp_generation,4);
         memcpy(out+8,&library.revision,4);
@@ -102,9 +106,19 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         out[119]=master_bpm;
         memcpy(out+120,llp_edit.scene_color,sizeof llp_edit.scene_color);
         *size=120+sizeof llp_edit.scene_color;
+        if (index) out[(*size)++]=preset_color(&llp_edit);
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
+    if (p[0]==ED_NAMES && n==11 && index==LLP_SLOTS) {
+        memcpy(out,preset_palette,sizeof preset_palette);
+        *size=sizeof preset_palette;
+        for (unsigned i=0;i<LLP_GROUPS;++i) {
+            memcpy(out+*size,llp_groups[i].color,LLP_PER_GROUP);
+            *size+=LLP_PER_GROUP;
+        }
+        return FX_OK;
+    }
     if (p[0]==ED_NAMES && n==11 && index<LLP_SLOTS) {
         for (; index<LLP_SLOTS && *size<6*(FX_SLOTS+2); ++index) {
             out[(*size)++]=!!llp_exists(index);
