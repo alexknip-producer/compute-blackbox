@@ -11,7 +11,7 @@ typedef struct {
 #if COMPUTE_WET
     uint8_t paired[MODE_COUNT];
 #endif
-    unsigned used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
+    unsigned clean_dma8, used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
 
 static GraphTiming timings[12], *observing;
@@ -23,7 +23,9 @@ static const char *adaptive_reason = "Minimum";
 static volatile unsigned adaptive_revision, adaptive_warning;
 static unsigned adaptive_headroom;
 static int fixed_mode = -1, last_stream_mode = -1;
-enum { MINIMAL_DSP_LIMIT = 90 };
+// Untethered DMA8 can trial a conservative probe sum above its deadline.
+enum { MINIMAL_DSP_LIMIT = 90, DMA8_TRIAL_PERCENT = 120, DMA8_RUNNING_PERCENT = 98,
+       DMA8_PROVEN_BLOCKS = 32 };
 static unsigned dsp_limit = 80;
 static const int latency_modes[] = {-1, DMA48_8, DMA48_16, DMA48_32, DMA48_64, DMA48_128};
 
@@ -116,6 +118,7 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
         pinned = active_mode >= 0 ? active_mode : last_stream_mode;
     Workload work = {0};
+    int try_dma8 = 0;
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
@@ -135,6 +138,12 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
             if (d.key.enabled & (1u << slot))
                 demand += calls * (frames == 8 ? graph->slot[slot]->ticks8 : graph->slot[slot]->ticks16);
         unsigned window = modes[i].period_ticks;
+        // Probe peaks come from separate calls with cold state and moving
+        // controls. Only repeated pressure from the whole running route vetoes
+        // a DMA8 trial. Keep the raw extrema for diagnostics and pinned modes.
+        if (pinned < 0 && i == DMA48_8)
+            try_dma8 = (record && record->clean_dma8 == DMA8_PROVEN_BLOCKS) ||
+                       demand <= window * DMA8_TRIAL_PERCENT / 100;
         if (record) {
             if (record->demand[i] > demand) demand = record->demand[i];
             if (record->window[i] && record->window[i] < window) window = record->window[i];
@@ -155,7 +164,8 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
             d.reason = "DSP LIMIT exceeded";
         }
     } else {
-        d.mode = select_mode_limit(&work, limit);
+        d.mode = try_dma8 && (work.compatible & (1u << DMA48_8)) ?
+                 DMA48_8 : select_mode_limit(&work, limit);
         if (fixed >= 0) d.reason = "Wet block limit";
         else if (pinned >= 0) d.reason = "USB DMA locked";
         else if (d.mode < 0) d.reason = "No DMA budget";
@@ -195,13 +205,28 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
         unsigned *shortest = &observing->window[active_mode];
         if (!*shortest || window < *shortest) *shortest = window;
     }
+    if (active_mode == DMA48_8 && observing->clean_dma8 < DMA8_PROVEN_BLOCKS) {
+        if (paired && !fault && dma_meter.previous_service &&
+            ticks <= dma.mode->period_ticks * DMA8_RUNNING_PERCENT / 100 &&
+            dma_meter.previous_service <= window * DMA8_RUNNING_PERCENT / 100) {
+            if (++observing->clean_dma8 == DMA8_PROVEN_BLOCKS && fixed_mode == DMA48_8) {
+                observing->faults &= ~bit;
+                observing->budget &= ~bit;
+            }
+        } else observing->clean_dma8 = 0;
+    }
     if (observing->faults & bit) return;
     unsigned limit = fixed_mode < 0 ? MINIMAL_DSP_LIMIT : dsp_limit;
-    // The interval ending at this block belongs to the preceding callback.
     unsigned timed = paired && dma_meter.previous_service > ticks ? dma_meter.previous_service : ticks;
+    if (active_mode == DMA48_8 && fixed_mode < 0 && !(observing->key.services & (LOAD_IN | LOAD_OUT))) {
+        limit = DMA8_RUNNING_PERCENT;
+        // Match a callback to its own interval. An isolated peak gets one strike.
+        timed = dma_meter.previous_service;
+    }
     if (fault || timed > window * limit / 100) {
         clean_blocks = 0;
         if (++strikes >= 3) {
+            if (active_mode == DMA48_8 && (fault || fixed_mode < 0)) observing->clean_dma8 = 0;
             if (fault) observing->faults |= bit;
             else if (fixed_mode < 0) observing->budget |= bit;
             if (strikes == 3 || fault) adaptive_pending = 1;
@@ -259,9 +284,18 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
         // detects an ownership/deadline fault, exclude that size for this
         // graph and try the next eligible size. Other open failures roll back.
         while (d.mode >= 0) {
-            unsigned before = stats[d.mode].faults;
+            AudioStats *s = &stats[d.mode];
+            unsigned before = s->faults, bad = s->bad_address, active = s->active_reject, reclaimed = s->reclaimed;
             fm1_irq_on();
-            if (start_audio(d.mode)) {
+            int started = start_audio(d.mode);
+            // One timing-only failure during muted MINIMAL startup gets one
+            // fresh epoch. Both banks must pass the complete startup check.
+            if (!started && fixed < 0 && d.mode == DMA48_8 && !(services & (LOAD_IN | LOAD_OUT)) &&
+                s->faults != before && s->bad_address == bad && s->active_reject == active && s->reclaimed == reclaimed) {
+                before = s->faults;
+                started = start_audio(d.mode);
+            }
+            if (started) {
                 // The amp is still muted. Charge the actual startup peak and
                 // shortest observed pair interval before accepting this epoch.
                 fm1_irq_off();

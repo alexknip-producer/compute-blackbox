@@ -12,11 +12,23 @@ static unsigned delay_size;
 static unsigned calls8, calls16, simulated_ticks;
 static uint8_t mistress_file[16384];
 static unsigned mistress_size;
+#ifdef TEST_AMP_CHAIN
+extern LlfxProcess ritmik_process;
+static const uint8_t *fx_payload(const uint8_t *image);
+static uint8_t amp_file[8192];
+static unsigned amp_size, spike_on_dma8;
+#endif
 static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, unsigned n)
 {
     assert(n == 8 || n == 16);
     if (n == 8) ++calls8;
     else ++calls16;
+#ifdef TEST_AMP_CHAIN
+    if (n == 8 && active_mode == DMA48_8 && spike_on_dma8) {
+        clock_ticks += spike_on_dma8;
+        spike_on_dma8 = 0;
+    }
+#endif
     clock_ticks += simulated_ticks;
     llfx_process(state, values, pcm, n);
 }
@@ -29,6 +41,11 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
     offset = 64 + delay_file[32]*16;
     if (size == delay_size-offset-4 && !memcmp(code, delay_file+offset, size))
         return digital_delay_process;
+#ifdef TEST_AMP_CHAIN
+    if (amp_size && size+4 == (unsigned)(amp_file+amp_size-fx_payload(amp_file)) &&
+        !memcmp(code,fx_payload(amp_file),size))
+        return ritmik_process;
+#endif
     return counted_kentaur;
 }
 #define FX_POOL_BYTES 86016
@@ -411,7 +428,7 @@ int main(int argc, char **argv)
     assert(set_latency(DMA48_128, 80) == FX_MODE && fixed_mode < 0);
     mode_is(16);
     FxSetup heavy = {.slot = {first}, .enabled = 1};
-    first->ticks8 = 140 * FM1_TICKS_PER_US;
+    first->ticks8 = 180 * FM1_TICKS_PER_US;
     // At DMA16 the graph needs 270 us of 333 us, between the old and new ceilings.
     first->ticks16 = 200 * FM1_TICKS_PER_US;
     assert(!fx_publish(&heavy));

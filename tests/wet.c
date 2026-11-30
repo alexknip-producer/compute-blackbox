@@ -56,6 +56,51 @@ int main(int argc, char **argv)
     assert(argc==5);
     return test_cab_host(argv);
 #endif
+#ifdef TEST_AMP_CHAIN
+    if (argc == 5) {
+        unsigned k=read_file(argv[1],fx_transfer,sizeof fx_transfer);
+        mistress_size=read_file(argv[2],mistress_file,sizeof mistress_file);
+        delay_size=read_file(argv[3],delay_file,sizeof delay_file);
+        amp_size=read_file(argv[4],amp_file,sizeof amp_file);
+        gate.enabled=1;
+        assert(!set_latency(DMA48_16,80));
+        assert(!fx_install(fx_transfer,k,0,0));
+        assert(!fx_install(amp_file,amp_size,1,0));
+        FxInstance *amp=fx_live.slot[1];
+        assert(amp->process==ritmik_process);
+        fx_put(amp->image,amp->value,0,3); // LEAD, channel four
+        assert(!fx_install(mistress_file,mistress_size,2,0));
+        amp->ticks8=80*FM1_TICKS_PER_US; // cold probe sum exceeds the nominal period
+        unsigned starts=stats[DMA48_8].starts;
+        spike_on_dma8=modes[DMA48_8].period_ticks;
+        assert(!set_latency(-1,80));
+        mode_is(8);
+        assert(!spike_on_dma8 && stats[DMA48_8].starts==starts+2);
+        assert(!fx_install(delay_file,delay_size,3,0) && wet.active);
+        assert(requested_services() & LOAD_GATE);
+        mode_is(8);
+        for (unsigned i=0;i<128;++i) {run_periods(1); run_job();}
+        unsigned opened=opens;
+        short_rx=1; run_periods(1); short_rx=0;
+        run_periods(40);
+        assert(!set_latency(-1,80) && opens==opened);
+        mode_is(8);
+        // A proven manual run can override even a pessimistic probe. Three
+        // distinct tight callback windows must still move the graph up.
+        assert(!set_latency(DMA48_8,80));
+        amp->ticks8=220*FM1_TICKS_PER_US;
+        run_periods(40);
+        assert(!set_latency(-1,80));
+        mode_is(8);
+        dma_meter.block_window=period;
+        dma_meter.previous_service=period-1;
+        for (unsigned i=0;i<3;++i) adaptive_observe(period-1,1,0);
+        adaptive_service();
+        mode_is(16);
+        puts("PASS Gate + KENTAUR + RITMIK LEAD + MISTRESS with and without CPU1 Delay: DMA8 trial, isolated fault, repeated pressure -> DMA16");
+        return 0;
+    }
+#endif
     assert(argc == 4);
     unsigned k = read_file(argv[1], fx_transfer, sizeof fx_transfer);
     mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);
