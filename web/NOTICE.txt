@@ -68,3 +68,34 @@ Corresponding source, build scripts and SDK: https://github.com/alexknip-produce
 POLYHARM adapts HARMONY from Pitschmaschine and OpenPocket, GPL-3.0-or-later.
 The bundled single-precision logarithm is from OpenPocket X, GPL-3.0-only.
 https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c
+
+NAM A2-Lite and its editor importer incorporate fixed-point kernels and model
+layout from OpenPocket (including work by Vince Speelman), GPL-3.0-only.
+Source: https://github.com/isod89/openpocket/tree/995c84b5df53aace5d83478e66e85b37d0fa4372
+The factory LLFX includes the NeuralAmpModelerCore A2-Lite test capture from
+TONE3000 Embedded. The NAMB v1 format is from TONE3000.
+MIT License
+
+Copyright (c) 2023 Steven Atkinson
+Copyright (c) 2026 TONE3000
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+TONE3000 branding in tone3000.svg is from the official tone-3000/api web example.
+TONE3000 retains its trademark rights. See the upstream example license in LICENSES/TONE3000-API.txt.

@@ -6,6 +6,8 @@ Standalone digital RAW THRU firmware for the M-VAVE Black Box with AC791N and th
 
 NEBELMASCHINE is an eight-voice granular effect for COMPUTE. In the editor, choose **+ ADD FX → GitHub → NEBELMASCHINE → Install and add**. The pedal displays **NEBEL** in the **SFX** category. [Download nebelmaschine.llfx](https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/pedal-effects-v1/nebelmaschine.llfx) · [Controls and source](modules/pedal-effects/nebelmaschine/) · [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html)
 
+**NAM** runs mono A2-Lite at 48 kHz. Import captures from **Add FX → Local LLFX / NAM**, then select a capture with Model. [Installable NAM](web/modules/pedal-effects-v1/NAM.llfx) · [Controls, import and emulator test](modules/nam/)
+
 ## Build and test
 
 On x86-64 Linux install Git, a C compiler, Make, Python 3, curl, xz and CA certificates. From the repository root run the following commands. The setup script checks the JieLi archive SHA-256 before unpacking it.
@@ -82,3 +84,7 @@ Run `make installer-check` with Node 22+ for the firmware checks, browser catalo
 - [Hardware and RME validation procedure](docs/BENCH.md)
 - [Working build and current handoff](docs/HANDOFF.md)
 - [Source licenses and provenance](NOTICE.md)
+
+From a NAM or CAB IR block in the web editor, choose **Browse TONE3000**, select a tone and choose the file to install. CAB replaces the selected shared IR slot using its current Short or Long setting. Downloaded files are cached in the browser per account and file revision. Save the preset for offline recall. Powered by [TONE3000](https://www.tone3000.com).
+
+The Select flow uses one public COMPUTE client ID in `web/editor.html` for both formats. Serve `web/tone3000-callback.html` alongside the editor and register its exact HTTPS URL in the TONE3000 application settings. The redirect for GitHub Pages is `https://alexknip-producer.github.io/compute-blackbox/tone3000-callback.html`. [Official API and integration terms](https://www.tone3000.com/api)

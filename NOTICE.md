@@ -61,3 +61,9 @@ Triangle Muff is an independent, reduced-circuit DSP implementation. Component r
 ## NEBELMASCHINE
 
 NEBELMASCHINE adapts `firmware/apps/nebula/gx_engine.c` and `gx_engine.h` from NEBULA by the NEBULA and OpenPocket contributors. Both upstream files carry GPL-3.0-only. The November 2026 COMPUTE port changes history, polyphony, envelopes, timing, routing and control handling. The module uses the repository’s LLFX SDK and pedal-effects DSP helpers. The binary and its corresponding source are distributed under GPL-3.0-only. [Upstream revision](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [Corresponding source and build instructions](modules/pedal-effects/nebelmaschine/) · [License](LICENSE)
+
+## NAM A2-Lite
+
+The fixed-point convolution and residual assembly in `modules/nam/kernels.inc` comes from OpenPocket's `engine/px_nam.c`. Its contributors include Vince Speelman (VinSpee). COMPUTE uses the three convolution kernels and post5 with local symbols, its own LLFX state and editor-packed coefficients. The JSON shape checks and coefficient order in `web/nam.js` adapt OpenPocket's `docs/pxnam.js` and engine layout. These files are GPL-3.0-only. [Pinned OpenPocket source](https://github.com/isod89/openpocket/tree/995c84b5df53aace5d83478e66e85b37d0fa4372)
+
+The factory model in `modules/nam/reference.namb` and its packed copy in NAM.llfx come from NeuralAmpModelerCore via TONE3000 Embedded. The two test excerpts under `tests/fixtures/nam` are the first 3,072 mono frames of TONE3000's golden input and NAMCore golden output. The browser reads TONE3000's NAMB v1 format. MIT notices are in LICENSES/NeuralAmpModelerCore-MIT.txt and LICENSES/TONE3000-MIT.txt. [TONE3000 Embedded files and notices](https://github.com/tone-3000/embedded/tree/b84b60c652cb386ea341be50b8c665ae8a489cff)

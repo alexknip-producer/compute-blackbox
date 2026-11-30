@@ -370,3 +370,14 @@ STUTTER_SRC := $(PEDAL_FX)/stutter
 pedal-effects: build/modules/pedal-effects/stutter.llfx
 build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
 	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
+
+.PHONY: nam
+nam: web/modules/pedal-effects-v1/NAM.llfx
+build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h
+	python3 sdk/llfx/build.py modules/nam/module.json modules/nam/nam.c $@
+web/modules/pedal-effects-v1/NAM.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
+	node modules/nam/build.mjs $< $@
+
+.PHONY: nam-test
+nam-test: nam m8
+	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc
