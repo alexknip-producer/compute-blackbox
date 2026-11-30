@@ -164,27 +164,27 @@
     },
     {
       "id": 1212240461,
-      "version": 2,
+      "version": 3,
       "name": "HARMONIZER",
       "category": "Pitch",
       "file": "pedal-effects-v1/harmonizer.llfx",
-      "sha256": "717bcd991ed1fec80a0898b57ac1236fe64e1b627befd379fa0f480006174074"
+      "sha256": "4dbe2630b195c01147b9ab8af3fb3225508eac06bfa6fbcf9be12b767e3ea4bc"
     },
     {
       "id": 1347371860,
-      "version": 2,
+      "version": 3,
       "name": "POLY OCTAVE",
       "category": "Pitch",
       "file": "pedal-effects-v1/poly-octave.llfx",
-      "sha256": "9459ba3c08117a2fcc13dca46ea43ab3d81f87e44e52855bf361a2a012d418ee"
+      "sha256": "b76fb8ba40eab795d166965eeb463466ad7dc600798fc36ec9cb486a64f9dde5"
     },
     {
       "id": 1347374160,
-      "version": 2,
+      "version": 3,
       "name": "POLY PITCH",
       "category": "Pitch",
       "file": "pedal-effects-v1/poly-pitch.llfx",
-      "sha256": "76830f9927f3041f026c87fa62128c45d31be577ded4bf67e9df0cb382cb4716"
+      "sha256": "f6bd2ccb114948bb206c4fc1cbfa9efb080b9420a86b09b427e6aefed679ddc3"
     },
     {
       "id": 1095582292,

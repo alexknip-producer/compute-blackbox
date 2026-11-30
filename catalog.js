@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-pitch-01", title: "Experimental M8 · m8-pitch-01 · Pitch profiling and adaptive DMA", digest: "3725885eeebbd4a44c470c1e6ee82bd70060ccdcad6b4565f5e56b92d3541e81" },
   { version: "m8-preset-01", title: "Experimental M8 · m8-preset-01 · New empty preset", digest: "76e7e9c29f0308355afa353a73782a9674025fc46d692f4e8537392142f9c1bd" },
   { version: "m8-move-01", title: "Experimental M8 · m8-move-01 · Move chain blocks and assigned FX bypass", digest: "8277a5937d27a05d40a020fe720b2343a20a0c6f1780ff0f13bc9ec8efa41d4c" },
   { version: "m8-dma-02", title: "Experimental M8 · m8-dma-02 · Adaptive DMA16 trial", digest: "eb860f3a1506c7764f3c63f746851aa9ac262a73ebd6cb81bca383902ba5740d" },
