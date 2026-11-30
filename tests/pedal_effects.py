@@ -65,7 +65,7 @@ def church_registers(process, State):
         for t in range(0, len(chord), 16):
             src = [v for x in chord[t:t+16] for v in (x, 0)]
             y = call(process, state, p, src)
-            assert not any(y[1::2]), ("organ stereo isolation", stop)
+            assert y[::2] == y[1::2], ("organ mono wet", stop)
             rendered.extend(y[::2])
         # The 1600-frame windows have 30 Hz bins. The adjacent bin falls
         # outside either note for all four registrations.
@@ -87,9 +87,9 @@ def triangle_response(process, State):
         result = []
         for t in range(0, 11200, 16):
             pcm = [v for k in range(t, t+16)
-                   for v in (round(8389*math.sin(math.tau*hz*k/48000)), 0)]
+                   for v in [round(8389*math.sin(math.tau*hz*k/48000))]*2]
             out = call(process, state, p, pcm)
-            assert not any(out[1::2])
+            assert out[::2] == out[1::2]
             result.extend(out[::2])
         return result
 
@@ -109,16 +109,16 @@ def triangle_response(process, State):
     assert band_power(fuzz, 2880) > .01*band_power(fuzz, 960)
     assert not any(render(120, 100, 50, 0))
 
-    # Compare each output with an isolated channel across the first stereo frame.
-    joined, left, right = State(), State(), State()
-    rng = random.Random(71)
+    # Both inputs contribute with equal weight to the single circuit.
+    left, right = State(), State()
     p = (ct.c_uint8 * 17)(70, 0, 50, 0, 60)
+    rng = random.Random(71)
     for block in range(80):
-        l = [rng.randrange(-1000000, 1000000) for _ in range(8)]
-        r = l if block < 24 else list(reversed(l))
-        out = call(process, joined, p, [x for pair in zip(l,r) for x in pair])
-        assert out[::2] == call(process, left, p, [x for a in l for x in (a,0)])[::2]
-        assert out[1::2] == call(process, right, p, [x for b in r for x in (0,b)])[1::2]
+        block = [rng.randrange(-1000000, 1000000) for _ in range(16)]
+        swapped = [x for l,r in zip(block[::2],block[1::2]) for x in (r,l)]
+        result = call(process, left, p, block)
+        assert result == call(process, right, p, swapped)
+        assert result[::2] == result[1::2]
 
 
 def reverse_grain(process, State, p):
@@ -128,11 +128,10 @@ def reverse_grain(process, State, p):
     for t in range(0, 24000, 16):
         data = [0]*32
         if t in (2400, 7200):
-            data[0] = 4194304 if t == 2400 else 1048576
+            data[0] = data[1] = 4194304 if t == 2400 else 1048576
         out = call(process, state, p, data)
-        assert not any(out[1::2])
         if t >= 12000:
-            echoes.extend(out[::2])
+            echoes.extend((l+r)*.5 for l,r in zip(out[::2],out[1::2]))
     # Pulses at 50 and 150 ms return in reverse order, around 350 and 450 ms.
     for at, amplitude in ((4800, 1048576), (9600, 4194304)):
         assert .5*amplitude < max(echoes[at-4:at+4]) < .65*amplitude
@@ -145,7 +144,7 @@ def check(path, work):
     wet = "async_wet" in spec
     frames = 32 if wet else 16
     assert blob[:8] == b"LLFX\x01\x01\x02\x01"
-    assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), 1, 48000)
+    assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     assert blob[35] == wet and blob[60:62] == (bytes([32, 2]) if wet else bytes(2))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine reverse grains, one 24 kHz tick for each stereo frame pair.
 #include "dsp.h"
+#include "../digital-delay/side.h"
 
 enum { LINE = 2 * 24000 }; // a backwards head can reach two full windows back
 typedef struct {
@@ -8,12 +9,13 @@ typedef struct {
     float previous, held, envelope;
 } Channel;
 typedef struct {
-    int16_t ring[LINE][2];
-    Channel channel[2];
+    int16_t ring[LINE];
+    Channel channel;
+    DelaySide side;
     unsigned write, start, count;
     float length;
 } Reverse;
-_Static_assert(sizeof(Reverse) == 192072, "manifest state size");
+_Static_assert(sizeof(Reverse) == 97144, "manifest state size");
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
@@ -36,21 +38,23 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         unsigned edge = n - s->count;
         if (edge > s->count) edge = s->count;
         float gain = edge >= 240 ? 1.f : edge * (1.f / 240.f);
-        for (unsigned ch = 0; ch < 2; ++ch) {
-            Channel *c = s->channel + ch;
-            float wet = s->ring[tap][ch] * gain; // work in Q14 ring units
-            float loop = filter(&c->hp, hp, filter(&c->lp, lp, wet, 2.f), -2.f);
-            float v = (pcm[ch] + pcm[2 + ch]) * (1.f / 1024.f) + feedback * loop;
-            float mag = __builtin_fabsf(v);
-            c->envelope = mag > c->envelope ? mag : c->envelope * .9999f;
-            if (c->envelope >= 3.2768f) v += v >= 0 ? .5f : -.5f;
-            s->ring[s->write][ch] = (int16_t)(v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v);
-            float out = (1.15f * wet - .15f * c->previous) * 512.f;
-            pcm[ch] = pcm24(pcm[ch] + mix * c->held);
-            pcm[2 + ch] = pcm24(pcm[2 + ch] + .5f * mix * (c->held + out));
-            c->previous = wet;
-            c->held = out;
-        }
+        Channel *c = &s->channel;
+        float wet = s->ring[tap] * gain; // work in Q14 ring units
+        float loop = filter(&c->hp, hp, filter(&c->lp, lp, wet, 2.f), -2.f);
+        float v = (llfx_mono(pcm) + llfx_mono(pcm+2)) * (1.f / 1024.f) + feedback * loop;
+        float mag = __builtin_fabsf(v);
+        c->envelope = mag > c->envelope ? mag : c->envelope * .9999f;
+        if (c->envelope >= 3.2768f) v += v >= 0 ? .5f : -.5f;
+        s->ring[s->write] = (int16_t)(v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v);
+        float out = (1.15f * wet - .15f * c->previous) * 512.f;
+        float first = mix*c->held, second = .5f*mix*(c->held+out);
+        float side0 = delay_side(&s->side, first), side1 = delay_side(&s->side, second);
+        pcm[0] = pcm24(pcm[0] + (first + side0));
+        pcm[1] = pcm24(pcm[1] + (first - side0));
+        pcm[2] = pcm24(pcm[2] + (second + side1));
+        pcm[3] = pcm24(pcm[3] + (second - side1));
+        c->previous = wet;
+        c->held = out;
         ++s->count;
         if (++s->write == LINE) s->write = 0;
     }

@@ -1,9 +1,9 @@
 {
   "id": "0x4d495354",
-  "version": 1,
+  "version": 2,
   "name": "MISTRESS",
   "category": "MOD",
-  "state_bytes": 4684,
+  "state_bytes": 2356,
   "latency_frames": 0,
   "parameters": [
     {

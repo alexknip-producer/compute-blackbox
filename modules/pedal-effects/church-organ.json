@@ -1,10 +1,10 @@
 {
   "id": "0x434f5247",
-  "version": 1,
+  "version": 2,
   "name": "CHURCH ORGAN",
   "category": "SYN",
   "abi_minor": 2,
-  "state_bytes": 20688,
+  "state_bytes": 10432,
   "latency_frames": 0,
   "parameters": [
     {"name": "16'", "min": 0, "max": 100, "default": 50, "step": 1},

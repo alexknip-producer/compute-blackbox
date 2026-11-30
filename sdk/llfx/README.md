@@ -25,7 +25,7 @@ Digital Delay v3 demonstrates the profile. Build it with `make tempo-delay`. The
 
 ## Split modules and shared impulse responses
 
-ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/pedal-effects/cab/README.md)
+ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The archived CAB IR module exercises this profile. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../archive/llfx/cab-ir/README.md)
 
 ## Asynchronous wet modules
 

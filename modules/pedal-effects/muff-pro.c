@@ -12,11 +12,11 @@ typedef struct {
     Diode diode[2];
 } Channel;
 typedef struct {
-    Channel channel[2];
-    unsigned controls, stereo;
+    Channel channel;
+    unsigned controls;
     float gain, level, mid_k, tone_k, blend;
 } Muff;
-_Static_assert(sizeof(Muff) == 212, "manifest state size");
+_Static_assert(sizeof(Muff) == 116, "manifest state size");
 
 // First-order ADAA: integral of the rational tanh, linear past saturation.
 INLINE float primitive(float x)
@@ -104,31 +104,16 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         s->blend += .009f * (blend - s->blend);
         if (__builtin_fabsf(blend - s->blend) < .00001f) s->blend = blend;
-        // A mono guitar needs only one 4x nonlinear path. On the first
-        // stereo frame, seed the right channel with the common history.
-        if (!s->stereo && pcm[0] != pcm[1]) {
-            Channel *left = &s->channel[0], *right = &s->channel[1];
-            right->input_lp = left->input_lp;
-            right->mid = left->mid;
-            right->tone = left->tone;
-            for (unsigned j = 0; j < 8; ++j) {
-                right->up[j] = left->up[j];
-                right->down[j] = left->down[j];
-            }
-            right->diode[0] = left->diode[0];
-            right->diode[1] = left->diode[1];
-            s->stereo = 1;
-        }
-        for (unsigned ch = 0; ch <= s->stereo; ++ch) {
-            Channel *c = s->channel + ch;
+        Channel *c = &s->channel;
+        float input = llfx_mono(pcm) * (1.f / 8388608.f);
+        c->input_lp += .00261457f * (input - c->input_lp);
+        float x = (input - c->input_lp) * s->gain;
+        float even = second_stage(c, s, even3(c->up, x));
+        float odd = second_stage(c, s, odd3(c->up + 3, x));
+        float wet = .5f * (even3(c->down, odd) + odd3(c->down + 3, even)) * s->level;
+        for (unsigned ch = 0; ch < 2; ++ch) {
             float dry = pcm[ch] * (1.f / 8388608.f);
-            c->input_lp += .00261457f * (dry - c->input_lp);
-            float x = (dry - c->input_lp) * s->gain;
-            float even = second_stage(c, s, even3(c->up, x));
-            float odd = second_stage(c, s, odd3(c->up + 3, x));
-            float wet = .5f * (even3(c->down, odd) + odd3(c->down + 3, even)) * s->level;
             pcm[ch] = pcm24((dry + s->blend * (wet - dry)) * 8388608.f);
         }
-        if (!s->stereo) pcm[1] = pcm[0];
     }
 }

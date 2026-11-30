@@ -13,7 +13,7 @@ static int test_glitschmaschine_host(char **paths)
     FxInstance *inst = fx_live.slot[0];
     char category[21];
     panel_category(inst->image+40,category);
-    assert(!strcmp(category,"GLX") && category_color(category)==0x8fe0);
+    assert(!strcmp(category,"SFX") && category_color(category)==0xfb1a);
     const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112,1};
     assert(inst->image[32] == sizeof fields);
     assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
@@ -22,8 +22,8 @@ static int test_glitschmaschine_host(char **paths)
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,i,fields[i],0},4));
     assert(!llp_set_bpm(73));
     assert(!llp_save(0,1) && !llp_scene(1));
-    slot_set_buttons(&llp_edit.slot[0],0); // no hardware shortcut
-    assert(assigned_slot(0)<0);
+    slot_set_buttons(&llp_edit.slot[0],1u); // FX toggles its bound module
+    assert(assigned_slot(0)==0);
     panel_effect_open(0);
     panel_turn(1);
     keys_at(KEY_FX,0); keys_at(0,20);

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #define GRAIN_RING 4096
-#define GRAIN_CHANNELS 2
 #define GRAIN_OFFSET 512
 #define GRAIN_CORR 64
 #define GRAIN_RESET 0
@@ -16,7 +15,7 @@ typedef struct {
 #endif
     unsigned key;
 } Voice;
-_Static_assert(sizeof(Voice) == (POLY_OCTAVE ? 32892 : HARMONY ? 32836 : 32848), "manifest state size");
+_Static_assert(sizeof(Voice) == (POLY_OCTAVE ? 16500 : HARMONY ? 16448 : 16460), "manifest state size");
 
 INLINE int interval(unsigned i)
 {
@@ -61,7 +60,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     float mix = p[2] * .01f, dry = 1.f - mix;
 #endif
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
-        for (unsigned ch = 0; ch < 2; ++ch) h->ring[h->write][ch] = pcm[ch] * (1.f / 8388608.f);
+        h->ring[h->write] = llfx_mono(pcm) * (1.f / 8388608.f);
 #if !HARMONY && !POLY_OCTAVE
         v->ratio += (v->target - v->ratio) * v->glide;
         first->inc = (1.f - v->ratio) * (44100.f / (48000.f * 1400.f));
@@ -70,14 +69,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 #if POLY_OCTAVE
         Heads b = advance_heads(&v->second, h);
 #endif
-        for (unsigned ch = 0; ch < 2; ++ch) {
 #if POLY_OCTAVE
-            float wet = down * grain_output(h, a, ch) + up * grain_output(h, b, ch);
+        float wet = down * grain_output(h, a) + up * grain_output(h, b);
 #else
-            float wet = mix * grain_output(h, a, ch);
+        float wet = mix * grain_output(h, a);
 #endif
-            pcm[ch] = pcm24(dry * pcm[ch] + wet * 8388608.f);
-        }
+        pcm[0] = pcm24(dry * pcm[0] + wet * 8388608.f);
+        pcm[1] = pcm24(dry * pcm[1] + wet * 8388608.f);
         h->write = (h->write + 1) & MASK;
     }
 }

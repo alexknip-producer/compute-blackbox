@@ -35,8 +35,9 @@ void llfx_process(void *state, const uint8_t *params, int32_t *stereo, unsigned 
 {
     (void)state;
     int mix = params[0];
-    for (unsigned i = 0; i < 2 * frames; ++i) {
-        int32_t x = stereo[i];
-        stereo[i] = x + ((fold(x) - x) * mix) / 100;
+    for (unsigned i = 0; i < frames; ++i, stereo += 2) {
+        int32_t wet = fold(llfx_mono(stereo));
+        stereo[0] += ((wet - stereo[0]) * mix) / 100;
+        stereo[1] += ((wet - stereo[1]) * mix) / 100;
     }
 }''')

@@ -34,14 +34,14 @@ def checked(image):
 
 
 folder = ROOT/"build/modules/cab"
-pkg = checked((folder/"CAB.llfx").read_bytes())
+pkg = checked((folder/"CAB-IR.llfx").read_bytes())
 assert pkg[:8] == b"LLFX\x01\x01\x03\x01" and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
 assert pkg[32:36] == bytes((4,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
 head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
 magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
 assert magic == b"SPL1" and control == [0,3,4,1] and 0 <= head_entry < tail_entry < text_bytes
 assert not (head_entry | tail_entry) & 1 and 144+text_bytes+const_bytes+4 == len(pkg)
-assert pkg[144+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab/fft.f32").read_bytes()
+assert pkg[144+text_bytes:-4] == (ROOT/"archive/llfx/cab-ir/fft.f32").read_bytes()
 assert struct.unpack_from("<H",pkg,64+3*16+12)[0] == 0
 assert head_bytes + tail_bytes + 192128 <= 0x3e000
 constants = C.create_string_buffer(pkg[144+text_bytes:-4])
@@ -51,7 +51,7 @@ def build_host(tmp):
     cc = os.environ.get("CC","cc")
     lib = Path(tmp)/"cab.so"
     subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
-                    "-Isdk/llfx","modules/pedal-effects/cab/head.c","modules/pedal-effects/cab/tail.c",
+                    "-Isdk/llfx","archive/llfx/cab-ir/head.c","archive/llfx/cab-ir/tail.c",
                     "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
     dll = C.CDLL(str(lib))
     dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
@@ -139,7 +139,7 @@ def suite(dll):
         asset = checked(file.read_bytes())
         magic, version, slot, size, rate, n = struct.unpack_from("<4sHHIII",asset)
         assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot==slot_expected
-        taps = ir.samples(ROOT/"modules/pedal-effects/cab/irs"/(file.stem+".wav"))
+        taps = ir.samples(ROOT/"archive/llfx/cab-ir/irs"/(file.stem+".wav"))
         assert n==len(taps) and asset==ir.encode(ir.cabinet_taps(taps),slot,file.stem)
         # Independent oracle from the unmodified WAV. A single scale must fit
         # every tap in both modes, including the first worker partition.

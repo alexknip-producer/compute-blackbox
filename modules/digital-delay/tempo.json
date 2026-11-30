@@ -1,10 +1,10 @@
 {
   "id": "0x44444c59",
-  "version": 3,
+  "version": 4,
   "name": "DIGITAL DELAY",
   "category": "DLY",
   "abi_minor": 4,
-  "state_bytes": 192128,
+  "state_bytes": 97164,
   "latency_frames": 0,
   "async_wet": {
     "block_frames": 64,

@@ -45,9 +45,9 @@ def response(proc, state_type, controls, frequency, amplitude):
     signal = []
     for repeat in range(6):
         for i in range(0, period, 8):
-            block = [word for x in samples[i:i+8] for word in (x, 0)]
+            block = [word for x in samples[i:i+8] for word in (x, x)]
             out = call(proc, state, Params(*controls), block)
-            assert not any(out[1::2])
+            assert out[::2] == out[1::2]
             if repeat == 5:
                 signal.extend(out[::2])
     def harmonic(n):
@@ -89,7 +89,7 @@ def check_sound(proc, state_type):
         p = Params(channel, 100, *knobs, 100, 100, 250, stomp)
         state = state_type()
         for _ in range(32):
-            call(proc, state, p, [-8388608, 8388607]*8)
+            call(proc, state, p, [-8388608, -8388608]*8)
         for _ in range(3072):
             out = call(proc, state, p, [0]*16)
         # Input coupling and even-order DC have settled after 512 ms.

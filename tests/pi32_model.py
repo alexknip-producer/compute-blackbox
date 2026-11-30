@@ -20,7 +20,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
     dis = subprocess.check_output([tc/"common/bin/objdump", "-d", "-mcpu=r3", "-mattr=+fprev1", "text.o"], cwd=work, text=True)
     params_at = (state_bytes + 15) & ~15
     pcm_at = params_at + 128
-    stack_end = pcm_at + max_frames*8 + 384
+    stack_end = pcm_at + max_frames*8 + 1024
     save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return;'
     output = ['#include <stdint.h>', '#include <string.h>',
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
@@ -32,7 +32,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
     memory = rf'([bh]?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
     def operand(expr):
-        if re.fullmatch(arg, expr):
+        if re.fullmatch(arg, expr) or re.fullmatch(r"~r\d+", expr):
             return expr
         m = re.fullmatch(memory, expr)
         if not m:
@@ -107,6 +107,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if multi:
             hi, lo, base = multi.groups()
             return f'{{ unsigned at = {base}/4; {lo} = mem[at]; {hi} = mem[at+1]; }}'
+        ascending_store = re.fullmatch(r'\[(r\d+)\+\] = \{(r\d+), (r\d+)\}', ins)
+        if ascending_store:
+            base, hi, lo = ascending_store.groups()
+            return f'mem[{base}/4] = {lo}; mem[{base}/4+1] = {hi};'
         multi_store = re.fullmatch(r'\[-(r\d+)\] = \{(r\d+), (r\d+)\}', ins)
         if multi_store:
             base, hi, lo = multi_store.groups()
@@ -124,7 +128,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             dest, width, base, step = post_load.groups()
             location = operand(f'{width}[{base}]')
             return f'{dest} = {location}; {base} += {step};'
-        pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+|\d+)\]', ins)
+        pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+|-?\d+)\]', ins)
         if pre:
             dst, base, step = pre.groups()
             return f'{base} += {step}; {dst} = mem[{base}/4];'

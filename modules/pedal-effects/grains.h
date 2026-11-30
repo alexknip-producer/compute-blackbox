@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine-v44 ps_voice_al and Ettorebox beta-54 fixed HARMONY.
-// One stereo-linked pair of SOLA heads. Correlation aligns adjacent
+// One mono pair of SOLA heads. Correlation aligns adjacent
 // grains; it does not detect a note or choose a musical interval.
 #include "dsp.h"
 
 enum { RING = GRAIN_RING, MASK = RING - 1 };
 typedef struct {
     float phase, width, inc, offset[2], best_score;
-    int ref, candidate, channel, step, best, limit, scan, pending;
+    int ref, candidate, step, best, limit, scan, pending;
 } Grain;
 typedef struct {
-    float ring[RING][GRAIN_CHANNELS];
+    float ring[RING];
     unsigned write, valid;
 } History;
 
-INLINE float read_voice(History *s, unsigned ch, float delay)
+INLINE float read_voice(History *s, float delay)
 {
     unsigned n = (unsigned)delay, pos = (s->write - n) & MASK;
-    float a = s->ring[pos][ch];
-    float b = s->ring[(pos - 1) & MASK][ch];
+    float a = s->ring[pos];
+    float b = s->ring[(pos - 1) & MASK];
 #if GRAIN_RESET
     if (s->valid < n) return 0.f;
     if (s->valid == n) b = 0.f;
@@ -33,8 +33,8 @@ INLINE void align_candidate(Grain *s, History *history)
     int stride = s->step == 8 ? 4 : 2;
     float dot = 0.f, energy = 1.e-9f;
     for (int j = 0; j < GRAIN_CORR; j += stride) {
-        float a = history->ring[(s->ref - j) & MASK][s->channel];
-        float b = history->ring[(s->candidate - s->scan - j) & MASK][s->channel];
+        float a = history->ring[(s->ref - j) & MASK];
+        float b = history->ring[(s->candidate - s->scan - j) & MASK];
         dot += a * b;
         energy += b * b;
     }
@@ -76,10 +76,6 @@ INLINE Heads advance_heads(Grain *s, History *history)
         unsigned next = s->inc > 0 ? a < .5f : a >= .5f;
         s->ref = (int)history->write - (int)(3.f + .5f * s->width + s->offset[1 - next]);
         s->candidate = (int)history->write - (int)(3.f + (s->inc < 0 ? s->width : 0.f));
-#if GRAIN_CHANNELS == 2
-        const float *ref = history->ring[s->ref & MASK];
-        s->channel = __builtin_fabsf(ref[1]) > __builtin_fabsf(ref[0]);
-#endif
         s->best_score = -1.e30f;
         s->pending = 1;
         s->step = 8;
@@ -94,7 +90,7 @@ INLINE Heads advance_heads(Grain *s, History *history)
     return (Heads){da, db, g};
 }
 
-INLINE float grain_output(History *s, Heads h, unsigned ch)
+INLINE float grain_output(History *s, Heads h)
 {
-    return read_voice(s, ch, h.a) * h.gain + read_voice(s, ch, h.b) * (1.f - h.gain);
+    return read_voice(s, h.a) * h.gain + read_voice(s, h.b) * (1.f - h.gain);
 }

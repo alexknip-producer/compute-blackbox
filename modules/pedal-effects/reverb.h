@@ -3,7 +3,6 @@
 // topology; its tank layout becomes immediate offsets in native text.
 #include "dsp.h"
 #if SHIMMER
-#define GRAIN_CHANNELS 1
 #define GRAIN_RING 2048
 #define GRAIN_OFFSET 640
 #define GRAIN_CORR 256
@@ -302,10 +301,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 #if SHIMMER
         if (p[6]) {
             History *sh = &r->pitch;
-            sh->ring[sh->write][0] = acc;
+            sh->ring[sh->write] = acc;
             s->octave.width = 1024.f;
             s->octave.inc = -1.f / 1024.f;
-            float octave = grain_output(sh, advance_heads(&s->octave, sh), 0);
+            float octave = grain_output(sh, advance_heads(&s->octave, sh));
             sh->write = (sh->write + 1) & MASK;
             if (sh->valid < RING) ++sh->valid;
             s->shift_lp += .480298f * (octave - s->shift_lp);

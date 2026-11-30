@@ -21,14 +21,14 @@ typedef struct {
 } Coeff;
 
 typedef struct {
-    Channel channel[2];
+    Channel channel;
     Coeff coeff;
     float gain, treble, level, mix;
     unsigned ready;
     uint32_t controls;
     float target_gain, target_treble, target_level, target_mix;
 } Kentaur;
-_Static_assert(sizeof(Kentaur) == 232, "update declared LLFX state size");
+_Static_assert(sizeof(Kentaur) == 172, "update declared LLFX state size");
 
 INLINE float parallel(float a, float b) { return a*b/(a+b); }
 
@@ -200,11 +200,11 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
                 configure_level(&s->coeff, s->level);
             }
             if (s->mix != s->target_mix) s->mix = approach(s->mix, s->target_mix, step);
+            float input = llfx_mono(pcm)*(1.f/8388608.f);
+            float wet = wet_sample(&s->channel,&s->coeff,input);
+            if (s->mix == 0.f) continue;
             for (unsigned ch = 0; ch < 2; ++ch) {
-                int32_t word = pcm[ch];
-                float dry = word*(1.f/8388608.f);
-                float wet = wet_sample(&s->channel[ch],&s->coeff,dry);
-                if (s->mix == 0.f) continue;
+                float dry = pcm[ch]*(1.f/8388608.f);
                 float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
                 float out = mixed*8388608.f;
                 // The ABI requires a signed 24-bit output word.

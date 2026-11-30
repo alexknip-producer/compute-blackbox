@@ -5,14 +5,14 @@
 
 enum { RING = 580 }; // 12 ms at 48 kHz, plus adjacent interpolation taps
 typedef struct {
-    float ring[RING][2];
-    float z1[2], z2[2];
+    float ring[RING];
+    float z1, z2;
     float phase, pos, volume, target, increment;
     unsigned write;
     uint8_t ready, rate_control, volume_control;
 } Mistress;
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "filter coefficients are for 48 kHz");
-_Static_assert(sizeof(Mistress) == 4684, "update LLFX state size");
+_Static_assert(sizeof(Mistress) == 2356, "update LLFX state size");
 
 // Parameter changes only. Integer knob positions allow a small integer power
 // in place of an imported libm function in the relocation-free module.
@@ -62,16 +62,17 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         int b = a ? a-1 : RING-1;
         int tap = frac >= .5f ? b : a;
         s->volume += .002f*(s->target-s->volume);
+        float input = llfx_mono(pcm)*(1.f/8388608.f);
+        float comb = input + feedback*s->ring[tap];
+        s->ring[w] = comb;
+        float first = s->ring[a];
+        float x = comb + first + frac*(s->ring[b]-first);
+        // 6 kHz Butterworth low-pass from the original at 48 kHz.
+        float y = .097631073f*x + s->z1;
+        s->z1 = .195262146f*x + .942809042f*y + s->z2;
+        s->z2 = .097631073f*x - .333333333f*y;
         for (unsigned ch = 0; ch < 2; ++ch) {
             float dry = pcm[ch]*(1.f/8388608.f);
-            float comb = dry + feedback*s->ring[tap][ch];
-            s->ring[w][ch] = comb;
-            float first = s->ring[a][ch];
-            float x = comb + first + frac*(s->ring[b][ch]-first);
-            // 6 kHz Butterworth low-pass from the original at 48 kHz.
-            float y = .097631073f*x + s->z1[ch];
-            s->z1[ch] = .195262146f*x + .942809042f*y + s->z2[ch];
-            s->z2[ch] = .097631073f*x - .333333333f*y;
             float out = (dry+mix*(.5f*y-dry))*s->volume*8388608.f;
             if (out > 8388607.f) out = 8388607.f;
             if (out < -8388608.f) out = -8388608.f;

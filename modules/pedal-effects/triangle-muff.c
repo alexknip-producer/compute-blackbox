@@ -15,11 +15,11 @@ typedef struct {
     float drive, coupling, tone, volume;
 } Knobs;
 typedef struct {
-    Channel channel[2];
+    Channel channel;
     Knobs knobs, target, step;
-    unsigned key, remaining, stereo;
+    unsigned key, remaining;
 } Triangle;
-_Static_assert(sizeof(Triangle) == 156, "manifest state size");
+_Static_assert(sizeof(Triangle) == 104, "manifest state size");
 
 #define CORE_RATE (2.f * LLFX_SAMPLE_RATE)
 #define FEEDBACK (1.f / 470000.f)
@@ -140,26 +140,15 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->knobs.volume += s->step.volume;
             if (!--s->remaining) settle(s);
         }
-        // A mono input shares one circuit until the channels first diverge.
-        // Copy the complete capacitor history before consuming that frame.
-        if (!s->stereo && pcm[0] != pcm[1]) {
-            const unsigned char *src = (const unsigned char *)&s->channel[0];
-            unsigned char *dst = (unsigned char *)&s->channel[1];
-            for (unsigned j = 0; j < sizeof(Channel); ++j) dst[j] = src[j];
-            s->stereo = 1;
-        }
-        for (unsigned ch = 0; ch <= s->stereo; ++ch) {
-            Channel *c = &s->channel[ch];
-            float x = pcm[ch]*(2.5f/8388608.f);  // Nominal ADC peak in volts.
-            float mid = core(c, &s->knobs, .5f*(x+c->previous));
-            float end = core(c, &s->knobs, x);
-            c->previous = x;
-            float wet = tone_stack(c, .5f*(mid+end), s->knobs.tone);
-            // AC-coupled, inverting 12k / 2.7k recovery stage.
-            wet = ac_couple(&c->output_dc, wet, 1.f/(1.f+48000.f*100e-9f*80000.f));
-            pcm[ch] = pcm24(wet*s->knobs.volume*(-12000.f/2700.f)*(8388608.f/2.5f));
-        }
-        if (!s->stereo) pcm[1] = pcm[0];
+        Channel *c = &s->channel;
+        float x = llfx_mono(pcm)*(2.5f/8388608.f);
+        float mid = core(c, &s->knobs, .5f*(x+c->previous));
+        float end = core(c, &s->knobs, x);
+        c->previous = x;
+        float wet = tone_stack(c, .5f*(mid+end), s->knobs.tone);
+        // AC-coupled, inverting 12k / 2.7k recovery stage.
+        wet = ac_couple(&c->output_dc, wet, 1.f/(1.f+48000.f*100e-9f*80000.f));
+        pcm[0] = pcm[1] = pcm24(wet*s->knobs.volume*(-12000.f/2700.f)*(8388608.f/2.5f));
         pcm += 2;
     }
 }

@@ -1,5 +1,5 @@
 {
-  "id": "0x43414231", "version": 1, "name": "CAB", "category": "CAB",
+  "id": "0x43414231", "version": 2, "name": "CAB IR", "category": "CAB",
   "abi_minor": 3, "sample_rate": 48000, "state_bytes": 9504, "latency_frames": 0,
   "split": {
     "tail": "tail.c", "state_bytes": 51456, "block_frames": 128, "return_blocks": 4,

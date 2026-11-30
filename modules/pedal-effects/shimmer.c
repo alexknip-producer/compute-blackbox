@@ -13,5 +13,5 @@
 #define HF_MIN 0.2f
 #define HF_RANGE 0.6f
 #define OUTPUT 0.368f
-#define STATE_BYTES 43248
+#define STATE_BYTES 43244
 #include "reverb.h"

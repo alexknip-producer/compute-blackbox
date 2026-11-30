@@ -43,19 +43,19 @@ def compare(new):
         if block % 31 == 0:
             for i in range(4):
                 params[i] = rng.randrange(101)
-        pcm = [rng.randrange(-8388608, 8388608) for _ in range(32)]
+        pcm = [v for _ in range(16) for v in [rng.randrange(-8388608, 8388608)]*2]
         result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
         stream.update(struct.pack("<32i", *result))
-    # Reference PCM rendered by the released v3 at DMA16 using the seed above.
-    assert stream.hexdigest() == "9d89422db1a54f8e34ccd16196a22594801f0257249675c5d7a0b947296cfa85"
-    print("KENTAUR v4 DMA8 equals shipped v3 DMA16: 19,200 stereo frames, four controls moving")
+    # Reference PCM rendered by the released v4 at DMA16 using the seed above.
+    assert stream.hexdigest() == "6c60ed1a96c0e0c6e119056c72e03ae3bd71ccc450712bba7be5c585b6bcc615"
+    print("KENTAUR mono DMA8 equals the released circuit: 19,200 frames, four controls moving")
 
 
 def test_mistress(module):
     process, State = module
     level = 100000
     params = Params(10, 100, 100, 100, 0, 100)
-    out = call(process, State(), params, [level, 0]*8)
+    out = call(process, State(), params, [level, level]*8)
     gain = 20*math.log10(out[0]/level)
     assert abs(gain-6) < .002
     params[4] = 100
@@ -65,14 +65,14 @@ def test_mistress(module):
         call(process, state, params, zeros)
     buf = []
     for i in range(1024):
-        out = call(process, state, params, [level, 0]+zeros[2:] if not i else zeros)
-        assert not any(out[1::2])
+        out = call(process, state, params, [level, level]+zeros[2:] if not i else zeros)
+        assert out[::2] == out[1::2]
         buf.extend(out[::2])
     peaks = [max(abs(x) for x in buf[576*i-4:576*i+16]) for i in range(1, 14)]
     assert max(range(500, 650), key=lambda i: abs(buf[i])) in range(576, 581)
     assert all(.917 < b/a < .923 for a,b in zip(peaks,peaks[1:]))
     print(f"MISTRESS default output {gain:.3f} dB, max MATRIX tap 576 frames, "
-          f"successive echo ratio {peaks[1]/peaks[0]:.4f}, opposite channel silent")
+          f"successive echo ratio {peaks[1]/peaks[0]:.4f}, mono wet on both outputs")
 
 
 def test_delay(module):
@@ -84,15 +84,15 @@ def test_delay(module):
         for i in range(0, 48*ms+16, 8):
             pcm = [0]*16
             if i == 0:
-                pcm[0] = 1048576
+                pcm[0] = pcm[1] = 1048576
             out = call(process, state, params, pcm)
-            assert not any(out[1::2])
+            center = [(l+r)//2 for l,r in zip(out[::2],out[1::2])]
             if i == 0:
                 assert out[0] == pcm[0]
-                out[0] = 0
-            echoes.extend((i+k, v) for k, v in enumerate(out[::2]) if v)
+                center[0] = 0
+            echoes.extend((i+k, v) for k, v in enumerate(center) if v)
         assert echoes == list(zip(range(ms*48+1, ms*48+6), [301465, 602931, 262144, -78643, -39321]))
-    print("Packaged DIGITAL DELAY: impulse at 20/21/363/2000 ms, 1 ms = 48 frames, unity dry and isolated channels")
+    print("Packaged DIGITAL DELAY: impulse at 20/21/363/2000 ms, 1 ms = 48 frames, unity dry and stereo side cancellation")
 
 
 def mixed_route(kentaur, mistress, parallel):

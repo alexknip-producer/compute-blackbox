@@ -7,6 +7,12 @@ typedef void LlfxProcess(void *state, const uint8_t *parameters,
                          int32_t *stereo, unsigned frames);
 LlfxProcess llfx_process;
 
+// Signed 24-bit inputs have room for the sum. Equal channels retain unity gain.
+static inline int32_t llfx_mono(const int32_t *frame)
+{
+    return (frame[0] + frame[1]) >> 1;
+}
+
 // Port profile 2 (module manifest: "host_controls": true).
 // The first 16 bytes remain parameter values. Byte 16 is the wet reset.
 enum { LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,

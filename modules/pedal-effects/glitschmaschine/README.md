@@ -2,7 +2,7 @@
 
 A stereo glitch, stutter and freeze effect for COMPUTE. Load the local package into a slot, or install it in Flash for preset recall. Requires `m8-tempo-01` or a later firmware with LLFX 1.4 and host controls. [Installable module](../../../web/modules/pedal-effects-v1/glitschmaschine.llfx)
 
-The module uses the GLX category tag for the acid-lime effect color on the pedal. Install the updated module to apply it to an existing setup. To switch the whole effect on or off on m8-live-05 or later, select its slot in CHAIN and tap PARA. On earlier firmware, open the slot menu and select Bypass. The assigned footswitch controls the freeze while the slot is on.
+The module uses the SFX category tag for the pink Glitch color on the pedal. Install the updated module to apply it to an existing setup. To switch the whole effect on or off on m8-live-05 or later, select its slot in CHAIN and tap PARA. On earlier firmware, open the slot menu and select Bypass. The assigned footswitch controls the freeze while the slot is on.
 
 | Latch | Mode | Playing the effect |
 |---|---|---|

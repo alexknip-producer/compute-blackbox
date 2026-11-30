@@ -1,0 +1,65 @@
+"""Compare packaged CAB OPEN impulse responses with the pinned OpenPocket engine."""
+import ctypes as ct
+import hashlib
+import math
+import struct
+from pathlib import Path
+import random
+import tempfile
+
+from latency_modules import call, module
+
+# At 48 kHz, render a 2^21 impulse through cab_make, bq_run and cab_detail,
+# including CAB_DB. Points cover the distinct filters, rear taps and modal decay.
+samples = (0, 1, 2, 5, 13, 31, 37, 50, 79, 112)
+reference = [
+    ((50,50,50), [30190,176176,459779,558599,-130189,-93225,57129,-43017,-21216,-1205]),
+    ((0,0,0), [9047,59673,184443,629456,-169380,-56896,-12663,-4773,-41318,-15577]),
+    ((100,100,100), [17475,107554,298142,455948,-134205,71969,-76537,16382,1553,-22986]),
+    ((75,15,29), [16375,103118,298139,712190,-72181,46539,19046,-15358,-23237,-25915]),
+    ((33,79,64), [23677,131202,328940,397675,214433,27179,-3313,-501,-12214,-16622]),
+    ((18,38,99), [54569,296936,683479,86407,-19144,-23746,-34762,-14747,-8519,-7062]),
+]
+with tempfile.TemporaryDirectory() as tmp:
+    process, State = module("build/modules/cab/CAB-OPEN.llfx", Path(tmp)/"model")
+    params = (ct.c_uint8*16)()
+    for index, (knobs, expected) in enumerate(reference):
+        params[:5] = [index, *knobs, 100]
+        renders = []
+        for size in (8, 16):
+            state, result = State(), []
+            for start in range(0, 128, size):
+                pcm = [0]*(2*size)
+                if start == 0:
+                    pcm[1] = 2**22  # one-sided input exercises the mono adapter
+                out = call(process, state, params, pcm)
+                assert out[::2] == out[1::2]
+                result.extend(out[::2])
+            renders.append(result)
+        assert renders[0] == renders[1]
+        for at, value in zip(samples, expected):
+            assert abs(renders[0][at]-value) < 80 + .004*abs(value), (index, at, renders[0][at], value)
+    params[0] = 6
+    rng = random.Random(33)
+    pcm = [rng.randrange(-8388608,8388608) for _ in range(16)]
+    assert call(process, state, params, pcm) == pcm
+    params[4] = 0
+    assert call(process, state, params, pcm) == [0]*16
+    amp, Amp = module("build/modules/pedal-effects/ritmik-amp.llfx", Path(tmp)/"amp")
+    pitch, Pitch = module("build/modules/pedal-effects/poly-pitch.llfx", Path(tmp)/"pitch")
+    Params = ct.c_uint8*16
+    # Digest from the previous stereo amp/pitch on dual-mono input, with the
+    # same CAB OPEN between them. Includes SOLA searches and grain restarts.
+    for size in (8,16):
+        chain = [(amp, Amp(), Params(3,60,50,50,50,50,70,35,0)),
+                 (process, State(), Params(0,50,50,50,100)),
+                 (pitch, Pitch(), Params(75,0,100,0,0))]
+        digest = hashlib.sha256()
+        for start in range(0,12288,size):
+            block = [x for t in range(start,start+size)
+                     for x in [round(80000*math.sin(t*.031)+50000*math.sin(t*.057))]*2]
+            for entry, state, knobs in chain:
+                block = call(entry,state,knobs,block)
+            digest.update(struct.pack("<"+"i"*len(block),*block))
+        assert digest.hexdigest() == "cf2b01469bf83225a4f2bb7e5d0f87610cf96c0e42fdb5fb04dac429909fd2e3"
+print("CAB OPEN: six reference responses, DMA8/16, stereo DI and mute passed")

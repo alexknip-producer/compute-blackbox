@@ -1,10 +1,10 @@
 {
   "id": "0x504f4c50",
-  "version": 1,
+  "version": 2,
   "name": "POLY PITCH",
   "category": "PITCH",
   "abi_minor": 2,
-  "state_bytes": 32848,
+  "state_bytes": 16460,
   "latency_frames": 765,
   "parameters": [
     {"name": "SHIFT", "min": 0, "max": 100, "default": 50, "step": 1},

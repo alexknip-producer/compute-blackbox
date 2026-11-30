@@ -1,8 +1,8 @@
 {
   "id": "0x474C4954",
-  "version": 3,
+  "version": 4,
   "name": "GLITSCHMASCHINE",
-  "category": "GLX",
+  "category": "SFX",
   "abi_minor": 4,
   "host_controls": true,
   "sample_rate": 48000,

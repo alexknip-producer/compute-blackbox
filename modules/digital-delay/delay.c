@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Pitschmaschine px_dsp.c, rc_delay / DIGITAL dly_loop. At 48 kHz each
-// stereo pair advances two independent 24 kHz lines. Dry stays at unity.
+// pair of frames advances one 24 kHz wet line. px_side restores the stereo return.
 #include "llfx.h"
+#include "side.h"
 
 enum { LINE = 48000 + 4 };
 typedef struct {
@@ -9,14 +10,15 @@ typedef struct {
     int16_t ring[LINE];
 } Channel;
 typedef struct {
-    Channel ch[2];
+    Channel channel;
+    DelaySide side;
 #if LLFX_WET_FRAMES
     unsigned valid;
 #endif
     unsigned write, tone;
     float length, b0, a1, a2;
 } Delay;
-_Static_assert(sizeof(Delay) <= 192128, "LLFX state too small");
+_Static_assert(sizeof(Delay) <= 97164, "LLFX state too small");
 
 static inline unsigned wrap(int pos)
 {
@@ -78,11 +80,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     if (p[16]) {
         s->length = 0;
         s->valid = s->write = 0;
-        for (unsigned j = 0; j < 2; ++j) {
-            Channel *c = &s->ch[j];
-            c->lp1 = c->lp2 = c->hp1 = c->hp2 = 0;
-            c->held = c->previous = c->envelope = 0;
-        }
+        Channel *c = &s->channel;
+        c->lp1 = c->lp2 = c->hp1 = c->hp2 = 0;
+        c->held = c->previous = c->envelope = 0;
+        s->side.cursor = s->side.filled = 0;
     }
 #endif
     float target = (p[0] + 256u*p[1]) * 24.f;
@@ -103,42 +104,46 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->length = length;
         int whole = (int)length, pos = (int)s->write - whole - 1;
         float fraction = 1.f - (length-whole);
-        for (unsigned j = 0; j < 2; ++j) {
-            Channel *c = &s->ch[j];
-            float input = (pcm[j] + pcm[2+j])*(.5f/8388608.f);
+        Channel *c = &s->channel;
+        float input = (llfx_mono(pcm) + llfx_mono(pcm+2))*(.5f/8388608.f);
 #if LLFX_WET_FRAMES
-            int history = (int)s->valid-whole;
-            float d = tap(c->ring, pos, fraction, history);
-            // The mailbox adds two full-rate blocks. Only advance the
-            // audible tap (one block in 24 kHz ticks); keep feedback spacing.
-            float audible = tap(c->ring, pos+LLFX_WET_FRAMES, fraction, history+LLFX_WET_FRAMES);
+        int history = (int)s->valid-whole;
+        float d = tap(c->ring, pos, fraction, history);
+        // The mailbox adds two full-rate blocks. Only advance the
+        // audible tap (one block in 24 kHz ticks); keep feedback spacing.
+        float audible = tap(c->ring, pos+LLFX_WET_FRAMES, fraction, history+LLFX_WET_FRAMES);
 #else
-            float d = tap(c->ring, pos, fraction);
-            float audible = d;
+        float d = tap(c->ring, pos, fraction);
+        float audible = d;
 #endif
-            float lp = s->b0*d + c->lp1;
-            c->lp1 = 2*s->b0*d - s->a1*lp + c->lp2;
-            c->lp2 = s->b0*d - s->a2*lp;
-            // RBJ high-pass at 40 Hz, Q=.7, fs=24 kHz.
-            float hp = .9925485f*lp + c->hp1;
-            c->hp1 = -1.985097f*lp + 1.9850425f*hp + c->hp2;
-            c->hp2 = .9925485f*lp - .9851514f*hp;
-            float v = input + hp*feedback, mag = __builtin_fabsf(v);
-            c->envelope = mag > c->envelope ? mag : c->envelope*.9999f;
-            float round = c->envelope < .0002f ? 0.f : .5f;
-            float q = v*16384.f + (v >= 0 ? round : -round);
-            c->ring[s->write] = (int16_t)(q > 32767 ? 32767 : q < -32767 ? -32767 : q);
-            float wet = 1.15f*audible - .15f*c->previous;
+        float lp = s->b0*d + c->lp1;
+        c->lp1 = 2*s->b0*d - s->a1*lp + c->lp2;
+        c->lp2 = s->b0*d - s->a2*lp;
+        // RBJ high-pass at 40 Hz, Q=.7, fs=24 kHz.
+        float hp = .9925485f*lp + c->hp1;
+        c->hp1 = -1.985097f*lp + 1.9850425f*hp + c->hp2;
+        c->hp2 = .9925485f*lp - .9851514f*hp;
+        float v = input + hp*feedback, mag = __builtin_fabsf(v);
+        c->envelope = mag > c->envelope ? mag : c->envelope*.9999f;
+        float round = c->envelope < .0002f ? 0.f : .5f;
+        float q = v*16384.f + (v >= 0 ? round : -round);
+        c->ring[s->write] = (int16_t)(q > 32767 ? 32767 : q < -32767 ? -32767 : q);
+        float wet = 1.15f*audible - .15f*c->previous;
+        float first = mix*c->held, second = .5f*mix*(c->held+wet);
+        float side0 = delay_side(&s->side, first), side1 = delay_side(&s->side, second);
 #if LLFX_WET_FRAMES
-            pcm[j] = sample(mix*c->held);
-            pcm[2+j] = sample(.5f*mix*(c->held+wet));
+        pcm[0] = sample(first + side0);
+        pcm[1] = sample(first - side0);
+        pcm[2] = sample(second + side1);
+        pcm[3] = sample(second - side1);
 #else
-            pcm[j] = sample(pcm[j] + mix*c->held);
-            pcm[2+j] = sample(pcm[2+j] + .5f*mix*(c->held+wet));
+        pcm[0] = sample(pcm[0] + (first + side0));
+        pcm[1] = sample(pcm[1] + (first - side0));
+        pcm[2] = sample(pcm[2] + (second + side1));
+        pcm[3] = sample(pcm[3] + (second - side1));
 #endif
-            c->previous = audible;
-            c->held = wet;
-        }
+        c->previous = audible;
+        c->held = wet;
 #if LLFX_WET_FRAMES
         if (s->valid < LINE) ++s->valid;
 #endif

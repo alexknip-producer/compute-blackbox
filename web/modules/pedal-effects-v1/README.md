@@ -4,19 +4,20 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 
 | Category | Modules |
 | --- | --- |
-| Amp | [RITMIK AMP v3](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
-| Cabinet | [CAB](CAB.llfx) |
-| Delay | [DIGITAL DELAY v3 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
+| Amp | [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
+| Cabinet | [CAB OPEN](CAB-OPEN.llfx) |
+| Delay | [DIGITAL DELAY v4 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
-| Glitch | [GLITSCHMASCHINE v3](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
+| EQ | [PARAMETRIC EQ](parametric-eq.llfx), [GRAPHIC 5](graphic-5.llfx), [GRAPHIC 10](graphic-10.llfx), [STUDIO EQ](studio-eq.llfx) · LLFX 1.4 · requires `m8-llfx-04` or later |
+| Glitch | [GLITSCHMASCHINE v4](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 
-Digital Delay v3 requires tempo-capable firmware (`m8-tempo-01` or later). It and the eight reverbs use the CPU1 wet worker.
+Digital Delay v4 requires tempo-capable firmware (`m8-tempo-01` or later). It and the eight reverbs use the CPU1 wet worker.
 
-CAB uses ABI 1.3 and takes a cabinet impulse in a separate slot. The editor can install each of the six supplied IRs. [Impulse files](ir/) · [CAB controls and WAV import](../../../modules/pedal-effects/cab/README.md)
+CAB OPEN runs six OpenPocket speaker models on CPU0 and includes a DI setting. [Model controls](../../../modules/pedal-effects/cab-open/)
 
-The editor reads the GitHub catalog on startup and on **Refresh catalog**. To verify the packages and impulses locally, run `sha256sum -c SHA256SUMS` in this directory. [Catalog](../catalog.json) · [Module sources](../../../modules/) · [Publishing](../../../docs/LLP.md) · [Credits](../../../NOTICE.md) · [KENTAUR license](KENTAUR-LICENSE.txt)
+The editor reads the GitHub catalog on startup and on **Refresh catalog**. To verify the packages locally, run `sha256sum -c SHA256SUMS` in this directory. [Catalog](../catalog.json) · [Module sources](../../../modules/) · [Publishing](../../../docs/LLP.md) · [Credits](../../../NOTICE.md) · [KENTAUR license](KENTAUR-LICENSE.txt)

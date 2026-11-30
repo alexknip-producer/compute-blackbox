@@ -36,7 +36,7 @@ globalThis.location = window.location;
 const picker = el("firmware-version");
 picker.options = [];
 picker.add = option => picker.options.push(option);
-globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
 let requested, identified, installs = 0;
 const input = { id: "in", name: "USB-Midi", open() {} };
 const output = { id: "out", name: input.name, open() {} };

@@ -20,14 +20,14 @@ typedef struct {
     float cut, level;
 } Coeff;
 typedef struct {
-    Lane lane[2];
+    Lane lane;
     Coeff k;
     Segment curve[8];
     uint8_t knob[CONTROLS];
     unsigned ready;
     float fade;
 } Amp;
-_Static_assert(sizeof(Amp)==328, "match module.json state_bytes");
+_Static_assert(sizeof(Amp)==272, "match module.json state_bytes");
 
 INLINE void configure(Amp *s, unsigned tone_changed)
 {
@@ -113,7 +113,7 @@ INLINE float sample(Amp *s, Lane *ch, float x)
     if (model!=CLEAN) x=tone(k,&ch->tone,x,stomp);
     x += k->presence_gain*(x-lp(x,k->presence_pole,&ch->presence_lp));
     // Supply draw follows the pick attack; the reservoir recovers more
-    // slowly. Keep the two independent stereo instances electrically isolated.
+    // slowly.
     float load=__builtin_fabsf(x);
     if (load>1.f) load=1.f;
     lp(load,load>ch->sag ? .0035f : .00030f,&ch->sag);
@@ -124,10 +124,10 @@ INLINE float sample(Amp *s, Lane *ch, float x)
     return x-lp(x,.00104f,&ch->output_dc);
 }
 
-INLINE void clear_lanes(Amp *s)
+INLINE void clear_lane(Amp *s)
 {
     // Zero just the histories, without an out-of-image memset call.
-    volatile unsigned char *bytes=(volatile unsigned char *)s->lane;
+    volatile unsigned char *bytes=(volatile unsigned char *)&s->lane;
     for (unsigned i=0; i<sizeof s->lane; ++i) bytes[i]=0;
 }
 
@@ -149,7 +149,7 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
         unsigned run=frames<8 ? frames : 8;
         unsigned switching=s->knob[CHANNEL]!=p[CHANNEL] || s->knob[STOMP]!=p[STOMP];
         if (s->fade==0.f && switching) {
-            clear_lanes(s);
+            clear_lane(s);
             s->knob[CHANNEL]=p[CHANNEL];
             s->knob[STOMP]=p[STOMP];
             switching=0;
@@ -177,12 +177,11 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             if (s->fade<0.f) s->fade=0.f;
             if (s->fade>1.f) s->fade=1.f;
             float level=s->fade*s->k.level*8388608.f;
-            for (unsigned i=0; i<2; ++i, ++pcm) {
-                float out=level*sample(s,&s->lane[i],*pcm*(1.f/8388608.f));
-                if (out>8388607.f) out=8388607.f;
-                if (out< -8388608.f) out=-8388608.f;
-                *pcm=(int32_t)out;
-            }
+            float out=level*sample(s,&s->lane,llfx_mono(pcm)*(1.f/8388608.f));
+            if (out>8388607.f) out=8388607.f;
+            if (out< -8388608.f) out=-8388608.f;
+            pcm[0]=pcm[1]=(int32_t)out;
+            pcm+=2;
         }
     }
 }
