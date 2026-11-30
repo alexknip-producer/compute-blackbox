@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![Main, Live, preset preview and confirmation above Chain, Move, FX Edit and Parallel. Each screen is rendered at 240 by 240 pixels.](pedal-ui.png)
 
-Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-bypass-03/`.
+Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-bypass-04/`.
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 

@@ -26,8 +26,8 @@ static uint16_t ft_mix(uint16_t fg, uint16_t bg, uint32_t a)   /* a = 0..15 */
     uint32_t b = ((fg & 31u) * a + (bg & 31u) * (15u - a)) / 15u;
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
-static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
-                       uint16_t fg, uint16_t bg, int align)
+static uint32_t ft_box_rows(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
+                       uint16_t fg, uint16_t bg, int align, uint32_t first, uint32_t end)
 {
     uint8_t gi[40]; uint32_t n = 0, tw = 0;
     if (x >= 240u || w == 0u) return 0;
@@ -38,8 +38,8 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
         gi[n] = (uint8_t)g; tw += f->adv[g]; n++;
     }
     uint32_t lpad = align == 1 ? (w - tw) / 2u : (align == 2 ? w - tw : 0u), rpad = w - tw - lpad;
-    lcd_win(x, y, w, f->h);
-    for (uint32_t r = 0; r < f->h; r++) {
+    lcd_win(x, y, w, end-first);
+    for (uint32_t r = first; r < end; r++) {
         for (uint32_t i = 0; i < lpad; i++) lcd_px(bg);
         for (uint32_t k = 0; k < n; k++) {
             uint32_t a = f->adv[gi[k]];
@@ -54,6 +54,12 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
     return tw;
 }
 
+
+static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
+                       uint16_t fg, uint16_t bg, int align)
+{
+    return ft_box_rows(x,y,w,s,f,fg,bg,align,0,f->h);
+}
 
 /* rounded box: corners of radius r (0..6) in the background colour bg, one pixel stream per corner row */
 static void ui_rbox(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t r, uint16_t col, uint16_t bg)

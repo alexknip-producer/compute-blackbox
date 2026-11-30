@@ -6,7 +6,7 @@
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, CENT_METER };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, CENT_METER, FX_TITLE };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -56,6 +56,25 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
 }
 static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
 {
+    if (c->shape==FX_TITLE) {
+        unsigned font=c->font, w=c->width;
+        while (font>SMALL && ft_width(faces[font],c->text)>w-12) --font;
+        const op_font *f=faces[font];
+        unsigned top=f->h, end=0;
+        for (const char *s=c->text;*s;++s) {
+            const uint8_t *ink=f->ink+2*ft_glyph(f,*s);
+            if (ink[0]<top) top=ink[0];
+            if (ink[1]>end) end=ink[1];
+        }
+        if (!end) {lcd_rect(x,y,w,h,c->bg); return;}
+        unsigned height=end-top, pad=(h-height)/2;
+        lcd_rect(x,y,w,pad,c->bg);
+        lcd_rect(x,y+pad,6,height,c->bg);
+        ft_box_rows(x+6,y+pad,w-12,c->text,f,c->fg,c->bg,0,top,end);
+        lcd_rect(x+w-6,y+pad,6,height,c->bg);
+        lcd_rect(x,y+pad+height,w,h-pad-height,c->bg);
+        return;
+    }
     if (c->shape==CENT_METER) {
         // Redraw a small fixed scale only when the signed pitch or page changes.
         if (old->shape!=CENT_METER) lcd_rect(x,y,c->width,h,BLK);
@@ -502,7 +521,7 @@ static void edit_view(void)
     const char *name=slot_title(fx_selected);
     uint16_t title_fg,title_bg;
     path_colors(fx_selected,color,&title_fg,&title_bg);
-    line(0,name,NAME,title_fg,title_bg);
+    cell(0,0,240,name,NAME,title_fg,title_bg,FX_TITLE);
     cell(1,0,95,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
     memcpy(val,"Slot ",5); number(val+5,fx_selected+1);
     cell(1,1,79,val,SMALL,UI_DIM,BLK,FLAT);

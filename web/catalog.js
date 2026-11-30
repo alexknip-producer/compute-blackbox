@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-bypass-04", title: "Experimental M8 · m8-bypass-04 · Centered FX titles", digest: "b24990c3007bd5dc507f73e9e87357fb931c3e9f68f962f89d085ce5368dcd67" },
   { version: "m8-bypass-03", title: "Experimental M8 · m8-bypass-03 · Chain selection and FX titles", digest: "305203492ae79f7485977d807a06a0aa2317cb557700f4c49ee474fc500ff270" },
   { version: "m8-bypass-02", title: "Experimental M8 · m8-bypass-02 · Gray bypass tiles", digest: "c4af23f965bc70ff4d4a83dd1ff2538be4239ea7450f7cb967f12dcfe8b3c533" },
   { version: "m8-bypass-01", title: "Experimental M8 · m8-bypass-01 · Effect bypass colors", digest: "e86f26e037ea32c34e5e24a37ecf6cdba01ca5417213d7bd8026437039289054" },

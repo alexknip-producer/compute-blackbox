@@ -320,6 +320,21 @@ static void test_preset_review(void)
     puts("PASS Live preview, Stay, Discard, Save + load, Flash failure retry and occupied Copy cancellation");
 }
 
+static void check_fx_title(uint16_t background)
+{
+    unsigned first=row_y[1], last=0;
+    for (unsigned y=row_y[0];y<row_y[1];++y) {
+        for (unsigned x=0;x<240;++x) if (framebuffer[y][x]!=background) {
+            if (y<first) first=y;
+            last=y;
+            break;
+        }
+    }
+    assert(last>=first);
+    unsigned above=first-row_y[0], below=row_y[1]-1-last;
+    assert(below>=above && below-above<=1);
+}
+
 static void test_horizontal_chain(void)
 {
     chain_panel_open();
@@ -390,9 +405,18 @@ static void test_horizontal_chain(void)
     for (unsigned view=0;view<2;++view) {
         fx_live.enabled&=~1u; panel_dirty=1; frame(17700+300*view,51);
         assert(glass[0][0].bg==UI_BYPASS && framebuffer[25][1]==UI_BYPASS);
+        check_fx_title(UI_BYPASS);
         fx_live.enabled|=1u; panel_dirty=1; frame(17800+300*view,51);
         assert(framebuffer[25][1]==module_color(fx_live.slot[0]->image+40));
+        check_fx_title(glass[0][0].bg);
         if (!view) {panel_push(); assert(page==FX_EDIT);}
+    }
+    UiCell old={0}, title={.width=240,.shape=FX_TITLE,.font=NAME,.bg=UI_BYPASS,.fg=WHT};
+    const char *names[]={"MISTRESS","Spring Reverb","WWW WWW WWW WWW","WWWWWWWWWWWWWWWWWWW","_"};
+    for (unsigned i=0;i<sizeof names/sizeof *names;++i) {
+        strcpy(title.text,names[i]);
+        paint_cell(0,row_y[0],row_y[1]-row_y[0],&title,&old);
+        check_fx_title(title.bg);
     }
     fx_live=original;
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");
