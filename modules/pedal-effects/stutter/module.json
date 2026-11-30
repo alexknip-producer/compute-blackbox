@@ -1,10 +1,10 @@
 {
   "id": "0x53545554",
-  "version": 1,
+  "version": 2,
   "name": "STUTTER",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 36,
+  "state_bytes": 40,
   "latency_frames": 0,
   "parameters": [
     {
