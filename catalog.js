@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-dma-01", title: "Experimental M8 · DMA8 trial · measured peak limit 98%", digest: "ce7b91e6efe84eaf5642e7f6a659ad4af78c463ecca44d1bf6df866dc5f30427" },
   { version: "m8-llfx-04", title: "Experimental M8 · LLFX 1.4 · Extended controls", digest: "e88ebac137ccbd4a53e0e4790a1f2a3f1ab31eeb4b411704142a6c27057f0099" },
   { version: "m8-ui-03", title: "Experimental M8 · Graphic pedal UI · LLP / LLFX / CAB", digest: "f317cc729e5934defd35391dd648e0eb674a1b5b673fce75bd079741463de898" },
   { version: "m8-ui-02", title: "Experimental M8 · Lower CPU0 overhead and Master redraw", digest: "242d5cce7a459277821f1bd256d62786238c9066f79e6c166828bca014535dcc" },
