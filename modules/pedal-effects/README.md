@@ -1,6 +1,6 @@
 # LLFX pedal effects
 
-The collection includes RITMIK AMP (ABI 1.1), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes RITMIK AMP (ABI 1.1), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|

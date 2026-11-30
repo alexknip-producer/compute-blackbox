@@ -1,7 +1,21 @@
-# COMPUTE LLFX pedal effects v1
+# COMPUTE LLFX library
 
-The collection includes [RITMIK AMP](ritmik-amp.llfx) for ABI 1.1, 20 ABI 1.2 effects and the ABI 1.3 CAB. All run at 48 kHz. Select any individual file in the COMPUTE installer. The eight reverbs require a CPU1 wet-capable build. Verify the files with `sha256sum -c SHA256SUMS`. [Source and controls](../../../modules/pedal-effects/README.md) · [License and credits](../../../NOTICE.md#llfx-pedal-effects)
+Open **LLFX library** in the editor to download any package. With the pedal connected, **Install / update** writes the selected module to Flash. Select it under **Installed on pedal** and choose **Add to chain**. [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html#library)
 
-## CAB · LLFX ABI 1.3
+| Category | Modules |
+| --- | --- |
+| Amp | [RITMIK AMP](ritmik-amp.llfx) |
+| Cabinet | [CAB](CAB.llfx) |
+| Delay | [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [DIGITAL DELAY v1 (Synchronous)](DIGITAL-DELAY.llfx), [REVERSE DELAY](reverse-delay.llfx) |
+| Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
+| Dynamics | [SQUASH](squash.llfx) |
+| Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
+| Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
+| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
+| Synth | [CHURCH ORGAN](church-organ.llfx) |
 
-CAB requires a host with SPL1 and LIR1 support. The six factory IRs are individually installable. [CAB.llfx](CAB.llfx) · [Impulse library](ir/) · [Controls and user WAV import](../../../modules/pedal-effects/cab/README.md) · [Firmware handoff](../../../modules/pedal-effects/cab/FIRMWARE-HANDOFF.md)
+Digital Delay v1 runs synchronously. Digital Delay v2 and the eight reverbs use the CPU1 wet worker. Both delay builds use the same module ID, so installing one replaces the other in Flash.
+
+CAB uses ABI 1.3 and takes a cabinet impulse in a separate slot. The editor can install each of the six supplied IRs. [Impulse files](ir/) · [CAB controls and WAV import](../../../modules/pedal-effects/cab/README.md)
+
+The editor reads the GitHub catalog on startup and on **Refresh catalog**. To verify the packages and impulses locally, run `sha256sum -c SHA256SUMS` in this directory. [Catalog](../catalog.json) · [Module sources](../../../modules/) · [Publishing](../../../docs/LLP.md) · [Credits](../../../NOTICE.md) · [KENTAUR license](KENTAUR-LICENSE.txt)
