@@ -106,9 +106,9 @@ export async function installedEffects(link, paged = true, op = 5) {
     if (bytes.length % 33 || bytes.length > 132) throw new Error("Invalid pedal catalog");
     const view = new DataView(bytes.buffer);
     for (let i = 0; i < bytes.length; i += 33) {
-      const [name,category=""] = new TextDecoder().decode(bytes.subarray(i+13, i+33)).split("\0");
+      const name = new TextDecoder().decode(bytes.subarray(i+13, i+33)).split("\0")[0];
       entries.push({id: view.getUint32(i, true), version: view.getUint32(i+4, true),
-        generation: view.getUint32(i+8, true), name, category, damaged: !!bytes[i+12]});
+        generation: view.getUint32(i+8, true), name, damaged: !!bytes[i+12]});
     }
     if (!paged || bytes.length < 132) return entries;
   } while (entries.length <= 78);
