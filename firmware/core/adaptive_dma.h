@@ -23,7 +23,9 @@ static GraphTiming timings[12], *observing;
 static unsigned next_timing, strikes, clean_blocks;
 static const FxSetup *staged_graph;
 static volatile unsigned adaptive_pending;
-static unsigned serviced_request;
+static uint8_t retry_services, retry_shift; // mask + 1, zero when no failed attempt
+static uint32_t retry_since;
+static const uint32_t SERVICE_RETRY_TICKS = 250000u * FM1_TICKS_PER_US;
 static const char *adaptive_reason = "Minimum";
 static volatile unsigned adaptive_revision, adaptive_warning;
 static unsigned adaptive_headroom;
@@ -312,9 +314,9 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     EffectRoute old_route = guitar_route;
     unsigned old_services = adaptive_services;
     if (restart) {
+        store_audio_restarted = 0;
         staged_graph = next;
         adaptive_busy = 1;
-        store_audio_restarted = 1; // foreground health check and Master fade-in
         fm1_irq_on();
         if (previous >= 0 && !drain_and_stop()) goto rollback;
         fm1_irq_off();
@@ -360,7 +362,10 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
                 fm1_irq_on();
                 stop_audio();
             } else {
-                if (stats[d.mode].faults == before) goto rollback;
+                if (stats[d.mode].faults == before) {
+                    failure = audio_stop_reason;
+                    goto rollback;
+                }
                 fm1_irq_off();
                 GraphTiming *record = timing_for(&d.key);
                 record->clean[d.mode] = 0;
@@ -412,7 +417,11 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     dsp_limit = limit;
     last_stream_mode = d.mode;
     strikes = clean_blocks = adaptive_pending = 0;
-    serviced_request = services;
+    retry_services = 0;
+    if (restart) {
+        resume_mode = -1;
+        store_audio_restarted = 1;
+    }
     staged_graph = 0;
     adaptive_busy = 0;
     adaptive_status(&d);
@@ -425,7 +434,7 @@ rollback:
     guitar_route = old_route;
     adaptive_services = old_services;
     staged_graph = 0;
-    if (previous >= 0) start_audio(previous);
+    if (previous >= 0 && !store_resume_audio(previous)) failure = audio_stop_reason;
     adaptive_busy = 0;
     adaptive_notice(failure);
     return FX_MODE;
@@ -446,13 +455,17 @@ static unsigned set_latency(int mode, unsigned limit)
 
 static void adaptive_service(void)
 {
+    if (resume_mode >= 0 && active_mode < 0) return;
     unsigned services = requested_services();
-    if (!adaptive_pending && services == serviced_request) return;
+    if (!adaptive_pending && services == adaptive_services) {
+        retry_services = 0;
+        return;
+    }
+    if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;
     fm1_irq_off();
     int pressure = adaptive_pending;
     adaptive_pending = 0;
     fm1_irq_on();
-    serviced_request = services;
     if (pressure && (fixed_mode >= 0 || (services & (LOAD_IN | LOAD_OUT))) &&
         services == adaptive_services) {
         adaptive_notice(active_mode >= 0 && observing && (observing->faults & (1u << active_mode)) ?
@@ -462,7 +475,13 @@ static void adaptive_service(void)
     // A rejected estimate leaves the active graph and DMA epoch usable.
     // Keep rendering and reporting pressure. The transfer watchdog still
     // handles a stalled driver and callbacks still validate bank ownership.
-    if (pressure && fixed_mode < 0 && services == adaptive_services && !(services & (LOAD_IN | LOAD_OUT)))
-        commit_latency(&fx_live, &guitar_route, -1, dsp_limit, DMA_PRESSURE);
-    else adaptive_commit(&fx_live, &guitar_route);
+    int pressure_only = pressure && services == adaptive_services;
+    if (commit_latency(&fx_live, &guitar_route, fixed_mode, dsp_limit,
+                       pressure_only ? DMA_PRESSURE : DMA_EDIT)) {
+        if (retry_services != services + 1) retry_shift = 0;
+        else if (retry_shift < 5) ++retry_shift;
+        retry_services = services + 1;
+        retry_since = fm1_ticks();
+        if (pressure_only) adaptive_pending = 1;
+    }
 }

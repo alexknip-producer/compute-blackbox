@@ -244,8 +244,7 @@ static int prefs_save(unsigned logo, unsigned live)
     uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
     int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
     if (!rc) {logo_enabled=logo; default_live=live; saved_reference_offset=tuner.reference_offset;}
-    store_resume_audio(mode);
-    return rc;
+    return store_resume_audio(mode) ? rc : 1;
 }
 
 // Batch encoder detents into one global Flash write, or flush on leaving the tuner.

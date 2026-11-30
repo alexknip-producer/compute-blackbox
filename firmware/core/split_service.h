@@ -1,12 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground only. NOR access uses the same Soft Mute and quiescent worker
 // protocol as module loading. The ISR never reads Flash or allocates.
+// Audio is parked and CPU1 idle. Stage replacements in unused SRAM when
+// possible so an I/O failure leaves the last validated response playable.
+static unsigned split_load_ir(unsigned i, unsigned slot)
+{
+    const StoreEntry *entry=&library.entries[i];
+    uint8_t *ir=split_memory()->ir;
+    uint8_t *stage=spl.bound ? fx_room(&fx_live,entry->size,0) : 0;
+    unsigned rc=store_file(i,stage ? stage : ir,0);
+    if (!rc) {
+        if (stage) memcpy(ir,stage,entry->size);
+        spl.ir_slot=slot;
+        spl.ir_generation=entry->generation;
+        spl.bound=1;
+        store_damaged[i]=0;
+    } else {
+        if (rc==FX_DAMAGED) store_damaged[i]=1;
+        // A direct read may have overwritten part of the only resident IR.
+        if (!stage) spl.bound=spl.long_on=0;
+    }
+    split_epoch();
+    return rc;
+}
+
 static void split_service(void)
 {
-    static FxInstance *checked_owner;
-    static unsigned checked_slot, checked_revision;
+    static FxInstance *target;
+    static uint8_t target_slot, entry;
+    static uint16_t retry_ms;
+    static uint32_t revision, failed_at;
+    _Static_assert(STORE_SLOTS<=UINT8_MAX,"IR directory index");
     FxInstance *inst=spl.owner;
-    if (!inst && !spl.state && !spl.job_owner) { checked_owner=0; return; }
+    if (!inst && !spl.state && !spl.job_owner) { target=0; return; }
 
     fm1_irq_off();
     split_reap();
@@ -15,44 +41,48 @@ static void split_service(void)
         spl.state_size=0;
     }
     fm1_irq_on();
-    if (!inst) { checked_owner=0; return; }
+    if (!inst) { target=0; return; }
 
     const uint8_t *d=split_desc(inst);
     unsigned slot=fx_get(inst,d[12]);
-    if (checked_owner!=inst || checked_slot!=slot || checked_revision!=library.revision) {
-        checked_owner=inst;
-        checked_slot=slot;
-        checked_revision=library.revision;
-        unsigned i=0;
-        while (i<STORE_SLOTS && (library.entries[i].kind!=STORE_IR ||
-               library.entries[i].id!=slot+1)) ++i;
-        if (i==STORE_SLOTS || !store_ready) {
+    if (!store_ready) { target=0; return; }
+    // Cache the directory lookup only. The resident slot/generation below is
+    // published by split_load_ir after a complete, validated read.
+    if (target!=inst || target_slot!=slot || revision!=library.revision) {
+        target=inst;
+        target_slot=slot;
+        revision=library.revision;
+        retry_ms=0;
+        for (entry=0;entry<STORE_SLOTS;++entry)
+            if (library.entries[entry].kind==STORE_IR && library.entries[entry].id==slot+1) break;
+        if (entry==STORE_SLOTS) {
             fm1_irq_off();
             if (spl.bound) split_epoch();
             spl.bound=spl.long_on=0;
             fm1_irq_on();
             adaptive_notice("CAB IR missing");
-            return;
-        }
-        if (!spl.bound || spl.ir_slot!=slot || spl.ir_generation!=library.entries[i].generation) {
-            int mode=park_preset_audio();
-            if (mode==-2) { adaptive_notice("CAB IR busy"); return; }
-            split_reap();
-            unsigned rc=store_file(i,split_memory()->ir,0);
-            spl.bound=!rc;
-            spl.ir_slot=slot;
-            spl.ir_generation=library.entries[i].generation;
-            split_epoch();
-            if (rc) {
-                spl.long_on=0;
-                store_damaged[i]=rc==FX_DAMAGED;
-                adaptive_notice("CAB IR load failed");
-            }
-            store_resume_audio(mode);
         }
     }
+    if (entry<STORE_SLOTS && (!spl.bound || spl.ir_slot!=slot || spl.ir_generation!=library.entries[entry].generation) &&
+        (!retry_ms || fm1_ticks()-failed_at>=retry_ms*(1000u*FM1_TICKS_PER_US))) {
+        int mode=park_preset_audio();
+        unsigned rc=FX_AUDIO_BUSY;
+        if (mode!=-2) {
+            split_reap();
+            rc=split_load_ir(entry,slot);
+        }
+        if (rc) {
+            adaptive_notice(rc==FX_AUDIO_BUSY ? "CAB IR busy" : "CAB IR load failed");
+            failed_at=fm1_ticks();
+            if (retry_ms<8000) retry_ms=retry_ms ? 2*retry_ms : 250;
+            // A structurally invalid file needs replacement or reselection.
+            // Avoid periodically muting a working chain to reread it.
+            if (rc==FX_DAMAGED) entry=STORE_SLOTS;
+        } else retry_ms=0;
+        if (mode!=-2 && !store_resume_audio(mode)) adaptive_notice(audio_stop_reason);
+    }
 
-    unsigned want=fx_get(inst,d[13]) && spl.bound;
+    unsigned want=fx_get(inst,d[13]) && spl.bound && spl.ir_slot==slot;
     if (want && (!worker_online() || spl.strikes>=3 || spl.late_phases>=3)) {
         adaptive_notice(worker_online() ? "CAB short: deadline" : "CAB short: CPU1 off");
         fm1_irq_off();

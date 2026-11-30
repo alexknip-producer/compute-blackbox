@@ -17,8 +17,7 @@ static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
     if (mode==-2) return FX_IO;
     unsigned rc = llp_cache(slot);
     if (!rc && llp_exists(slot) && !memcmp(&llp_bank.preset[slot%LLP_PER_GROUP], &file->preset, sizeof file->preset)) {
-        store_resume_audio(mode);
-        return FX_OK;
+        return store_resume_audio(mode) ? FX_OK : FX_MODE;
     }
     if (!rc && llp_generation!=base) rc=FX_ORDER;
     if (!rc) {
@@ -34,8 +33,7 @@ static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
             panel_dirty=1;
         }
     }
-    store_resume_audio(mode);
-    return rc;
+    return store_resume_audio(mode) ? rc : FX_MODE;
 }
 
 // Reply payload always fits the existing 144-byte MIDI reply buffer.
@@ -73,7 +71,7 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
         int mode=llp_pause();
         if (mode==-2) return FX_IO;
         unsigned rc=llp_cache(slot);
-        store_resume_audio(mode);
+        if (!store_resume_audio(mode)) return FX_MODE;
         if (rc) return rc;
     }
     LlpFile f={.magic=LLP_MAGIC,.size=sizeof f,.preset=llp_bank.preset[slot%LLP_PER_GROUP]};

@@ -7,7 +7,7 @@ static void llp_bind_chain(void);
 #endif
 static int store_supported;
 static int store_pause_audio(void);
-static void store_resume_audio(int mode);
+static int store_resume_audio(int mode);
 
 // Read with the amplifier and ALNK stopped, then bind through LLFX admission.
 static unsigned store_boot_read(void)
@@ -56,8 +56,7 @@ static unsigned store_edit_ir(unsigned slot, const uint8_t *file, unsigned size,
         split_epoch();
         spl.bound = spl.long_on = 0;
     }
-    store_resume_audio(mode);
-    return rc;
+    return store_resume_audio(mode) ? rc : FX_MODE;
 }
 #endif
 
@@ -72,7 +71,7 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
     if (mode == -2) return FX_AUDIO_BUSY;
     unsigned rc = store_ready ? FX_OK : store_mount();
     if (!rc) rc = store_change(id, file, size, generation);
-    store_resume_audio(mode);
+    if (!store_resume_audio(mode)) return FX_MODE;
     if (rc) return rc;
     if (file) {
 #if !COMPUTE_M7
@@ -106,8 +105,8 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
         int mode = store_pause_audio();
         if (mode == -2) return FX_AUDIO_BUSY;
         unsigned rc = store_file(i, fx_transfer, NULL);
-        store_resume_audio(mode);
         if (rc == FX_DAMAGED) store_damaged[i] = 1;
+        if (!store_resume_audio(mode)) return FX_MODE;
         if (!rc) {
             FxSetup next=fx_live;
             rc=fx_stage(&next,fx_transfer,e->size,slot,parallel);

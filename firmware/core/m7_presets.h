@@ -172,7 +172,10 @@ static void llp_idle_service(void)
     if (owner && (!wet.active || llp_quiet_frames < (int)(48*fx_u16(owner->image+62) + 2*wet.frames))) return;
     int previous=llp_pause();
     unsigned rc=previous==-2 ? FX_IO : llp_flush_scene();
-    if (previous!=-2) store_resume_audio(previous);
+    if (previous!=-2 && !store_resume_audio(previous)) {
+        adaptive_notice(audio_stop_reason);
+        return;
+    }
     if (rc) {
         llp_quiet_frames=0;
         adaptive_notice("Scene save failed");
@@ -202,8 +205,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
         rc=llp_write(slot,p.scene,&p);
         if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_quiet_frames=-1; }
     }
-    store_resume_audio(previous);
-    return rc;
+    return store_resume_audio(previous) ? rc : FX_MODE;
 }
 
 static unsigned llp_save(unsigned slot,int create)
@@ -332,11 +334,11 @@ static unsigned llp_load(unsigned slot, int create_empty)
     if (old_mode==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
     if (!rc && (slot>=LLP_SLOTS || llp_exists(slot)==create_empty)) rc=FX_ORDER;
-    if (rc) { store_resume_audio(old_mode); return rc; }
+    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
 
     rc = llp_flush_scene();
     if (!rc) rc = llp_cache(slot);
-    if (rc) { store_resume_audio(old_mode); return rc; }
+    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
     unsigned target_scene=llp_last_scene(slot);
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
@@ -405,7 +407,7 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
         }
     }
-    if (rc) { store_resume_audio(old_mode); return rc; }
+    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
     fx_foot(LLFX_FOOT_UP,0);
     fx_foot(LLFX_FOOT_DOWN,0);
     ++preset_epoch;
