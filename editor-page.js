@@ -1,5 +1,5 @@
 import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-ui-03";
-import { startEditor } from "./editor.js?v=m8-ui-03";
+import { startEditor } from "./editor.js?v=llfx-library-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
@@ -212,5 +212,6 @@ for (const name of ["sound","library"]) $("tab-"+name).onclick=()=>{
   $("module-library").hidden=name!=="library";
   for (const tab of ["sound","library"]) $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
 };
+if (location.hash==="#library") $("tab-library").click();
 window.addEventListener("beforeunload",e=>{ if(writing){e.preventDefault();e.returnValue="";} });
 render();

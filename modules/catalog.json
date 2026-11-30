@@ -2,36 +2,12 @@
   "format": 1,
   "modules": [
     {
-      "id": 1263292238,
-      "version": 4,
-      "name": "KENTAUR",
-      "category": "Drive",
-      "file": "m6-latency-01/KENTAUR.llfx",
-      "sha256": "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c"
-    },
-    {
-      "id": 1296651092,
+      "id": 1381253453,
       "version": 1,
-      "name": "MISTRESS",
-      "category": "Modulation",
-      "file": "m6-latency-01/MISTRESS.llfx",
-      "sha256": "1a58ecd92941d56209b6bc63e6def029b0bbaf2d917b5c00778ddeae1ec7f9dd"
-    },
-    {
-      "id": 1145326681,
-      "version": 2,
-      "name": "DIGITAL DELAY",
-      "category": "Delay",
-      "file": "m6-wet-01/DIGITAL-DELAY.llfx",
-      "sha256": "904574b5a2f049ae08c6200acd901105c53a2e9f409f15dcc6c39f4d8dc02885"
-    },
-    {
-      "id": 1397116748,
-      "version": 2,
-      "name": "SOFT FOLD",
-      "category": "Drive",
-      "file": "m6-latency-01/SOFT-FOLD.llfx",
-      "sha256": "6284bacc82d56bc10d48ece4bd17f90601c76263f656fbbd346abee8ca4f9e68"
+      "name": "RITMIK AMP",
+      "category": "Amp",
+      "file": "pedal-effects-v1/ritmik-amp.llfx",
+      "sha256": "c0ec3bc91f57bb041fac59f0cdb3a958c426d305c1ca8071c6b8d34d6f3e878e"
     },
     {
       "id": 1128350257,
@@ -40,6 +16,208 @@
       "category": "Cabinet",
       "file": "pedal-effects-v1/CAB.llfx",
       "sha256": "cd6e9e4aa26e99c1307692cd54e2f05e919fa4b11e1dcc83cda020bc82396df8"
+    },
+    {
+      "id": 1145326681,
+      "version": 2,
+      "name": "DIGITAL DELAY",
+      "category": "Delay",
+      "file": "pedal-effects-v1/DIGITAL-DELAY-WET.llfx",
+      "sha256": "904574b5a2f049ae08c6200acd901105c53a2e9f409f15dcc6c39f4d8dc02885",
+      "variant": "CPU1 wet"
+    },
+    {
+      "id": 1145326681,
+      "version": 1,
+      "name": "DIGITAL DELAY",
+      "category": "Delay",
+      "file": "pedal-effects-v1/DIGITAL-DELAY.llfx",
+      "sha256": "48ad673c583ef4667bc6e8f3472049adc09dea478cd531a51bdfc01f64e5b848",
+      "variant": "Synchronous"
+    },
+    {
+      "id": 1380275780,
+      "version": 1,
+      "name": "REVERSE DELAY",
+      "category": "Delay",
+      "file": "pedal-effects-v1/reverse-delay.llfx",
+      "sha256": "8f6ed001d99daa7948e7e85dffd971f9cc53ddddcdf1d886aa9335096be5cead"
+    },
+    {
+      "id": 1263292238,
+      "version": 4,
+      "name": "KENTAUR",
+      "category": "Drive",
+      "file": "pedal-effects-v1/KENTAUR.llfx",
+      "sha256": "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c"
+    },
+    {
+      "id": 1297434192,
+      "version": 1,
+      "name": "MUFF PRO",
+      "category": "Drive",
+      "file": "pedal-effects-v1/muff-pro.llfx",
+      "sha256": "2a9ccf6e02e8ec5dd2f30ede5fadacad02c750e036005b7b325f95130ade0f77"
+    },
+    {
+      "id": 1397116748,
+      "version": 2,
+      "name": "SOFT FOLD",
+      "category": "Drive",
+      "file": "pedal-effects-v1/SOFT-FOLD.llfx",
+      "sha256": "6284bacc82d56bc10d48ece4bd17f90601c76263f656fbbd346abee8ca4f9e68"
+    },
+    {
+      "id": 1397838664,
+      "version": 1,
+      "name": "SQUASH",
+      "category": "Dynamics",
+      "file": "pedal-effects-v1/squash.llfx",
+      "sha256": "d1cb0f639f38a0ef6c38559a6e2d37ebfa76bfbcf4e42dbbaefc8ea4e40162e3"
+    },
+    {
+      "id": 1128612680,
+      "version": 1,
+      "name": "CE CHORUS",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/ce-chorus.llfx",
+      "sha256": "dfdc9d6b590fae699decaf35e9ddcdf380f1fef0c42b363a2e2bec3f22a891a1"
+    },
+    {
+      "id": 1145654606,
+      "version": 1,
+      "name": "DIMENSION",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/dimension.llfx",
+      "sha256": "85fe1b34c33a49bdc152b64fae6a1b80f7ff4584f88d8f67e58818849db8860c"
+    },
+    {
+      "id": 1296651092,
+      "version": 1,
+      "name": "MISTRESS",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/MISTRESS.llfx",
+      "sha256": "1a58ecd92941d56209b6bc63e6def029b0bbaf2d917b5c00778ddeae1ec7f9dd"
+    },
+    {
+      "id": 1346910512,
+      "version": 1,
+      "name": "PHASE 90",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/phase-90.llfx",
+      "sha256": "5e45b81547632ff0a075264aba8bdb57fe04c933208022799e123bb9d4ebc1f7"
+    },
+    {
+      "id": 1398034254,
+      "version": 1,
+      "name": "SMALL STONE",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/small-stone.llfx",
+      "sha256": "bdde56e3632ad505dcaf92be093f02b15f90d764edc078604bebd63c12ad6e3b"
+    },
+    {
+      "id": 1447641669,
+      "version": 1,
+      "name": "UNI-VIBE",
+      "category": "Modulation",
+      "file": "pedal-effects-v1/uni-vibe.llfx",
+      "sha256": "3196e6c3020723d7a6ad9fdf83b95da32071c4c3f20a04bc2ce37fa2547be7c4"
+    },
+    {
+      "id": 1212240461,
+      "version": 1,
+      "name": "HARMONIZER",
+      "category": "Pitch",
+      "file": "pedal-effects-v1/harmonizer.llfx",
+      "sha256": "a6ba6ae9f848b5f9d74dda66e92c527f0fa6b21ffe30db8097ebc6d078031ca3"
+    },
+    {
+      "id": 1347371860,
+      "version": 1,
+      "name": "POLY OCTAVE",
+      "category": "Pitch",
+      "file": "pedal-effects-v1/poly-octave.llfx",
+      "sha256": "91774c52fca2ae13903fd482e11014fe202fdea945f76f61faf1e627482129ad"
+    },
+    {
+      "id": 1347374160,
+      "version": 1,
+      "name": "POLY PITCH",
+      "category": "Pitch",
+      "file": "pedal-effects-v1/poly-pitch.llfx",
+      "sha256": "95a087ee95a946c4bfaf6c84c6e52a2291e8aacf5159fe870ec36fd075fb73c5"
+    },
+    {
+      "id": 1095582292,
+      "version": 1,
+      "name": "AMBIENT",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/ambient.llfx",
+      "sha256": "09550e974712154f9c2e583b6ae5945f392693e98bb58639054e09c5885c3686"
+    },
+    {
+      "id": 1129596996,
+      "version": 1,
+      "name": "CATHEDRAL",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/cathedral.llfx",
+      "sha256": "270ed131c9d8745469e849674f3a0917fdff4eac3f9b1cfa4ee3f260d827bd72"
+    },
+    {
+      "id": 1195463748,
+      "version": 1,
+      "name": "GATED",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/gated.llfx",
+      "sha256": "f960f0100887742864460389272fdf262bcdc175bce8c89d8ff595b82b334a96"
+    },
+    {
+      "id": 1212238924,
+      "version": 1,
+      "name": "HALL",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/hall.llfx",
+      "sha256": "9494bf5492828931e35702ff88267d047584d5e757d59b641b739801363456f1"
+    },
+    {
+      "id": 1347174740,
+      "version": 1,
+      "name": "PLATE",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/plate.llfx",
+      "sha256": "eebdd032dca857c6aff9f4af727129a745b68eef242402115ed07fbe6eaa92b8"
+    },
+    {
+      "id": 1380929357,
+      "version": 1,
+      "name": "ROOM",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/room.llfx",
+      "sha256": "dd4f5f372badb7e37f5f418e231e1db5ed226d0fc1fa74a0d2d41d5fd9d9943e"
+    },
+    {
+      "id": 1397246285,
+      "version": 1,
+      "name": "SHIMMER",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/shimmer.llfx",
+      "sha256": "9484fb0de77c722e07bdecc8755c4cd69c626efb62efc81d2ba12b027571929b"
+    },
+    {
+      "id": 1397772871,
+      "version": 1,
+      "name": "SPRING",
+      "category": "Reverb",
+      "file": "pedal-effects-v1/spring.llfx",
+      "sha256": "e1623b7c7304223b1ba3774098702689750c195130089bb16922be0292540446"
+    },
+    {
+      "id": 1129271879,
+      "version": 1,
+      "name": "CHURCH ORGAN",
+      "category": "Synth",
+      "file": "pedal-effects-v1/church-organ.llfx",
+      "sha256": "d3ac2d6491bad9c5f813d461313555a0c2963f742c440b763440d7cd58f24352"
     }
   ]
 }

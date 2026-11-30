@@ -284,7 +284,7 @@ export function startEditor(session) {
     try {
       const list=await moduleCatalog();
       online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
-      options($("library-online"),online.map((e,i)=>[e.category+" · "+e.name+" · v"+e.version,i]),0);
+      options($("library-online"),online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i]),0);
       status("");
     } catch(e) {status(e.message);}
     controls();
