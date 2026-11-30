@@ -105,6 +105,8 @@ static void test_full_bank(const uint8_t *bytes)
     assert(llp_value==29);
     llp_editing=0;
     unsigned before=mutations;
+    llp_field=LLP_NEW_EMPTY;
+    assert(llp_panel_push()==FX_FULL && before==mutations);
     llp_field=LLP_NEW;
     llp_panel_push();
     assert(!strcmp(llp_message,"Preset bank full") && before==mutations);
@@ -446,6 +448,23 @@ static int test_presets(unsigned k)
     uint32_t crc=llp_crc(request+11,448);
     memcpy(request+11+444,&crc,4);
     assert(!llp_exchange(request,459,out,&n) && mutations==writes);
+    // Exercise the panel command from a populated preset with saved assignments.
+    LlpPreset previous=llp_bank.preset[0];
+    llp_panel_open();
+    for (unsigned i=0;i<LLP_NEW_EMPTY;++i) panel_turn(1);
+    assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New preset"));
+    panel_push();
+    assert(llp_active==2 && llp_selected==2 && llp_exists(2));
+    assert(!memcmp(&previous,&llp_bank.preset[0],sizeof previous));
+    for (unsigned boot=0;boot<2;++boot) {
+        if (boot) { assert(store_pause_audio()>=0); assert(llp_boot()); }
+        assert(llp_active==2 && !llp_edit.scene && !fx_live.enabled && !llp_missing);
+        for (unsigned i=0;i<FX_SLOTS;++i) assert(!fx_live.slot[i] && !llp_edit.slot[i].id);
+        for (unsigned i=0;i<4;++i) assert(!llp_edit.enabled[i]);
+        for (unsigned i=0;i<8;++i) assert(!llp_edit.midi[i].used);
+        assert(!gate.enabled && fixed_mode==-1 && master_bpm==120 && dsp_limit==80);
+    }
+    assert(!llp_apply(0) && fx_live.slot[0]);
     test_full_bank(file);
     puts("PASS LLP2 export/import, LLP1 upgrade, CRC, stale write and retry");
     puts("PASS LLP boot, duplicate instances, four bypass masks, wet tail ownership, MIDI learn/PC, panel, copy, failed activation, missing/reinstalled LLFX and torn NOR commits");

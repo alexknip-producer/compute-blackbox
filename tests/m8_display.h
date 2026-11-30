@@ -293,7 +293,7 @@ static void test_display(void)
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
     llp_panel_open();
-    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME};
+    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME};
     for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
         assert(llp_field==actions[i]);
         panel_turn(1);

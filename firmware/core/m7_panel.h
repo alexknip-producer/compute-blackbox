@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New from chain","Copy to","Copy scene to","Name preset"};
+static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New preset","New from chain","Copy to","Copy scene to","Name preset"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
 static char name_draft[FX_SLOTS+1];
@@ -84,10 +84,12 @@ static unsigned llp_panel_push(void)
         } else ++name_at;
         return rc;
     }
-    if (llp_field==LLP_NEW) {
+    if (llp_field==LLP_NEW_EMPTY || llp_field==LLP_NEW) {
         unsigned dest=0;
         while (dest<LLP_SLOTS && llp_exists(dest)) ++dest;
-        rc=dest==LLP_SLOTS ? FX_FULL : llp_save(dest,1);
+        if (dest==LLP_SLOTS) rc=FX_FULL;
+        else if (llp_field==LLP_NEW_EMPTY) rc=llp_load(dest,1);
+        else rc=llp_save(dest,1);
     } else if (llp_field==LLP_SAVE) rc=llp_active<0 ? FX_ORDER : llp_save(llp_active,0);
     else if (!llp_editing) {
         llp_editing=1;

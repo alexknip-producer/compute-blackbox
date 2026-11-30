@@ -6,11 +6,11 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
 
-The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-move-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-move-01/)
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-preset-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-preset-01/)
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
-1. Double-tap HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
+1. Double-tap HOME on PLAY to open **Presets**, or select it with PARA. Select **New preset** to save and open an empty chain in the first free slot, starting on scene A. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. In PRESETS mode, the footswitches cycle through saved presets and skip empty slots. Tap HOME to enter SCENES. The HOME light stays on, the footswitches cycle through the four scenes, and turning PARA on the live screen selects a preset. Tap HOME again for the effect chain, then once more for Main. A single HOME tap from an effect, picker or settings page returns directly to Main. In the chain, PARA selects blocks and the footswitches select presets. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
 3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows its name, **Untitled** or **Empty** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.

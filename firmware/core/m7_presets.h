@@ -244,14 +244,20 @@ static void llp_settings(const LlpPreset *p)
     dsp_limit=p->limit;
 }
 
+static void llp_empty_defaults(LlpPreset *p)
+{
+    *p=(LlpPreset){.scene_cc=80,.limit=80,.bpm=LLFX_DEFAULT_BPM};
+    memcpy(p->scene_color,default_scene_colors,sizeof p->scene_color);
+}
+
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
-static unsigned llp_apply(unsigned slot)
+static unsigned llp_load(unsigned slot, int create_empty)
 {
     int old_mode=store_supported ? park_preset_audio() : -2;
     if (old_mode==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
-    if (!rc && (slot>=LLP_SLOTS || !llp_exists(slot))) rc=FX_ORDER;
+    if (!rc && (slot>=LLP_SLOTS || llp_exists(slot)==create_empty)) rc=FX_ORDER;
     if (rc) { store_resume_audio(old_mode); return rc; }
 
     rc = llp_flush_scene();
@@ -260,7 +266,9 @@ static unsigned llp_apply(unsigned slot)
     unsigned target_scene=llp_last_scene(slot);
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
-    LlpPreset p=llp_bank.preset[slot%LLP_PER_GROUP];
+    LlpPreset p;
+    if (create_empty) llp_empty_defaults(&p);
+    else p=llp_bank.preset[slot%LLP_PER_GROUP];
     FxSetup next={.enabled=0};
     unsigned missing=0;
     rc=llp_stage(&p,&next,&missing);
@@ -289,16 +297,17 @@ static unsigned llp_apply(unsigned slot)
         }
         // Persist while both cores are already quiescent, then start exactly
         // one new audio epoch. A rejected route restores the previous cursor.
-        unsigned old_slot=llp_selected, old_scene=llp_last_scene(old_slot);
+        unsigned old_slot=llp_selected;
+        unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
         int changed=old_slot!=slot || llp_bank.preset[slot%LLP_PER_GROUP].scene!=p.scene;
         SmartGate previous_gate=gate;
-        rc=llp_write(slot,p.scene,0);
+        rc=llp_write(slot,p.scene,create_empty ? &p : NULL);
         if (!rc) {
             llp_settings(&p);
             rc=fx_publish(&next);
-            if (rc && changed) {
+            if (rc && changed && llp_exists(old_slot)) {
                 // Restore the target preset's remembered scene as well.
-                unsigned restored=llp_write(slot,old_slot==slot ? old_scene : target_scene,0);
+                unsigned restored=create_empty ? FX_OK : llp_write(slot,old_slot==slot ? old_scene : target_scene,0);
                 if (restored || llp_write(old_slot,old_scene,0)) rc=FX_IO;
             }
         }
@@ -325,6 +334,8 @@ static unsigned llp_apply(unsigned slot)
     return rc;
 }
 
+static unsigned llp_apply(unsigned slot) { return llp_load(slot,0); }
+
 static unsigned llp_scene(unsigned scene)
 {
     if (scene>=4 || llp_active<0) return FX_ORDER;
@@ -347,8 +358,7 @@ static int llp_boot(void)
     master_bpm=preset_bpm=LLFX_DEFAULT_BPM;
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
-    llp_edit=(LlpPreset){.scene_cc=80};
-    memcpy(llp_edit.scene_color,default_scene_colors,sizeof llp_edit.scene_color);
+    llp_empty_defaults(&llp_edit);
     llp_active=-1;
     llp_quiet_frames=-1;
     llp_missing=llp_learning=0;

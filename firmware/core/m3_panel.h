@@ -44,7 +44,7 @@ static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_MENU_COUNT,
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM };
 enum { PRESET_GROUP, GLOBAL_GROUP };
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2 };
