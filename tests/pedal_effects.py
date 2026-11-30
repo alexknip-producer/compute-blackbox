@@ -1,0 +1,146 @@
+"""Compare every packaged pi32v2 entry to host C with actual LLFX control bytes."""
+import ctypes as ct
+import json
+import math
+import os
+from pathlib import Path
+import random
+import struct
+import subprocess
+import tempfile
+import zlib
+
+from latency_modules import call
+from pi32_model import translate
+
+SOURCES = Path("modules/pedal-effects")
+PACKAGES = Path("build/modules/pedal-effects")
+
+
+def controls(spec, field):
+    raw = bytearray(17)
+    for i, p in enumerate(spec["parameters"]):
+        struct.pack_into("<H", raw, 2*i, p[field])
+    return (ct.c_uint8 * 17).from_buffer_copy(raw)
+
+
+def pitch_range(process, State, p):
+    # Two independent notes exercise a polyphonic input at both extremes.
+    # Each shifted note must dominate its original frequency at 100% MIX.
+    frequencies = (240, 360)
+    for shift, ratio in ((0, .25), (100, 4)):
+        state = State()
+        p[0], p[2], p[4] = shift, 100, 0
+        rendered = []
+        for t in range(0, 38400, 16):
+            data = []
+            for j in range(t, t+16):
+                sample = int(1200000*sum(math.sin(math.tau*f*j/48000) for f in frequencies))
+                data.extend((sample, sample))
+            rendered.extend(call(process, state, p, data)[::2])
+        # Short-window quadrature tolerates the donor's SOLA grain sidebands.
+        def band(hz):
+            size = 1600
+            co = [math.cos(math.tau*hz*i/48000) for i in range(size)]
+            si = [math.sin(math.tau*hz*i/48000) for i in range(size)]
+            power = 0
+            for t in range(6400, len(rendered)-size+1, size):
+                chunk = rendered[t:t+size]
+                power += sum(x*c for x, c in zip(chunk, co))**2 + sum(x*s for x, s in zip(chunk, si))**2
+            return power
+        for f in frequencies:
+            assert band(f*ratio) > 5*band(f), ("pitch range", shift, f)
+
+
+def reverse_grain(process, State, p):
+    state = State()
+    p[0], p[1], p[2], p[4] = 250, 0, 0, 100
+    echoes = []
+    for t in range(0, 24000, 16):
+        data = [0]*32
+        if t in (2400, 7200):
+            data[0] = 4194304 if t == 2400 else 1048576
+        out = call(process, state, p, data)
+        assert not any(out[1::2])
+        if t >= 12000:
+            echoes.extend(out[::2])
+    # Pulses at 50 and 150 ms return in reverse order, around 350 and 450 ms.
+    for at, amplitude in ((4800, 1048576), (9600, 4194304)):
+        assert .5*amplitude < max(echoes[at-4:at+4]) < .65*amplitude
+
+
+def check(path, work):
+    spec = json.loads(path.read_text())
+    blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
+    state_bytes = spec["state_bytes"]
+    wet = "async_wet" in spec
+    frames = 32 if wet else 16
+    assert blob[:8] == b"LLFX\x01\x01\x02\x01"
+    assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), 1, 48000)
+    assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
+    assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
+    assert blob[35] == wet and blob[60:62] == (bytes([32, 2]) if wet else bytes(2))
+    source = path.with_suffix(".c")
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
+                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={blob[60]}",
+                    "-Isdk/llfx", source, "-o", work/"ref.so"], check=True)
+    reference = ct.CDLL(str(work/"ref.so")).llfx_process
+    native = translate(blob[64+16*blob[32]:-4], int.from_bytes(blob[30:32], "little"),
+                       work, state_bytes, 17, frames).process
+    State = ct.c_uint8 * state_bytes
+    ref, actual, short = State(), State(), State()
+    rng = random.Random(249)
+    p = controls(spec, "default")
+    energy = 0
+    # Two full max reverse grains, multiple ring wraps, control changes, and
+    # full-scale stereo input. 8 and 16 must yield identical PCM and history.
+    blocks = 6800 if path.stem == "reverse-delay" else 1200
+    for k in range(blocks):
+        if k == blocks//3:
+            p = controls(spec, "max")
+        if k == 2*blocks//3:
+            p = controls(spec, "min")
+        p[16] = int(wet and k in (0, blocks//2))
+        data = [rng.randint(-8388608, 8388607) for _ in range(2*frames)]
+        if path.stem == "muff-pro" and k < 60:
+            data[1::2] = data[::2]
+        y = call(native, actual, p, data)
+        expected = call(reference, ref, p, data)
+        assert all(-8388608 <= n <= 8388607 for n in y)
+        diff = max(abs(a-b) for a, b in zip(y, expected))
+        assert diff <= 2, (path.stem, k, diff, y[:4], expected[:4])
+        if not wet:
+            split = call(native, short, p, data[:16]) + call(native, short, p, data[16:])
+            assert split == y, (path.stem, k, "DMA8/16")
+        energy += sum(abs(v) for v in y)
+    assert energy > 0
+    if wet:
+        # Poisoned audio histories after a drop must behave as fresh silence,
+        # even for the shimmer feedback path and stereo side return.
+        clean = State()
+        p = controls(spec, "default")
+        tail_energy = 0
+        for k in range(1400):
+            p[16] = int(k == 0)
+            data = [0]*(2*frames)
+            if not k:
+                data[:2] = [4194304, 2097152]
+            tail = call(native, actual, p, data)
+            assert tail == call(native, clean, p, data), (path.stem, k, "reset")
+            tail_energy += sum(abs(x) for x in tail)
+        assert tail_energy > 0, (path.stem, "missing wet return")
+    else:
+        assert bytes(actual) == bytes(short), path.stem
+    if path.stem == "poly-pitch":
+        pitch_range(native, State, p)
+    if path.stem == "reverse-delay":
+        reverse_grain(native, State, p)
+    print(path.stem, "OK", flush=True)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        for path in sorted(SOURCES.glob("*.json")):
+            work = Path(temp)/path.stem
+            work.mkdir()
+            check(path, work)

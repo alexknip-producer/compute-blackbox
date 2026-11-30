@@ -1,0 +1,175 @@
+"""Exercise ABI 1.3 audio entry points and SPL1/LIR1 packages without firmware changes."""
+import ctypes as C
+import os
+from pathlib import Path
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/"sdk/llfx"))
+import ir
+
+P = C.c_void_p
+U = C.c_uint32
+I = C.c_int32
+F = C.c_float
+
+
+class Head(C.Structure):
+    _fields_ = [("parameters", P), ("resource", P), ("constants", P), ("tail", P), ("reset", U)]
+
+
+class Job(C.Structure):
+    _fields_ = [("parameters", P), ("resource", P), ("constants", P), ("input", P), ("output", P),
+                ("begin", U), ("end", U), ("reset", U)]
+
+
+def checked(image):
+    assert zlib.crc32(image[:-4]) == int.from_bytes(image[-4:], "little")
+    return image
+
+
+folder = ROOT/"build/modules/cab"
+pkg = checked((folder/"CAB.llfx").read_bytes())
+assert pkg[:8] == b"LLFX\x01\x01\x03\x01" and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
+assert pkg[32:36] == bytes((4,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
+head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
+magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
+assert magic == b"SPL1" and control == [0,3,4,1] and 0 <= head_entry < tail_entry < text_bytes
+assert not (head_entry | tail_entry) & 1 and 144+text_bytes+const_bytes+4 == len(pkg)
+assert pkg[144+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab/fft.f32").read_bytes()
+assert struct.unpack_from("<H",pkg,64+3*16+12)[0] == 0
+assert head_bytes + tail_bytes + 192128 <= 0x3e000
+constants = C.create_string_buffer(pkg[144+text_bytes:-4])
+
+
+def build_host(tmp):
+    cc = os.environ.get("CC","cc")
+    lib = Path(tmp)/"cab.so"
+    subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
+                    "-Isdk/llfx","modules/pedal-effects/cab/head.c","modules/pedal-effects/cab/tail.c",
+                    "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
+    dll = C.CDLL(str(lib))
+    dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
+    dll.llfx_tail.argtypes = [P,C.POINTER(Job)]
+    dll.llfx_process.argtypes = [P,P,P,U]
+    return dll
+
+
+def run(dll, asset, stereo, long, *, dma=8, volume=100, lowcut=0, delay=False, skipped=()):
+    # Reference host: CPU1 completes a bounded phase after each 32 or 64
+    # input frames. Deliver only the result tagged for the current block.
+    src = C.create_string_buffer(asset)
+    params = (C.c_uint16*4)(0,volume,lowcut,long)
+    par, ptr, const = map(C.addressof,(params,src,constants))
+    state = C.create_string_buffer(head_bytes)
+    worker = C.create_string_buffer(tail_bytes)
+    delay_state = C.create_string_buffer(192128)
+    delay_params = (C.c_uint16*9)(20,40,30,50)
+    ctx = Head(par,ptr,const,None,1)
+    ready, out, wet = {}, [], []
+    count = 0
+    current = None
+    reset = True
+    hop = 128
+    for t in range(0,len(stereo)//2,dma):
+        seq, pos = divmod(t,hop)
+        if not pos:
+            play = ready.pop(seq,None)
+        ctx.tail = C.addressof(play)+8*pos if play is not None else None
+        pcm = (I*(2*dma))(*stereo[2*t:2*(t+dma)])
+        dll.llfx_head(state,C.byref(ctx),pcm,dma)
+        ctx.reset = 0
+        out.extend(pcm)
+        end = t+dma
+        if delay and end % 64 == 0:
+            # Real asynchronous Digital Delay entry in the same worker window.
+            block = (I*128)(*out[-128:])
+            delay_params[8] = int(end==64)
+            dll.llfx_process(delay_state,delay_params,block,64)
+            wet.extend(block)
+        if long and end%32==0:
+            if current is not None:
+                i, samples, result, phase = current
+                # Vary the dispatch quantum. Delay gets its normal 64-frame jobs.
+                if not delay or end%64==0:
+                    stop = min(4, phase+(2 if delay else 1))
+                    job = Job(par,ptr,const,C.addressof(samples),C.addressof(result),phase,stop,reset)
+                    dll.llfx_tail(worker,C.byref(job)); count += 1
+                    reset = False
+                    current = (i,samples,result,stop)
+                    if stop == 4:
+                        ready[i+4] = result
+                        current = None
+            if end%hop==0:
+                assert current is None
+                if seq in skipped:
+                    reset = True
+                else:
+                    captured = (I*(2*hop))(*stereo[2*(end-hop):2*end])
+                    current = (seq,captured,(F*(2*hop))(),0)
+    assert bool(count) == bool(long)
+    return out,wet
+
+
+def oracle(stereo, nonzero, volume=100, lowcut=0):
+    result, low = [], [0.,0.]
+    w = lowcut*6.28318530718/48000
+    for j in range(len(stereo)):
+        y = sum(stereo[j-2*k]*v for k,v in nonzero if 2*k<=j)
+        if lowcut:
+            ch = j%2
+            low[ch] += w/(1+w)*(y-low[ch])
+            y -= low[ch]
+        result.append(max(-8388608,min(8388607,int(y*volume/100))))
+    return result
+
+
+def suite(dll):
+    for file in sorted(folder.glob("*.llir")):
+        asset = checked(file.read_bytes())
+        magic, version, slot, size, rate, n = struct.unpack_from("<4sHHIII",asset)
+        assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot<6
+        taps = ir.samples(ROOT/"modules/pedal-effects/cab/irs"/(file.stem+".wav"))
+        assert n==len(taps) and asset==ir.encode(taps,slot,file.stem)
+        stereo = [0]*(2*((n+255)//16*16))
+        stereo[0],stereo[15] = 1048576,-524288
+        errors = []
+        for long in (0,1):
+            out,_ = run(dll,asset,stereo,long)
+            expected = [0]*len(out)
+            for k,h in enumerate(taps[:n if long else 512]):
+                expected[2*k],expected[2*k+15] = int(h*stereo[0]),int(h*stereo[15])
+            peak = max(abs(a-b) for a,b in zip(expected,out))
+            assert peak<100, (file, long, peak)
+            errors.append(peak)
+        print(f"{file.stem}: {n} taps, peak short/full PCM error {errors}")
+    rng = random.Random(789)
+    stereo = [rng.randrange(-240000,240000) for _ in range(2*11008)]
+    taps = [0.]*8192
+    for k in (0,31,32,33,511,512,513,639,640,8191):
+        taps[k] = rng.uniform(-.35,.35)
+    asset = ir.encode(taps,31,"Test")
+    sparse = [(k,v) for k,v in enumerate(taps) if v]
+    expected = oracle(stereo,sparse,145,110)
+    a,wet = run(dll,asset,stereo,1,volume=145,lowcut=110,delay=True)
+    b,_ = run(dll,asset,stereo,1,dma=16,volume=145,lowcut=110)
+    assert a==b and any(wet) and max(abs(x-y) for x,y in zip(a,expected))<400
+    mute,_ = run(dll,asset,stereo[:4096],0,volume=0)
+    assert not any(mute)
+    # On a discontinuity, drop stale history in O(1) partitions. Resume at
+    # the correct time without replaying the lost input or its delayed tap.
+    impulses = [0]*(2*11520); impulses[0]=1000000; impulses[4*128]=500000
+    taps = [0.]*8192; taps[-1]=.5
+    recovered,_ = run(dll,ir.encode(taps,31,"Gap"),impulses,1,skipped={1})
+    assert abs(recovered[2*(8191+256)]-250000)<100 and not any(recovered[:2*8191])
+    assert abs(recovered[2*8191])<100
+    print("PASS DMA8/16 output, Delay co-scheduling, 8192nd tap, Low Cut, Volume and worker reset")
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    suite(build_host(tmp))

@@ -1,0 +1,13 @@
+{
+  "id": "0x50483930",
+  "version": 1,
+  "name": "PHASE 90",
+  "category": "MOD",
+  "abi_minor": 2,
+  "state_bytes": 36,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SPEED", "min": 0, "max": 100, "default": 30, "step": 1},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}

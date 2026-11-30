@@ -11,7 +11,7 @@ async function exchange(link, header, data) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < 3; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,34,38].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
@@ -36,9 +36,9 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
-  return {slots: 2, wet: false}; // Earlier BlackBox_972 firmware has two slots.
+  return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
 async function transfer(link, file, slot, parallel, commit) {
@@ -52,6 +52,23 @@ async function transfer(link, file, slot, parallel, commit) {
 
 export function upload(link, file, slot = 1, parallel = false, persistent = false) {
   return transfer(link, file, slot, parallel, persistent ? 4 : 3);
+}
+
+// Operation 11 installs a library resource at the stable slot in its LIR1
+// header. BEGIN's effect-slot and topology bytes are zero for this operation.
+export async function uploadImpulse(link, file) {
+  if (file.length < 172 || file.length > 65534) throw new Error("Invalid LIR1 size");
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const taps = view.getUint32(16, true);
+  const small = Math.floor((Math.min(taps, 512) - 1) / 32);
+  const large = Math.max(0, Math.ceil((taps - 512) / 128));
+  if (view.getUint32(0) !== 0x4c495231 || view.getUint16(4, true) !== 1 ||
+      view.getUint16(6, true) >= 32 || view.getUint32(8, true) !== file.length ||
+      view.getUint32(12, true) !== 48000 || taps < 1 || taps > 8192 ||
+      file.length !== 172 + small * 132 + large * 516)
+    throw new Error("Invalid LIR1 header or partition lengths");
+  if (!(await effectCapabilities(link)).split) throw new Error("Pedal requires LLFX ABI 1.3 with LIR1 support");
+  return transfer(link, file, 1, false, 11);
 }
 
 export function uploadSerial(link, files) {
