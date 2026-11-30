@@ -3,6 +3,8 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m7-presets-02", title: "Experimental M7 · 40 LLP presets · four scenes", digest: "c846072065ffd1074ae1c17c0460e579f6beb2075d7ab5fd5a0425becb5688bd" },
+  { version: "m7-presets-01", title: "Experimental M7 · 8 preset slots", digest: "cc7b36a819906d4be8f697b02e953242ea01514eeec6a678b8627175d7b99fc0", linkOnly: true },
   { version: "m6-usb-01", title: "Experimental M6 · USB Audio / adaptive DMA · 48 kHz core", digest: "3f871b602cd92d0cec0e20b5243b80f69d629a19bb5b20d5dfccf74385ca7510" },
   { version: "m6-wet-02", title: "Experimental M6 · 90% MINIMAL / manual DMA override", digest: "e6ab3fb6d94876a075e33891c3b01ed99c77e59377bd0df76263b195fa5e4446" },
   { version: "m6-wet-01", title: "Experimental M6 · CPU1 wet delay · 48 kHz", digest: "a3ac2705483d9130f0966f22f220024a13725d4d08a28573575a96e48b69d440" },
