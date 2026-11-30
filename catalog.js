@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-live-03", title: "Experimental M8 · m8-live-03 · Live scenes / HOME pages / tuner calibration", digest: "74cf047f081bcfaee23c024ad0ccffad37dd39318e9ce9a03c03924a8cb50fa3" },
   { version: "m8-live-02", title: "Experimental M8 · m8-live-02 · Live scene grid / Preset and Global Settings", digest: "6e356d4669ed5c16be957b3063bf38a97428fa230071fd011a9833c97a122252" },
   { version: "m8-tempo-01", title: "Experimental M8 · m8-tempo-01 · Master BPM / MIDI Clock / LLFX footswitches", digest: "35d5030c9ddb1cd5413b7cda4c8e38c848ae25e88e23469ae71e5470b1bea869" },
   { version: "m8-direct-01", title: "Experimental M8 · m8-direct-01 · Direct FX / Chain or Live startup", digest: "06ddf187e49942fe6058cd71e4818ba09b115e02e3c3e2292301ccd305ddba60" },
