@@ -113,7 +113,7 @@ static void test_full_bank(const uint8_t *bytes)
     assert(!llp_exchange(read,sizeof read,reply,&n) && n==128);
     assert(llp_active==39 && llp_selected==39 && llp_exists(39));
     // Pedal and editor share operations. Preserve full names and CC/scene
-    // ownership across swaps of two independent copies of the same module.
+    // ownership across moves of two independent copies of the same module.
     const uint8_t name[]="0123456789ABCDEF";
     assert(!rename_preset(name,16));
     FxInstance *first=fx_live.slot[0], *second=fx_live.slot[1];
@@ -124,10 +124,39 @@ static void test_full_bank(const uint8_t *bytes)
     while (chain_cursor!=0) panel_turn(1);
     panel_push(); panel_turn(1); panel_turn(1); panel_push(); panel_turn(1); panel_push();
     assert(fx_live.slot[0]==second && fx_live.slot[1]==first);
-    assert(fx_live.enabled==exchange_bits(mask,0,1));
+    assert(fx_live.enabled==((mask&~3u)|((mask&1)<<1)|((mask&2)>>1)));
     assert(llp_edit.midi[0].used && llp_edit.midi[0].slot==0);
     char actual[17]; preset_name(&llp_edit,actual);
     assert(!strcmp(actual,(const char *)name));
+    // Slots 1..5: two independent drives, Delay, a gap, an unresolved LLFX.
+    assert(!fx_live.slot[3] && !fx_live.slot[4] && !llp_missing);
+    llp_missing=1u<<4;
+    llp_edit.slot[4].id=12345;
+    llp_edit.slot[4].parameter[0]=78;
+    slot_set_buttons(&llp_edit.slot[4],1u<<5);
+    llp_edit.enabled[1]|=1u<<4;
+    llp_capture(&llp_edit);
+    LlpPreset original=llp_edit;
+    FxSetup graph=fx_live;
+    llp_learning=1; llp_learn_slot=2;
+    assert(!editor_action(ED_MOVE,(uint8_t[]){0,4},2));
+    unsigned sources[]={1,2,3,4,0};
+    for (unsigned to=0;to<5;++to) {
+        unsigned src=sources[to];
+        assert(fx_live.slot[to]==graph.slot[src]);
+        LlpInstance record=original.slot[src];
+        record.name_char=original.slot[to].name_char;
+        assert(!memcmp(&llp_edit.slot[to],&record,sizeof record));
+        for (unsigned scene=0;scene<4;++scene)
+            assert(((llp_edit.enabled[scene]>>to)&1)==((original.enabled[scene]>>src)&1));
+    }
+    assert(llp_missing==8 && llp_edit.midi[0].slot==4 && llp_learn_slot==1);
+    assert(chain_move(2,0)==FX_ORDER);
+    assert(!chain_move(3,2) && llp_missing==4 && !chain_move(2,3));
+    assert(!chain_move(4,0) && !memcmp(&llp_edit,&original,sizeof original));
+    assert(!memcmp(fx_live.slot,graph.slot,sizeof graph.slot) && fx_live.enabled==graph.enabled);
+    llp_learning=0;
+    llp_forget(4);
     assert(!llp_save(39,0));
     assert(store_pause_audio()>=0 && llp_boot());
     preset_name(&llp_edit,actual);
@@ -200,7 +229,8 @@ static int test_presets(unsigned k)
     llp_missing=0;
     assert(!editor_action(ED_ADD,add,sizeof add) && fx_live.slot[5] && fx_live.slot[15]);
     assert(!chain_remove(15) && !chain_remove(5));
-    assert(!chain_route(1) && chain_add(choice,2)==FX_PARALLEL && !chain_route(0));
+    assert(!chain_route(1) && chain_add(choice,2)==FX_PARALLEL);
+    assert(chain_move(0,2)==FX_PARALLEL && !chain_route(0));
     fx_selected=0;
     panel_home();
     assert(!fx_install(kentaur,k,0,0));

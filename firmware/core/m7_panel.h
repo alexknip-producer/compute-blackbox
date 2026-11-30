@@ -324,7 +324,7 @@ static void chain_panel_push(void)
         break;
     case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice,chain_cursor); break;
     case CH_DEST:
-        rc=chain_swap(chain_cursor,chain_choice);
+        rc=chain_move(chain_cursor,chain_choice);
         if (!rc) fx_selected=chain_cursor=chain_choice;
         break;
     case CH_ROUTING: rc=chain_route(chain_choice); break;
@@ -471,6 +471,14 @@ static unsigned direct_level, direct_slot, direct_choice, direct_action;
 static unsigned direct_id, direct_revision;
 static const char *direct_message;
 
+static void panel_slots_moved(unsigned from,unsigned to)
+{
+    chain_cursor=moved_slot(chain_cursor,from,to);
+    if (page==DIRECT_VIEW) direct_slot=moved_slot(direct_slot,from,to);
+    if (button_target) button_target=1+moved_slot(button_target-1,from,to);
+    panel_dirty=1;
+}
+
 static unsigned slot_id(unsigned slot)
 {
     return fx_live.slot[slot] ? fx_u32(fx_live.slot[slot]->image+12) : llp_edit.slot[slot].id;
@@ -513,7 +521,7 @@ static int shortcut_targets_selected(unsigned key)
 static void shortcut_tap(unsigned key)
 {
     if ((page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
-        (!key || shortcut_targets_selected(key))) {
+        shortcut_targets_selected(key)) {
         fx_toggle(fx_selected);
         panel_dirty=1;
     } else panel_shortcut(key);

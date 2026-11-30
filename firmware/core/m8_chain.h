@@ -29,42 +29,58 @@ static unsigned chain_remove(unsigned slot)
     return rc;
 }
 
-static unsigned exchange_bits(unsigned mask, unsigned a, unsigned b)
+// The source takes the destination index. Each intervening slot moves once.
+static unsigned moved_slot(unsigned slot, unsigned from, unsigned to)
 {
-    unsigned different=((mask>>a)^(mask>>b))&1;
-    return mask ^ (different<<a) ^ (different<<b);
+    if (slot==from) return to;
+    if (from<slot && slot<=to) return slot-1;
+    if (to<=slot && slot<from) return slot+1;
+    return slot;
 }
 
-// Swap two positions atomically, including bypass masks of inactive scenes,
-// unresolved references and the MIDI assignments belonging to each instance.
-static unsigned chain_swap(unsigned a, unsigned b)
+static unsigned moved_mask(unsigned mask, unsigned from, unsigned to)
 {
-    if (a>=FX_SLOTS || b>=FX_SLOTS) return FX_BOUNDS;
-    llp_capture(&llp_edit);
-    if (!llp_edit.slot[a].id || (fx_live.parallel && (a>=2 || b>=2))) return FX_ORDER;
+    unsigned result=0;
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (mask & (1u<<i)) result |= 1u<<moved_slot(i,from,to);
+    return result;
+}
+
+static void panel_slots_moved(unsigned from,unsigned to);
+
+static unsigned chain_move(unsigned from, unsigned to)
+{
+    if (from>=FX_SLOTS || to>=FX_SLOTS) return FX_BOUNDS;
+    if (fx_live.parallel && (from>=2 || to>=2)) return FX_PARALLEL;
+    if (!fx_live.slot[from] && !(llp_missing & (1u<<from))) return FX_ORDER;
+    if (from==to) return FX_OK;
+
+    LlpPreset saved=llp_edit;
+    llp_capture(&saved);
     FxSetup next=fx_live;
-    next.slot[a]=fx_live.slot[b];
-    next.slot[b]=fx_live.slot[a];
-    next.enabled=exchange_bits(next.enabled,a,b);
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        next.slot[moved_slot(i,from,to)]=fx_live.slot[i];
+    next.enabled=moved_mask(fx_live.enabled,from,to);
     unsigned rc=fx_publish(&next);
     if (rc) return rc;
-    LlpInstance old=llp_edit.slot[a];
-    uint8_t letter=llp_edit.slot[b].name_char;
-    llp_edit.slot[a]=llp_edit.slot[b];
-    llp_edit.slot[b]=old;
-    llp_edit.slot[a].name_char=old.name_char;
-    llp_edit.slot[b].name_char=letter;
-    llp_missing=exchange_bits(llp_missing,a,b);
-    for (unsigned s=0; s<4; ++s)
-        llp_edit.enabled[s]=exchange_bits(llp_edit.enabled[s],a,b);
-    for (unsigned i=0; i<8; ++i) {
-        LlpMapping *m=&llp_edit.midi[i];
-        if (m->slot==a) m->slot=b;
-        else if (m->slot==b) m->slot=a;
+
+    llp_edit=saved;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        unsigned dest=moved_slot(i,from,to);
+        llp_edit.slot[dest]=saved.slot[i];
+        // Preset name letters are stored by position, independently of LLFX.
+        llp_edit.slot[dest].name_char=saved.slot[dest].name_char;
     }
-    if (fx_selected==a) fx_selected=b;
-    else if (fx_selected==b) fx_selected=a;
-    if (page==FX_VIEW || page==FX_EDIT) panel_effect_open(fx_selected);
+    llp_missing=moved_mask(llp_missing,from,to);
+    for (unsigned s=0;s<LLP_SCENES;++s)
+        llp_edit.enabled[s]=moved_mask(saved.enabled[s],from,to);
+    for (unsigned i=0;i<8;++i) {
+        LlpMapping *m=&llp_edit.midi[i];
+        if (m->used) m->slot=moved_slot(m->slot,from,to);
+    }
+    if (llp_learning) llp_learn_slot=moved_slot(llp_learn_slot,from,to);
+    fx_selected=moved_slot(fx_selected,from,to);
+    panel_slots_moved(from,to);
     return FX_OK;
 }
 

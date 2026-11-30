@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
-enum { ED_PARAM=1, ED_ENABLE, ED_SWAP, ED_REMOVE, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR };
+enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -50,7 +50,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
         return FX_OK;
     }
     if (a>=FX_SLOTS) return FX_BOUNDS;
-    if (op==ED_SWAP && n==2) return chain_swap(a,v[1]);
+    if (op==ED_MOVE && n==2) return chain_move(a,v[1]);
     if (op==ED_REMOVE && n==1) return chain_remove(a);
     FxInstance *inst=fx_live.slot[a];
     if (!inst) return FX_ORDER;

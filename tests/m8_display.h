@@ -113,6 +113,13 @@ static void test_home_with_effects(void)
         else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
     }
     assert(fx_live.enabled==11);
+    panel_shortcut(1); // AMP is open. FX navigates to its assigned drive.
+    keys_at(KEY_FX,620); keys_at(0,660);
+    assert(fx_selected==0 && fx_live.enabled==11);
+    keys_at(KEY_FX,720); keys_at(0,760);
+    assert(fx_selected==0 && fx_live.enabled==10);
+    keys_at(KEY_FX,820); keys_at(0,860);
+    assert(fx_live.enabled==11);
     // Explicitly clearing an automatic binding still works after save and recall.
     page=EDIT_VALUE; button_index=2; button_target=0; button_assign_push();
     assert(!llp_save(0,0) && !llp_apply(0) && assigned_slot(2)<0 && assigned_slot(1)==1);
