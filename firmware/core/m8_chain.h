@@ -23,6 +23,7 @@ static unsigned chain_remove(unsigned slot)
     unsigned rc=fx_live.slot[slot] ? fx_publish(&next) : FX_OK;
     if (!rc) {
         llp_forget(slot);
+        llp_bind_chain();
         if (page==FX_VIEW || page==FX_EDIT) panel_select_remaining();
     }
     return rc;

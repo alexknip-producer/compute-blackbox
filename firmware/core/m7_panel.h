@@ -402,17 +402,6 @@ static void chain_panel_back(void)
     } else panel_home();
 }
 
-// The SDK stores a NUL-terminated category after the module name. Older
-// modules can leave the remaining bytes empty or use all of them.
-static void panel_category(const FxInstance *inst,char category[21])
-{
-    unsigned i=0,n=0;
-    const uint8_t *name=inst->image+40;
-    while (i<20 && name[i]) ++i;
-    for (++i;i<20 && name[i]>=32 && name[i]<=126;++i) category[n++]=name[i];
-    category[n]=0;
-}
-
 static int assigned_slot(unsigned key)
 {
     for (unsigned i=0;i<FX_SLOTS;++i)
@@ -597,8 +586,11 @@ static void button_assign_push(void)
         return;
     }
     for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (!chain_present(i)) continue;
         unsigned mask=slot_buttons(&llp_edit.slot[i]) & ~(1u<<button_index);
-        if (i+1==button_target && chain_present(i)) mask|=1u<<button_index;
+        if (i+1==button_target) mask|=1u<<button_index;
+        else if (!slot_has_binding(&llp_edit.slot[i]) &&
+                 (button_target || !fx_live.slot[i] || llp_category_button(fx_live.slot[i])!=button_index)) continue;
         slot_set_buttons(&llp_edit.slot[i],mask);
     }
     page=SETTINGS;

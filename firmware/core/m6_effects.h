@@ -3,6 +3,7 @@
 
 #if COMPUTE_M7
 static void llp_removing(unsigned id);
+static void llp_bind_chain(void);
 #endif
 static int store_supported;
 static int store_pause_audio(void);
@@ -23,7 +24,12 @@ static unsigned store_boot_read(void)
 }
 static void store_boot_play(unsigned n)
 {
-    if (n && !fx_install(fx_transfer, n, 0, 0)) panel_effect_open(0);
+    if (n && !fx_install(fx_transfer, n, 0, 0)) {
+#if COMPUTE_M7
+        llp_bind_chain();
+#endif
+        panel_effect_open(0);
+    }
 }
 
 static void panel_select_remaining(void)
@@ -99,5 +105,9 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
 
 static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)
 {
-    return store_activate_enabled(id,generation,slot,parallel,1);
+    unsigned rc=store_activate_enabled(id,generation,slot,parallel,1);
+#if COMPUTE_M7
+    if (!rc) llp_bind_chain();
+#endif
+    return rc;
 }

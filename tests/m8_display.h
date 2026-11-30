@@ -90,6 +90,34 @@ static void double_home(void)
 static void test_home_with_effects(void)
 {
     assert(fx_live.enabled==15 && wet.active);
+    // Recall a four-module Flash preset written before category defaults existed.
+    int mode=store_pause_audio();
+    memset(nor,0xff,sizeof nor);
+    store_supported=1;
+    assert(!store_mount() && !llp_mount());
+    LlpPreset p={.scene_cc=80};
+    llp_capture(&p);
+    for (unsigned i=0;i<4;++i) {
+        const uint8_t *image=fx_live.slot[i]->image;
+        assert(!store_change(p.slot[i].id,image,fx_u32(image+8),0));
+        p.slot[i].reserved[1]=llp_packed(&p.slot[i]) ? '4' : 0;
+    }
+    p.enabled[0]&=~4u; // MISTRESS is present but bypassed
+    assert(!llp_write(0,0,&p));
+    store_resume_audio(mode);
+    assert(!llp_apply(0));
+    static const unsigned shortcuts[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
+    for (unsigned i=0;i<6;++i) {
+        keys_at(shortcuts[i],i*100); keys_at(0,i*100+40);
+        if (i<4) assert(page==FX_VIEW && fx_selected==i);
+        else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
+    }
+    assert(fx_live.enabled==11);
+    // Explicitly clearing an automatic binding still works after save and recall.
+    page=EDIT_VALUE; button_index=2; button_target=0; button_assign_push();
+    assert(!llp_save(0,0) && !llp_apply(0) && assigned_slot(2)<0 && assigned_slot(1)==1);
+    assert(!fx_toggle(2));
+    puts("PASS four-module LLP recall: FX/AMP/MOD/DLY, bypass, empty keys and saved unassignment");
     for (unsigned i=0;i<2;++i) {
         assert(!set_latency(i ? DMA48_8 : DMA48_16,80));
         page=PLAY; service=CHAIN_SERVICE; panel_push();

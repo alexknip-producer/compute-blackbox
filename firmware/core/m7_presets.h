@@ -47,8 +47,49 @@ static void tempo_clock_tick(uint32_t ms)
     tempo_clock.last=ms;
 }
 
+// The SDK stores a NUL-terminated category after the module name. Older
+// modules can leave the remaining bytes empty or use all of them.
+static void panel_category(const FxInstance *inst,char category[21])
+{
+    unsigned i=0,n=0;
+    const uint8_t *name=inst->image+40;
+    while (i<20 && name[i]) ++i;
+    for (++i;i<20 && name[i]>=32 && name[i]<=126;++i) category[n++]=name[i];
+    category[n]=0;
+}
+
+static unsigned llp_category_button(const FxInstance *inst)
+{
+    char category[21];
+    panel_category(inst,category);
+    for (unsigned k=1;k<BUTTON_NONE;++k)
+        if (!memcmp(category,button_names[k],3)) return k;
+    if (!memcmp(category,"DEL",3)) return 3; // DELAY also uses DLY
+    return 0; // FX covers drive, pitch, dynamics and other categories
+}
+
+// Reserve saved assignments first, including references to missing modules.
+static void llp_bind_defaults(LlpPreset *p)
+{
+    unsigned used=0;
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (fx_live.slot[i] || (llp_missing & (1u<<i))) used|=slot_buttons(&p->slot[i]);
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        LlpInstance *s=&p->slot[i];
+        if (!fx_live.slot[i] || slot_has_binding(s)) continue;
+        unsigned bit=1u<<llp_category_button(fx_live.slot[i]);
+        if (!(used&bit)) {
+            slot_set_buttons(s,bit);
+            used|=bit;
+        }
+    }
+}
+
+static void llp_bind_chain(void) { llp_bind_defaults(&llp_edit); }
+
 static void llp_capture(LlpPreset *p)
 {
+    llp_bind_defaults(p);
     p->parallel=fx_live.parallel;
     p->latency=latency_index();
     p->limit=dsp_limit;
@@ -63,6 +104,7 @@ static void llp_capture(LlpPreset *p)
         FxInstance *inst=fx_live.slot[i];
         if (!inst && (llp_missing & (1u<<i))) continue;
         LlpInstance *s=&p->slot[i];
+        int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
@@ -78,7 +120,7 @@ static void llp_capture(LlpPreset *p)
             s->reserved[0]='P'; s->reserved[1]='4';
             memcpy(s->parameter,inst->value,sizeof s->parameter);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
-        slot_set_buttons(s,buttons);
+        if (bound) slot_set_buttons(s,buttons);
     }
     p->enabled[p->scene]=mask;
 }
@@ -270,6 +312,7 @@ static unsigned llp_apply(unsigned slot)
     llp_active=slot;
     llp_edit=p;
     llp_missing=missing;
+    llp_bind_chain();
     llp_learning=0;
     if (page==DIRECT_VIEW) panel_home();
     if (page==FX_VIEW || page==FX_EDIT) {
