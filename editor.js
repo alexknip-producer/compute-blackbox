@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-llfx-04";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-llfx-04";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-tempo-01";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -190,6 +190,10 @@ export function startEditor(session) {
     const activeChanged=!state || state.active!==s.active;
     const prior=$("live-presets").value || "0";
     options($("live-presets"),names.map((name,i)=>[(i+1)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    $("live-midi-bpm").disabled=s.midiBpm===undefined;
+    $("live-midi-bpm").checked=!!s.midiBpm;
+    $("live-bpm").disabled=s.bpm===undefined;
+    $("live-bpm").value=s.bpm ?? "";
     $("live-name").value=s.name;
     $("live-save").disabled=s.active===255;
     $("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
@@ -205,7 +209,7 @@ export function startEditor(session) {
     paintChain(s,slots);
     options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id]),$("library-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
-    $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma;
+    $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
     const s=await editorState(link);
@@ -295,6 +299,12 @@ export function startEditor(session) {
       ["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
     options($("live-"+key),labels.map((x,i)=>[x,i]),0);
   }
+  $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
+  $("live-bpm").onchange=()=>{
+    const input=$("live-bpm");
+    if (input.value && input.reportValidity()) send(edit.bpm,[Number(input.value)]);
+    else input.value=state?.bpm ?? "";
+  };
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
   const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
@@ -335,7 +345,7 @@ export function startEditor(session) {
       if (source!=="installed") {
         if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
         const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -371,7 +381,7 @@ export function startEditor(session) {
   $("library-install").onclick=()=>{
     const e=chosen(); if (e) transact(async link=>{
       const bytes=await downloadModule(e);
-      checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended);
+      checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls);
       await upload(link,bytes,1,false,true);
     });
   };
@@ -379,7 +389,7 @@ export function startEditor(session) {
     const file=$("library-file").files[0];
     if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended);
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls);
       await upload(link,bytes,1,false,true);
     });
   };

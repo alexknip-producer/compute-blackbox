@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-tempo-01", title: "Experimental M8 · m8-tempo-01 · Master BPM / MIDI Clock / LLFX footswitches", digest: "35d5030c9ddb1cd5413b7cda4c8e38c848ae25e88e23469ae71e5470b1bea869" },
   { version: "m8-direct-01", title: "Experimental M8 · m8-direct-01 · Direct FX / Chain or Live startup", digest: "06ddf187e49942fe6058cd71e4818ba09b115e02e3c3e2292301ccd305ddba60" },
   { version: "m8-live-01", title: "Experimental M8 · m8-live-01 · Live scenes / HOME navigation", digest: "61f64ca25a8461664f605b8c1c7a7de4f346f662eda34071b010c51bf9bdb07e" },
   { version: "m8-slots-01", title: "Experimental M8 · m8-slots-01 · Add LLFX to selected slot", digest: "1310f71892db01472fed3f6d716f982d824db63ce9bcef91352c3929aa11877b" },

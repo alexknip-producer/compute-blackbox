@@ -6,7 +6,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | --- | --- |
 | Amp | [RITMIK AMP v2](ritmik-amp.llfx) · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Cabinet | [CAB](CAB.llfx) |
-| Delay | [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
+| Delay | [DIGITAL DELAY v3 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |

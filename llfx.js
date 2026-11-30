@@ -36,7 +36,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), extended: !!(data[1] & 4), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -178,7 +178,7 @@ export async function writePreset(link, slot, generation, file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, swap:3, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -189,11 +189,11 @@ const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
 
 export async function editorState(link) {
   const b = await exchange(link,transaction()(35,0),[]);
-  if (b.length !== 117) throw new Error("Invalid live state");
+  if (b.length !== 117 && b.length !== 120) throw new Error("Invalid live state");
   const v = new DataView(b.buffer);
   return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
     free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
-    limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
+    bpm:b[117], midiBpm:b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
     missing:v.getUint16(34,true), name:stringAt(b.slice(36,53)),
     ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
 }
