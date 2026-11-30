@@ -56,6 +56,11 @@ static char *number(char *out, unsigned value);
 #include "m6_effects.h"
 #endif
 #include "m5_upload.h"
+#if COMPUTE_M7
+#include "m7_presets.h"
+#include "m7_exchange.h"
+#include "m7_panel.h"
+#endif
 #endif
 #endif
 
@@ -163,7 +168,12 @@ static void run(void)
     update_init();
     fm1_irq_enable_all();
 #if COMPUTE_M6
+#if COMPUTE_M7
+    int preset_boot = llp_boot();
+    unsigned installed_size = preset_boot ? 0 : store_boot_read();
+#else
     unsigned installed_size = store_boot_read();
+#endif
 #endif
     unsigned request = BASELINE;
 #if COMPUTE_ADAPTIVE

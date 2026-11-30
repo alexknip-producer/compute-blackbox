@@ -9,7 +9,12 @@
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #if COMPUTE_M6
 #include "../core/m6_layout.h"
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI))
+#if COMPUTE_M7
+#define FL_LLP_OK(off,n) FL_IN(off,n,LLP_LO,LLP_HI)
+#else
+#define FL_LLP_OK(off,n) 0
+#endif
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI) || FL_LLP_OK(off,n))
 #else
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
 #endif
@@ -103,6 +108,21 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
     return 0;
 }
 #if COMPUTE_M6
+#if COMPUTE_M7
+static int llp_read(unsigned addr, void *p, unsigned n)
+{
+    return FL_LLP_OK(addr,n) ? ota_fread(addr,p,n) : -1;
+}
+static int llp_program(unsigned addr, const void *p, unsigned n)
+{
+    return FL_LLP_OK(addr,n) ? fl_write(addr,p,n) : -1;
+}
+static int llp_erase(unsigned addr)
+{
+    uint32_t ticks;
+    return FL_LLP_OK(addr,M6_SECTOR) ? fl_erase4k(addr,&ticks) : -1;
+}
+#endif
 static int store_read(uint32_t addr, void *p, unsigned n)
 {
     if (!FL_IN(addr, n, M6_STORE_LO, M6_STORE_HI)) return -1;
@@ -165,7 +185,18 @@ static void update_init(void)
 }
 static void update_service(void)
 {
-    mi_r = mi_w; // M1 consumes only update SysEx. Release ordinary MIDI queue slots.
+#if COMPUTE_M7
+    uint32_t end=mi_w;
+    while (mi_r!=end) {
+        unsigned pkt=midi_in_q[mi_r%MQ];
+        RING_PUBLISH();
+        ++mi_r;
+        llp_midi(pkt);
+    }
+    midi_in_overflow=0;
+#else
+    mi_r = mi_w;
+#endif
     usb_retry(usb_ms);
     if (usb.uboot_req) recovery();
 #if COMPUTE_M5

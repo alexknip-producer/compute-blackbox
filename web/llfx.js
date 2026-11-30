@@ -11,13 +11,13 @@ async function exchange(link, header, data) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < 3; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + (header[0] === 4 ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,34].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,32,33].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
@@ -98,4 +98,38 @@ export async function removeEffect(link, entry) {
 
 export async function activateEffect(link, entry, slot = 1, parallel = false) {
   await exchange(link, transaction()(7, 0), [...entryKey(entry), slot-1, Number(parallel)]);
+}
+
+// LLP1 editor transport. Preset numbers here are one-based, as on the pedal.
+export async function presetBank(link) {
+  const bytes = await exchange(link, transaction()(32, 0), []);
+  if (bytes.length !== 7) throw new Error("Invalid LLP directory");
+  return {generation: new DataView(bytes.buffer).getUint32(0, true), used: bytes[4],
+    active: bytes[5] === 255 ? null : bytes[5]+1, scene: bytes[6]};
+}
+
+function presetBase(slot, generation) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > 8 ||
+      !Number.isInteger(generation) || generation < 0 || generation > 0xffffffff)
+    throw new Error("Invalid LLP slot or generation");
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, generation, true);
+  return bytes;
+}
+
+export async function readPreset(link, slot, generation) {
+  const base = presetBase(slot, generation);
+  const file = new Uint8Array(448);
+  for (let offset = 0; offset < file.length; offset += 128) {
+    const bytes = await exchange(link, transaction()(33, slot-1), [...base, offset & 255, offset >> 8]);
+    if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
+    file.set(bytes, offset);
+  }
+  return file;
+}
+
+export async function writePreset(link, slot, generation, file) {
+  const base = presetBase(slot, generation);
+  if (file.length !== 448) throw new Error("Invalid LLP1 file size");
+  await exchange(link, transaction()(34, slot-1), [...base, ...file]);
 }

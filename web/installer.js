@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-usb-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m7-presets-01";
 
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-wet-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m7-presets-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
@@ -42,7 +42,7 @@ function log(text) {
   $("log").scrollTop = $("log").scrollHeight;
 }
 const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
-const wetBuild = version => ["m6-wet-01", "m6-wet-02", "m6-usb-01"].includes(version);
+const wetBuild = version => ["m6-wet-01", "m6-wet-02", "m6-usb-01", "m7-presets-01"].includes(version);
 const chainBuild = version => version === "m6-chain-01" || wetBuild(version);
 const latencyBuild = version => version === "m6-latency-01" || chainBuild(version);
 function render() {

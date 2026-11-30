@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 
 import {main} from "../tools/flash.mjs";
+import {latestPublicVersion} from "../web/catalog.js";
 import {logicalImage, ufwEntries} from "../web/pxpkg.js";
 
 // An optional archived reference checkout retains the historical LL 964 comparison.
@@ -121,6 +122,7 @@ try {
         const args = ["--confirm-flash", "--manifest", join(dir,"manifest.json"), "--package", join(dir,file)];
         if (reinstall) {
             prior.set(readFileSync("build/host/m6-installed.bin"), 0x40000);
+            if (pkgM2.file.includes("-m7-")) prior.fill(0x5a, 0x90000, 0x92000);
             // A CRC-valid look-alike in protected VM must survive M6 cleanup.
             const record = prior.subarray(0xa3f00,0xa3f50);
             record.writeUInt16LE(0x5441,6);
@@ -144,7 +146,8 @@ try {
             const dry = [];
             if (!reinstall) {
                 assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
-                assert(dry.some(line => line.includes("package COMPUTE-0.2.2-m6-store-02-BlackBox.fwsc")));
+                const latest = JSON.parse(readFileSync(resolve("web/firmware",latestPublicVersion(),"manifest.json")));
+                assert(dry.some(line => line.includes("package " + latest.packages[0].file)));
             }
             const rc = await main(args, {access:sim.access, timing, say:console.log});
             assert.equal(rc, 0);

@@ -6,6 +6,9 @@ static struct {
     unsigned size, received, slot, parallel, committed;
 } fx_upload;
 
+#if COMPUTE_M7
+static void llp_forget(unsigned slot);
+#endif
 static unsigned fx_request(const uint8_t *p, unsigned n)
 {
     if (n < 7) return FX_FORMAT;
@@ -61,6 +64,11 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
 #endif
         fx_install(fx_transfer, offset, fx_upload.slot, fx_upload.parallel);
     if (!status) {
+#if COMPUTE_M7
+        if (p[0]==FX_SERIAL)
+            for (unsigned i=0;i<FX_SLOTS;++i)
+                if (!fx_live.slot[i]) llp_forget(i);
+#endif
         fx_upload.committed = p[0];
         panel_effect_open(p[0] == FX_SERIAL ? 0 : fx_upload.slot);
     }

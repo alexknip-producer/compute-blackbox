@@ -3,3 +3,6 @@
 #define M6_STORE_LO 0x40000u
 #define M6_STORE_HI 0x90000u
 #define M6_SECTOR   0x1000u
+// Two M7 snapshot sectors. Both M6 updater stages stop below M6_STORE_LO.
+#define LLP_LO M6_STORE_HI
+#define LLP_HI (LLP_LO + 2*M6_SECTOR)

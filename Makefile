@@ -138,3 +138,11 @@ wet-test: wet-delay kentaur mistress
 	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx
 	python3 tests/wet_module.py
+
+.PHONY: m7 m7-test
+m7: wet-delay
+	sh tools/build.sh m7
+	python3 tests/package.py build/m7-presets-01
+
+m7-test: M6_MODEL += -DCOMPUTE_M7=1
+m7-test: wet-test

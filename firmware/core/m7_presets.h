@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "m7_store.h"
+static LlpPreset llp_edit __attribute__((section(".fx_states")));
+static int llp_active = -1;
+static unsigned llp_missing, llp_learning, llp_learn_slot, llp_learn_control;
+
+static void llp_capture(LlpPreset *p)
+{
+    p->parallel=fx_live.parallel;
+    p->latency=latency_index();
+    p->limit=dsp_limit;
+    p->gate_on=gate.enabled;
+    p->threshold=gate.threshold;
+    p->attack=gate.attack;
+    p->release=gate.release;
+    p->send_gated=send_gated;
+    p->reamp=reamp;
+    unsigned mask=p->enabled[p->scene] & llp_missing;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if (!inst && (llp_missing & (1u<<i))) continue;
+        LlpInstance *s=&p->slot[i];
+        *s=(LlpInstance){0};
+        if (!inst) {
+            for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
+            continue;
+        }
+        llp_missing &= ~(1u<<i);
+        mask &= ~(1u<<i);
+        mask |= fx_live.enabled & (1u<<i);
+        s->id=fx_u32(inst->image+12);
+        s->count=inst->image[32];
+        for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
+    }
+    p->enabled[p->scene]=mask;
+}
+
+static void llp_removing(unsigned id)
+{
+    llp_capture(&llp_edit);
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (llp_edit.slot[i].id==id) llp_missing|=1u<<i;
+}
+
+static void llp_forget(unsigned i)
+{
+    llp_missing &= ~(1u<<i);
+    llp_edit.slot[i]=(LlpInstance){0};
+    for (unsigned j=0;j<4;++j) llp_edit.enabled[j]&=~(1u<<i);
+}
+
+static int llp_pause(void) { return store_supported ? store_pause_audio() : -2; }
+
+static unsigned llp_save(unsigned slot, int create)
+{
+    int previous=llp_pause();
+    if (previous==-2) return FX_IO;
+    unsigned rc=llp_ready ? FX_OK : llp_mount();
+    if (!rc && (slot>=LLP_SLOTS || (create && (llp_bank.used & (1u<<slot))))) rc=FX_ORDER;
+    if (!rc) {
+        LlpPreset p=llp_edit;
+        llp_capture(&p);
+        if (create)
+            for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
+        rc=llp_write(slot,p.scene,&p);
+        if (!rc) { llp_active=slot; llp_edit=p; }
+    }
+    store_resume_audio(previous);
+    return rc;
+}
+
+static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
+{
+    if (!store_ready && store_mount()) return FX_IO;
+    fx_upload.id=0; // The module loader and LLP recall share the foreground transfer buffer.
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        unsigned id=p->slot[i].id;
+        if (!id) continue;
+        unsigned entry=0;
+        while (entry<STORE_SLOTS && library.entries[entry].id!=id) ++entry;
+        unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
+        if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
+        if (rc) return rc;
+        rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
+        if (rc) return rc;
+    }
+    next->parallel=p->parallel;
+    next->enabled=p->enabled[p->scene] & ~*missing;
+    return FX_OK;
+}
+
+static void llp_settings(const LlpPreset *p)
+{
+    gate.enabled=p->gate_on;
+    gate.threshold=p->threshold;
+    gate.attack=p->attack;
+    gate.release=p->release;
+    send_gated=p->send_gated;
+    reamp=p->reamp;
+    fixed_mode=latency_modes[p->latency];
+    dsp_limit=p->limit;
+}
+
+// ALNK is muted and the shared worker is idle. Reused instances keep their
+// histories. Restore their control bytes too if the new route cannot start.
+static unsigned llp_apply(unsigned slot, unsigned scene, int scene_only)
+{
+    int old_mode=llp_pause();
+    if (old_mode==-2) return FX_IO;
+    unsigned rc=llp_ready ? FX_OK : llp_mount();
+    if (!rc && (slot>=LLP_SLOTS || !(llp_bank.used & (1u<<slot)))) rc=FX_ORDER;
+    if (rc) { store_resume_audio(old_mode); return rc; }
+
+    unsigned target_scene=llp_bank.preset[slot].scene;
+    LlpPreset prior=llp_edit;
+    llp_capture(&prior);
+    LlpPreset p=scene_only ? prior : llp_bank.preset[slot];
+    if (scene<4) p.scene=scene;
+    FxSetup next={.enabled=0};
+    unsigned missing=scene_only ? llp_missing : 0;
+    if (scene_only) {
+        next=fx_live;
+        next.enabled=p.enabled[p.scene] & ~missing;
+    } else rc=llp_stage(&p,&next,&missing);
+    uint8_t backup[FX_SLOTS][2*FX_PARAMS];
+    if (!rc) {
+        for (unsigned i=0;i<FX_SLOTS && !scene_only;++i) {
+            FxInstance *inst=next.slot[i];
+            if (!inst) continue;
+            memcpy(backup[i],inst->value,sizeof backup[i]);
+            for (unsigned k=0;k<inst->image[32];++k) {
+                FxControl c=fx_control(inst->image,k);
+                unsigned v=k<p.slot[i].count ? p.slot[i].parameter[k] : c.initial;
+                fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
+            }
+        }
+        // Persist while both cores are already quiescent, then start exactly
+        // one new audio epoch. A rejected route restores the previous cursor.
+        unsigned old_slot=llp_bank.selected, old_scene=llp_bank.preset[old_slot].scene;
+        int changed=old_slot!=slot || llp_bank.preset[slot].scene!=p.scene;
+        rc=llp_write(slot,p.scene,0);
+        if (!rc) {
+            llp_settings(&p);
+            rc=fx_publish(&next);
+            if (rc && changed) {
+                // Restore the target preset's remembered scene as well.
+                unsigned restored=llp_write(slot,old_slot==slot ? old_scene : target_scene,0);
+                if (restored || llp_write(old_slot,old_scene,0)) rc=FX_IO;
+            }
+        }
+        if (rc) {
+            llp_settings(&prior);
+            for (unsigned i=0;i<FX_SLOTS && !scene_only;++i)
+                if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
+        }
+    }
+    if (rc) { store_resume_audio(old_mode); return rc; }
+    llp_active=slot;
+    llp_edit=p;
+    llp_missing=missing;
+    llp_learning=0;
+    if (!scene_only && (page==FX_VIEW || page==FX_EDIT)) {
+        if (fx_live.slot[fx_selected]) panel_effect_open(fx_selected);
+        else panel_select_remaining();
+    }
+    return rc;
+}
+
+static unsigned llp_scene(unsigned scene)
+{
+    if (scene>=4 || llp_active<0) return FX_ORDER;
+    if (scene==llp_edit.scene && llp_ready && llp_bank.preset[llp_active].scene==scene) return FX_OK;
+    return llp_apply(llp_active,scene,1);
+}
+
+static int llp_boot(void)
+{
+    llp_edit=(LlpPreset){.scene_cc=80};
+    llp_active=-1;
+    llp_missing=llp_learning=0;
+    memset(&llp_bank,0,sizeof llp_bank);
+    if (!store_supported || llp_mount() || !llp_bank.used) return 0;
+    unsigned rc=llp_apply(llp_bank.selected,4,0);
+    if (rc) adaptive_notice("Preset load failed");
+    return 1;
+}
+
+static void llp_learn(unsigned slot, unsigned control)
+{
+    llp_learning=1;
+    llp_learn_slot=slot;
+    llp_learn_control=control;
+    adaptive_notice("Move MIDI CC");
+    panel_dirty=1;
+}
+
+static unsigned llp_bind(unsigned cc)
+{
+    if (cc==llp_edit.scene_cc) return FX_ORDER;
+    LlpMapping *chosen=0;
+    for (unsigned i=0;i<8;++i) {
+        LlpMapping *m=&llp_edit.midi[i];
+        if (m->used && (m->cc==cc || (m->slot==llp_learn_slot && m->control==llp_learn_control)))
+            m->used=0;
+        if (!m->used && !chosen) chosen=m;
+    }
+    if (!chosen) return FX_FULL;
+    *chosen=(LlpMapping){1,cc,llp_learn_slot,llp_learn_control};
+    return FX_OK;
+}
+
+static void llp_midi(unsigned pkt)
+{
+    unsigned st=(pkt>>8)&255, key=(pkt>>16)&127, value=(pkt>>24)&127;
+    if ((st&15)!=llp_edit.channel) return;
+    unsigned rc=0;
+    if ((st>>4)==12 && key<LLP_SLOTS && (llp_bank.used & (1u<<key)))
+        rc=llp_apply(key,4,0);
+    else if ((st>>4)!=11) return;
+    else if (llp_learning) {
+        rc=llp_bind(key);
+        llp_learning=0;
+        adaptive_notice(rc ? "CC unavailable" : "CC learned");
+    } else if (key==llp_edit.scene_cc) {
+        if (value<4) rc=llp_scene(value);
+    } else {
+        for (unsigned i=0;i<8;++i) {
+            LlpMapping m=llp_edit.midi[i];
+            if (!m.used || m.cc!=key) continue;
+            FxInstance *inst=fx_live.slot[m.slot];
+            if (!inst) return;
+            if (m.control==FX_PARAMS) {
+                if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
+            } else if (m.control<inst->image[32]) {
+                FxControl c=fx_control(inst->image,m.control);
+                unsigned steps=(c.max-c.min)/c.step;
+                fm1_irq_off();
+                fx_put(inst->image,inst->value,m.control,c.min+c.step*((steps*value+63)/127));
+                fm1_irq_on();
+            }
+            break;
+        }
+    }
+    if (rc) adaptive_notice("Preset MIDI failed");
+    panel_dirty=1;
+}

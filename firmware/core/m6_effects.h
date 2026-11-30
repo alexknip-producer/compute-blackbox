@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "m6_store.h"
 
+#if COMPUTE_M7
+static void llp_removing(unsigned id);
+#endif
 static int store_supported;
 static int store_pause_audio(void);
 static void store_resume_audio(int mode);
@@ -50,6 +53,9 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
         // Persistence succeeds even if live workload admission is unavailable.
         if (!fx_install(file, size, 0, 0)) panel_effect_open(0);
     } else {
+#if COMPUTE_M7
+        llp_removing(id);
+#endif
         FxSetup next = fx_live;
         for (unsigned i = 0; i < FX_SLOTS; ++i) {
             if (next.slot[i] && fx_u32(next.slot[i]->image+12) == id) {

@@ -13,6 +13,9 @@ static void store_resume_audio(int mode) { assert(paused && mode == BOOT_MODE); 
 #endif
 static void nor_range(unsigned a, unsigned n)
 {
+#if COMPUTE_M7
+    if (a>=LLP_LO && a<LLP_HI) { assert(paused && n<=LLP_HI-a); return; }
+#endif
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);
 }
 static int store_read(uint32_t a, void *p, unsigned n)
@@ -52,3 +55,9 @@ static int store_program(uint32_t a, const void *p, unsigned n)
     }
     return 0;
 }
+
+#if COMPUTE_M7
+static int llp_read(unsigned a, void *p, unsigned n) { return store_read(a,p,n); }
+static int llp_program(unsigned a, const void *p, unsigned n) { return store_program(a,p,n); }
+static int llp_erase(unsigned a) { return store_erase(a); }
+#endif

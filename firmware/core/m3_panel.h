@@ -3,12 +3,15 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
 #if COMPUTE_ADAPTIVE
        LATENCY_SERVICE,
+#endif
+#if COMPUTE_M7
+       PRESET_SERVICE,
 #endif
        FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
@@ -49,6 +52,15 @@ static void panel_encoder_tick(void)
         enc_partial = 0;
     }
 }
+
+#if COMPUTE_M7
+static void llp_learn(unsigned slot, unsigned control);
+static void llp_panel_open(void);
+static void llp_panel_turn(int step);
+static void llp_panel_push(void);
+static void llp_panel_foot(int step);
+static void llp_panel_draw(void);
+#endif
 
 static void panel_init(void)
 {
@@ -138,6 +150,9 @@ static const char *panel_service_name(void)
 #if COMPUTE_ADAPTIVE
     if (service == LATENCY_SERVICE) return "LATENCY";
 #endif
+#if COMPUTE_M7
+    if (service == PRESET_SERVICE) return "Presets";
+#endif
     if (service == CPU_SERVICE) return "CPU usage";
     if (service >= FX_SERVICE) {
         static char label[18] = "Effect ";
@@ -171,6 +186,9 @@ static void panel_adjust(int step, int shifted)
 {
     if (page == TUNER) return;
 #if COMPUTE_M5
+#if COMPUTE_M7
+    if (page == LLP_VIEW) { llp_panel_turn(step); panel_dirty=1; return; }
+#endif
     if (page == CPU_VIEW) return;
     if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);
     else if (page == PLAY) {
@@ -225,6 +243,10 @@ static void panel_push(void)
 {
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
+#if COMPUTE_M7
+    else if (page == PLAY && service == PRESET_SERVICE) llp_panel_open();
+    else if (page == LLP_VIEW) llp_panel_push();
+#endif
     else if (page == PLAY && service >= FX_SERVICE) panel_effect_open(service-FX_SERVICE);
     else if (page == FX_VIEW || page == FX_EDIT) {
         if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
@@ -294,6 +316,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page != TUNER) panel_open_tuner();
     }
     if ((up & KEY_HOME) && !home_fired) panel_home();
+#if COMPUTE_M7
+    if ((down & KEY_PUSH) && (page==FX_EDIT || page==FX_VIEW) &&
+        ((FM1_PR(FM1_PH,FM1_IN)^idle_ph) & PH_MOD))
+        llp_learn(fx_selected,page==FX_EDIT ? fx_field : FX_PARAMS);
+    else
+#endif
     if (down & KEY_PUSH) panel_push();
     if (up & KEY_FX) {
         if (page == TUNER) panel_home(); else panel_gate_toggle();
@@ -301,6 +329,9 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (up & FEET) {
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
+#if COMPUTE_M7
+        else if (page == LLP_VIEW) llp_panel_foot(up & FOOT_UP ? 1 : -1);
+#endif
         else if ((up & FOOT_DOWN) && fx_live.slot[fx_selected]) {
             fx_toggle(fx_selected);
             panel_dirty = 1;
@@ -560,6 +591,9 @@ static void panel_render(int diagnostics)
                         page == FX_VIEW ? "PARA: select / edit" : page == FX_EDIT ? "PARA: adjust / set" :
 #endif
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
+#if COMPUTE_M7
+    if (page == LLP_VIEW) llp_panel_draw();
+#endif
     last_service = service;
     last_diagnostics = diagnostics;
     panel_dirty = 0;

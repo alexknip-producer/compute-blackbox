@@ -35,6 +35,9 @@ static uint32_t reference_state[192128/4];
 static void generic_job(uint32_t value) { assert(value == 42); }
 
 #include "usb_dma.h"
+#if COMPUTE_M7
+#include "m7.h"
+#endif
 
 int main(int argc, char **argv)
 {
@@ -43,6 +46,9 @@ int main(int argc, char **argv)
     mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);
     delay_size = read_file(argv[3], delay_file, sizeof delay_file);
     require_drained = 1;
+#if COMPUTE_M7
+    return test_presets(k);
+#endif
     FxSetup empty = {0};
     assert(!fx_publish(&empty));
     assert(!fx_install(fx_transfer,k,0,0));
