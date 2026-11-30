@@ -4,6 +4,10 @@ M5 loads a native CPU0 stereo block processor into the Black Box's executable SR
 
 The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, reverse delay and eight CPU1 reverbs. Build all 19 packages with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
 
+## Split modules and shared impulse responses
+
+ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/cab/README.md)
+
 ## Asynchronous wet modules
 
 On `m6-wet-01`, set `abi_minor` to 2 and declare `async_wet` with `block_frames` (32, 64 or 128), `return_blocks` (2), and `tail_quiet_ms` (1–65535). Choose a silence window longer than the longest possible gap between audible repeats. The package uses header byte 35 for the wet flag (1), bytes 60 and 61 for the two frame settings, and bytes 62–63 for the little-endian silence window. The SDK defines `LLFX_WET_FRAMES` when compiling this entry.
