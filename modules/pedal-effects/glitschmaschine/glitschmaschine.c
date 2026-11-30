@@ -5,43 +5,40 @@
 
 enum { MODE, LATCH, SYNC, GRAIN, FRAME, RANDOM, SHAPE, DENSITY,
        DEGRADE, DESTROY, CHAOS, MUTE, MIX, VOLUME };
-// Native-rate stereo block truncation coding for the two longer rings.
-// A 16-frame window stores one decision bit per frame and two stereo levels.
-// A 256-frame window stores sixteen decision words and two stereo levels.
-enum { NEAR = 12000, MID = 48000, FAR = 576000, PAGE = 16 };
-enum { MID_WORDS = (MID / 16 + 1)*3, FAR_WORDS = (FAR / 256 + 1)*18,
-       MID_BANK = NEAR*2, FAR_BANK = MID_BANK + MID_WORDS,
-       SAVED_WORDS = (FAR_WORDS + PAGE-1) / PAGE * PAGE,
-       GROUPS = (SAVED_WORDS/PAGE + 31)/32, ROOTS = (GROUPS+31)/32 };
+// One snapshot covers all 12 seconds. Resolution depends only on the age of
+// the input sample at capture. Ring guards hold the neighbouring interpolation
+// points even at the longest division. Each group of eight points uses one
+// flag word and eight packed stereo words.
+enum { NEAR = 2560, MID = 38400, FAR = 576000, PAGE = 16,
+       MID_POINTS = MID/4+8, FAR_POINTS = FAR/16+8,
+       MID_BANK = NEAR*2, FAR_BANK = MID_BANK + MID_POINTS/8*9,
+       WORDS = (FAR_BANK + FAR_POINTS/8*9 + PAGE-1)/PAGE*PAGE,
+       GROUPS = (WORDS/PAGE + 31)/32, ROOTS = (GROUPS+31)/32 };
 #define INLINE static inline __attribute__((always_inline))
 
-typedef struct { int l[2], r[2]; unsigned high; } Levels;
+typedef struct { int sum, alternating, magnitude; } Band;
+typedef struct { unsigned key; float coeff[2][5]; } Cell;
 typedef struct {
-    // Padding lets the last copy-on-write page extend past the valid words.
-    int16_t live[FAR_BANK + SAVED_WORDS], frozen[SAVED_WORDS];
+    int16_t live[WORDS], frozen[WORDS];
     uint32_t root[ROOTS], pages[GROUPS];
-    unsigned head[3], tier, anchor, active, binding;
-    unsigned count, length, origin, span, phase, skipped;
+    unsigned head[3], anchor[3], active, binding;
+    unsigned count, length, span, phase, skipped;
     int speed;
     uint8_t presses[2];
-    uint32_t rng;
-    int center[2], held[2];
-    Levels small, large;
-    unsigned decisions, lane;
+    uint32_t grain_rng, chaos_rng, density_rng;
+    Band group4[2], group16[2];
+    Cell cache[2];
+    int held[2];
     unsigned hold, frame_left, shape;
     float grain_error, frame_error, frame_period, shape_gain;
 } Machine;
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "requires 48 kHz");
 _Static_assert(sizeof(Machine) <= 228608, "LLFX state too small");
 
-INLINE unsigned cells(unsigned tier) { return tier == 0 ? NEAR : tier == 1 ? MID+16 : FAR+256; }
-INLINE unsigned bank(unsigned tier) { return tier == 0 ? 0 : tier == 1 ? MID_BANK : FAR_BANK; }
-
-INLINE unsigned noise(Machine *s)
+INLINE unsigned noise(uint32_t *state)
 {
-    // Use high bits of the LCG, including for probability decisions.
-    s->rng = s->rng * 1664525u + 1013904223u;
-    return s->rng >> 16;
+    *state = *state * 1664525u + 1013904223u;
+    return *state >> 16;
 }
 
 INLINE float period(unsigned index, unsigned bpm, unsigned frame)
@@ -72,11 +69,11 @@ INLINE unsigned radius(unsigned amount) { return (amount * 23 + 99) / 100; }
 INLINE unsigned random_grain(Machine *s, const uint8_t *p)
 {
     unsigned i = p[GRAIN], amount = p[RANDOM];
-    if (!amount || noise(s) * 100u >= (amount << 16)) return i;
+    if (!amount || noise(&s->grain_rng) * 100u >= (amount << 16)) return i;
     unsigned r = radius(amount);
     unsigned lo = i > r ? i-r : 0, hi = i+r < 23 ? i+r : 23;
     // Draw from the neighbours, excluding the unchanged choice.
-    unsigned pick = lo + ((noise(s) * (hi-lo)) >> 16);
+    unsigned pick = lo + ((noise(&s->grain_rng) * (hi-lo)) >> 16);
     return pick + (pick >= i);
 }
 
@@ -88,7 +85,9 @@ INLINE unsigned pack8(int pcm)
     unsigned biased = (mag >> 10) + 32;
     unsigned exp = 26u - __builtin_clz(biased);
     if (exp > 7) exp = 7;
-    unsigned mant = (biased >> (exp + 1)) - 16;
+    unsigned rounded = (biased + (1u << exp)) >> (exp + 1);
+    if (rounded == 32 && exp < 7) { ++exp; rounded = 16; }
+    unsigned mant = rounded - 16;
     if (mant > 15) mant = 15;
     return (pcm < 0 ? 128u : 0u) | (exp << 4) | mant;
 }
@@ -120,97 +119,77 @@ INLINE void preserve(Machine *s, unsigned word)
     }
     s->pages[group] |= 1u << (page % 32);
     unsigned first = page * PAGE;
-    const int16_t *src = s->live + bank(s->tier) + first;
+    const int16_t *src = s->live + first;
     for (unsigned i = 0; i < PAGE; ++i) s->frozen[first+i] = src[i];
 }
 
-INLINE void store_live(Machine *s, unsigned tier, unsigned word, int16_t value)
+INLINE void store_live(Machine *s, unsigned word, int value)
 {
-    if (s->active && tier == s->tier) preserve(s,word);
-    s->live[bank(tier)+word] = value;
-}
-
-INLINE unsigned centroid(const Levels *a, const Levels *b, unsigned bit, unsigned frames)
-{
-    int l = a->l[bit], r = a->r[bit];
-    unsigned high = a->high;
-    if (b) { l += b->l[bit]; r += b->r[bit]; high += b->high; }
-    unsigned n = bit ? high : frames-high;
-    return n ? packed(l/(int)n, r/(int)n) : 0;
-}
-
-INLINE void clear_levels(Levels *v)
-{
-    v->high = 0;
-    for (unsigned j=0; j<2; ++j) v->l[j] = v->r[j] = 0;
-}
-
-INLINE void record(Machine *s, int l, int r)
-{
-    unsigned pos = s->head[0], word = pos*2;
-    if (s->active && !s->tier) preserve(s,word);
-    s->live[word] = l >> 8;
-    s->live[word+1] = r >> 8;
-    s->head[0] = pos+1 == NEAR ? 0 : pos+1;
-
-    // A shared decision map retains transients at their original sample
-    // positions. Both reconstruction vectors carry independent L/R values.
-    int dl = l-s->center[0], dr = r-s->center[1];
-    s->center[0] += dl >> 5;
-    s->center[1] += dr >> 5;
-    int al = __builtin_abs(dl), ar = __builtin_abs(dr);
-    if (al > 2*ar) s->lane = 0;
-    if (ar > 2*al) s->lane = 1;
-    unsigned bit = (s->lane ? dr : dl) >= 0;
-    unsigned m = s->head[1], f = s->head[2];
-    s->decisions |= bit << (m & 15);
-    s->small.l[bit] += l; s->small.r[bit] += r; s->small.high += bit;
-    if ((m & 15) == 15) {
-        unsigned mid = (m >> 4)*3, far = (f >> 8)*18;
-        store_live(s,1,mid,s->decisions);
-        store_live(s,1,mid+1,centroid(&s->small,0,0,16));
-        store_live(s,1,mid+2,centroid(&s->small,0,1,16));
-        store_live(s,2,far+((f >> 4) & 15),s->decisions);
-        for (unsigned j=0; j<2; ++j) {
-            s->large.l[j] += s->small.l[j];
-            s->large.r[j] += s->small.r[j];
-        }
-        s->large.high += s->small.high;
-        clear_levels(&s->small);
-        s->decisions = 0;
-        if ((f & 255) == 255) {
-            store_live(s,2,far+16,centroid(&s->large,0,0,256));
-            store_live(s,2,far+17,centroid(&s->large,0,1,256));
-            clear_levels(&s->large);
-        }
-    }
-    s->head[1] = m+1 == MID+16 ? 0 : m+1;
-    s->head[2] = f+1 == FAR+256 ? 0 : f+1;
-}
-
-INLINE void store_frozen(Machine *s, unsigned word, int value)
-{
-    preserve(s,word);
-    s->frozen[word] = value;
+    if (s->active) preserve(s,word);
+    s->live[word] = value;
 }
 
 INLINE int load_frozen(const Machine *s, unsigned word)
 {
-    return (saved(s,word) ? s->frozen : s->live + bank(s->tier))[word];
+    return (saved(s,word) ? s->frozen : s->live)[word];
 }
 
-INLINE void seal_partial(Machine *s)
+// The cell average describes baseband audio. For a predominantly alternating
+// input use its signed alternating average instead, retaining native polarity
+// on reconstruction. Choose independently for each channel.
+INLINE unsigned encode_band(const Band *b, unsigned shift, unsigned *high)
 {
-    // The last block can end at any sample. Seal only its partial decision
-    // word and levels; the live encoder continues collecting the next input.
-    unsigned mid = s->tier == 1, n = s->anchor & (mid ? 15 : 255);
-    if (!n) return;
-    unsigned base = mid ? (s->anchor >> 4)*3 : (s->anchor >> 8)*18;
-    unsigned level = base + (mid ? 1 : 16);
-    const Levels *prior = mid ? 0 : &s->large;
-    if (n & 15) store_frozen(s,base+(n >> 4),s->decisions);
-    store_frozen(s,level,centroid(&s->small,prior,0,n));
-    store_frozen(s,level+1,centroid(&s->small,prior,1,n));
+    int a = __builtin_abs(b->alternating);
+    *high = a > __builtin_abs(b->sum) && a > b->magnitude/2;
+    return pack8((*high ? b->alternating : b->sum) >> shift);
+}
+
+INLINE void write_point(Machine *s, unsigned base, unsigned point,
+                        const Band bands[2], unsigned shift)
+{
+    unsigned left_high, right_high;
+    unsigned l = encode_band(&bands[0],shift,&left_high);
+    unsigned r = encode_band(&bands[1],shift,&right_high);
+    unsigned group = base + (point >> 3)*9, bit = point & 7;
+    unsigned flags = (uint16_t)s->live[group+8];
+    flags = (flags & ~(0x101u << bit)) | ((left_high | (right_high << 8)) << bit);
+    store_live(s,group+bit,l | (r << 8));
+    store_live(s,group+8,flags);
+}
+
+INLINE void record(Machine *s, int l, int r)
+{
+    unsigned pos=s->head[0], m=s->head[1], f=s->head[2];
+    if (s->active) preserve(s,2*pos);
+    s->live[2*pos] = l >> 8;
+    s->live[2*pos+1] = r >> 8;
+    for (unsigned ch=0; ch<2; ++ch) {
+        int v = ch ? r : l;
+        Band *b = &s->group4[ch];
+        b->sum += v;
+        b->alternating += (m & 1) ? -v : v;
+        b->magnitude += __builtin_abs(v);
+    }
+    if ((m & 3) == 3) {
+        write_point(s,MID_BANK,m >> 2,s->group4,2);
+        for (unsigned ch=0; ch<2; ++ch) {
+            Band *a=&s->group16[ch], *b=&s->group4[ch];
+            a->sum += b->sum;
+            a->alternating += b->alternating;
+            a->magnitude += b->magnitude;
+            b->sum = b->alternating = b->magnitude = 0;
+        }
+        if ((f & 15) == 15) {
+            write_point(s,FAR_BANK,f >> 4,s->group16,4);
+            for (unsigned ch=0; ch<2; ++ch) {
+                Band *b=&s->group16[ch];
+                b->sum = b->alternating = b->magnitude = 0;
+            }
+        }
+    }
+    s->head[0] = pos+1 == NEAR ? 0 : pos+1;
+    s->head[1] = m+1 == MID_POINTS*4 ? 0 : m+1;
+    s->head[2] = f+1 == FAR_POINTS*16 ? 0 : f+1;
 }
 
 INLINE void set_shape(Machine *s, unsigned shape)
@@ -223,36 +202,27 @@ INLINE void repeat(Machine *s, const uint8_t *p, unsigned bpm)
 {
     s->length = next_length(period(random_grain(s,p), bpm, 0), &s->grain_error);
     set_shape(s,p[SHAPE]);
-    unsigned capacity = cells(s->tier);
-    unsigned available = s->tier == 0 ? NEAR : s->tier == 1 ? MID : FAR;
-    unsigned needed = s->length < available ? s->length : available;
-    s->origin = s->anchor + capacity - needed;
-    if (s->origin >= capacity) s->origin -= capacity;
-    // Wall clock and read phase are independent, including on skips/reverse.
-    s->span = 2 * needed;
+    s->span = 2*s->length;
     s->speed = 2;
     s->phase = s->skipped = s->count = 0;
-    if (p[CHAOS] && noise(s)*100u < ((unsigned)p[CHAOS] << 16)) {
-        unsigned bits = noise(s);
+    if (p[CHAOS] && noise(&s->chaos_rng)*100u < ((unsigned)p[CHAOS] << 16)) {
+        unsigned bits = noise(&s->chaos_rng);
         int speed = (bits & 4) ? ((bits & 8) ? 1 : 4) : 2;
         s->speed = (bits & 1) ? -speed : speed;
-        s->phase = (bits & 2) ? (unsigned)((noise(s) * (1.f/65536.f)) * s->span) :
+        s->phase = (bits & 2) ? (unsigned)((noise(&s->chaos_rng) * (1.f/65536.f)) * s->span) :
                    s->speed < 0 ? s->span-2 : 0;
         s->skipped = (bits & 0x70) == 0;
     }
 }
 
-INLINE void capture(Machine *s, const uint8_t *p, unsigned bpm)
+INLINE void capture(Machine *s)
 {
-    unsigned hi = p[GRAIN] + radius(p[RANDOM]);
-    float longest = period(hi > 23 ? 23 : hi, bpm, 0);
-    s->tier = longest <= NEAR ? 0 : longest <= MID ? 1 : 2;
-    s->anchor = s->head[s->tier];
-    for (unsigned i = 0; i < ROOTS; ++i) s->root[i] = 0;
+    for (unsigned i=0; i<3; ++i) s->anchor[i] = s->head[i];
+    for (unsigned i=0; i<ROOTS; ++i) s->root[i] = 0;
+    s->cache[0].key = s->cache[1].key = 0;
     s->active = 1;
-    if (s->tier) seal_partial(s);
     s->grain_error = .5f;
-    s->count = s->length;  // Start a new repeat at the next output sample.
+    s->count = s->length;
 }
 
 INLINE int erode(int value, unsigned destroy)
@@ -265,39 +235,91 @@ INLINE int erode(int value, unsigned destroy)
     return value < 0 ? -(int)mag : (int)mag;
 }
 
+INLINE void read_point(const Machine *s, unsigned bank, unsigned point, unsigned odd, int v[2])
+{
+    unsigned group = bank + (point >> 3)*9, bit = point & 7;
+    unsigned pair = (uint16_t)load_frozen(s,group+bit);
+    unsigned flags = odd ? (uint16_t)load_frozen(s,group+8) >> bit : 0;
+    int l=unpack8(pair & 255), r=unpack8(pair >> 8);
+    v[0] = flags & 1 ? -l : l;
+    v[1] = flags & 256 ? -r : r;
+}
+
+// Fit a polynomial through neighbouring cell averages and remove the box
+// aperture. Cache the coefficients across samples in the same cell. Separate
+// even/odd entries allow native polarity changes without refitting the curve.
+INLINE void prepare_cell(const Machine *s, Cell *cell, unsigned mid,
+                         unsigned bank, unsigned k, unsigned points, unsigned odd)
+{
+    int a[2], b[2], c[2], aa[2], cc[2];
+    read_point(s,bank,k ? k-1 : points-1,odd,a);
+    read_point(s,bank,k,odd,b);
+    read_point(s,bank,k+1 == points ? 0 : k+1,odd,c);
+    if (!mid) {
+        read_point(s,bank,k < 2 ? k+points-2 : k-2,odd,aa);
+        read_point(s,bank,k+2 >= points ? k+2-points : k+2,odd,cc);
+    }
+    float m2 = mid ? 15.f/192.f : 255.f/3072.f;
+    const float m4 = (255.f*761.f)/(240.f*65536.f);
+    for (unsigned ch=0; ch<2; ++ch) {
+        float *q = cell->coeff[ch];
+        float fourth=0.f, third=0.f, second=0.f, first=0.f;
+        // Preserve flat plateaus on both sides of a hard step.
+        if (a[ch]!=b[ch] && b[ch]!=c[ch]) {
+            if (!mid) {
+                fourth = ((aa[ch]+cc[ch])-4*(a[ch]+c[ch])+6*b[ch])*(1.f/24.f);
+                third = ((cc[ch]-aa[ch])-2*(c[ch]-a[ch]))*(1.f/12.f);
+            }
+            second = (a[ch]-2*b[ch]+c[ch])*.5f - (1.f+6.f*m2)*fourth;
+            first = (c[ch]-a[ch])*.5f - (1.f+3.f*m2)*third;
+        }
+        q[0]=b[ch]-m2*second-m4*fourth; q[1]=first; q[2]=second; q[3]=third; q[4]=fourth;
+    }
+    cell->key = bank+k+1;
+}
+
+INLINE int interpolate(const float *q, float t)
+{
+    float v = q[0] + t*(q[1]+t*(q[2]+t*(q[3]+t*q[4])));
+    return v >= 8388607.f ? 8388607 : v <= -8388608.f ? -8388608 : (int)v;
+}
+
 INLINE void playback(Machine *s, const uint8_t *p, int wet[2])
 {
-    unsigned tier = s->tier, capacity = cells(tier);
-    unsigned pos = s->origin + (s->phase >> 1);
-    if (pos >= capacity) pos -= capacity;
+    unsigned age = s->length - (s->phase >> 1);
     int next = (int)s->phase + s->speed;
+    int step = (next >> 1) - (int)(s->phase >> 1);
     int l, r;
-    if (!tier) {
+    if (age <= NEAR) {
+        unsigned pos = s->anchor[0]+NEAR-age;
+        if (pos >= NEAR) pos -= NEAR;
         unsigned word = pos*2;
         const int16_t *src = (saved(s,word) ? s->frozen : s->live) + word;
         l = src[0]*256; r = src[1]*256;
-        if (p[DESTROY] && ((next >> 1) != (int)(s->phase >> 1) || s->count+1 == s->length)) {
+        if (p[DESTROY] && (step || s->count+1 == s->length)) {
             preserve(s,word);
             s->frozen[word] = erode(l,p[DESTROY]) >> 8;
             s->frozen[word+1] = erode(r,p[DESTROY]) >> 8;
         }
     } else {
-        unsigned mid = tier == 1, mask = mid ? 15 : 255;
-        unsigned base = mid ? (pos >> 4)*3 : (pos >> 8)*18;
-        unsigned map = base + ((pos & mask) >> 4);
-        unsigned bit = ((uint16_t)load_frozen(s,map) >> (pos & 15)) & 1;
-        unsigned level = base + (mid ? 1 : 16);
-        unsigned pair = (uint16_t)load_frozen(s,level+bit);
-        l = unpack8(pair & 255); r = unpack8(pair >> 8);
-        // Erode the two reconstruction levels once per visited block, after
-        // its last sample, so a normal pass remains intact until it repeats.
-        int step = (next >> 1) - (int)(s->phase >> 1);
-        if (p[DESTROY] && ((unsigned)((int)(pos & mask)+step) > mask || s->count+1 == s->length)) {
-            for (unsigned j=0; j<2; ++j) {
-                unsigned v = (uint16_t)load_frozen(s,level+j);
-                store_frozen(s,level+j,packed(erode(unpack8(v & 255),p[DESTROY]),
-                                              erode(unpack8(v >> 8),p[DESTROY])));
-            }
+        unsigned mid = age <= MID, shift = mid ? 2 : 4, width = 1u << shift;
+        unsigned bank = mid ? MID_BANK : FAR_BANK, points = mid ? MID_POINTS : FAR_POINTS;
+        unsigned capacity = points << shift;
+        unsigned pos = s->anchor[mid ? 1 : 2]+capacity-age;
+        if (pos >= capacity) pos -= capacity;
+        unsigned k = pos >> shift, sub = pos & (width-1);
+        Cell *cell = &s->cache[pos & 1];
+        if (cell->key != bank+k+1) prepare_cell(s,cell,mid,bank,k,points,pos&1);
+        float t = (sub+.5f)*(mid ? .25f : .0625f) - .5f;
+        l = interpolate(cell->coeff[0],t);
+        r = interpolate(cell->coeff[1],t);
+        if (p[DESTROY] && ((unsigned)((int)sub+step) >= width || s->count+1 == s->length)) {
+            unsigned word = bank + (k >> 3)*9 + (k & 7);
+            unsigned pair = (uint16_t)load_frozen(s,word);
+            s->cache[0].key = s->cache[1].key = 0;
+            preserve(s,word);
+            s->frozen[word] = packed(erode(unpack8(pair & 255),p[DESTROY]),
+                                     erode(unpack8(pair >> 8),p[DESTROY]));
         }
     }
     if (next < 0) next += s->span;
@@ -316,6 +338,19 @@ INLINE void playback(Machine *s, const uint8_t *p, int wet[2])
     wet[0] = l; wet[1] = r;
 }
 
+// Preserve the original 0..100 preset values. The twelve appended steps
+// are dB above unity; gain is applied after the dry/wet mix.
+INLINE float output_gain(unsigned value)
+{
+    if (value <= 100) return value*.01f;
+    unsigned db=value-100;
+    float gain = db & 1 ? 1.12201845f : 1.f;
+    if (db & 2) gain *= 1.25892541f;
+    if (db & 4) gain *= 1.58489319f;
+    if (db & 8) gain *= 2.51188643f;
+    return gain;
+}
+
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Machine *s = state;
@@ -327,6 +362,10 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     unsigned rebound = changed && s->binding;
     unsigned events = (uint8_t)(presses-s->presses[foot]);
     if (changed) {
+        if (!s->binding) {
+            s->density_rng = 0x189ac71du;
+            s->chaos_rng = 0xc651ab3bu;
+        }
         s->active = s->frame_left = 0;
         s->frame_period = 0.f;
         s->binding = binding;
@@ -351,7 +390,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     s->presses[0] = llfx_foot_presses(p,0);
     s->presses[1] = llfx_foot_presses(p,1);
     if (s->active && s->shape != p[SHAPE]) set_shape(s,p[SHAPE]);
-    float wet_gain = p[MIX]*.01f, volume = p[VOLUME]*.01f;
+    float wet_gain = p[MIX]*.01f, volume = output_gain(p[VOLUME]);
     unsigned hold_length = 1 + p[DEGRADE]*p[DEGRADE]/300;
     unsigned crush = (p[DEGRADE]*21 + 99)/100;
     int mask = -(int)(1u << crush);
@@ -359,14 +398,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         if (!p[LATCH]) {
             if (!s->frame_left) {
                 s->frame_left = next_length(s->frame_period,&s->frame_error);
-                if (p[DENSITY] && noise(s)*100u < ((unsigned)p[DENSITY] << 16))
+                if (p[DENSITY] && noise(&s->density_rng)*100u < ((unsigned)p[DENSITY] << 16))
                     trigger = 1;
                 else s->active = 0;
             }
             --s->frame_left;
         }
         if (trigger) {
-            capture(s,p,bpm);
+            capture(s);
             trigger = 0;
         }
         int wet[2] = {pcm[0],pcm[1]};

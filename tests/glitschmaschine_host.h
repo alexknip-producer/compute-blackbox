@@ -11,9 +11,13 @@ static int test_glitschmaschine_host(const char *path)
     assert(!fx_install(fx_transfer,n,0,0));
     mode_is(8);
     FxInstance *inst = fx_live.slot[0];
-    const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,87};
+    char category[21];
+    panel_category(inst,category);
+    assert(!strcmp(category,"GLX") && category_color(category)==0x8fe0);
+    const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112};
     assert(inst->image[32] == sizeof fields);
     assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
+    assert(!strcmp(fx_choice(inst->image,13,112),"+12 dB"));
     for (unsigned i=0; i<sizeof fields; ++i)
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,i,fields[i],0},4));
     assert(!llp_set_bpm(73));

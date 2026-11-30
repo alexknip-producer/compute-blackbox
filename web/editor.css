@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Signal strip and block inspector adapted from EttoreBox docs/editor.css. */
-:root { --c:var(--compute-yellow); --raised:var(--panel); --surface:var(--bg); --line-soft:var(--line); --faint:var(--dim); --r-card:3px; }
+:root { --glitch: #80ff00; --c:var(--compute-yellow); --raised:var(--panel); --surface:var(--bg); --line-soft:var(--line); --faint:var(--dim); --r-card:3px; }
 .wrap {max-width:1000px}
 .tabs {display:flex; gap:1rem}
 .tabs button[aria-pressed=true] {border-bottom:3px solid var(--ink);color:var(--ink)}
@@ -9,6 +9,10 @@
 #live-editor button,#module-library button,#live-editor select,#module-library select,#live-editor input,#module-library input {
   font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:.25em .5em; max-width:100%
 }
+/* Keep unselected catalog options legible when the closed picker is accented. */
+:is(#library-online,#library-installed,#add-module) option {background:var(--bg);color:var(--ink)}
+:is(#library-online,#library-installed,#add-module) option:is([data-category="Glitch"],[data-category="GLX"]) {background:var(--glitch);color:var(--bg)}
+:is(#library-online,#library-installed,#add-module):has(option:checked:is([data-category="Glitch"],[data-category="GLX"])) {border-color:var(--glitch);color:var(--glitch)}
 #live-editor button[aria-pressed="true"] {background:var(--ink);color:var(--bg)}
 #live-controls[disabled] {opacity:.55}
 .chain-wrap { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }

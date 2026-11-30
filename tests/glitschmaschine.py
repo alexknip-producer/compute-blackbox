@@ -2,6 +2,7 @@
 import ctypes as ct
 from fractions import Fraction
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -141,6 +142,68 @@ def compressed_transients(proc):
             assert out[i+2] < -900000 and out[i+3] > 900000
 
 
+def output_level(proc):
+    p, s = params(), State()
+    p[density] = p[mix] = 0
+    for value in (0, 25, 87, 99, 100, *range(101,113)):
+        p[volume] = value
+        gain = value/100 if value<=100 else 10**((value-100)/20)
+        pcm = [400000,-320000,-8388608,8388607]*4
+        expected = [max(-8388608,min(8388607,int(x*gain))) for x in pcm]
+        assert max(abs(a-b) for a,b in zip(call(proc,s,p,pcm),expected)) <= 1
+
+
+def clean_timing(proc,dsp):
+    # Source tones differ by channel. Compare the same captured input under
+    # different clock and Random settings, including their common suffix.
+    data = [int(2000000*math.sin(2*math.pi*f*i/48000))
+            for i in range(144000) for f in (440,731)]
+    p, pre = params(), State()
+    p[latch] = 1
+    feed(proc,pre,p,data)
+    def take(clock, choice, amount, crush=0):
+        s = State.from_buffer_copy(pre)
+        p[sync],p[grain],p[randomize],p[degrade] = clock,choice,amount,crush
+        p[18],p[down] = 2,1
+        first = call(proc,s,p,[0]*16)
+        n = dsp.current_length(s)
+        return first + feed(proc,s,p,[0,0]*(n-8))
+    def snr(x,y):
+        return 10*math.log10(sum(v*v for v in x)/max(1,sum((a-b)**2 for a,b in zip(x,y))))
+    ms = take(0,14,0)
+    bpm = take(1,14,0)
+    assert bpm[-len(ms):] == ms
+    assert len(bpm) == 32000
+    for ch in (0,1):
+        assert snr(data[-len(bpm):][ch::2],bpm[ch::2]) > 36
+    long = take(1,23,0)
+    assert long[-len(bpm):] == bpm
+    for ch in (0,1):
+        assert snr(data[ch::2],long[ch::2]) > 22
+
+    # A larger allowed random range used to select a different audio codec
+    # even on an unchanged roll. Also compare a successful roll to a fixed
+    # selection of its actual length, with the bitcrusher on and off.
+    assert take(0,19,1) == take(0,19,0)
+    for crush in (0,63):
+        rolled = take(1,14,25,crush)
+        n = len(rolled)//2
+        chosen = next(i for i in range(24) if round(dsp.duration(i,120,0))==n)
+        assert chosen != 14 and rolled == take(1,chosen,0,crush)
+
+    # Changing Random must not consume the Bernoulli draws for Auto Density.
+    snapshots = []
+    for amount in (0,100):
+        s,p = State(),params()
+        p[frame],p[grain],p[randomize],p[density] = 0,0,amount,47
+        gates = []
+        for i in range(150):
+            feed(proc,s,p,[0,0]*48)
+            gates.append(dsp.is_active(s))
+        snapshots.append(gates)
+    assert snapshots[0] == snapshots[1] and set(snapshots[0]) == {0,1}
+
+
 def native_comparison(proc, host):
     p, actual, split, reference = params(), State(), State(), State()
     rng = random.Random(48)
@@ -210,6 +273,8 @@ if __name__ == "__main__":
         work = Path(directory)
         wrapper = work/"reference.c"
         wrapper.write_text('#include "glitschmaschine.c"\n'
+                           'unsigned current_length(Machine *s){return s->length;}\n'
+                           'unsigned is_active(Machine *s){return s->active;}\n'
                            'float duration(unsigned i,unsigned bpm,unsigned f){return period(i,bpm,f);}\n'
                            'unsigned advance(Machine *s,const uint8_t *p){repeat(s,p,p[17]);return s->length;}\n')
         subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-O2", "-shared", "-fPIC",
@@ -224,6 +289,8 @@ if __name__ == "__main__":
         for proc in (native,dsp.llfx_process):
             switches(proc)
             sound(proc)
+            output_level(proc)
+            clean_timing(proc,dsp)
             auto(proc)
             chaos_and_tempo(proc)
             compressed_transients(proc)

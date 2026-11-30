@@ -52,9 +52,12 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             dest, source, width, sign = part.groups()
             cast = ('u' if sign == 'u' else '') + ('int8_t' if width == 'b0' else 'int16_t')
             return f'{dest} = ({cast}){source};'
-        extract = re.fullmatch(r'(r\d+) = uextra\((r\d+), p:(\d+), l:(\d+)\)', ins)
+        extract = re.fullmatch(r'(r\d+) = ([su])extra\((r\d+), p:(\d+), l:(\d+)\)', ins)
         if extract:
-            dest, source, pos, width = extract.groups()
+            dest, sign, source, pos, width = extract.groups()
+            if sign == 's':
+                left = 32-int(pos)-int(width)
+                return f'{dest} = (int32_t)({source} << {left}) >> {32-int(width)};'
             return f'{dest} = ({source} >> {pos}) & {(1 << int(width))-1}u;'
         unary = re.fullmatch(r'(r\d+) = (abs|clz)\((r\d+)\)', ins)
         if unary:
@@ -86,6 +89,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if test:
             a, mask, op, target = test.groups()
             return f'if (({a} & {mask}) {op} 0) goto pc_{target};'
+        post_pair = re.fullmatch(r'd\[(r\d+)\+\+=(\d+)\] = (r\d+)_(r\d+)', ins)
+        if post_pair:
+            base, step, hi, lo = post_pair.groups()
+            return f'mem[{base}/4] = {lo}; mem[{base}/4+1] = {hi}; {base} += {step};'
         store_pair = re.fullmatch(r'd(\[.+\]) = (r\d+)_(r\d+)', ins)
         if store_pair:
             addr, hi, lo = store_pair.groups()
@@ -100,6 +107,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if multi:
             hi, lo, base = multi.groups()
             return f'{{ unsigned at = {base}/4; {lo} = mem[at]; {hi} = mem[at+1]; }}'
+        multi_store = re.fullmatch(r'\[-(r\d+)\] = \{(r\d+), (r\d+)\}', ins)
+        if multi_store:
+            base, hi, lo = multi_store.groups()
+            return f'mem[{base}/4-1] = {hi}; mem[{base}/4-2] = {lo};'
         zero_pair = re.fullmatch(r'(r\d+)_(r\d+) = 0', ins)
         if zero_pair:
             return f'{zero_pair[1]} = {zero_pair[2]} = 0;'
