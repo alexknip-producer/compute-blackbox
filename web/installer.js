@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-store-02";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m6-latency-01";
 
 import { upload, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m6-store-02";
 import { sha256hex } from "./pxpkg.js";
 
+const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
 const kentaurDigest = "e5477db314277d11559a41faacfbbe838d3d4b69a2626a2af543699c935daec9";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
@@ -65,6 +66,10 @@ function render() {
 }
 async function loadManifest() {
   const token = ++selection;
+  const latency = picker.value === "m6-latency-01";
+  $("bundled-effect").href = latency ? "modules/m6-latency-01/KENTAUR.llfx" : "modules/m5-kentaur-01/KENTAUR.llfx";
+  $("bundled-fold").href = latency ? "modules/m6-latency-01/SOFT-FOLD.llfx" : "modules/m6-store-02/SOFT-FOLD.llfx";
+  $("mistress-file").hidden = !latency;
   build = null;
   $("pkgver").textContent = "Checking SHA-256…";
   $("msg").textContent = "";
@@ -177,7 +182,7 @@ async function effectAction(action) {
       const response = await fetch($("bundled-effect").href);
       if (!response.ok) throw new Error("Could not download KENTAUR.llfx.");
       bytes = new Uint8Array(await response.arrayBuffer());
-      if (await sha256hex(bytes) !== kentaurDigest) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
+      if (await sha256hex(bytes) !== (picker.value === "m6-latency-01" ? latencyKentaurDigest : kentaurDigest)) throw new Error("KENTAUR.llfx failed SHA-256 verification.");
     }
     status.textContent = persistent ? "Installing effect…" : "Loading into slot " + slot + "…";
     await upload(link, bytes, slot, parallel, persistent);

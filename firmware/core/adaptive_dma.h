@@ -8,7 +8,7 @@ typedef struct {
 
 typedef struct {
     GraphKey key;
-    unsigned used, demand[3], faults, budget; // masks use AudioMode IDs
+    unsigned used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
 
 static GraphTiming timings[12], *observing;
@@ -17,7 +17,19 @@ static const FxSetup *staged_graph;
 static volatile unsigned adaptive_pending;
 static unsigned serviced_request;
 static const char *adaptive_reason = "Minimum";
-static unsigned adaptive_headroom, adaptive_revision;
+static volatile unsigned adaptive_revision, adaptive_warning;
+static unsigned adaptive_headroom;
+static int fixed_mode = -1, last_stream_mode = -1;
+static unsigned dsp_limit = 80;
+static const int latency_modes[] = {-1, DMA48_8, DMA48_16, DMA48_32, DMA48_64, DMA48_128};
+
+static void adaptive_notice(const char *reason)
+{
+    if (adaptive_warning && adaptive_reason == reason) return;
+    adaptive_reason = reason;
+    adaptive_warning = 1;
+    ++adaptive_revision;
+}
 
 static unsigned requested_services(void)
 {
@@ -67,46 +79,60 @@ typedef struct {
     const char *reason;
 } DmaDecision;
 
-static DmaDecision plan_graph(const FxSetup *graph, unsigned services)
+static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed, unsigned limit)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
     GraphTiming *record = find_timing(&d.key);
     // Engineering allowances in TIMER4 ticks. The M5 DMA16 empty peak was
     // 70 us. Reserve 20 us once per IRQ and 50 us per internal slice.
-    unsigned slice = 50 * FM1_TICKS_PER_US;
-    for (unsigned i = 0; i < FX_SLOTS; ++i)
-        if (d.key.enabled & (1u << i)) slice += graph->slot[i]->slice_ticks;
-    if (d.key.split) slice += 5 * FM1_TICKS_PER_US;
-    if (services & LOAD_GATE) slice += 20 * FM1_TICKS_PER_US;
-    if (services & LOAD_TUNER) slice += 15 * FM1_TICKS_PER_US;
-    if (services & LOAD_IN) slice += 25 * FM1_TICKS_PER_US;
-    if (services & LOAD_OUT) slice += 60 * FM1_TICKS_PER_US;
-    if (services & LOAD_REAMP) slice += 8 * FM1_TICKS_PER_US;
+    unsigned service_ticks = 50 * FM1_TICKS_PER_US;
+    if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
+    if (services & LOAD_GATE) service_ticks += 20 * FM1_TICKS_PER_US;
+    if (services & LOAD_TUNER) service_ticks += 15 * FM1_TICKS_PER_US;
+    if (services & LOAD_IN) service_ticks += 25 * FM1_TICKS_PER_US;
+    if (services & LOAD_OUT) service_ticks += 60 * FM1_TICKS_PER_US;
+    if (services & LOAD_REAMP) service_ticks += 8 * FM1_TICKS_PER_US;
 
+    if (fixed < 0) limit = 70;
+    // Include a prospective SET_INTERFACE in the lock before acknowledging it.
+    int pinned = fixed;
+    if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
+        pinned = active_mode >= 0 ? active_mode : last_stream_mode;
     Workload work = {0};
-    for (int i = 0; i < MODE_COUNT; ++i) {
-        if (modes[i].rate != 48000) continue;
-        unsigned frames = modes[i].frames, bit = 1u << i;
-        unsigned demand = 20 * FM1_TICKS_PER_US + slice * (frames / EFFECT_FRAMES);
+    for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
+        int i = latency_modes[j];
+        if (pinned >= 0 && i != pinned) continue;
+        unsigned frames = modes[i].frames;
+        unsigned calls = frames <= EFFECT_FRAMES ? 1 : frames / EFFECT_FRAMES;
+        unsigned demand = 20 * FM1_TICKS_PER_US + service_ticks * frames / EFFECT_FRAMES;
+        for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
+            if (d.key.enabled & (1u << slot))
+                demand += calls * (frames == 8 ? graph->slot[slot]->ticks8 : graph->slot[slot]->ticks16);
         unsigned window = modes[i].period_ticks;
-        if (record && record->demand[i-DMA48_64] > demand) demand = record->demand[i-DMA48_64];
+        if (record) {
+            if (record->demand[i] > demand) demand = record->demand[i];
+            if (record->window[i] && record->window[i] < window) window = record->window[i];
+            if (record->faults & (1u << i)) continue;
+            if (fixed < 0 && (record->budget & (1u << i))) continue;
+        }
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
-        if (!record || !((record->faults | record->budget) & bit)) work.compatible |= bit;
+        work.compatible |= 1u << i;
     }
-    d.mode = select_mode(&work);
-    unsigned faults = record ? record->faults : 0;
-    int fault16 = faults & (1u << DMA48_16);
-    if (d.mode == DMA48_32) d.reason = fault16 ? "16: DMA faults" : "16: over budget";
-    if (d.mode == DMA48_64) {
-        if (faults & (1u << DMA48_32))
-            d.reason = fault16 ? "16/32: DMA faults" : "16 budget, 32 faults";
-        else d.reason = fault16 ? "16 faults, 32 budget" : "16/32: over budget";
-    }
-    if (d.mode < 0) d.reason = fault16 ? "16 faults, no DMA fits" : "Budget: no DMA fits";
-    else
+    d.mode = select_mode_limit(&work, limit);
+    if (d.mode < 0) {
+        if (pinned >= 0 && record && (record->faults & (1u << pinned))) d.reason = "DMA faults";
+        else if (fixed >= 0) d.reason = "DSP LIMIT exceeded";
+        else if (pinned >= 0) d.reason = "USB DMA locked";
+        else d.reason = "No DMA budget";
+    } else {
+        if (fixed >= 0) d.reason = "Fixed size";
+        else if (pinned >= 0) d.reason = "USB DMA locked";
+        else if (d.mode != DMA48_8)
+            d.reason = record && record->faults ? "Smaller DMA faults" : "Smaller DMA budget";
         d.headroom = 100 * (work.shortest_ticks[d.mode] - work.worst_ticks[d.mode]) /
                      work.shortest_ticks[d.mode];
+    }
     return d;
 }
 
@@ -114,22 +140,34 @@ static int adaptive_admit(unsigned load)
 {
     // SET_INTERFACE may enable both directions before the foreground runs.
     const FxSetup *graph = staged_graph ? staged_graph : &fx_live;
-    return plan_graph(graph, (load & ~LOAD_EFFECTS) | adaptive_usb_request).mode >= 0;
+    if (adaptive_busy && (load & (LOAD_IN | LOAD_OUT) & ~adaptive_usb_request)) return 0;
+    DmaDecision d = plan_graph(graph, (load & ~LOAD_EFFECTS) | adaptive_usb_request, fixed_mode, dsp_limit);
+    if (d.mode < 0) adaptive_notice(d.reason);
+    return d.mode >= 0;
 }
 
 static void adaptive_observe(unsigned ticks, int paired, int fault)
 {
     if (!observing || adaptive_busy || (!paired && !fault)) return;
     unsigned bit = 1u << active_mode;
-    if ((observing->faults | observing->budget) & bit) return;
-    if (paired && ticks > observing->demand[active_mode-DMA48_64])
-        observing->demand[active_mode-DMA48_64] = ticks;
-    if (fault || ticks > dma.mode->period_ticks * 7 / 10) {
+    unsigned window = dma_meter.block_window;
+    if (!window || window > dma.mode->period_ticks) window = dma.mode->period_ticks;
+    if (paired) {
+        if (ticks > observing->demand[active_mode]) observing->demand[active_mode] = ticks;
+        unsigned *shortest = &observing->window[active_mode];
+        if (!*shortest || window < *shortest) *shortest = window;
+    }
+    if (observing->faults & bit) return;
+    unsigned limit = fixed_mode < 0 ? 70 : dsp_limit;
+    // The interval ending at this block belongs to the preceding callback.
+    unsigned timed = paired && dma_meter.previous_service > ticks ? dma_meter.previous_service : ticks;
+    if (fault || timed > window * limit / 100) {
         clean_blocks = 0;
         if (++strikes >= 3) {
             if (fault) observing->faults |= bit;
-            else observing->budget |= bit;
-            adaptive_pending = 1;
+            else if (fixed_mode < 0) observing->budget |= bit;
+            if (strikes == 3 || fault) adaptive_pending = 1;
+            strikes = 3;
         }
     } else if (strikes && ++clean_blocks >= 32) {
         strikes = clean_blocks = 0;
@@ -140,21 +178,23 @@ static void adaptive_status(const char *reason, unsigned headroom)
 {
     adaptive_reason = reason;
     adaptive_headroom = headroom;
+    adaptive_warning = 0;
     ++adaptive_revision;
 }
 
 // Atomic publication even for a future whole-preset replacement. Route storage
 // and all referenced instances are prepared by the caller before entering.
-static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
+static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit)
 {
     fm1_irq_off();
     unsigned services = requested_services();
-    DmaDecision d = plan_graph(next, services);
+    DmaDecision d = plan_graph(next, services, fixed, limit);
     if (d.mode < 0) {
         fm1_irq_on();
-        adaptive_status(d.reason, adaptive_headroom);
+        adaptive_notice(d.reason);
         return FX_MODE;
     }
+    const char *failure = "DMA switch failed";
     int previous = active_mode;
     int restart = previous != d.mode;
     EffectRoute old_route = guitar_route;
@@ -178,15 +218,30 @@ static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
             unsigned before = stats[d.mode].faults;
             fm1_irq_on();
             if (start_audio(d.mode)) {
+                // The amp is still muted. Charge the actual startup peak and
+                // shortest observed pair interval before accepting this epoch.
                 fm1_irq_off();
-                break;
+                GraphTiming *record = timing_for(&d.key);
+                unsigned window = dma_meter.shortest_window;
+                if (dma_meter.peak > record->demand[d.mode])
+                    record->demand[d.mode] = dma_meter.peak;
+                if (window && (!record->window[d.mode] || window < record->window[d.mode]))
+                    record->window[d.mode] = window;
+                d = plan_graph(next, services, fixed, limit);
+                if (d.mode == active_mode) break;
+                fm1_irq_on();
+                stop_audio();
+            } else {
+                if (stats[d.mode].faults == before) goto rollback;
+                fm1_irq_off();
+                timing_for(&d.key)->faults |= 1u << d.mode;
+                d = plan_graph(next, services, fixed, limit);
+                fm1_irq_on();
             }
-            if (stats[d.mode].faults == before) goto rollback;
             fm1_irq_off();
-            timing_for(&d.key)->faults |= 1u << d.mode;
-            d = plan_graph(next, services);
         }
         if (d.mode < 0) {
+            failure = d.reason;
             fm1_irq_on();
             goto rollback;
         }
@@ -197,6 +252,9 @@ static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
     observing = record;
     fx_live = *next;
+    fixed_mode = fixed;
+    dsp_limit = limit;
+    last_stream_mode = d.mode;
     strikes = clean_blocks = adaptive_pending = 0;
     serviced_request = services;
     staged_graph = 0;
@@ -213,8 +271,21 @@ rollback:
     staged_graph = 0;
     if (previous >= 0) start_audio(previous);
     adaptive_busy = 0;
-    adaptive_status("DMA switch failed", adaptive_headroom);
+    adaptive_notice(failure);
     return FX_MODE;
+}
+
+static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
+{
+    return commit_latency(next, route, fixed_mode, dsp_limit);
+}
+
+// The candidate setting becomes visible to USB and ALNK only on success.
+static unsigned set_latency(int mode, unsigned limit)
+{
+    if ((mode != -1 && (mode < DMA48_64 || mode >= MODE_COUNT)) || limit < 50 || limit > 90)
+        return FX_MODE;
+    return commit_latency(&fx_live, &guitar_route, mode, limit);
 }
 
 static void adaptive_service(void)
@@ -226,7 +297,14 @@ static void adaptive_service(void)
     adaptive_pending = 0;
     fm1_irq_on();
     serviced_request = services;
-    if (adaptive_commit(&fx_live, &guitar_route) && pressure) {
+    if (pressure && (fixed_mode >= 0 || (services & (LOAD_IN | LOAD_OUT))) &&
+        services == adaptive_services) {
+        adaptive_notice(active_mode >= 0 && observing && (observing->faults & (1u << active_mode)) ?
+                        "DMA faults" : "Peak exceeds limit");
+        return;
+    }
+    if (adaptive_commit(&fx_live, &guitar_route) && pressure &&
+        fixed_mode < 0 && !(services & (LOAD_IN | LOAD_OUT))) {
         // No viable larger mode or the larger driver failed to start. Quiesce
         // once. A later graph/service edit can start a fresh eligible epoch.
         adaptive_busy = 1;

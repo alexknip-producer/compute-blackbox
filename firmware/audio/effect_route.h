@@ -42,6 +42,6 @@ int effect_route_bytes(const EffectBranch branches[2], size_t *bytes);
 int effect_route_prepare(EffectRoute *route, const EffectBranch branches[2],
                          void *storage, size_t bytes);
 
-// For a nonempty route at 48 kHz / DMA16. Input may already occupy tx.
+// For one in-place DSP slice of at most EFFECT_FRAMES stereo frames. Input may already occupy tx.
 void effect_route_process(const EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames);

@@ -1,0 +1,52 @@
+{
+  "id": "0x4d495354",
+  "version": 1,
+  "name": "MISTRESS",
+  "category": "MOD",
+  "state_bytes": 4684,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "RATE",
+      "min": 0,
+      "max": 100,
+      "default": 10,
+      "step": 1
+    },
+    {
+      "name": "RANGE",
+      "min": 0,
+      "max": 100,
+      "default": 92,
+      "step": 1
+    },
+    {
+      "name": "COLOR",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1
+    },
+    {
+      "name": "MATRIX",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 100
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1
+    }
+  ]
+}

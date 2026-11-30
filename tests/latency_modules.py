@@ -1,0 +1,107 @@
+"""Exercise the actual packaged pi32v2 entries at the two LLFX call lengths."""
+import ctypes as ct
+import math
+from pathlib import Path
+import random
+import struct
+import tempfile
+
+from pi32_model import translate
+
+Params = ct.c_uint8 * 8
+
+
+def module(path, work):
+    blob = Path(path).read_bytes()
+    size, _, entry = struct.unpack_from("<HHH", blob, 26)
+    # The original runner modeled a 512-byte state slab. Round up here so
+    # any last word of module state is addressable.
+    work.mkdir()
+    capacity = (max(size, 512) + 15) & ~15
+    process = translate(blob[64+16*blob[32]:-4], entry, work, capacity).process
+    return process, (ct.c_uint8 * capacity)
+
+
+def call(process, state, controls, pcm):
+    samples = (ct.c_int32 * len(pcm))(*pcm)
+    process(state, controls, samples, len(samples)//2)
+    return list(samples)
+
+
+def compare(old, new):
+    base, revised = old[1](), new[1]()
+    params = Params(45, 50, 50, 100)
+    rng = random.Random(728)
+    for block in range(1200):
+        if block % 31 == 0:
+            for i in range(4):
+                params[i] = rng.randrange(101)
+        pcm = [rng.randrange(-8388608, 8388608) for _ in range(32)]
+        reference = call(old[0], base, params, pcm)
+        result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
+        assert result == reference, (block, max(abs(a-b) for a,b in zip(result, reference)))
+    print("KENTAUR v4 DMA8 equals shipped v3 DMA16: 19,200 stereo frames, four controls moving")
+
+
+def test_mistress(module):
+    process, State = module
+    level = 100000
+    params = Params(10, 100, 100, 100, 0, 100)
+    out = call(process, State(), params, [level, 0]*8)
+    gain = 20*math.log10(out[0]/level)
+    assert abs(gain-6) < .002
+    params[4] = 100
+    state = State()
+    zeros = [0]*16
+    for _ in range(256):
+        call(process, state, params, zeros)
+    buf = []
+    for i in range(1024):
+        out = call(process, state, params, [level, 0]+zeros[2:] if not i else zeros)
+        assert not any(out[1::2])
+        buf.extend(out[::2])
+    peaks = [max(abs(x) for x in buf[576*i-4:576*i+16]) for i in range(1, 14)]
+    assert max(range(500, 650), key=lambda i: abs(buf[i])) in range(576, 581)
+    assert all(.917 < b/a < .923 for a,b in zip(peaks,peaks[1:]))
+    print(f"MISTRESS default output {gain:.3f} dB, max MATRIX tap 576 frames, "
+          f"successive echo ratio {peaks[1]/peaks[0]:.4f}, opposite channel silent")
+
+
+def mixed_route(kentaur, mistress, parallel):
+    # Render the two installed package entries with separate state for each
+    # hardware size. Equal branch gain uses signed truncation as in M4.
+    pair = [kentaur, mistress]
+    state = [[effect[1]() for effect in pair] for _ in (8, 16)]
+    k = Params(45, 50, 50, 100)
+    m = Params(10, 92, 60, 0, 100, 100)
+    rng = random.Random(104)
+    for block in range(384):
+        pcm = [rng.randrange(-3000000, 3000000) for _ in range(32)]
+        if block % 47 == 0:
+            k[0] = rng.randrange(101)
+            m[1], m[2], m[3] = rng.randrange(101), rng.randrange(101), rng.choice([0, 100])
+        renders = []
+        for states, frames in zip(state, (8, 16)):
+            out = []
+            for at in range(0, 32, frames*2):
+                src = pcm[at:at+frames*2]
+                drive = call(kentaur[0], states[0], k, src)
+                mod = call(mistress[0], states[1], m, src if parallel else drive)
+                out.extend([int((a+b)/2) for a,b in zip(drive, mod)] if parallel else mod)
+            renders.append(out)
+        assert renders[0] == renders[1]
+    assert all(bytes(a) == bytes(b) for a,b in zip(*state))
+    print("Packaged KENTAUR + MISTRESS", "parallel" if parallel else "serial",
+          "DMA8 matches DMA16 including delay histories")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        old = module("web/modules/m5-kentaur-01/KENTAUR.llfx", root/"v3")
+        kentaur = module("build/modules/KENTAUR.llfx", root/"v4")
+        mistress = module("build/modules/MISTRESS.llfx", root/"mistress")
+        compare(old, kentaur)
+        test_mistress(mistress)
+        for parallel in (False, True):
+            mixed_route(kentaur, mistress, parallel)

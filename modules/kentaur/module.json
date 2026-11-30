@@ -1,9 +1,9 @@
 {
   "id": "0x4b4c4f4e",
-  "version": 3,
+  "version": 4,
   "name": "KENTAUR",
   "sample_rate": 48000,
-  "state_bytes": 212,
+  "state_bytes": 232,
   "latency_frames": 0,
   "parameters": [
     {

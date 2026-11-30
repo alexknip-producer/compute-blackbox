@@ -122,7 +122,6 @@ void fm1_alnk0_irq(void)
 #if COMPUTE_ADAPTIVE
     int paired = s->transfers != transfers && dma_meter.consecutive;
     unsigned demand = paired ? dma_meter.last_service : elapsed;
-    if (paired && dma_meter.gap_pressure > demand) demand = dma_meter.gap_pressure;
     adaptive_observe(demand, paired, s->faults != faults);
 #endif
     cpu_audio_ticks += fm1_ticks() - begin;
@@ -156,6 +155,8 @@ static void stop_audio(void)
 static int wait_silent(void)
 {
     uint32_t start = fm1_ticks(), after_both = 0;
+    unsigned timeout = 12000u * FM1_TICKS_PER_US;
+    if (6 * dma.mode->period_ticks > timeout) timeout = 6 * dma.mode->period_ticks;
     int draining = 0;
     do {
         fm1_irq_off();
@@ -167,7 +168,7 @@ static int wait_silent(void)
             draining = 1;
             after_both = transfers;
         }
-    } while (fm1_ticks() - start < 12000u * FM1_TICKS_PER_US);
+    } while (fm1_ticks() - start < timeout);
     return 0;
 }
 

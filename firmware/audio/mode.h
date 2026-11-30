@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <stdint.h>
+#ifndef COMPUTE_ADAPTIVE
+#define COMPUTE_ADAPTIVE 0
+#endif
 
-enum { DMA48_64 = 3, DMA48_32, DMA48_16 };
-enum { MODE_COUNT = 6, BASELINE = 0, MAX_FRAMES = 64, SLOTS = 2 };
+enum { DMA48_64 = 3, DMA48_32, DMA48_16,
+#if COMPUTE_ADAPTIVE
+       DMA48_8, DMA48_128,
+#endif
+       MODE_COUNT };
+enum { BASELINE = 0, SLOTS = 2,
+#if COMPUTE_ADAPTIVE
+       MAX_FRAMES = 128
+#else
+       MAX_FRAMES = 64
+#endif
+};
 typedef struct {
     unsigned rate, frames, words, half_bytes, period_ticks;
 } AudioMode;
@@ -17,4 +30,5 @@ typedef struct {
     unsigned shortest_ticks[MODE_COUNT]; // shortest measured ownership window
 } Workload;
 
+int select_mode_limit(const Workload *work, unsigned percent);
 int select_mode(const Workload *work);

@@ -7,13 +7,13 @@
 #endif
 
 enum { FX_SLOTS = 2, FX_BANKS = FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
-       FX_PARAMS = 8, FX_STATE = 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
+       FX_PARAMS = 8, FX_STATE = COMPUTE_ADAPTIVE ? 4800 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
 #if COMPUTE_ADAPTIVE
-    uint32_t crc, slice_ticks;
+    uint32_t crc, ticks8, ticks16;
 #endif
     uint8_t value[FX_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
@@ -23,7 +23,11 @@ typedef struct {
     unsigned enabled, parallel;
 } FxSetup;
 static FxSetup fx_live;
+#if COMPUTE_ADAPTIVE
+static FxInstance fx_instances[FX_BANKS] __attribute__((section(".fx_states")));
+#else
 static FxInstance fx_instances[FX_BANKS];
+#endif
 static uint8_t fx_transfer[FX_CAPACITY];
 #if COMPUTE_M6
 extern uint8_t _llfx_banks[];
@@ -69,7 +73,13 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
     if (~crc != fx_u32(p+n-4)) return FX_CRC;
-    if (p[4] != 1 || p[5] != 1 || p[6] || p[7] != 1 || fx_u32(p+20) != 48000 ||
+    if (p[4] != 1 || p[5] != 1 ||
+#if COMPUTE_ADAPTIVE
+        p[6] != 1 || // ABI 1.1 processes both 8- and 16-frame calls immediately.
+#else
+        p[6] > 1 ||
+#endif
+        p[7] != 1 || fx_u32(p+20) != 48000 ||
         fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 || p[35] ||
         fx_u16(p+38) || fx_u32(p+60)) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
@@ -141,7 +151,7 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
     unsigned status = fx_validate(file, len);
     if (status) {
 #if COMPUTE_ADAPTIVE
-        if (status == FX_ABI) adaptive_status("LLFX incompatible", adaptive_headroom);
+        if (status == FX_ABI) adaptive_notice("LLFX incompatible");
 #endif
         return status;
     }
@@ -216,26 +226,38 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
         }
     }
 #if COMPUTE_ADAPTIVE
-    // Measure an ABI slice on disposable history, excluding nested IRQ time.
-    // Saturate estimates once even a DMA64 half cannot fit.
-    uint32_t scratch[FX_STATE / 4] __attribute__((aligned(16))) = {0};
-    int32_t signal[EFFECT_FRAMES * SLOTS];
+    // Time the actual entry at each call size, first with cold state and
+    // again while all controls slew. The published instance stays pristine.
     fresh->crc = fx_u32(image + len - 4);
-    fresh->slice_ticks = (fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 3 ?
-                          40u : 60u) * FM1_TICKS_PER_US;
-    for (unsigned pass = 0; pass < 2; ++pass) {
-        for (unsigned i = 0; i < EFFECT_FRAMES * SLOTS; ++i)
-            signal[i] = ((int)i - EFFECT_FRAMES) * 450000;
-        CpuStamp begin = cpu_stamp();
-        fresh->process(scratch, fresh->value, signal, EFFECT_FRAMES);
-        CpuStamp end = cpu_stamp();
-        unsigned span = end.tick - begin.tick;
-        unsigned irq = end.interrupts - begin.interrupts;
-        unsigned ticks = span > irq ? span - irq : 0;
-        unsigned limit = modes[DMA48_64].period_ticks;
-        if (ticks > limit) ticks = limit;
-        if (ticks > fresh->slice_ticks) fresh->slice_ticks = ticks;
+    unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
+    for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
+        // This prepared instance is unpublished until admission succeeds.
+        memset(fresh->state, 0, fx_u16(image+26));
+        uint8_t params[FX_PARAMS];
+        memcpy(params, fresh->value, sizeof params);
+        unsigned peak = (known ? 40u : 60u) * FM1_TICKS_PER_US * frames / 16;
+        for (unsigned pass = 0; pass < 3; ++pass) {
+            int32_t signal[EFFECT_FRAMES * SLOTS];
+            for (unsigned i = 0; i < frames*SLOTS; ++i)
+                signal[i] = ((int)i - (int)frames) * 450000;
+            if (pass == 1)
+                for (unsigned i = 0; i < image[32]; ++i) {
+                    const uint8_t *param = fx_param(image, i);
+                    params[i] = params[i] == param[13] ? param[12] : param[13];
+                }
+            CpuStamp begin = cpu_stamp();
+            fresh->process(fresh->state, params, signal, frames);
+            CpuStamp end = cpu_stamp();
+            unsigned span = end.tick - begin.tick;
+            unsigned irq = end.interrupts - begin.interrupts;
+            unsigned ticks = span > irq ? span - irq : 0;
+            if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
+            if (ticks > peak) peak = ticks;
+        }
+        if (frames == 8) fresh->ticks8 = peak;
+        else fresh->ticks16 = peak;
     }
+    memset(fresh->state, 0, fx_u16(image+26));
 #endif
     FxSetup next = fx_live;
     next.slot[slot] = fresh;

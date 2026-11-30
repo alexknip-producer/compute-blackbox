@@ -6,14 +6,18 @@ enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
 enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
-       CPU_SERVICE, FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
+       CPU_SERVICE,
+#if COMPUTE_ADAPTIVE
+       LATENCY_SERVICE,
+#endif
+       FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
        SERVICE_COUNT
 #endif
 };
-enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT };
+enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_LIMIT };
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
-static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output"};
+static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
 static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
@@ -107,8 +111,22 @@ static void panel_effect_open(unsigned slot)
     panel_dirty = 1;
 }
 
+#if COMPUTE_ADAPTIVE
+static const char *const latency_labels[] = {"MINIMAL", "FIXED 8", "FIXED 16", "FIXED 32", "FIXED 64", "FIXED 128"};
+static unsigned latency_edit, limit_edit;
+static unsigned latency_index(void)
+{
+    for (unsigned i = 0; i < sizeof latency_modes / sizeof latency_modes[0]; ++i)
+        if (latency_modes[i] == fixed_mode) return i;
+    return 0;
+}
+#endif
+
 static const char *panel_service_name(void)
 {
+#if COMPUTE_ADAPTIVE
+    if (service == LATENCY_SERVICE) return "LATENCY";
+#endif
     if (service == CPU_SERVICE) return "CPU usage";
     if (service >= FX_SERVICE) return service == FX_SERVICE ? "Effect 1" : "Effect 2";
     return services[service];
@@ -148,6 +166,17 @@ static void panel_turn(int step)
 #else
     if (page == PLAY) service = wrapped(service, step, SERVICE_COUNT);
 #endif
+#if COMPUTE_ADAPTIVE
+    else if (service == LATENCY_SERVICE) {
+        if (page == SETTINGS) {
+            field = fixed_mode >= 0 && field == LATENCY_MODE ? DSP_LIMIT : LATENCY_MODE;
+        } else if (field == LATENCY_MODE) {
+            latency_edit = wrapped(latency_edit, step, sizeof latency_modes / sizeof latency_modes[0]);
+        } else if ((step > 0 && limit_edit < 90) || (step < 0 && limit_edit > 50)) {
+            limit_edit += step;
+        }
+    }
+#endif
     else if (page == SETTINGS) {
         unsigned first = service == GATE_SERVICE ? GATE_ON : USB_SEND;
         unsigned count = service == GATE_SERVICE ? USB_SEND - GATE_ON : OUTPUT - USB_SEND + 1;
@@ -182,6 +211,19 @@ static void panel_push(void)
     else if (page == FX_VIEW || page == FX_EDIT) {
         if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }
+#if COMPUTE_ADAPTIVE
+    else if (service == LATENCY_SERVICE && page == PLAY) {
+        field = LATENCY_MODE;
+        page = SETTINGS;
+    } else if (service == LATENCY_SERVICE && page == SETTINGS) {
+        latency_edit = latency_index();
+        limit_edit = dsp_limit;
+        page = EDIT_VALUE;
+    } else if (service == LATENCY_SERVICE && page == EDIT_VALUE) {
+        set_latency(latency_modes[latency_edit], limit_edit);
+        page = SETTINGS;
+    }
+#endif
     else if (page == PLAY && service == CPU_SERVICE) page = CPU_VIEW;
     else if (page == CPU_VIEW) {
         fm1_irq_off();
@@ -311,6 +353,16 @@ static void panel_pitch(void)
 static const char *panel_value(void)
 {
     switch (field) {
+#if COMPUTE_ADAPTIVE
+    case LATENCY_MODE: return latency_labels[page == EDIT_VALUE ? latency_edit : latency_index()];
+    case DSP_LIMIT: {
+        static char text[6];
+        char *end = number(text, page == EDIT_VALUE ? limit_edit : dsp_limit);
+        *end++ = '%';
+        *end = 0;
+        return text;
+    }
+#endif
     case GATE_ON: return gate.enabled ? "On" : "Off";
     case THRESHOLD: {
         if (!gate.threshold) return "AUTO";
@@ -434,10 +486,33 @@ static void panel_render(int diagnostics)
         if (cpu0_percent < 0) { *end++ = '-'; *end++ = '-'; }
         else end = number(end, (unsigned)cpu0_percent);
         memcpy(end, "%  CPU1 0%", sizeof "%  CPU1 0%");
+#if COMPUTE_ADAPTIVE
+        if (page == CPU_VIEW && m3_available()) {
+            fm1_irq_off();
+            DmaMeter run = dma_meter;
+            fm1_irq_on();
+            unsigned window = run.shortest_window ? run.shortest_window : dma.mode->period_ticks;
+            unsigned free_ticks = run.peak < window ? window - run.peak : 0;
+            char dsp[32] = "DSP ";
+            if (run.have_peak) {
+                // Saturate only the display for an exceptionally late interrupt.
+                unsigned ticks = run.peak > 10 * window ? 10 * window : run.peak;
+                char *end = number(dsp+4, ticks * 100 / window);
+                memcpy(end, "% free ", 7);
+                end = number(end+7, free_ticks / FM1_TICKS_PER_US);
+                memcpy(end, " us", 4);
+            } else {
+                memcpy(dsp+4, "est ", 4);
+                char *end = number(dsp+8, 100-adaptive_headroom);
+                memcpy(end, "%", 2);
+            }
+            panel_line(96, dsp);
+        } else
+#endif
         panel_line(page == PLAY ? 218 : 96, load_line);
     }
 #if COMPUTE_ADAPTIVE
-    if (page == CPU_VIEW) panel_line(218, adaptive_reason);
+    if (page == CPU_VIEW || adaptive_warning) panel_line(218, adaptive_reason);
     else
 #endif
     if (page != PLAY)

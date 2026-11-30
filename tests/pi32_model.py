@@ -10,7 +10,7 @@ import re
 import subprocess
 
 
-def translate(code, entry, work):
+def translate(code, entry, work, state_bytes=512):
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home()/".jieli/toolchain"))
     (work/"text.bin").write_bytes(code)
     (work/"text.S").write_text('.text\n.globl module\n.type module,@function\nmodule:\n'
@@ -18,13 +18,17 @@ def translate(code, entry, work):
     subprocess.run([tc/"pi32v2/bin/clang", "-target", "pi32v2", "-c", "text.S", "-o", "text.o"],
                    cwd=work, check=True)
     dis = subprocess.check_output([tc/"common/bin/objdump", "-d", "-mcpu=r3", "-mattr=+fprev1", "text.o"], cwd=work, text=True)
+    params_at = (state_bytes + 15) & ~15
+    pcm_at = params_at + 128
+    stack_end = pcm_at + 512
+    save = f'memcpy(state,mem,{state_bytes}); memcpy(pcm,mem+{pcm_at//4},frames*8); return;'
     output = ['#include <stdint.h>', '#include <string.h>',
               'static float F(uint32_t u){float f;memcpy(&f,&u,4);return f;}',
               'static uint32_t U(float f){uint32_t u;memcpy(&u,&f,4);return u;}',
               'void process(void *state, const uint8_t *params, int32_t *pcm, unsigned frames) {',
-              'uint32_t mem[256]={0}, sp=1024, tmp, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
-              'memcpy(mem,state,512); memcpy(mem+128,params,8); memcpy(mem+160,pcm,frames*8);',
-              f'r0=0; r1=512; r2=640; r3=frames; goto pc_{entry:x};']
+              f'uint32_t mem[{stack_end//4}]={{0}}, sp={stack_end}, tmp, ' + ','.join(f'r{i}=0' for i in range(16)) + ';',
+              f'memcpy(mem,state,{state_bytes}); memcpy(mem+{params_at//4},params,8); memcpy(mem+{pcm_at//4},pcm,frames*8);',
+              f'r0=0; r1={params_at}; r2={pcm_at}; r3=frames; goto pc_{entry:x};']
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
     memory = rf'(b?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
     def operand(expr):
@@ -40,7 +44,12 @@ def translate(code, entry, work):
         if ins == '[--sp] = {rets, r15-r4}':
             return 'sp -= 52;'  # Caller-saved context is outside the test ABI.
         if ins in ('rts', '{pc, r15-r4} = [sp++]'):
-            return 'memcpy(state,mem,512); memcpy(pcm,mem+160,frames*8); return;'
+            return save
+        insert = re.fullmatch(r'(r\d+) <= insert\((r\d+), p:(\d+), l:(\d+)\)', ins)
+        if insert:
+            dest, source, pos, width = insert.groups()
+            mask = ((1 << int(width))-1) << int(pos)
+            return f'{dest} = ({dest} & ~{mask}u) | (({source} << {pos}) & {mask}u);'
         shift = re.fullmatch(r'(\[.+\]) >>>= (\d+)', ins)
         if shift:
             ptr, bits = shift.groups()
@@ -50,6 +59,9 @@ def translate(code, entry, work):
         if loop:
             reg, addr = loop.groups()
             return f'if (--{reg}) goto pc_{addr};'
+        bit_if = re.fullmatch(r'if \(\((r\d+) & (0x[0-9a-f]+)\) != 0\) \{', ins)
+        if bit_if:
+            return f'if ({bit_if[1]} & {bit_if[2]}) {{'
         test = re.fullmatch(rf'if \(\(({arg}) & ({arg})\) != 0\) goto -?\d+ <.* : ([a-f0-9]+) >', ins)
         if test:
             a, mask, target = test.groups()
@@ -62,6 +74,10 @@ def translate(code, entry, work):
         if pre:
             dst, base, step = pre.groups()
             return f'{base} += {step}; {dst} = mem[{base}/4];'
+        byte_pre = re.fullmatch(r'(r\d+) = b\[\+\+(r\d+)=(\d+)\] \(u\)', ins)
+        if byte_pre:
+            dest, base, step = byte_pre.groups()
+            return f'{base} += {step}; {dest} = ((uint8_t*)mem)[{base}];'
         post = re.fullmatch(r'\[(r\d+)\+\+=(\d+)\] = (r\d+)', ins)
         if post:
             base, step, src = post.groups()
@@ -80,7 +96,7 @@ def translate(code, entry, work):
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
         ins = ins.split(' <module+')[0].replace(' (u)', '').replace(' (s)', '')
-        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|=) (.+)', ins).groups()
+        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|&=|=) (.+)', ins).groups()
         conv = re.fullmatch(r'(utof|itof|ftoi)\((r\d+)\)(?: \(trunc\))?',rhs)
         if conv:
             kind, a = conv.groups()
@@ -91,7 +107,7 @@ def translate(code, entry, work):
         if fp:
             a, operator, b = fp.groups()
             return f'{lhs} = U(F({a}) {operator} F({b}));'
-        calc = re.fullmatch(rf'({arg}) (>>>|<<|\+|-|\*|/|&) ({arg})', rhs)
+        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&) ({arg})', rhs)
         limit = re.fullmatch(rf's(max|min)\(({arg}), ({arg})\)', rhs)
         if calc:
             a, operator, b = calc.groups()

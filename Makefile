@@ -99,14 +99,19 @@ m6-accept: m6-dev m5-accept softfold
 	node tests/recovery.mjs --working-baseline build/m6-store-02
 	node tests/installer.mjs
 
-.PHONY: adaptive adaptive-test
-adaptive:
-	sh tools/build.sh adaptive
-	python3 tests/package.py build/m6-adaptive-01
+.PHONY: adaptive adaptive-test mistress
+mistress:
+	python3 sdk/llfx/build.py modules/mistress/module.json modules/mistress/mistress.c build/modules/MISTRESS.llfx
 
-adaptive-test:
+adaptive: kentaur mistress softfold
+	sh tools/build.sh adaptive
+	python3 tests/package.py build/m6-latency-01
+
+adaptive-test: kentaur mistress
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
-	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 $(M6_AUDIO) -DLLFX_SAMPLE_RATE=48000 modules/kentaur/kentaur.c tests/adaptive.c -lm -o build/host/adaptive
-	build/host/adaptive web/modules/m5-kentaur-01/KENTAUR.llfx
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=mistress_process -c modules/mistress/mistress.c -o build/host/mistress.o
+	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 build/host/mistress.o $(M6_AUDIO) -DLLFX_SAMPLE_RATE=48000 modules/kentaur/kentaur.c tests/adaptive.c -lm -o build/host/adaptive
+	build/host/adaptive build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx
+	python3 tests/latency_modules.py

@@ -61,7 +61,9 @@ static int m3_available(void)
            active_mode == BOOT_MODE &&
 #endif
            active_mode >= 0 && dma.mode && dma.mode->rate == 48000 &&
-#if COMPUTE_M5
+#if COMPUTE_ADAPTIVE
+           active_mode < MODE_COUNT;
+#elif COMPUTE_M5
            (dma.mode->frames == 16 || dma.mode->frames == 32 || dma.mode->frames == 64);
 #else
            dma.mode->frames == 16;
@@ -162,7 +164,7 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
 #if COMPUTE_M5
     // Preserve the LLFX ABI and the USB/gate/tuner scratch bounds. Consume
-    // each hardware half immediately in chronological 16-frame slices.
+    // each half immediately, passing a short DMA8 half directly to LLFX.
     while (words > EFFECT_FRAMES * SLOTS) {
         m3_slice(m, rx, tx, EFFECT_FRAMES * SLOTS);
         rx += EFFECT_FRAMES * SLOTS;

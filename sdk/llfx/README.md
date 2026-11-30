@@ -1,10 +1,10 @@
-# LLFX SDK 1.0
+# LLFX SDK 1.1
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
 ## Build and load KENTAUR
 
-The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The M5 module ABI uses 16-frame calls at 48 kHz. The DMA32 and DMA64 bench builds issue two and four such calls per hardware half.
+The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress softfold`.
 
 Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
 
@@ -19,7 +19,7 @@ The underlying SDK command is reusable with other sources and metadata.
 python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 ```
 
-Install the experimental M5 firmware and connect one running pedal over USB. In the browser installer, click **Connect**, choose the slot and route, then click **Load effect to RAM**. The default file is the published KENTAUR. To send your build, select it under **Use a local .llfx file** before loading. To use Node 22+ instead, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
+Install the experimental m6-latency-01 firmware and connect one running pedal over USB. In the browser installer, click **Connect**, choose the slot and route, then click **Load effect to RAM**. The default file is the published KENTAUR. To send your build, select it under **Use a local .llfx file** before loading. To use Node 22+ instead, run these commands from the repository root. The uploader uses the same RtMidi dependency as the firmware CLI.
 
 ```sh
 npm ci --prefix tools
@@ -47,11 +47,11 @@ Integers use little-endian byte order. The file consists of a 64-byte header, pa
 | Offset | Type | Meaning in format 1 |
 |---|---|---|
 | 0 | char[4] | `LLFX` |
-| 4–7 | 4 × u8 | Format 1, ABI major 1, ABI minor 0, CPU profile 1 (pi32v2 R3, fprev1) |
+| 4–7 | 4 × u8 | Format 1, ABI major 1, ABI minor 1, CPU profile 1 (pi32v2 R3, fprev1) |
 | 8 | u32 | Exact file length including CRC |
 | 12, 16 | 2 × u32 | Stable nonzero module ID, nonzero module version |
-| 20, 24 | u32, u16 | Sample rate 48000 Hz, block size 16 stereo frames |
-| 26 | u16 | Zero-initialized persistent state bytes per instance, 0–512 |
+| 20, 24 | u32, u16 | Sample rate 48000 Hz, maximum call size 16 stereo frames |
+| 26 | u16 | Zero-initialized persistent state bytes per instance, 0–4800 in m6-latency-01 |
 | 28, 30 | 2 × u16 | Native text length, process entry offset from its start. Both are even. Entry is inside nonempty text. |
 | 32 | u8 | Parameter count, 0–8 |
 | 33 | u8 | Port profile 1. One interleaved signed 24-bit stereo input/output in 32-bit words, in place. No MIDI or auxiliary ports. |
@@ -68,9 +68,9 @@ The package builder checks the ELF architecture, allocated sections, relocations
 
 Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. Values are the u8 parameter steps in declaration order. Input words are sign-extended. Return each output word within −8388608 to +8388607. Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
 
-ABI 1.0 has a single process entry and zero host imports. Use a single executable section containing position-independent instructions, local relative branches and immediate constants. Mutable globals, separate constant pools, external calls and link-time relocations are outside this profile. The SDK rejects objects requiring them. Persistent state belongs in the declared state region. Keep stack use small and bounded. Do all setup expressible as metadata at load time. A process function must finish in bounded time without allocation, blocking, I/O, flash writes, register access or retaining the audio buffer. Report any algorithmic delay in the manifest. M4 mixes the current block without branch delay compensation.
+ABI 1.1 has a single process entry and zero host imports. Use a single executable section containing position-independent instructions, local relative branches and immediate constants. Mutable globals, separate constant pools, external calls and link-time relocations are outside this profile. The SDK rejects objects requiring them. Persistent state belongs in the declared state region. Keep stack use small and bounded. Do all setup expressible as metadata at load time. A process function must finish in bounded time without allocation, blocking, I/O, flash writes, register access or retaining the audio buffer. Report any algorithmic delay in the manifest. M4 mixes the current block without branch delay compensation.
 
-On M6 BlackBox_972, USB upload and foreground flash reads share a 65,534-byte buffer. The loader uses first fit in 87,264 bytes of executable SRAM and shares identical live images. A replacement needs a contiguous extent while the old route is still live. On M5 the foreground receives and validates in a separate 4096-byte staging buffer. Three aligned 4096-byte banks follow resident RAM code in on-chip executable SRAM. The linker checks their end against the RAMTEXT boundary and the target PC guard covers that region. Copying uses the direct SRAM mapping and a pi32v2 `csync` before publishing the indirect call address. CPU1 is held stopped. Two user slots share the image pool and use distinct state. A spare instance, a spare image bank and alternate M4 route storage allow the foreground to prepare a replacement while the old route runs. Only admission and publication exclude the audio IRQ. A partial or rejected upload leaves the previous route available.
+On M6 BlackBox_972, USB upload and foreground flash reads share a 65,534-byte buffer. The latency build reserves 14,496 bytes of SRAM for three aligned instance descriptors and histories. The loader uses first fit in the remaining executable image pool and shares identical live images. A replacement needs a contiguous extent while the old route is still live. On M5 the foreground receives and validates in a separate 4096-byte staging buffer. Three aligned 4096-byte banks follow resident RAM code in on-chip executable SRAM. The linker checks their end against the RAMTEXT boundary and the target PC guard covers that region. Copying uses the direct SRAM mapping and a pi32v2 `csync` before publishing the indirect call address. CPU1 is held stopped. Two user slots share the image pool and use distinct state. A spare instance, a spare image bank and alternate M4 route storage allow the foreground to prepare a replacement while the old route runs. Only admission and publication exclude the audio IRQ. A partial or rejected upload leaves the previous route available.
 
 Native modules execute with firmware privileges. Install code from a trusted source. The CRC detects transfer damage. It provides no signature or runtime isolation. Publish the LLFX, its SHA-256, source revision, module version and required ABI together.
 

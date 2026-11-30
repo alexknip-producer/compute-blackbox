@@ -25,8 +25,10 @@ typedef struct {
     Coeff coeff;
     float gain, treble, level, mix;
     unsigned ready;
+    uint32_t controls;
+    float target_gain, target_treble, target_level, target_mix;
 } Kentaur;
-_Static_assert(sizeof(Kentaur) == 212, "update declared LLFX state size");
+_Static_assert(sizeof(Kentaur) == 232, "update declared LLFX state size");
 
 INLINE float parallel(float a, float b) { return a*b/(a+b); }
 
@@ -162,36 +164,54 @@ INLINE float approach(float cur, float goal, float step)
 void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Kentaur *s = memory;
-    float gain = p[0]*.01f, treble = p[1]*.01f, level = p[2]*.01f, mix = p[3]*.01f;
-    if (!s->ready) {
-        s->gain = gain; s->treble = treble; s->level = level; s->mix = mix;
-        configure(&s->coeff,gain,treble);
-        configure_level(&s->coeff,level);
-        s->ready = 1;
+    uint32_t controls;
+    __builtin_memcpy(&controls, p, sizeof controls);
+    if (!s->ready || controls != s->controls) {
+        s->controls = controls;
+        s->target_gain = p[0]*.01f;
+        s->target_treble = p[1]*.01f;
+        s->target_level = p[2]*.01f;
+        s->target_mix = p[3]*.01f;
+        if (!s->ready) {
+            s->gain = s->target_gain;
+            s->treble = s->target_treble;
+            s->level = s->target_level;
+            s->mix = s->target_mix;
+            configure(&s->coeff, s->gain, s->treble);
+            configure_level(&s->coeff, s->level);
+            s->ready = 1;
+        }
     }
     const float step = 1.f/(.020f*LLFX_SAMPLE_RATE);
-    for (unsigned i = 0; i < frames; ++i) {
-        if (!(i & 3) && (s->gain != gain || s->treble != treble)) {
-            s->gain = approach(s->gain,gain,4.f*step);
-            s->treble = approach(s->treble,treble,4.f*step);
-            configure(&s->coeff,s->gain,s->treble);
+    while (frames) {
+        // The coefficient slew has a four-frame cadence shared by both ABI
+        // lengths. With stationary pots the entire buffer uses one set.
+        unsigned run = frames;
+        if (s->gain != s->target_gain || s->treble != s->target_treble) {
+            s->gain = approach(s->gain, s->target_gain, 4.f*step);
+            s->treble = approach(s->treble, s->target_treble, 4.f*step);
+            configure(&s->coeff, s->gain, s->treble);
+            if (run > 4) run = 4;
         }
-        if (s->level != level) {
-            s->level = approach(s->level,level,step);
-            configure_level(&s->coeff,s->level);
-        }
-        s->mix = approach(s->mix,mix,step);
-        for (unsigned ch = 0; ch < 2; ++ch) {
-            int32_t word = pcm[2*i+ch];
-            float dry = word*(1.f/8388608.f);
-            float wet = wet_sample(&s->channel[ch],&s->coeff,dry);
-            if (s->mix == 0.f) continue;
-            float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
-            float out = mixed*8388608.f;
-            // The ABI requires a signed 24-bit output word.
-            if (out > 8388607.f) out = 8388607.f;
-            if (out < -8388608.f) out = -8388608.f;
-            pcm[2*i+ch] = (int32_t)out;
+        frames -= run;
+        for (; run; --run, pcm += 2) {
+            if (s->level != s->target_level) {
+                s->level = approach(s->level, s->target_level, step);
+                configure_level(&s->coeff, s->level);
+            }
+            if (s->mix != s->target_mix) s->mix = approach(s->mix, s->target_mix, step);
+            for (unsigned ch = 0; ch < 2; ++ch) {
+                int32_t word = pcm[ch];
+                float dry = word*(1.f/8388608.f);
+                float wet = wet_sample(&s->channel[ch],&s->coeff,dry);
+                if (s->mix == 0.f) continue;
+                float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
+                float out = mixed*8388608.f;
+                // The ABI requires a signed 24-bit output word.
+                if (out > 8388607.f) out = 8388607.f;
+                if (out < -8388608.f) out = -8388608.f;
+                pcm[ch] = (int32_t)out;
+            }
         }
     }
 }

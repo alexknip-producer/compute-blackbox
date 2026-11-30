@@ -1,5 +1,24 @@
 # COMPUTE development state
 
+## Experimental latency build m6-latency-01
+
+The 48 kHz build starts in MINIMAL on each boot. Open LATENCY from Master, push to edit MODE, turn PARA and push to apply. FIXED exposes DSP LIMIT from 50 to 90% in 1% steps, initially 80%. MINIMAL reserves 30% and considers DMA8/16/32/64/128. USB capture or playback pins the current size during automatic admission. A graph or USB alternate setting that exceeds the pinned budget is refused. Three pressure events separated by fewer than 32 clean blocks queue a foreground decision. A pinned stream keeps its size and displays a warning. The CPU page shows peak service load and free time against the smaller of the nominal period and the shortest observed IRQ interval. DMA8 and DMA128 carry the experimental flag. [Firmware and manifest](../web/firmware/m6-latency-01/) · [ABI 1.1 modules](../web/modules/m6-latency-01/)
+
+Build with `make adaptive` and test with `make adaptive-test`. In the installer serving this checkout, use `?version=m6-latency-01`. Load KENTAUR into slot 1 and MISTRESS into slot 2 for the combined route. At 48 kHz the stock JieLi bitcode passes nonzero `sr_points` through to ALNK LEN. DMA8 uses 16 words per channel half and 256 bytes across both rings. DMA128 uses 256 words and 4,096 bytes. The electrical timing of both sizes awaits a Black Box.
+
+**Software measurements.** The first percentage below is the firmware admission estimate with native DSP in the register model. The remaining columns are one Linux x86-64 run of the full native transfer routine. Per graph, the test timed 4,096 DMA8 and 2,048 DMA16 callbacks using CLOCK_MONOTONIC_RAW. Unfiltered wall-clock maxima include host scheduling delays and varied substantially between runs. Negative spare means a host call exceeded the nominal 166.67 or 333.33 µs period. The pedal measures its own ALNK service times with TIMER4.
+
+| Graph | Estimated DMA8 margin | DMA8 p99 / peak (µs) | DMA8 peak spare (µs) | DMA16 p99 / peak (µs) | DMA16 peak spare (µs) |
+|---|---:|---:|---:|---:|---:|
+| KENTAUR | 61% | 1.073 / 79.192 | 87.475 | 2.090 / 330.580 | 2.753 |
+| KENTAUR x2 serial | 49% | 2.068 / 103.192 | 63.475 | 4.260 / 173.042 | 160.291 |
+| KENTAUR x2 parallel | 47% | 2.178 / 755.626 | -588.959 | 28.932 / 499.938 | -166.605 |
+| MISTRESS | 55% | 0.299 / 150.834 | 15.833 | 0.484 / 20.642 | 312.691 |
+| KENTAUR + MISTRESS serial | 43% | 1.271 / 67.397 | 99.270 | 2.375 / 46.646 | 286.687 |
+| KENTAUR + MISTRESS parallel | 41% | 1.295 / 1853.350 | -1686.683 | 2.321 / 2927.306 | -2593.973 |
+
+The packaged KENTAUR v4 at DMA8 reproduced the shipped v3 DMA16 output exactly on 19,200 stereo frames with changing controls. Native graph tests compared samples and final private histories for all six configurations. The pi32v2 package runner independently compared both mixed routes. MISTRESS measured +6.000 dB on the dry path at its default VOLUME of 100. At maximum RANGE in MATRIX its tap is 12 ms, and an isolated impulse decays by a factor of 0.920 per repeat at maximum COLOR. The fixed-mode, USB pin, 520 ms SOF clock, startup, flash restore, package integrity and rollback checks passed. Physical checks remain for sustained IRQ deadlines, USB duplex, click-free transitions and listening to COLOR at high feedback.
+
 ## M6 experimental adaptive DMA
 
 Build `m6-adaptive-01` runs the M6 library and LLFX engine at 48 kHz. Select it explicitly with `?version=m6-adaptive-01` in the installer serving this checkout. Reproduce the package with `make adaptive` and the graph/driver acceptance run with `make adaptive-test`. [Black Box package](../web/firmware/m6-adaptive-01/COMPUTE-0.2.2-m6-adaptive-01-BlackBox.fwsc) · [Manifest and SHA-256](../web/firmware/m6-adaptive-01/manifest.json)

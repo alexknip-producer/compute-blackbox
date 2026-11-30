@@ -65,13 +65,13 @@ def build(module, source, output, defines, version):
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
     if (total > 65534 or len(params) > 8*16 or not ident or not version or
-            not 0 <= spec["state_bytes"] <= 512 or not code or len(code) % 2):
+            not 0 <= spec["state_bytes"] <= 4800 or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec["name"], 20)
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)
-    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, 0, 1,
+    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, 1, 1,
                          total, ident, version, rate, 16, spec["state_bytes"], len(code), entry,
                          len(params)//16, 1, 1, 0, spec["latency_frames"], 0, display)
     payload = header + params + code

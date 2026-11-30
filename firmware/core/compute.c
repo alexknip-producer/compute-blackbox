@@ -300,10 +300,11 @@ static void run(void)
             if (configured) {
                 char *end = number(line + 3, dma.mode->frames);
 #if COMPUTE_ADAPTIVE
-                memcpy(end, " AUTO margin ", 13);
-                end = number(end + 13, adaptive_headroom);
-                *end++ = '%';
-                *end = 0;
+                const char *label = fixed_mode < 0 ? " MINIMAL" : " FIXED";
+                while (*label) *end++ = *label++;
+                if (dma.mode->frames == 8 || dma.mode->frames == 128) {
+                    memcpy(end, " EXP", 5);
+                } else *end = 0;
 #else
                 *end++ = ' ';
                 number(end, dma.mode->rate);

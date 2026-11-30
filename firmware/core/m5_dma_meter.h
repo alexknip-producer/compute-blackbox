@@ -4,7 +4,7 @@
 typedef struct {
     uint32_t peak, gap, last_end, last_service, split_start, fault_base;
 #if COMPUTE_ADAPTIVE
-    uint32_t gap_pressure;
+    uint32_t block_window, shortest_window, previous_service;
 #endif
     unsigned have_peak, have_gap, consecutive, split_valid;
 } DmaMeter;
@@ -18,14 +18,18 @@ static void dma_meter_block(uint32_t start, uint32_t end, uint32_t period)
     DmaMeter *m = &dma_meter;
     uint32_t service = end - start;
 #if COMPUTE_ADAPTIVE
-    m->gap_pressure = 0;
+    m->block_window = period;
+    m->previous_service = m->consecutive ? m->last_service : 0;
 #endif
     if (m->consecutive) {
         uint32_t gap = start - m->last_end;
         uint32_t limit = m->last_service < period ? period - m->last_service : 0;
         if (gap > limit) gap = limit;
 #if COMPUTE_ADAPTIVE
-        m->gap_pressure = period - gap;
+        uint32_t interval = start - (m->last_end - m->last_service);
+        if (interval < period && interval) m->block_window = interval;
+        if (!m->shortest_window || m->block_window < m->shortest_window)
+            m->shortest_window = m->block_window;
 #endif
         if (!m->have_gap || gap < m->gap) m->gap = gap;
         m->have_gap = 1;

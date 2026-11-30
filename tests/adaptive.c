@@ -1,29 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Drive production graph publication, ALNK startup/rollback and USB admission
 // against the existing register models. Simulated ticks are test inputs.
+#define _POSIX_C_SOURCE 200809L
+#include <time.h>
+#include <stdlib.h>
 #include "activation.c"
 #include "llfx.h"
-static unsigned slices, simulated_slice_ticks, startup_ticks_16;
+extern LlfxProcess mistress_process;
+static unsigned calls8, calls16, simulated_ticks;
+static uint8_t mistress_file[16384];
+static unsigned mistress_size;
 static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, unsigned n)
 {
-    assert(n == EFFECT_FRAMES);
-    ++slices;
-    clock_ticks += simulated_slice_ticks;
-    if (!irqs && dma.mode && dma.mode->frames == 16) clock_ticks += startup_ticks_16;
+    assert(n == 8 || n == 16);
+    if (n == 8) ++calls8;
+    else ++calls16;
+    clock_ticks += simulated_ticks;
     llfx_process(state, values, pcm, n);
+}
+static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
+{
+    unsigned offset = 64 + mistress_file[32]*16;
+    assert(entry < size);
+    if (size == mistress_size-offset-4 && !memcmp(code, mistress_file+offset, size))
+        return mistress_process;
+    return counted_kentaur;
 }
 #define FX_POOL_BYTES 86016
 uint8_t _llfx_banks[FX_POOL_BYTES] __attribute__((aligned(16)));
-#define FX_BIND(code, size, offset) counted_kentaur
+#define FX_BIND bind_native
 #define FX_CODE_SYNC() ((void)0)
 #include "../firmware/core/m5_runtime.h"
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "../firmware/hardware/bsp/usb.c"
 
-enum { GATE_SERVICE };
-static unsigned fx_selected, service;
-static void panel_home(void) {}
-static void panel_effect_open(unsigned slot) { fx_selected = slot; }
+enum { FM1_PA, FM1_PC, FM1_PH };
+enum { FM1_DIR, FM1_DIE, FM1_PU, FM1_IN };
+static unsigned gpio[3][4];
+#define FM1_PR(port, reg) gpio[port][reg]
+enum { LCD_FONT_HEIGHT = 20, BLK, WHT, GRN, YEL };
+#define lcd_rect(x,y,w,h,color) ((void)(color))
+#define lcd_text(x,y,s,fg,bg,scale) ((void)(y), (void)(s))
+static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n); }
+#include "../firmware/core/m3_panel.h"
 #include "m6_nor.h"
 
 static uint32_t ota_crc16(const uint8_t *bytes, uint32_t size, uint32_t crc)
@@ -42,100 +61,210 @@ static void run_periods(unsigned periods)
     while (clock_ticks - begin < periods * period) fm1_ticks();
 }
 
-static void check_mode(const char *graph, unsigned frames, unsigned margin)
+static void mode_is(unsigned frames)
 {
-    assert(irqs && running && !masked && m3_available());
-    assert(dma.mode->frames == frames && dma.mode->rate == 48000);
-    assert(adaptive_headroom == margin);
-    printf("%s: DMA%u, estimated headroom %u%%, %s\n", graph, frames, margin, adaptive_reason);
+    assert(irqs && running && !masked && m3_available() && dma.mode->frames == frames);
 }
 
-static void check_slices(void)
+static uint64_t elapsed_ns(void)
+{
+    struct timespec t;
+    assert(!clock_gettime(CLOCK_MONOTONIC_RAW, &t));
+    return 1000000000ull*t.tv_sec + t.tv_nsec;
+}
+
+// Identical stereo input and control changes for two independent executions.
+// Capture individual callback wall times on the host, outside the register clock.
+static int order_times(const void *a, const void *b)
+{
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static void compare_route(const char *name)
+{
+    enum { BLOCKS = 2048 };
+    mode_is(8);
+    printf("%s MINIMAL DMA8 estimated spare %u%%\n", name, adaptive_headroom);
+    static int32_t ref[BLOCKS][32], input[BLOCKS][32];
+    static FxInstance saved[FX_BANKS], final[FX_BANKS];
+    memcpy(saved, fx_instances, sizeof saved);
+    uint32_t seed = 12;
+    for (unsigned i = 0; i < BLOCKS; ++i)
+        for (unsigned j = 0; j < 32; ++j) {
+            seed = 1664525u*seed + 1013904223u;
+            input[i][j] = (int)(seed >> 8) - 8388608;
+        }
+    for (unsigned trial = 0; trial < 2; ++trial) {
+        unsigned frames = trial ? 8 : 16;
+        assert(set_latency(trial ? DMA48_8 : DMA48_16, 80) == FX_OK);
+        mode_is(frames);
+        memcpy(fx_instances, saved, sizeof saved);
+        Master master_ref = {.gain = GAIN_ONE};
+        uint64_t samples[2*BLOCKS];
+        unsigned count = 0;
+        for (unsigned i = 0; i < BLOCKS; ++i) {
+            if (!(i % 239))
+                for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
+                    if (fx_live.slot[slot]) fx_live.slot[slot]->value[0] = (i+slot)%101;
+            int32_t out[32];
+            for (unsigned j = 0; j < 32; j += 2*frames) {
+                uint64_t start = elapsed_ns();
+                m3_transfer(&master_ref, input[i]+j, out+j, frames*2);
+                uint64_t duration = elapsed_ns()-start;
+                samples[count++] = duration;
+            }
+            if (trial) assert(!memcmp(ref[i], out, sizeof out));
+            else memcpy(ref[i], out, sizeof out);
+        }
+        if (trial) assert(!memcmp(final, fx_instances, sizeof final));
+        else memcpy(final, fx_instances, sizeof final);
+        double deadline = frames*1e9/48000;
+        qsort(samples, count, sizeof samples[0], order_times);
+        uint64_t peak = samples[count-1];
+        printf("%s DMA%u: host p99 %.3f us, peak %.3f us, load %.2f%%, spare %.3f us\n",
+               name, frames, samples[(count*99-1)/100]/1000., peak/1000.,
+               peak*100/deadline, (deadline-peak)/1000.);
+    }
+    memcpy(fx_instances, saved, sizeof saved);
+    assert(set_latency(-1, 80) == FX_OK);
+}
+// Compare one actual DMA half with immediately consecutive eight-frame calls,
+// including parallel scratch reuse and all delay history.
+static void check_half(void)
 {
     FxInstance before[FX_BANKS], after[FX_BANKS];
-    int32_t pcm[2*MAX_FRAMES] = {0}, expected[2*MAX_FRAMES], out[2*MAX_FRAMES];
-    Master m = {.gain = GAIN_ONE};
     unsigned words = dma.mode->words;
-    for (unsigned i = 0; i < words; ++i) pcm[i] = (int)i*123456 - 6800000;
+    int32_t input[2*MAX_FRAMES] = {0}, ref[2*MAX_FRAMES], out[2*MAX_FRAMES];
+    Master master_ref = {.gain = GAIN_ONE};
+    for (unsigned i = 0; i < words; ++i) input[i] = pcm24(i*108237u);
     memcpy(before, fx_instances, sizeof before);
-    for (unsigned i = 0; i < words; i += 2*EFFECT_FRAMES)
-        m3_transfer(&m, pcm+i, expected+i, 2*EFFECT_FRAMES);
+    m3_transfer(&master_ref, input, ref, words);
     memcpy(after, fx_instances, sizeof after);
     memcpy(fx_instances, before, sizeof before);
-    m3_transfer(&m, pcm, out, words);
-    assert(!memcmp(out, expected, words*sizeof *out));
-    assert(!memcmp(fx_instances, after, sizeof after));
+    for (unsigned i = 0; i < words; i += 16)
+        m3_transfer(&master_ref, input+i, out+i, 16);
+    assert(!memcmp(out, ref, words*sizeof *out) && !memcmp(after, fx_instances, sizeof after));
 }
 
-static void set_interface(unsigned interface, unsigned on)
+static unsigned set_interface(unsigned interface, unsigned on)
 {
     const uint8_t setup[8] = {1, 11, on, 0, interface, 0, 0, 0};
     memcpy(ep0buf, setup, sizeof setup);
     endpoint_regs[0][1] = 1;
     ep0_service();
-    assert(endpoint_regs[0][1] == 0x48);
+    return endpoint_regs[0][1];
+}
+
+static unsigned read_file(const char *path, uint8_t *data, unsigned capacity)
+{
+    FILE *fp = fopen(path, "rb");
+    assert(fp);
+    unsigned n = fread(data, 1, capacity, fp);
+    assert(feof(fp) && !fclose(fp));
+    return n;
 }
 
 int main(int argc, char **argv)
 {
-    assert(argc == 2);
-    FILE *file = fopen(argv[1], "rb");
-    assert(file);
-    unsigned n = fread(fx_transfer, 1, sizeof fx_transfer, file);
-    assert(feof(file) && !fclose(file));
+    assert(argc == 3);
+    mistress_size = read_file(argv[2], mistress_file, sizeof mistress_file);
+    unsigned n = read_file(argv[1], fx_transfer, sizeof fx_transfer);
     require_drained = 1;
+    assert(fixed_mode < 0 && dsp_limit == 80);
     assert(fx_publish(&fx_live) == FX_OK);
-    check_mode("Empty", 16, 79);
+    mode_is(8);
     memset(nor, 0xff, sizeof nor);
     store_supported = 1;
-    assert(store_edit(fx_u32(fx_transfer+12), fx_transfer, n, 0) == FX_OK);
-    assert(store_pause_audio() == DMA48_16);
-    // Cold restore sees only the stored directory and payload.
+    assert(!store_edit(fx_u32(fx_transfer+12), fx_transfer, n, 0));
+    assert(store_pause_audio() == DMA48_8);
     fx_live = (FxSetup){0};
     guitar_route = (EffectRoute){0};
     memset(fx_transfer, 0, sizeof fx_transfer);
-    unsigned restored = store_boot_read();
-    assert(restored == n);
-    store_boot_play(restored);
-    check_mode("One KENTAUR", 16, 67);
-    unsigned initial_opens = opens;
-    FxInstance *first = fx_live.slot[0];
+    assert(store_boot_read() == n);
+    store_boot_play(n);
+    mode_is(8);
+    compare_route("KENTAUR");
+    assert(!fx_install(fx_transfer, n, 1, 0));
+    compare_route("KENTAUR x2 serial");
+    assert(!fx_install(fx_transfer, n, 1, 1));
+    compare_route("KENTAUR x2 parallel");
+
+    FxSetup empty = {0};
+    assert(!fx_publish(&empty));
+    assert(!store_edit(fx_u32(mistress_file+12), mistress_file, mistress_size, 0));
+    compare_route("MISTRESS");
+    assert(!fx_install(fx_transfer, n, 0, 0));
+    assert(!fx_install(mistress_file, mistress_size, 1, 0));
+    compare_route("KENTAUR + MISTRESS serial");
+    assert(!fx_install(mistress_file, mistress_size, 1, 1));
+    compare_route("KENTAUR + MISTRESS parallel");
+    FxInstance *first = fx_live.slot[0], *second = fx_live.slot[1];
     first->value[0] = 62;
-    first->state[FX_STATE / 4 - 1] = 0x635aac; // outside KENTAUR private bytes
-    assert(fx_install(fx_transfer, n, 1, 0) == FX_OK);
-    check_mode("Two serial", 16, 55);
-    FxInstance *second = fx_live.slot[1];
-    check_slices();
-    uint32_t history[FX_STATE / 4];
-    memcpy(history, second->state, sizeof history);
-    assert(fx_install(fx_transfer, n, 1, 1) == FX_OK);
-    assert(second == fx_live.slot[1] && !memcmp(history, second->state, sizeof history));
-    check_mode("Two parallel", 16, 53);
-    assert(opens == initial_opens);
+    service = LATENCY_SERVICE;
+    page = PLAY;
+    panel_push();
+    assert(field == LATENCY_MODE && !strcmp(panel_value(), "MINIMAL"));
+    panel_push();
+    panel_turn(1);
+    assert(fixed_mode < 0 && !strcmp(panel_value(), "FIXED 8"));
+    panel_push();
+    panel_turn(1);
+    assert(field == DSP_LIMIT && !strcmp(panel_value(), "80%"));
+    panel_push();
+    for (int i = 0; i < 32; ++i) panel_turn(-1);
+    assert(!strcmp(panel_value(), "50%"));
+    panel_push();
+    assert(dsp_limit == 80 && adaptive_warning && !strcmp(adaptive_reason, "DSP LIMIT exceeded"));
+    for (unsigned i = 1; i <= 5; ++i) {
+        assert(!set_latency(latency_modes[i], 80));
+        mode_is(modes[latency_modes[i]].frames);
+        check_half();
+        unsigned n8 = calls8, n16 = calls16;
+        run_periods(1);
+        assert(calls8-n8 == (i == 1));
+        assert(calls16-n16 == (i == 1 ? 0 : dma.mode->frames / 16));
+        assert(fx_live.slot[0] == first && fx_live.slot[1] == second && first->value[0] == 62);
+    }
+    // Policy boundary: 58.5% at DMA8 for the mixed parallel route.
+    assert(set_latency(DMA48_8, 50) == FX_MODE);
+    assert(fixed_mode == DMA48_128 && dsp_limit == 80 && adaptive_warning);
+    assert(!set_latency(DMA48_8, 60));
+    mode_is(8);
+    assert(!fx_toggle(1));
+    assert(!set_latency(DMA48_8, 50));
+    assert(fx_toggle(1) == FX_MODE && fx_live.enabled == 1);
+    unsigned steady = opens;
+    simulated_ticks = 2500;
+    run_periods(5);
+    simulated_ticks = 0;
+    adaptive_service();
+    assert(opens == steady && adaptive_warning && fixed_mode == DMA48_8);
+    assert(!set_latency(DMA48_8, 90));
+    assert(!fx_toggle(1));
+    assert(!set_latency(-1, 80));
+
     usb.up = usb.config = 1;
     uac_defaults();
-    set_interface(UAC_AS_IF, 1);
-    set_interface(UAC_ASO_IF, 1);
-    assert(adaptive_usb_request == (LOAD_IN | LOAD_OUT));
-    usb_audio.clock.anchored = 1;
-    usb_audio.clock.start_frames = 0xf0000000u;
-    master_ramp(&master, 75);
-    amp = 1;
-    run_periods(10);
-    assert(master.gain > GAIN_ONE && !master.remaining);
+    assert(set_interface(UAC_AS_IF, 1) == 0x48);
     adaptive_service();
-    check_mode("Two parallel + duplex 44.1 kHz", 32, 31);
-    assert(store_audio_restarted && !amp && !master.gain && !master.remaining);
-    assert(!usb_audio.clock.anchored && usb_audio.capture.enabled && usb_audio.playback.enabled);
-    assert(uac.alt && uo.alt && usb_audio.capture.rate == 44100);
+    assert(set_interface(UAC_ASO_IF, 1) == 0x60); // duplex would exceed the pinned DMA8
+    mode_is(8);
+    assert(set_interface(UAC_AS_IF, 0) == 0x48);
+    assert(!set_latency(DMA48_32, 80));
+    assert(set_interface(UAC_AS_IF, 1) == 0x48);
+    assert(set_interface(UAC_ASO_IF, 1) == 0x48);
+    adaptive_service();
+    assert(set_latency(-1, 80) == FX_MODE); // pinned DMA32 cannot meet 70% with both
+    steady = opens;
+    assert(!fx_toggle(1));
+    assert(!set_latency(-1, 80));
+    mode_is(32);
     common_regs[S_FRAME1] = 1;
-    for (unsigned i = 0; i < 20; ++i) usb_poll();
-    assert(usb_audio.clock.anchored && usb_audio.clock.start_frames == dma.stats->events[RX]*32);
-    // Advance a full SOF measurement window through the real TIMER5 poll.
-    unsigned sof = 1;
-    for (unsigned i = 0; i < 52; ++i) {
-        run_periods(15); // 480 core frames per 10 ms at DMA32
-        sof += 10;
+    for (unsigned j = 0; j < 20; ++j) usb_poll();
+    for (unsigned i = 1; i <= 52; ++i) {
+        run_periods(15);
+        unsigned sof = 1+i*10;
         common_regs[S_FRAME1] = sof & 255;
         common_regs[S_FRAME2] = sof >> 8;
         for (unsigned j = 0; j < 20; ++j) {
@@ -143,70 +272,45 @@ int main(int argc, char **argv)
             usb_poll();
         }
     }
-    assert(usb_audio.clock.observed_ms == 520 && usb_audio.clock.observed_frames == 24960);
-    assert(usb_audio.clock.core_hz == 48000 && !usb_audio.clock.rejected);
-    check_slices();
-    // Isolated failures do not flap. Three within the recovery window queue
-    // one foreground escalation, including faults with no completed pair.
+    assert(usb_audio.clock.observed_frames == 24960 && usb_audio.clock.observed_ms == 520);
+    short_rx = 1;
+    run_periods(4);
+    short_rx = 0;
+    adaptive_service();
+    assert(opens == steady && running && adaptive_warning);
+    assert(set_interface(UAC_AS_IF, 0) == 0x48 && set_interface(UAC_ASO_IF, 0) == 0x48);
+    adaptive_service();
+    assert(!fx_publish(&empty));
+    mode_is(8);
+
+    // Repeated faults outside USB request one larger mode. A single bad IRQ
+    // followed by clean blocks must never trigger a switch.
+    fx_publish(&empty);
     short_rx = 1;
     run_periods(1);
     short_rx = 0;
     run_periods(40);
-    assert(!adaptive_pending);
+    adaptive_service();
+    mode_is(8);
     short_rx = 1;
     run_periods(4);
     short_rx = 0;
-    assert(adaptive_pending && dma.mode->frames == 32);
     adaptive_service();
-    check_mode("Same graph after DMA32 faults", 64, 32);
-    check_slices();
-    unsigned steady = opens;
-    for (unsigned i = 0; i < 100; ++i) adaptive_service();
-    assert(opens == steady && first == fx_live.slot[0] && first->value[0] == 62);
-    assert(first->state[FX_STATE / 4 - 1] == 0x635aac);
-
+    mode_is(16);
     fail_open = 1;
-    assert(fx_toggle(1) == FX_MODE); // failed downshift rolls back at 48 kHz
-    assert(dma.mode->frames == 64 && fx_live.enabled == 3 && running && !masked);
-    assert(fx_toggle(1) == FX_OK);
-    check_mode("One active + dry parallel branch + duplex", 16, 40);
-    memcpy(history, second->state, sizeof history);
-    check_slices();
-    assert(!memcmp(history, second->state, sizeof history));
-    set_interface(UAC_ASO_IF, 0);
-    set_interface(UAC_AS_IF, 0);
-    adaptive_service();
-    check_mode("One active + dry parallel branch after USB off", 16, 65);
-    assert(fx_toggle(1) == FX_OK);
-    check_mode("Two parallel again", 16, 53);
-    FxSetup empty = {0};
-    assert(fx_publish(&empty) == FX_OK);
-    check_mode("Removed", 16, 79);
-
-    // Budget boundary requiring DMA64. This is injected slice demand.
-    first->slice_ticks = 176 * FM1_TICKS_PER_US;
+    assert(set_latency(DMA48_128, 80) == FX_MODE && fixed_mode < 0);
+    mode_is(16);
     FxSetup heavy = {.slot = {first}, .enabled = 1};
-    assert(fx_publish(&heavy) == FX_OK);
-    check_mode("176 us module slice", 64, 30);
-    simulated_slice_ticks = 6000;
-    run_periods(5);
-    simulated_slice_ticks = 0;
-    assert(adaptive_pending);
-    adaptive_service();
-    assert(active_mode < 0 && !running && masked && !amp);
-    steady = opens;
-    adaptive_service();
-    assert(opens == steady);
-    assert(fx_publish(&empty) == FX_OK);
-    check_mode("Recovered empty", 16, 79);
-    assert(drain_and_stop());
-    startup_ticks_16 = modes[DMA48_16].period_ticks;
-    assert(fx_install(fx_transfer, n, 0, 0) == FX_OK);
-    startup_ticks_16 = 0;
-    assert(active_mode == DMA48_32 && !strcmp(adaptive_reason, "16: DMA faults"));
-    fail_open = 2;
-    assert(fx_publish(&empty) == FX_MODE && active_mode < 0 && !amp && masked);
-    assert(fx_publish(&empty) == FX_OK);
-    assert(drain_and_stop() && !heap_bytes && opens == closes && slices);
-    puts("PASS: graph admission, native KENTAUR state/PCM, USB epoch, rollback and bounded escalation");
+    first->ticks8 = 100 * FM1_TICKS_PER_US;
+    const unsigned cost[] = {169, 176, 180};
+    for (unsigned i = 0; i < 3; ++i) {
+        first->ticks16 = cost[i] * FM1_TICKS_PER_US;
+        assert(!fx_publish(&heavy));
+        mode_is(32u << i);
+    }
+    first->ticks16 = 185 * FM1_TICKS_PER_US;
+    assert(fx_publish(&heavy) == FX_MODE && fx_live.slot[0] == first);
+    assert(!fx_publish(&empty));
+    assert(drain_and_stop() && opens == closes && !heap_bytes);
+    puts("PASS: DMA8..128, graph and flash restore, fixed limits, USB pin and clock, rollback, PCM and private state");
 }

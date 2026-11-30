@@ -20,7 +20,7 @@ case "${1:-default}" in
     adaptive|m6)
         test "$#" -eq 1
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
-        if [ "$1" = adaptive ]; then adaptive=1; id=m6-adaptive-01; b=build/$id; bench=0; fi
+        if [ "$1" = adaptive ]; then adaptive=1; id=m6-latency-01; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
@@ -53,14 +53,13 @@ cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$id"
 #define COMPUTE_BENCH $bench
 #define COMPUTE_TRACE $trace
-#define COMPUTE_ADAPTIVE $adaptive
 #define BOOT_MODE $boot
 EOF
 python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"

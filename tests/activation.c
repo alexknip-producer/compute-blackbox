@@ -60,7 +60,8 @@ int iis_open(struct iis_platform_data *pins, uint8_t index)
     assert(!amp && masked && !index && !heap_bytes && !open_driver);
     if (fail_open) { --fail_open; return -1; }
     assert(pins->channel_in == 2 && pins->channel_out == 1 && pins->data_width == 3);
-    assert(pins->sr_points == 32 || pins->sr_points == 64 || pins->sr_points == 128);
+    unsigned n = pins->sr_points;
+    assert(n == 32 || n == 64 || n == 128 || (MAX_FRAMES == 128 && (n == 16 || n == 256)));
     settings = pins;
     unsigned bytes = 16 * pins->sr_points;
     assert(!dma_alloc(bytes - 1));
