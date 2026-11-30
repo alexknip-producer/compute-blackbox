@@ -1,4 +1,4 @@
-# M7 presets and scenes
+# Presets, scenes and the M8 editor
 
 Each of 40 user slots holds a single LLP preset with up to 16 ordered module instances. A/B/C/D share the instances, parameters, routing and Gate. Each scene has its own enable mask. The two-branch parallel route supports the first two slots. Duplicated module IDs have independent controls and DSP history. M7 ships with an empty preset bank.
 
@@ -6,10 +6,13 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 1. Open **Presets** from Master with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. Use either footswitch on the Presets page to move between scenes. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
-3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows **used** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
+3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows its name, **Untitled** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
-Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
+5. From Master, select **Effect chain** with PARA. **Add from library** appends an installed module. **Parameters** opens the selected LLFX controls. **Swap positions** selects the source and destination in two pushes. MIDI assignments and all four scene masks move with the instances. **Remove from chain** also works on unresolved modules. **Routing** selects serial or two-slot parallel.
+6. In **Presets → Name preset**, turn PARA to pick a character, then push for the next position. Select the end marker `#` and push to finish a short name. Save writes the working name. Names hold up to 16 printable ASCII characters.
+
+Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. A change to synchronous effects smooths the processed signal over 32 samples. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
 
 ## MIDI
 
@@ -24,8 +27,16 @@ The portable LLP1 file is 448 bytes, little-endian. It starts with ASCII LLP1 an
 | Count | Field |
 |---|---|
 | 8 × 4 bytes | MIDI mapping (used, CC, zero-based slot, zero-based parameter or 8 for bypass) |
-| 16 × 24 bytes | Instance (32-bit LLFX ID, eight unsigned 16-bit parameter values, one-byte parameter count, three reserved bytes). ID zero is an empty slot. |
+| 16 × 24 bytes | Instance (32-bit LLFX ID, eight unsigned 16-bit parameter values, one-byte parameter count, one preset-name character, two reserved bytes). ID zero is an empty slot. |
 | 4 × 2 bytes | Scene enable masks in A/B/C/D order |
 | 12 bytes | Last scene (0–3), parallel flag, latency index (MINIMAL then FIXED 8/16/32/64/128), DSP limit, Gate enabled/threshold/attack/release, MIDI channel (0–15), scene CC, USB send gated, reamp |
 
-The editor transport in web/llfx.js exposes presetBank, readPreset and writePreset. Reads and writes carry the directory generation. A write imports into Flash and an explicit Load publishes the stored graph. A retry of the same file is idempotent. Use `make m7` to build and `make m7-test` to run the NOR and runtime checks.
+The editor transport in web/llfx.js exposes presetBank, readPreset and writePreset. Reads and writes carry the directory generation. A write imports into Flash and an explicit Load publishes the stored graph. A retry of the same file is idempotent. Use `make m8` to build and `make m8-test` to run the NOR, runtime and catalog checks.
+
+## Web editor and library
+
+Connect once on the root installer page with Web MIDI SysEx access. The editor reads the pedal's LLFX descriptors, live parameters, all four masks and saved preset names. It polls RAM once per second and checks the live revision on edits. The firmware installer takes exclusive use of the MIDI connection during an update.
+
+Install or update from the GitHub catalog, or select a local LLFX file. Installing writes the library. **Add to chain** creates an instance. Existing running instances keep their loaded version until recalled or replaced. Removing a module from Flash preserves the preset's references and parameters. **Export saved .llp** reads the selected saved slot. Import writes that slot, and **Load** makes it active.
+
+To publish a module, place the built file under `web/modules/` and run `node tools/catalog-module.mjs web/modules/<release>/<name>.llfx <category>`. Commit the binary and `web/modules/catalog.json` together on `m3-development-48k`. The editor reads that branch directly when opened or when **Refresh catalog** is pressed. Downloads verify the catalog SHA-256 and LLFX CRC. The pedal validates the target, ABI, memory bounds and controls before installation.

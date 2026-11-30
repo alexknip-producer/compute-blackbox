@@ -96,6 +96,39 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned frame
 #endif
 
 #if COMPUTE_M7
+// Dezipper changes to synchronous scene effects in the processed-minus-input
+// signal. The dry input continues sample-for-sample and DSP runs only once.
+enum { SCENE_RAMP_FRAMES=32 };
+static int scene_arm, scene_left;
+static int32_t scene_last[2], scene_delta[2];
+
+static const int32_t *scene_transition(const int32_t *input, const int32_t *mix, int32_t *out, unsigned frames)
+{
+    if (!frames) return mix;
+    if (scene_arm) {
+        for (unsigned ch=0; ch<2; ++ch)
+            scene_delta[ch]=scene_last[ch]-(pcm24(mix[ch])-pcm24(input[ch]));
+        scene_arm=0;
+        scene_left=SCENE_RAMP_FRAMES;
+    }
+    if (scene_left) {
+        for (unsigned i=0; i<frames; ++i) {
+            for (unsigned ch=0; ch<2; ++ch) {
+                unsigned j=i*2+ch;
+                int x=pcm24(mix[j])+scene_delta[ch]*scene_left/SCENE_RAMP_FRAMES;
+                out[j]=x>8388607 ? 8388607 : x < -8388608 ? -8388608 : x;
+            }
+            if (scene_left) --scene_left;
+        }
+        mix=out;
+    }
+    for (unsigned ch=0; ch<2; ++ch) {
+        unsigned last=(frames-1)*2+ch;
+        scene_last[ch]=pcm24(mix[last])-pcm24(input[last]);
+    }
+    return mix;
+}
+
 // CPU0 only. A negative count disables the detector until a scene needs saving.
 enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
 static volatile int llp_quiet_frames = -1;
@@ -175,6 +208,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
+    rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
 #endif
     // Fade after route selection so the physical outputs also mute during reamp.

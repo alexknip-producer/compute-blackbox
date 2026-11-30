@@ -303,6 +303,15 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
 #if COMPUTE_WET
     wet_commit(next);
 #endif
+#if COMPUTE_M7
+    if (hold_dma && !(services & LOAD_REAMP)) {
+        unsigned changed=next->enabled ^ fx_live.enabled;
+        for (unsigned i=0; i<FX_SLOTS; ++i)
+            if ((changed & (1u<<i)) && next->slot[i] && !wet_enabled(next->slot[i])) scene_arm=1;
+    } else if (restart) {
+        scene_arm=scene_left=0;
+    }
+#endif
     fx_live = *next;
     fixed_mode = fixed;
     dsp_limit = limit;

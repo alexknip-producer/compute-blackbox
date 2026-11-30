@@ -139,10 +139,13 @@ wet-test: wet-delay kentaur mistress
 	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx
 	python3 tests/wet_module.py
 
-.PHONY: m7 m7-test
-m7: wet-delay
-	sh tools/build.sh m7
-	python3 tests/package.py build/m7-presets-03
+.PHONY: m8 m8-test m7-test
+m8: wet-delay
+	sh tools/build.sh m8
+	python3 tests/package.py build/m8-ui-01
+
+m8-test: m7-test
+	node tests/editor.mjs
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test

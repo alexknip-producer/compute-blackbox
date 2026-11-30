@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT };
+enum { ED_PARAM=1, ED_ENABLE, ED_SWAP, ED_REMOVE, ED_ADD, ED_ROUTE,
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE };
+
+static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
+{
+    const uint8_t *p=data;
+    while (n--) hash=(hash ^ *p++)*16777619u;
+    return hash;
+}
+
+// Called only in foreground. No Flash reads or audio locks for polling.
+static uint32_t editor_revision(void)
+{
+    llp_capture(&llp_edit);
+    uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing};
+    uint32_t hash=editor_hash(2166136261u,stamp,sizeof stamp);
+    for (unsigned i=0; i<FX_SLOTS; ++i)
+        if (fx_live.slot[i]) hash=editor_hash(hash,&fx_live.slot[i]->crc,4);
+    return editor_hash(hash,&llp_edit,sizeof llp_edit);
+}
+
+static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
+{
+    if (op==ED_NAME) return rename_preset(v,n);
+    if (op==ED_ADD && n==8) {
+        for (unsigned i=0; i<STORE_SLOTS; ++i)
+            if (library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i);
+        return FX_ORDER;
+    }
+    if (!n) return FX_FORMAT;
+    unsigned a=v[0];
+    if (op==ED_SCENE && n==1) return llp_scene(a);
+    if (op==ED_LOAD && n==1 && a<LLP_SLOTS) return llp_apply(a);
+    if ((op==ED_SAVE || op==ED_CREATE) && n==1 && a<LLP_SLOTS)
+        return llp_save(a,op==ED_CREATE);
+    if (op==ED_ROUTE && n==1) return chain_route(a);
+    if (op==ED_LATENCY && n==2 && a<6) return set_latency(latency_modes[a],v[1]);
+    if (op==ED_GATE && n==4 && a<=1 && v[1]<GATE_THRESHOLDS && v[2]<GATE_CHOICES && v[3]<GATE_CHOICES) {
+        if (a!=gate.enabled) panel_gate_toggle();
+        if (a!=gate.enabled) return FX_MODE;
+        gate.threshold=v[1]; gate.attack=v[2]; gate.release=v[3];
+        return FX_OK;
+    }
+    if (a>=FX_SLOTS) return FX_BOUNDS;
+    if (op==ED_SWAP && n==2) return chain_swap(a,v[1]);
+    if (op==ED_REMOVE && n==1) return chain_remove(a);
+    FxInstance *inst=fx_live.slot[a];
+    if (!inst) return FX_ORDER;
+    if (op==ED_ENABLE && n==2 && v[1]<=1)
+        return ((fx_live.enabled>>a)&1)==v[1] ? FX_OK : fx_toggle(a);
+    if (op==ED_PARAM && n==4 && v[1]<inst->image[32]) {
+        unsigned value=fx_u16(v+2);
+        FxControl c=fx_control(inst->image,v[1]);
+        if (value<c.min || value>c.max || (value-c.min)%c.step) return FX_BOUNDS;
+        fm1_irq_off();
+        fx_put(inst->image,inst->value,v[1],value);
+        fm1_irq_on();
+        return FX_OK;
+    }
+    return FX_FORMAT;
+}
+
+static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
+{
+    static uint8_t last_edit[11+FX_SLOTS];
+    static unsigned last_size;
+    *size=0;
+    if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
+    unsigned index=fx_u16(p+5);
+    if (p[0]==ED_EDIT && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
+    uint32_t rev=editor_revision();
+    if (p[0]==ED_STATE && n==7 && !index) {
+        memcpy(out,&rev,4);
+        memcpy(out+4,&llp_generation,4);
+        memcpy(out+8,&library.revision,4);
+        unsigned limit=directory_bank<0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;
+        unsigned free_bytes=0;
+        if (store_ready)
+            for (unsigned i=2; i<limit; ++i) if (!library.owner[i]) free_bytes+=STORE_PAYLOAD;
+        memcpy(out+12,&free_bytes,4);
+        out[16]=llp_active<0 ? 255 : llp_active;
+        out[17]=llp_edit.scene;
+        out[18]=fx_live.parallel;
+        out[19]=llp_edit.latency;
+        out[20]=dsp_limit;
+        out[21]=gate.enabled; out[22]=gate.threshold; out[23]=gate.attack; out[24]=gate.release;
+        out[25]=active_mode<0 ? 0 : dma.mode->frames;
+        memcpy(out+26,llp_edit.enabled,8);
+        memcpy(out+34,&llp_missing,2);
+        preset_name(&llp_edit,(char *)out+36);
+        for (unsigned i=0; i<FX_SLOTS; ++i) memcpy(out+53+i*4,&llp_edit.slot[i].id,4);
+        *size=53+4*FX_SLOTS;
+        return FX_OK;
+    }
+    if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
+    if (p[0]==ED_NAMES && n==11 && index<LLP_SLOTS) {
+        for (; index<LLP_SLOTS && *size<6*(FX_SLOTS+2); ++index) {
+            out[(*size)++]=!!llp_exists(index);
+            memcpy(out+*size,llp_groups[index/8].name[index%8],FX_SLOTS+1);
+            *size+=FX_SLOTS+1;
+        }
+        return FX_OK;
+    }
+    if (p[0]==ED_SLOT && n==12 && index<FX_SLOTS) {
+        FxInstance *inst=fx_live.slot[index];
+        unsigned first=p[11];
+        if (!inst || (first!=0 && first!=4)) return FX_BOUNDS;
+        memcpy(out,inst->image+40,20);
+        out[20]=inst->image[32];
+        *size=21;
+        for (unsigned i=first; i<out[20] && i<first+4; ++i) {
+            const uint8_t *param=fx_param(inst->image,i);
+            uint8_t *d=out+*size;
+            memset(d,0,22);
+            memcpy(d,param,inst->image[6]==2 ? 8 : 12);
+            FxControl c=fx_control(inst->image,i);
+            unsigned value=fx_get(inst,i);
+            memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
+            memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.ms;
+            *size+=22;
+        }
+        return FX_OK;
+    }
+    if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
+    unsigned rc=editor_action(index,p+11,n-11);
+    if (!rc) {
+        memcpy(last_edit,p,n);
+        last_size=n;
+        panel_dirty=1;
+    }
+    return rc;
+}

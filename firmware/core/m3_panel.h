@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -11,7 +11,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        LATENCY_SERVICE,
 #endif
 #if COMPUTE_M7
-       PRESET_SERVICE,
+       PRESET_SERVICE, CHAIN_SERVICE,
 #endif
        FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
@@ -60,6 +60,10 @@ static void llp_panel_turn(int step, int shifted);
 static void llp_panel_push(void);
 static void llp_panel_foot(int step);
 static void llp_panel_draw(void);
+static void chain_panel_open(void);
+static void chain_panel_turn(int step);
+static void chain_panel_push(void);
+static void chain_panel_draw(void);
 #endif
 
 static void panel_init(void)
@@ -152,6 +156,7 @@ static const char *panel_service_name(void)
 #endif
 #if COMPUTE_M7
     if (service == PRESET_SERVICE) return "Presets";
+    if (service == CHAIN_SERVICE) return "Effect chain";
 #endif
     if (service == CPU_SERVICE) return "CPU usage";
     if (service >= FX_SERVICE) {
@@ -187,6 +192,7 @@ static void panel_adjust(int step, int shifted)
     if (page == TUNER) return;
 #if COMPUTE_M5
 #if COMPUTE_M7
+    if (page == CHAIN_VIEW) { chain_panel_turn(step); panel_dirty=1; return; }
     if (page == LLP_VIEW) { llp_panel_turn(step, shifted); panel_dirty=1; return; }
 #endif
     if (page == CPU_VIEW) return;
@@ -246,6 +252,8 @@ static void panel_push(void)
 #if COMPUTE_M7
     else if (page == PLAY && service == PRESET_SERVICE) llp_panel_open();
     else if (page == LLP_VIEW) llp_panel_push();
+    else if (page == PLAY && service == CHAIN_SERVICE) chain_panel_open();
+    else if (page == CHAIN_VIEW) chain_panel_push();
 #endif
     else if (page == PLAY && service >= FX_SERVICE) panel_effect_open(service-FX_SERVICE);
     else if (page == FX_VIEW || page == FX_EDIT) {
@@ -330,6 +338,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
+        else if (page == CHAIN_VIEW) panel_turn(up & FOOT_UP ? 1 : -1);
         else if (page == LLP_VIEW) llp_panel_foot(up & FOOT_UP ? 1 : -1);
 #endif
         else if ((up & FOOT_DOWN) && fx_live.slot[fx_selected]) {
@@ -593,6 +602,7 @@ static void panel_render(int diagnostics)
                         page == SETTINGS ? "Push: edit  HOME: back" : "Push: set  HOME: back");
 #if COMPUTE_M7
     if (page == LLP_VIEW) llp_panel_draw();
+    if (page == CHAIN_VIEW) chain_panel_draw();
 #endif
     last_service = service;
     last_diagnostics = diagnostics;

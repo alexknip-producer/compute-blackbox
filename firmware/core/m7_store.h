@@ -4,7 +4,7 @@ enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS
 typedef struct {
     uint32_t id;
     uint16_t parameter[FX_PARAMS];
-    uint8_t count, reserved[3];
+    uint8_t count, name_char, reserved[2]; // one preset-name character per slot, in LLP1 padding
 } LlpInstance;
 typedef struct { uint8_t used, cc, slot, control; } LlpMapping;
 typedef struct {
@@ -31,8 +31,9 @@ typedef struct {
     uint16_t offset;
     int8_t side;
     uint8_t used, scene[LLP_PER_GROUP];
+    char name[LLP_PER_GROUP][FX_SLOTS+1];
 } LlpGroup;
-static LlpGroup llp_groups[LLP_GROUPS];
+static LlpGroup llp_groups[LLP_GROUPS] __attribute__((section(".fx_states")));
 static int llp_cached = -1, llp_ready;
 static unsigned llp_selected = LLP_SLOTS, llp_generation;
 _Static_assert(LLP_HI - LLP_LO == 2*LLP_GROUPS*M6_SECTOR && LLP_HI <= 0xa3000,
@@ -77,6 +78,7 @@ static int llp_valid(const LlpPreset *p)
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (p->slot[i].name_char && (p->slot[i].name_char < 32 || p->slot[i].name_char > 126)) return 0;
         if (p->slot[i].count > FX_PARAMS || (p->parallel && i>=2 && p->slot[i].id)) return 0;
         if (p->slot[i].id) occupied |= 1u<<i;
     }
@@ -120,7 +122,10 @@ static void llp_remember(unsigned group, int side, unsigned offset)
     g->generation = llp_bank.generation;
     g->used = llp_bank.used;
     g->offset = offset;
-    for (unsigned i=0; i<LLP_PER_GROUP; ++i) g->scene[i] = llp_bank.preset[i].scene;
+    for (unsigned i=0; i<LLP_PER_GROUP; ++i) {
+        g->scene[i] = llp_bank.preset[i].scene;
+        for (unsigned j=0; j<FX_SLOTS; ++j) g->name[i][j]=llp_bank.preset[i].slot[j].name_char;
+    }
     llp_cached = group;
     if (llp_selected == LLP_SLOTS || (int32_t)(llp_bank.generation-llp_generation)>0) {
         llp_generation = llp_bank.generation;

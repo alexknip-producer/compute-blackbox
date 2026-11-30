@@ -29,3 +29,5 @@ MISTRESS LLFX derives from pitschmaschine (GPL-3.0-or-later), revision
 049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8, and Dataforte's Eclectic Mistress
 (GPL-2.0-or-later), revision ae51ddb642202ca155ca3972e867af46300f8f9f.
 Corresponding port source and attribution are in modules/mistress and NOTICE.md.
+
+M8 editor session and dynamic controls adapted from EttoreBox edcore.js and editor.js (GPL-3.0-only), alexknip-producer/pitschmaschine at 049b8bb.

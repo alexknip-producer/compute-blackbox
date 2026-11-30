@@ -11,13 +11,13 @@ async function exchange(link, header, data) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < 3; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,34].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,34,38].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,32,33].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,32,33,35,36,37].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
@@ -36,7 +36,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1)};
+      return {slots: data[0], wet: !!(data[1] & 1), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -137,4 +137,54 @@ export async function writePreset(link, slot, generation, file) {
   const base = presetBase(slot, generation);
   if (file.length !== 448) throw new Error("Invalid LLP1 file size");
   await exchange(link, transaction()(34, slot-1), [...base, ...file]);
+}
+
+export const edit = Object.freeze({param:1, enable:2, swap:3, remove:4, add:5, route:6,
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13});
+
+export function le32(n) {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0,n,true);
+  return b;
+}
+const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
+
+export async function editorState(link) {
+  const b = await exchange(link,transaction()(35,0),[]);
+  if (b.length !== 117) throw new Error("Invalid live state");
+  const v = new DataView(b.buffer);
+  return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
+    free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
+    limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
+    missing:v.getUint16(34,true), name:stringAt(b.slice(36,53)),
+    ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
+}
+
+export async function editorSlot(link,slot,rev) {
+  const params = [];
+  let name, count;
+  for (let first=0; first===0 || first<count; first+=4) {
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first]);
+    count=b[20];
+    if (count>8 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
+    name=stringAt(b.slice(0,20));
+    const v=new DataView(b.buffer);
+    for (let i=21; i<b.length; i+=22) params.push({name:stringAt(b.slice(i,i+12)),
+      min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
+      value:v.getUint16(i+18,true),ms:!!b[i+20]});
+  }
+  return {name,params};
+}
+
+export async function editorNames(link,rev) {
+  const slots=[];
+  while (slots.length<40) {
+    const b=await exchange(link,transaction()(37,slots.length),le32(rev));
+    if (b.length!==18*Math.min(6,40-slots.length)) throw new Error("Incomplete preset bank");
+    for (let i=0;i<b.length;i+=18) slots.push(b[i] ? stringAt(b.slice(i+1,i+18)) : null);
+  }
+  return slots;
+}
+export function editorEdit(link,rev,op,values) {
+  return exchange(link,transaction()(38,op),[...le32(rev),...values]);
 }

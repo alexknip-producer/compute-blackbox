@@ -20,7 +20,7 @@ static void llp_capture(LlpPreset *p)
         FxInstance *inst=fx_live.slot[i];
         if (!inst && (llp_missing & (1u<<i))) continue;
         LlpInstance *s=&p->slot[i];
-        *s=(LlpInstance){0};
+        *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
             continue;
@@ -45,7 +45,9 @@ static void llp_removing(unsigned id)
 static void llp_forget(unsigned i)
 {
     llp_missing &= ~(1u<<i);
-    llp_edit.slot[i]=(LlpInstance){0};
+    llp_edit.slot[i]=(LlpInstance){.name_char=llp_edit.slot[i].name_char};
+    for (unsigned j=0;j<8;++j)
+        if (llp_edit.midi[j].slot==i) llp_edit.midi[j].used=0;
     for (unsigned j=0;j<4;++j) llp_edit.enabled[j]&=~(1u<<i);
 }
 
@@ -213,6 +215,7 @@ static int llp_boot(void)
     llp_active=-1;
     llp_quiet_frames=-1;
     llp_missing=llp_learning=0;
+    memset(llp_groups,0,sizeof llp_groups);
     memset(&llp_bank,0,sizeof llp_bank);
     if (!store_supported || llp_mount() || !llp_exists(llp_selected)) return 0;
     unsigned rc=llp_apply(llp_selected);

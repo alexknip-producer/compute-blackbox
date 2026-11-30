@@ -82,11 +82,57 @@ static void test_full_bank(const uint8_t *bytes)
     memcpy(read+7,&llp_generation,4);
     assert(!llp_exchange(read,sizeof read,reply,&n) && n==128);
     assert(llp_active==39 && llp_selected==39 && llp_exists(39));
+    // Pedal and editor share operations. Preserve full names and CC/scene
+    // ownership across swaps of two independent copies of the same module.
+    const uint8_t name[]="0123456789ABCDEF";
+    assert(!rename_preset(name,16));
+    FxInstance *first=fx_live.slot[0], *second=fx_live.slot[1];
+    unsigned mask=fx_live.enabled;
+    page=PLAY; service=CHAIN_SERVICE; panel_push();
+    assert(page==CHAIN_VIEW);
+    chain_field=CH_MOVE;
+    panel_push(); panel_push(); panel_turn(1); panel_push();
+    assert(fx_live.slot[0]==second && fx_live.slot[1]==first);
+    assert(fx_live.enabled==exchange_bits(mask,0,1));
+    assert(llp_edit.midi[0].used && llp_edit.midi[0].slot==0);
+    char actual[17]; preset_name(&llp_edit,actual);
+    assert(!strcmp(actual,(const char *)name));
+    assert(!llp_save(39,0));
+    assert(store_pause_audio()>=0 && llp_boot());
+    preset_name(&llp_edit,actual);
+    assert(!strcmp(actual,(const char *)name));
+    assert(!strcmp(llp_groups[4].name[7],actual));
+
+    uint8_t request[27]={ED_EDIT,1,2,3,4,ED_NAME,0};
+    uint32_t rev=editor_revision();
+    memcpy(request+7,&rev,4);
+    memcpy(request+11,"Recalled",8);
+    assert(!editor_exchange(request,19,reply,&n));
+    assert(!editor_exchange(request,19,reply,&n)); // Lost acknowledgement.
+    request[1]++;
+    assert(editor_exchange(request,19,reply,&n)==FX_ORDER);
+    unsigned before_open=opens, before_write=mutations;
+    request[0]=ED_STATE;
+    request[5]=0;
+    assert(!editor_exchange(request,7,reply,&n) && n==117 && !strcmp((char*)reply+36,"Recalled"));
+    assert(before_open==opens && before_write==mutations);
+    puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
     puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
 
 static int test_presets(unsigned k)
 {
+    // A synchronous bypass step ramps its residual over four DMA8 callbacks.
+    int32_t dry[16], mix[16], blended[16];
+    for (unsigned i=0; i<16; ++i) { dry[i]=12000; mix[i]=44000; }
+    scene_transition(dry,mix,blended,8);
+    scene_arm=1;
+    for (unsigned b=0; b<4; ++b) {
+        assert(scene_transition(dry,dry,blended,8)==blended);
+        for (unsigned f=0; f<8; ++f)
+            assert(blended[2*f]==44000-(int)(8*b+f)*1000 && blended[2*f]==blended[2*f+1]);
+    }
+    assert(scene_transition(dry,dry,blended,8)==dry);
     memset(nor,0xff,sizeof nor);
     store_supported=1;
     assert(!llp_boot() && !llp_bank.used);

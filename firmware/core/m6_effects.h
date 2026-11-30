@@ -50,22 +50,26 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
     store_resume_audio(mode);
     if (rc) return rc;
     if (file) {
-        // Persistence succeeds even if live workload admission is unavailable.
+#if !COMPUTE_M7
+        // M8 keeps library changes independent of the working chain.
         if (!fx_install(file, size, 0, 0)) panel_effect_open(0);
-    } else {
-#if COMPUTE_M7
-        llp_removing(id);
 #endif
-        FxSetup next = fx_live;
-        for (unsigned i = 0; i < FX_SLOTS; ++i) {
-            if (next.slot[i] && fx_u32(next.slot[i]->image+12) == id) {
-                next.slot[i] = 0;
-                next.enabled &= ~(1u << i);
-            }
-        }
-        if (!fx_publish(&next)) panel_select_remaining();
+        return FX_OK;
     }
-    return FX_OK;
+
+#if COMPUTE_M7
+    llp_removing(id);
+#endif
+    FxSetup next = fx_live;
+    for (unsigned i = 0; i < FX_SLOTS; ++i) {
+        if (next.slot[i] && fx_u32(next.slot[i]->image+12) == id) {
+            next.slot[i] = 0;
+            next.enabled &= ~(1u << i);
+        }
+    }
+    rc=fx_publish(&next);
+    if (!rc) panel_select_remaining();
+    return rc;
 }
 
 static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)

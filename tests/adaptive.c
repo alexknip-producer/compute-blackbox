@@ -52,7 +52,9 @@ static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n);
 #include "../firmware/core/m5_upload.h"
 #if COMPUTE_M7
 #include "../firmware/core/m7_presets.h"
+#include "../firmware/core/m8_chain.h"
 #include "../firmware/core/m7_exchange.h"
+#include "../firmware/core/m8_editor.h"
 #include "../firmware/core/m7_panel.h"
 #endif
 

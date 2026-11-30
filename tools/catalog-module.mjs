@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// node tools/catalog-module.mjs web/modules/release/My.llfx Modulation
+import {readFile,writeFile,rename} from "node:fs/promises";
+import {relative,resolve,sep} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createHash} from "node:crypto";
+import {checkModule} from "../web/module-library.js";
+const [path,category]=process.argv.slice(2);
+if (!path || !category) throw new Error("Supply an LLFX file under web/modules and a category.");
+const root=fileURLToPath(new URL("../web/modules/",import.meta.url));
+const file=relative(root,resolve(path)).split(sep).join("/");
+if (!/^[\w./-]+\.llfx$/i.test(file) || file.includes("..")) throw new Error("Invalid catalog path");
+const bytes=await readFile(path);
+const {id,version}=checkModule(bytes);
+const name=bytes.toString("ascii",40,60).split("\0")[0];
+const sha256=createHash("sha256").update(bytes).digest("hex");
+const dest=resolve(root,"catalog.json");
+const catalog=JSON.parse(await readFile(dest,"utf8"));
+const row={id,version,name,category,file,sha256};
+const index=catalog.modules.findIndex(m=>m.id===id && m.version===version);
+if (index<0) catalog.modules.push(row);
+else catalog.modules[index]=row;
+const tmp=dest+"."+process.pid;
+await writeFile(tmp,JSON.stringify(catalog,null,2)+"\n");
+await rename(tmp,dest);
