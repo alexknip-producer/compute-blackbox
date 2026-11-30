@@ -140,7 +140,7 @@ static void chain_tiles(unsigned select,int show_empty)
             continue;
         }
         char cat[21]={0},label[36];
-        if (fx_live.slot[slot]) panel_category(fx_live.slot[slot],cat);
+        if (fx_live.slot[slot]) panel_category(fx_live.slot[slot]->image+40,cat);
         char *s=number(label,slot+1); *s++=' ';
         const char *tag=fx_live.parallel ? slot_title(slot) : *cat ? cat : fx_live.slot[slot] ? "FX" : "--";
         while ((*s++=*tag++)) {}
@@ -268,6 +268,13 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
     }
 }
 
+static uint16_t module_color(const uint8_t name[20])
+{
+    char cat[21]={0};
+    panel_category(name,cat);
+    return category_color(cat);
+}
+
 static void chain_view(void)
 {
     unsigned slot=chain_level==CH_DEST ? chain_choice : chain_cursor;
@@ -283,10 +290,15 @@ static void chain_view(void)
     } else line(1,desc,MEDIUM,UI_DIM,BLK);
     chain_tiles(slot,1);
     const char *label=chain_action_label();
-    if (chain_level==CH_LIBRARY && library_choice(chain_choice)) label=(const char *)library.entries[chain_choice].name;
+    uint16_t bg=YEL;
+    if (chain_level==CH_LIBRARY && library_choice(chain_choice)) {
+        label=(const char *)library.entries[chain_choice].name;
+        bg=module_color(library.entries[chain_choice].name);
+    }
     else if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
     else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(slot)?slot_title(slot):"+ ADD FX";
-    line(4,label,NAME,BLK,YEL);
+    if ((loaded || chain_level==CH_DEST) && slot<FX_SLOTS && fx_live.slot[slot]) bg=module_color(fx_live.slot[slot]->image+40);
+    line(4,label,NAME,BLK,bg);
     line(5,chain_message ? chain_message : loaded ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
@@ -309,6 +321,7 @@ static void direct_view(void)
         const char *label=picker ? (direct_candidate(direct_choice) ? (const char *)library.entries[direct_choice].name : "No modules available") :
                           direct_level==DIRECT_EMPTY ? "+ ADD LLFX" : "Manage FX";
         uint16_t bg=direct_level==DIRECT_EMPTY ? category_color(direct_key ? button_names[direct_key] : "DRV") : YEL;
+        if (picker && direct_candidate(direct_choice)) bg=module_color(library.entries[direct_choice].name);
         line(3,label,NAME,BLK,bg);
     }
     line(5,direct_message ? direct_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
@@ -320,7 +333,7 @@ static void edit_view(void)
     unsigned total=inst->image[32];
     if (fx_field>total) fx_field=0;
     char cat[21]={0},val[18];
-    panel_category(inst,cat);
+    panel_category(inst->image+40,cat);
     uint16_t color=category_color(cat);
     int on=!!(fx_live.enabled & (1u<<fx_selected));
     cell(0,0,160,slot_title(fx_selected),NAME,BLK,color,FLAT);

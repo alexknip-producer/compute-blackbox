@@ -159,6 +159,7 @@ static void test_direct_access(void)
     keys_at(KEY_PUSH,4100); keys_at(0,4150);
     assert(direct_level==DIRECT_ADD);
     while (library.entries[direct_choice].id!=slot_id(0)) panel_turn(1);
+    frame(4170,50); assert(glass[3][0].bg==0xfe00); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
     uint16_t enabled=fx_live.enabled;
@@ -166,6 +167,9 @@ static void test_direct_access(void)
     assert(page==FX_VIEW && fx_selected==0);
     keys_at(KEY_MOD,4400); keys_at(KEY_MOD,5120); keys_at(0,5140);
     assert(fx_selected==4 && fx_live.enabled==enabled && assigned_slot(2)==0);
+    keys_at(KEY_MOD,5150); keys_at(0,5160);
+    assert(fx_selected==4 && fx_live.enabled==(enabled^16));
+    keys_at(KEY_MOD,5170); keys_at(0,5180);
     keys_at(KEY_MOD,5200); keys_at(KEY_MOD,5920); keys_at(0,5940);
     assert(fx_selected==0 && fx_live.enabled==enabled);
 
@@ -174,7 +178,9 @@ static void test_direct_access(void)
     keys_at(KEY_PUSH,6100); keys_at(0,6140);
     assert(!(fx_live.enabled&16));
     keys_at(KEY_CAB,6200); keys_at(0,6240);
-    assert(page==FX_VIEW && fx_selected==4 && !(fx_live.enabled&16));
+    assert(page==FX_VIEW && fx_selected==4 && (fx_live.enabled&16));
+    keys_at(KEY_CAB,6250); keys_at(0,6280);
+    assert(!(fx_live.enabled&16));
     keys_at(KEY_PUSH,6300); keys_at(KEY_PUSH,7010); keys_at(0,7040);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && !direct_action);
     frame(7100,50); assert(!strcmp(glass[2][0].text,"REPLACE FX"));
@@ -296,7 +302,11 @@ static void test_display(void)
     chain_panel_back(); assert(page==SETTINGS_GROUP && setup_group==GLOBAL_GROUP);
     chain_panel_back(); assert(page==SETTINGS_HUB);
     frame(1940,50); check_frame(2000,50);
-    panel_home();
+    keys_at(KEY_HOME,2300); keys_at(0,2340); keys_at(0,2620);
+    assert(page==PLAY && !live_mode);
+    panel_effect_open(0); live_mode=1;
+    keys_at(KEY_HOME,2700); keys_at(0,2740); keys_at(0,3020);
+    assert(page==PLAY && !live_mode);
     keys_at(KEY_FX,2000); keys_at(KEY_FX,2710); keys_at(0,2740);
     assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON);
     keys_at(FEET,2800); keys_at(FEET,3510); keys_at(0,3550);

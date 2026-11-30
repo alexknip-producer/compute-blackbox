@@ -49,10 +49,9 @@ static void tempo_clock_tick(uint32_t ms)
 
 // The SDK stores a NUL-terminated category after the module name. Older
 // modules can leave the remaining bytes empty or use all of them.
-static void panel_category(const FxInstance *inst,char category[21])
+static void panel_category(const uint8_t name[20],char category[21])
 {
     unsigned i=0,n=0;
-    const uint8_t *name=inst->image+40;
     while (i<20 && name[i]) ++i;
     for (++i;i<20 && name[i]>=32 && name[i]<=126;++i) category[n++]=name[i];
     category[n]=0;
@@ -61,7 +60,7 @@ static void panel_category(const FxInstance *inst,char category[21])
 static unsigned llp_category_button(const FxInstance *inst)
 {
     char category[21];
-    panel_category(inst,category);
+    panel_category(inst->image+40,category);
     for (unsigned k=1;k<BUTTON_NONE;++k)
         if (!memcmp(category,button_names[k],3)) return k;
     if (!memcmp(category,"DEL",3)) return 3; // DELAY also uses DLY

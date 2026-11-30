@@ -223,7 +223,7 @@ static int chain_present(unsigned slot)
 
 static int library_choice(unsigned i)
 {
-    return store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i];
+    return i<STORE_SLOTS && store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i];
 }
 
 static void chain_panel_open(void)
@@ -477,6 +477,23 @@ static void panel_shortcut(unsigned key)
     fx_from_chain=0;
 }
 
+// A key can also own the displayed copy reached by holding that key.
+static int shortcut_targets_selected(unsigned key)
+{
+    int anchor=assigned_slot(key);
+    return (unsigned)anchor==fx_selected ||
+        (direct_key==key && anchor>=0 && fx_live.slot[anchor] && slot_id(anchor)==slot_id(fx_selected));
+}
+
+static void shortcut_tap(unsigned key)
+{
+    if ((page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
+        (!key || shortcut_targets_selected(key))) {
+        fx_toggle(fx_selected);
+        panel_dirty=1;
+    } else panel_shortcut(key);
+}
+
 static void shortcut_hold(unsigned key)
 {
     if ((page==PLAY || page==CHAIN_VIEW) && !key) {
@@ -485,12 +502,10 @@ static void shortcut_hold(unsigned key)
         return;
     }
     if ((page!=FX_VIEW && page!=FX_EDIT) || !fx_live.slot[fx_selected]) return;
-    int anchor=assigned_slot(key);
-    if (anchor<0 || !fx_live.slot[anchor] || slot_id(anchor)!=slot_id(fx_selected) ||
-        ((unsigned)anchor!=fx_selected && direct_key!=key)) return;
+    if (!shortcut_targets_selected(key)) return;
     for (unsigned n=1;n<FX_SLOTS;++n) {
         unsigned slot=(fx_selected+n)%FX_SLOTS;
-        if ((fx_live.enabled & (1u<<slot)) && fx_live.slot[slot] && slot_id(slot)==slot_id(anchor)) {
+        if ((fx_live.enabled & (1u<<slot)) && fx_live.slot[slot] && slot_id(slot)==slot_id(fx_selected)) {
             panel_effect_open(slot);
             direct_key=key;
             return;

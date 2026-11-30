@@ -12,7 +12,7 @@ static int test_glitschmaschine_host(const char *path)
     mode_is(8);
     FxInstance *inst = fx_live.slot[0];
     char category[21];
-    panel_category(inst,category);
+    panel_category(inst->image+40,category);
     assert(!strcmp(category,"GLX") && category_color(category)==0x8fe0);
     const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112};
     assert(inst->image[32] == sizeof fields);

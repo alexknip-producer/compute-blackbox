@@ -79,6 +79,7 @@ static void button_assign_turn(int step);
 static void button_assign_push(void);
 static void panel_shortcut(unsigned key);
 static void shortcut_hold(unsigned key);
+static void shortcut_tap(unsigned key);
 static void direct_manage(void);
 static void direct_turn(int step);
 static void direct_push(void);
@@ -445,12 +446,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static unsigned pending_tap, second_tap;
     if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=270000u*FM1_TICKS_PER_US) {
         pending_tap=0;
-        unsigned was_chain=page==CHAIN_VIEW;
+        int cycle=page==PLAY;
         unsigned was_live=live_mode;
         panel_home();
         service=CHAIN_SERVICE;
-        live_mode=!was_chain && !was_live;
-        if (!was_chain && was_live) chain_panel_open();
+        live_mode=cycle && !was_live;
+        if (cycle && was_live) chain_panel_open();
     }
 #endif
     if (keys != previous) { previous = keys; return 0; }
@@ -553,10 +554,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         }
         if (up & bit) {
             if (bit==KEY_MOD && mod_used) continue;
-            if (!(held & bit) && bit==KEY_FX && (page==FX_VIEW || page==FX_EDIT)) {
-                if (fx_live.slot[fx_selected]) fx_toggle(fx_selected);
-                panel_dirty=1;
-            } else if (!(held & bit)) panel_shortcut(i);
+            if (!(held & bit)) shortcut_tap(i);
             else if (bit==KEY_MOD) shortcut_hold(i);
         }
     }
