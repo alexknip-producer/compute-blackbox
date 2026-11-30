@@ -10,7 +10,18 @@ On Master, turn PARA to **CPU usage** and press. Press PARA again to start a fre
 * **Gap est** is the smallest observed interval from that return to the first IRQ of the next completed pair, capped at the nominal period minus the preceding service time. A DMA fault observed in the IRQ sets the run gap to zero. The display rounds down. Interrupt entry delay, the hardware bank edge and the final return to interrupted code require independent timing for M2 qualification.
 * **Run faults** is the increase in the DMA fault counter since reset. The Master screen retains the lifetime count for the active profile.
 
-Start with DMA16. Reset after each route change and compare empty, one active KENTAUR, two in series and two in parallel under the same playing conditions. Record CPU0, Peak, Gap est, Run faults and the run duration. Repeat with DMA32 and DMA64 for the same module. All three packages passed the loader, route, LCD and simulated flash/rollback checks. For each hardware half size, the host compared PCM and private KENTAUR histories with consecutive ABI-size calls. The timing tests covered split interrupts, timer wrap, a fault, and reset between the two callbacks. Physical runs of these diagnostic builds are pending. The M2 criterion uses worst response including uncertainty and at least 30% of the shortest measured ownership window in reserve. The qualification table awaits those hardware measurements. [Physical timing procedure](BENCH.md#m2-acceptance-and-rejection)
+Start with DMA16. Reset after each route change and compare empty, one active KENTAUR, two in series and two in parallel under the same playing conditions. Record CPU0, Peak, Gap est, Run faults and the run duration. Repeat with DMA32 and DMA64 for the same module. All three packages passed the loader, route, LCD and simulated flash/rollback checks. For each hardware half size, the host compared PCM and private KENTAUR histories with consecutive ABI-size calls. The timing tests covered split interrupts, timer wrap, a fault, and reset between the two callbacks. The M2 criterion uses worst response including uncertainty and at least 30% of the shortest measured ownership window in reserve. The qualification table awaits those hardware measurements. [Physical timing procedure](BENCH.md#m2-acceptance-and-rejection)
+
+### DMA16 pedal readings
+
+Two operator photos show the CPU usage screen on COMPUTE 0.2.2, build `m5-dma16-01`, at 48 kHz. The requested comparison was an empty route followed by one active KENTAUR. The screen identifies the second route only as “Effect route”. The photos do not establish elapsed time or whether the meter was reset between readings.
+
+| Route on LCD | CPU0 | CPU1 | Peak | Gap est | Run faults |
+|---|---:|---:|---:|---:|---:|
+| RAW THRU | 12% | 0% | 70 µs | 263 µs | 0 |
+| Effect route | 24% | 0% | 70 µs | 263 µs | 0 |
+
+The displayed one-second CPU0 load increased by 12 percentage points. Peak and Gap est retain their extrema until reset. The nominal DMA16 period is 333.33 µs, and the gap estimate is capped by the time left in the preceding block. Independent hardware timing for M2 qualification and the two-instance comparison remain open.
 
 ## KENTAUR
 
