@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-panel-02", title: "Experimental M8 · m8-panel-02 · Silkscreen / startup lights", digest: "9c16321e2dd6444ac0513cbafec7f4e68c596142a79e85384032268194659cb1" },
   { version: "m8-panel-01", title: "Experimental M8 · m8-panel-01 · EttoreBox pedal UI", digest: "15c354a4313f7510db6bc143910a06c66b0310b630eff06ddd5175adf4bceec4" },
   { version: "m8-dma-01", title: "Experimental M8 · DMA8 trial · measured peak limit 98%", digest: "ce7b91e6efe84eaf5642e7f6a659ad4af78c463ecca44d1bf6df866dc5f30427" },
   { version: "m8-llfx-04", title: "Experimental M8 · LLFX 1.4 · Extended controls", digest: "e88ebac137ccbd4a53e0e4790a1f2a3f1ab31eeb4b411704142a6c27057f0099" },

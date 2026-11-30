@@ -94,8 +94,26 @@ static void test_home_with_effects(void)
     assert(!set_latency(-1,80));
 }
 
+#define fm1_adc_read(ch) (620)
+#include "../firmware/hardware/m8_screen.h"
+
 static void test_display(void)
 {
+    wordmark_strip(0,LOGO_W,YEL);
+    unsigned phase=8;
+    for (unsigned ms=0;ms<1250;ms+=10) {
+        unsigned pixels=ui_pixels, edges=led_edges, old=phase;
+        phase=startup_step(ms,phase);
+        assert(phase==ms/160 && leds_byte==(uint8_t)~(phase==7 ? 127u : 1u<<phase));
+        assert(ui_pixels-pixels<=2*24*48);
+        if (old==phase) assert(edges==led_edges && pixels==ui_pixels);
+        for (unsigned x=0;x<LOGO_W;++x)
+            for (unsigned y=0;y<LOGO_H;++y) {
+                unsigned bit=logo_bits[y/8*LOGO_STRIDE+x/64] & (128u>>(x/8%8));
+                assert(framebuffer[(240-LOGO_H)/2+y][(240-LOGO_W)/2+x]==
+                       (bit ? (x/32==phase ? WHT : YEL) : BLK));
+            }
+    }
     for (unsigned i=0;i<5;++i) panel_sample();
     assert(adc_starts==4 && master_sample==512 && analog_key==KEY_DLY);
     analog_key=0;

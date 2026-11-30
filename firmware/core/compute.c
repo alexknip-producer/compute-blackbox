@@ -142,9 +142,9 @@ static int foreground_due(uint32_t serviced_ms)
 #endif
 
 #if COMPUTE_M7
-#include "m8_screen.h"
 #include "m8_ui.h"
 #include "m8_panel_io.h"
+#include "m8_screen.h"
 #endif
 
 static void run(void)
@@ -158,7 +158,7 @@ static void run(void)
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
     memset(&spl,0,sizeof spl);
-    startup_wordmark();
+    wordmark_strip(0,LOGO_W,YEL);
     lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
     int battery=battery_percent(), splash=1;
     uint32_t battery_at=0;
@@ -231,6 +231,7 @@ static void run(void)
     panel_home();
     if (service<FX_SERVICE) service=CHAIN_SERVICE;
     uint32_t splash_at=started;
+    unsigned previous_phase=8;
     uint32_t sar_started=0;
 #endif
     int shown_mode = -2;
@@ -340,7 +341,7 @@ static void run(void)
         int sample=master_sample;
         master_sample=-1;
         if (sar_phase==5) sar_phase=0;
-        panel_lights(now);
+        if (!splash) panel_lights(now);
 #else
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
@@ -393,11 +394,17 @@ static void run(void)
         }
         status_bar(battery,active_mode);
         if (splash) {
-            if (now-splash_at<1250 && configured) continue;
-            lcd_rect(0,24,240,216,BLK);
-            lcd_text(8,25,"COMPUTE 0.2.2",YEL,BLK,1);
+            if (now-splash_at<1250 && configured) {
+                previous_phase=startup_step(now-splash_at,previous_phase);
+                continue;
+            }
+            if (!configured || page!=PLAY) {
+                lcd_rect(0,24,240,216,BLK);
+                lcd_text(8,25,"COMPUTE 0.2.2",YEL,BLK,1);
+            }
             splash=0;
             panel_dirty=1;
+            panel_lights(now);
         }
         if (configured && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;

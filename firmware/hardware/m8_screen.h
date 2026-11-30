@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#pragma once
 #include "boot_logo.h"
 
-static void startup_wordmark(void)
+static void wordmark_strip(unsigned left,unsigned width,uint16_t ink)
 {
-    lcd_win((240-LOGO_W)/2,(240-LOGO_H)/2,LOGO_W,LOGO_H);
+    lcd_win((240-LOGO_W)/2+left,(240-LOGO_H)/2,width,LOGO_H);
     for (unsigned y=0; y<LOGO_H; ++y)
-        for (unsigned x=0; x<LOGO_W; ++x)
-            lcd_px(logo_bits[(y/LOGO_SCALE)*LOGO_STRIDE+x/(8*LOGO_SCALE)] & (128u>>((x/LOGO_SCALE)%8)) ? YEL : BLK);
+        for (unsigned x=left; x<left+width; ++x)
+            lcd_px(logo_bits[(y/LOGO_SCALE)*LOGO_STRIDE+x/(8*LOGO_SCALE)] & (128u>>((x/LOGO_SCALE)%8)) ? ink : BLK);
     lcd_end();
+}
+
+// Called on the panel tick during the existing 1250 ms splash.
+static unsigned startup_step(unsigned elapsed,unsigned previous)
+{
+    unsigned phase=elapsed/160;
+    if (phase>7) phase=7;
+    if (phase==previous) return phase;
+    // Each Pono glyph spans three bitmap columns followed by one separator.
+    if (previous<7) wordmark_strip(previous*4*LOGO_SCALE,3*LOGO_SCALE,YEL);
+    if (phase<7) wordmark_strip(phase*4*LOGO_SCALE,3*LOGO_SCALE,WHT);
+    leds_write((uint8_t)~(phase<7 ? 1u<<phase : 127u));
+    return phase;
 }
 
 // Black Box / Pocket X stock divider on PC9, source: EttoreBox openpocket.c.

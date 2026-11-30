@@ -2,7 +2,7 @@
  * OpenPocket — screen drawing over lcd_win / lcd_px / lcd_end / lcd_rect (firmware/openpocket.c on the pedal,
  * tests/uisim.c on the PC): anti-aliased text and rounded boxes. */
 #pragma once
-/* ================= ANTI-ALIASED text (Inter font, 4-bit alpha) =================
+/* ================= Bitmap text (Silkscreen, 1 bit per pixel) =================
  * ft_box(x, y, w, ...) draws a box of fixed width w and of the font's height: padding + text + padding,
  * in a single pixel stream (background included). Nothing is cleared first: no flicker. align 0 = left,
  * 1 = centre, 2 = right. Text that is too long is clipped. */
@@ -38,8 +38,6 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
         gi[n] = (uint8_t)g; tw += f->adv[g]; n++;
     }
     uint32_t lpad = align == 1 ? (w - tw) / 2u : (align == 2 ? w - tw : 0u), rpad = w - tw - lpad;
-    uint16_t pal[16];
-    for (uint32_t a = 0; a < 16u; a++) pal[a] = ft_mix(fg, bg, a);
     lcd_win(x, y, w, f->h);
     for (uint32_t r = 0; r < f->h; r++) {
         for (uint32_t i = 0; i < lpad; i++) lcd_px(bg);
@@ -47,7 +45,7 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
             uint32_t a = f->adv[gi[k]];
             const uint8_t *b = f->bits + f->off[gi[k]];
             uint32_t p = r * a;
-            for (uint32_t c = 0; c < a; c++, p++) lcd_px(pal[(b[p >> 1] >> ((p & 1u) ? 0 : 4)) & 15u]);
+            for (uint32_t c = 0; c < a; c++, p++) lcd_px((b[p >> 3] & (128u >> (p & 7u))) ? fg : bg);
         }
         for (uint32_t i = 0; i < rpad; i++) lcd_px(bg);
         if ((r & 7u) == 7u) fm1_wdt_feed();
