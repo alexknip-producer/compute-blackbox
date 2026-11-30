@@ -192,7 +192,7 @@ NEBEL_SRC := $(PEDAL_FX)/nebelmaschine
 .PHONY: nebelmaschine nebelmaschine-test
 nebelmaschine: build/modules/pedal-effects/nebelmaschine.llfx
 
-build/modules/pedal-effects/nebelmaschine.llfx: $(NEBEL_SRC)/module.json $(NEBEL_SRC)/gx_engine.c $(NEBEL_SRC)/gx_engine.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+build/modules/pedal-effects/nebelmaschine.llfx: $(NEBEL_SRC)/module.json $(NEBEL_SRC)/gx_engine.c $(NEBEL_SRC)/gx_engine.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 nebelmaschine-test: nebelmaschine

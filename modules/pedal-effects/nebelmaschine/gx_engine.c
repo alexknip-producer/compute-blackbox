@@ -2,6 +2,7 @@
 // Adapted from NEBULA's gx_engine.c by the NEBULA/OpenPocket contributors.
 // COMPUTE port, November 2026. See README.md for the source revision.
 #include "gx_engine.h"
+#include "levels.h"
 
 _Static_assert(sizeof(Nebel) == 66280, "manifest state size");
 
@@ -61,6 +62,13 @@ INLINE float grains_per_second(unsigned sync, unsigned bpm)
     return kind == 1 ? base*1.5f : kind == 2 ? base*(2.f/3.f) : base;
 }
 
+// Two six-bit dB scales fit alongside the granular controls in a 16-byte preset.
+INLINE float output_gain(unsigned value)
+{
+    if (!value) return 0.f;
+    return llfx_level_gain(value <= 4 ? 2*value-1 : value+4);
+}
+
 INLINE void controls(Nebel *e, const uint8_t *p, unsigned bpm)
 {
     e->size = GX_RATE*.001f*llfx_bits(p,0,10);
@@ -92,12 +100,8 @@ INLINE void controls(Nebel *e, const uint8_t *p, unsigned bpm)
     e->highpass = 1.f-exp2_control(hp*(-9.06472f/GX_RATE));
     e->feedback = llfx_bits(p,94,7)*.009f;
 
-    float mix = llfx_bits(p,101,7)*.01f;
-    float level = exp2_control(((int)llfx_bits(p,108,6)-20)*.166096405f);
-    // Cubic quarter-sine with exact unity and zero endpoints.
-    float dry = 1.f-mix;
-    float dry_target = level*dry*(1.f + mix*(.5707963f+.4292037f*dry));
-    float wet_target = level*mix*(1.f + dry*(.5707963f+.4292037f*mix))*1.25f;
+    float dry_target = output_gain(llfx_bits(p,101,7));
+    float wet_target = output_gain(llfx_bits(p,108,6));
     if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
     e->dry_target = dry_target;
     e->wet_target = wet_target;

@@ -14,6 +14,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [POLYHARM](polyharm.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SCHWARZLOCH v4](schwarzloch.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
+| SFX | [NEBELMASCHINE v3 · Dry / Wet](nebelmaschine-v3.llfx) · LCD name NEBEL D/W · [Source and controls](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v3/modules/pedal-effects/nebelmaschine) · [GPL v3](../../LICENSE.txt) |
 | SFX | [NEBELMASCHINE v2](nebelmaschine.llfx) · NEBULA granular processor · LCD name NEBEL · [Corresponding source, build and controls](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2/modules/pedal-effects/nebelmaschine) · [GPL v3](../../LICENSE.txt) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 

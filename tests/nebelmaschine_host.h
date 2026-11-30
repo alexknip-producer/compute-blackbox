@@ -11,7 +11,7 @@ static int test_nebelmaschine_host(char **files)
     assert(!fx_install(fx_transfer,n,0,0));
     FxInstance *inst = fx_live.slot[0];
     assert(inst && !wet.owner && inst->image[32] == 23);
-    assert(!strcmp(slot_title(0),"NEBEL"));
+    assert(!strcmp(slot_title(0),"NEBEL D/W"));
     char category[21];
     panel_category(inst->image+40,category);
     assert(!strcmp(category,"SFX"));

@@ -26,7 +26,7 @@ def knobs(**edits):
         v = edits.pop(field["name"], field["default"])
         assert field["min"] <= v <= field["max"]
         bits |= v << offset
-        offset += field["max"].bit_length()
+        offset += field.get("bits",field["max"].bit_length())
     assert not edits and offset == 128
     p = Params(*bits.to_bytes(16, "little"))
     p[17] = 120
@@ -71,9 +71,28 @@ def compare(model, host):
 def music(host):
     run = host.llfx_process
     # At unity output, dry stereo is bit-exact even at both PCM rails.
-    p, state = knobs(MIX=0), State()
+    p, state = knobs(DRY=57,WET=0), State()
     pcm = [-8388608,8388607,17,-31]*8
     assert call(run,state,p,pcm) == pcm
+
+    assert call(run,State(),knobs(DRY=0,WET=0),pcm) == [0]*len(pcm)
+    # From identical grain state, compare each isolated lane to their sum.
+    p = knobs(DRY=0,WET=57,SYNC=4,POSITION=100)
+    warm = State()
+    for i in range(1600):
+        call(run,warm,p,[((i+j)%53-26)*2400 for j in range(32)])
+    def lane(dry,wet):
+        state=State.from_buffer_copy(warm)
+        values=knobs(DRY=dry,WET=wet,SYNC=4,POSITION=100)
+        out=[]
+        for i in range(128):
+            y=call(run,state,values,[130000,-200000]*16)
+            if i>=64: out.extend(y)
+        return out
+    dry,wet,both=lane(57,0),lane(0,57),lane(57,57)
+    assert dry==[130000,-200000]*(len(dry)//2) and max(map(abs,wet))>100
+    assert max(abs(d+w-t) for d,w,t in zip(dry,wet,both))<=1
+    assert max(abs(w*10**.3-b) for w,b in zip(wet,lane(0,63)))<4
 
     def render(p, seconds, state, frequency=220, block=16):
         count = round(seconds*48000/block)*block
@@ -88,7 +107,7 @@ def music(host):
     # Fork an audible mid-grain trajectory well away from the recording seam.
     for block in (8,16):
         for mode in (0,1):
-            p = knobs(MIX=100, SYNC=4, POSITION=175, WIDTH=0, SPREAD=0,
+            p = knobs(DRY=0,WET=57, SYNC=4, POSITION=175, WIDTH=0, SPREAD=0,
                       **{"GRAIN SIZE":450, "MOTION DEP":0,"FREEZE FOOT":1,"FOOT MODE":mode})
             s = State()
             render(p,1.2,s,block=block)
@@ -129,7 +148,7 @@ def music(host):
     assert max(abs(a-b) for a,b in zip(splice,splice[1:])) <= 2*last/128+2
 
     for semitones in (-24,-12,0,7,12,24):
-        p = knobs(PITCH=24+semitones, MIX=100, SPREAD=0, WIDTH=0, REVERSE=0,
+        p = knobs(PITCH=24+semitones, DRY=0,WET=57, SPREAD=0, WIDTH=0, REVERSE=0,
                   FEEDBACK=0, **{"MOTION DEP":0, "GRAIN SIZE":100, "SPRAY":0, "SYNC":10})
         audio = render(p,1.5,State())[48000::2]
         target = 220*2**(semitones/12)
@@ -139,7 +158,7 @@ def music(host):
         actual = 48000/periods[len(periods)//2]
         assert abs(actual/target-1) < .025, (semitones,actual)
 
-    p = knobs(MIX=100, WIDTH=31, FEEDBACK=0, SYNC=9)
+    p = knobs(DRY=0,WET=57, WIDTH=31, FEEDBACK=0, SYNC=9)
     for block in (8,16):
         s = State()
         audio = render(p,1.5,s,block=block)
@@ -151,7 +170,7 @@ def music(host):
     # The frozen texture survives longer than the entire history with zero input.
     for foot in (1,2):
         for mode in (0,1):
-            p = knobs(MIX=100, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"FREEZE FOOT":foot})
+            p = knobs(DRY=0,WET=57, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"FREEZE FOOT":foot})
             state = State()
             render(p,1.5,state)
             which = 2-foot
@@ -193,7 +212,7 @@ def music(host):
         assert abs(12*math.log2(host.voice_rate(s,0))-glide) < .09
 
     # A warmed instance must also settle to bit-exact unity dry.
-    p = knobs(MIX=0)
+    p = knobs(DRY=57,WET=0)
     for _ in range(65):
         result = call(run,s,p,pcm)
     assert result == pcm
@@ -227,7 +246,7 @@ if __name__ == "__main__":
         b = package.read_bytes()
         assert b[6] == 4 and b[32:36] == bytes((23,2,1,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
-        assert b[40:50] == b"NEBEL\0SFX\0"
+        assert b[40:54] == b"NEBEL D/W\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
         model = translate(b[text:-4],int.from_bytes(b[30:32],"little"),work,
                           ct.sizeof(State),21,16,count_instructions=True)
