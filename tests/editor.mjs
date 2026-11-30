@@ -50,6 +50,7 @@ for (const row of rows) {
   assert.throws(()=>checkModule(bytes),/CRC/);
   await assert.rejects(downloadModule({...row,sha256:"0".repeat(64)}),/SHA-256/);
 }
+const fetchPackage=globalThis.fetch;
 // Publishing another manifest entry is sufficient for discovery.
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});
 assert.equal((await moduleCatalog())[0].name,"Published later");
@@ -99,3 +100,48 @@ assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
 assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
+
+// Run the editor batch against a paged pedal directory and the real catalog bytes.
+const {updateInstalled}=await import("../web/editor.js");
+globalThis.fetch=fetchPackage;
+const [pitch,harmony,octave]=rows.filter(row=>row.category==="Pitch");
+const local={id:1,version:99};
+const directory=[{...pitch,version:pitch.version-1},{...harmony,version:harmony.version-1},
+  {...octave,version:octave.version+1},local];
+let commitError=true, buffer, response;
+const written=[];
+const store={
+  send(frame) {
+    const d=unpack7(frame.slice(1,-1)), op=d[6], offset=d[11]+256*d[12];
+    let data=[], code=0;
+    if (op===5) {
+      data=new Uint8Array(33*Math.min(4,directory.length-offset));
+      const view=new DataView(data.buffer);
+      directory.slice(offset,offset+4).forEach((row,i)=>{
+        view.setUint32(33*i,row.id,true); view.setUint32(33*i+4,row.version,true);
+      });
+    } else if (op===1) buffer=new Uint8Array(offset);
+    else if (op===2) buffer.set(d.slice(13,-1),offset);
+    else {
+      assert.equal(op,4);
+      const item=checkModule(buffer);
+      const target=directory.find(row=>row.id===item.id);
+      assert(target && target.version<item.version);
+      if (commitError && item.id===harmony.id) code=8;
+      else { target.version=item.version; written.push(item.id); }
+    }
+    const body=[...d.slice(6,13),code,...data];
+    response=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((s,v)=>s+v,0)&255]),0xf7];
+    return true;
+  },
+  async read() {return response;}
+};
+const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
+  {wet:true,split:true,extended:true,hostControls:true},()=>{});
+await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
+assert.deepEqual(written,[pitch.id]);
+commitError=false;
+assert.match(await batch(),/Updated 1 of 1/);
+assert.match(await batch(),/up to date/);
+assert.deepEqual(written,[pitch.id,harmony.id]);
+console.log("PASS Update all over USB-MIDI model, partial failure and retry");
