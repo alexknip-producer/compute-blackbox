@@ -1,5 +1,7 @@
 """Exercise ABI 1.3 audio entry points and SPL1/LIR1 packages without firmware changes."""
 import ctypes as C
+import json
+import math
 import os
 from pathlib import Path
 import random
@@ -131,7 +133,28 @@ def oracle(stereo, nonzero, volume=100, lowcut=0):
     return result
 
 
-def suite(dll):
+def mark_iv_output(tmp):
+    lib = Path(tmp)/"mark-iv.so"
+    subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-O2", "-fPIC", "-shared",
+                    "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx", "modules/ettorebox/mark-iv.c",
+                    "-o", lib], check=True, cwd=ROOT)
+    amp = C.CDLL(str(lib))
+    amp.llfx_process.argtypes = [P,P,P,U]
+    spec = json.loads((ROOT/"modules/ettorebox/mark-iv.json").read_text())
+    state = C.create_string_buffer(spec["state_bytes"])
+    knobs = (C.c_uint8*16)(*(p["default"] for p in spec["parameters"]))
+    result = []
+    for start in range(0,12288,8):
+        mono = [int(400000*math.sin(t*.014)+250000*math.sin(t*.030)+120000*math.sin(t*.044))
+                for t in range(start,start+8)]
+        pcm = (I*16)(*(v for sample in mono for v in (sample,sample)))
+        amp.llfx_process(state,knobs,pcm,8)
+        result.extend(pcm)
+    assert 100000 < max(map(abs,result)) < 8388607
+    return result
+
+
+def suite(dll, amp):
     # Preserve authored quiet and unity IRs, including inverted and silent ones.
     for taps in ([0.], [1.], [-1.], [0.25, -0.125]):
         assert ir.cabinet_taps(taps) == taps
@@ -143,6 +166,14 @@ def suite(dll):
         assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot==slot_expected
         taps = ir.samples(ROOT/"modules/pedal-effects/cab-ir/irs"/(file.stem+".wav"))
         assert n==len(taps) and asset==ir.encode(ir.cabinet_taps(taps),slot,file.stem)
+        # Firmware keeps IRs across module updates. Recreate the exact original
+        # factory file (same WAV and encoder, before offline gain calibration).
+        original = ir.encode(taps,slot,file.stem)
+        for long in (0,1):
+            current,_ = run(dll,asset,amp,long)
+            upgraded,_ = run(dll,original,amp,long)
+            assert max(map(abs,upgraded)) < 8388607
+            assert max(abs(x-y) for x,y in zip(current,upgraded)) < 100, (name,long)
         # Independent oracle from the unmodified WAV. A single scale must fit
         # every tap in both modes, including the first worker partition.
         peak_gain = sum(map(abs,taps))
@@ -202,4 +233,4 @@ def suite(dll):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    suite(build_host(tmp))
+    suite(build_host(tmp),mark_iv_output(tmp))

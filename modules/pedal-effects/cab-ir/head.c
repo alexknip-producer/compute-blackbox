@@ -3,11 +3,27 @@
 #include "mono_fft.h"
 
 typedef struct {
-    float direct[2*IR_DIRECT], output[IR_DIRECT], overlap[IR_DIRECT], low;
+    float direct[2*IR_DIRECT], output[IR_DIRECT], overlap[IR_DIRECT], low, ir_gain;
     IrPair history[IR_EARLY][IR_DIRECT], sum[IR_DIRECT];
     unsigned pos, cursor, valid;
 } Cabinet;
-_Static_assert(sizeof(Cabinet) == 4624, "manifest state_bytes");
+_Static_assert(sizeof(Cabinet) == 4628, "manifest state_bytes");
+
+// The first factory release stored the original WAV gain. LIR1 validates the
+// entire file CRC before binding it. Recognize just those six exact images on
+// reset. Each factor is 0.99 / sum(abs(original WAV taps)), as in ir.py.
+INLINE float factory_gain(const LlfxIr *resource)
+{
+    uint32_t crc;
+    __builtin_memcpy(&crc,(const uint8_t *)resource + resource->bytes - 4,sizeof crc);
+    if (crc == 0x52c9602eu) return 0.01221377297f; // 1960A
+    if (crc == 0x0497ed66u) return 0.01060414102f; // 1960V
+    if (crc == 0xb5aa1e8bu) return 0.01301346516f; // 212modern
+    if (crc == 0xa75e8394u) return 0.01115940674f; // Atlanta
+    if (crc == 0xaa061036u) return 0.2083846324f; // Recto
+    if (crc == 0xffa2c6f7u) return 0.007626316386f; // SVT
+    return 1.f;
+}
 
 INLINE void partition(Cabinet *s, IrKernel ir, unsigned p)
 {
@@ -54,6 +70,7 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
     if (ctx->reset) {
         s->pos = s->cursor = s->valid = 0;
         s->low = 0;
+        s->ir_gain = factory_gain(ctx->resource);
         for (unsigned i=0; i<IR_DIRECT; ++i) {
             s->direct[i] = s->direct[i+IR_DIRECT] = s->output[i] = s->overlap[i] = 0;
             s->sum[i] = (IrPair){0};
@@ -63,7 +80,7 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
     const uint8_t *p = ctx->parameters;
     unsigned hz = p[4]+256u*p[5];
     float w = hz*(6.28318530718f/48000.f), alpha = w/(1.f+w);
-    float gain = p[2]*.01f;
+    float gain = (p[2]*.01f)*s->ir_gain;
     unsigned count = ir.taps < IR_DIRECT ? ir.taps : IR_DIRECT;
     if (!hz) s->low = 0;
     for (unsigned i=0; i<frames; ++i, pcm+=2) {
@@ -72,8 +89,11 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
         s->direct[at] = *latest = llfx_mono(pcm);
         float y = s->output[at];
         for (unsigned k=0; k<count; ++k) y += latest[-(int)k]*ir.direct[k];
-        unsigned pidx = 1+at/2;
-        if (!(at&1) && pidx<=s->valid) partition(s,ir,pidx);
+        // Finish the history MACs in the first three DMA8 slices.
+        // The last slice already runs both real FFTs and partition zero.
+        unsigned lane = at & 7;
+        unsigned pidx = 1 + 5*(at >> 3) + lane;
+        if (lane < 5 && pidx <= s->valid) partition(s,ir,pidx);
         if (++s->pos == IR_DIRECT) {
             s->pos = 0;
             if (ir.small) finish_block(s,ir);
