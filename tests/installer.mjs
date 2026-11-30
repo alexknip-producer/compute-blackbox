@@ -27,7 +27,8 @@ for (const ext of ["json", "fwsc"]) {
 globalThis.fetch = original;
 
 const html = await readFile(new URL("index.html", root), "utf8");
-const elements = new Map([...html.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {replaceChildren(...items) {this.options=items;}}]));
+const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {replaceChildren(...items) {this.options=items;}}]));
+let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el };
 globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
@@ -40,14 +41,8 @@ const input = { id: "in", name: "USB-Midi", open() {} };
 const output = { id: "out", name: input.name, open() {} };
 const access = {inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]])};
 const frames = [];
-const slots = el("effect-slot");
-slots.options = [{}, {}];
-slots.replaceChildren = (...items) => { slots.options = items; };
 let rejectCommit = false, installed = false;
 const recorded = [0x24,1,0,0, 2,0,0,0, 1,0,0,0, 0, ...new TextEncoder().encode("KENTAUR"), ...Array(13).fill(0)];
-const list = el("effect-list");
-list.replaceChildren = () => { list.options = []; list.value = ""; };
-list.add = option => { if (!list.options.length) list.value = option.value; list.options.push(option); };
 output.send = frame => {
   let reply;
   if (frame.length === 10 && frame[7] === 0x40) {
@@ -67,21 +62,17 @@ output.send = frame => {
   }
   input.onmidimessage({data: [0xf0, ...pack7(reply), 0xf7]});
 };
-el("bundled-effect").href = html.match(/id="bundled-effect" href="([^"]+)"/)[1];
-el("effect-slot").value = "1";
-el("effect-route").value = "serial";
-el("effect-file").files = [];
 Object.defineProperty(navigator, "requestMIDIAccess", {value: async args => { requested = args; return access; }});
 Updater.prototype.identify = async () => identified;
 Updater.prototype.installOn = async () => { installs++; };
 const [, entry] = html.match(/<script type="module" src="([^"]+)"/);
-await import(new URL(entry, root));
+await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
-assert.equal(picker.value, "m8-ui-02");
-assert.deepEqual(picker.options.map(option => option.value), ["m8-ui-02", "m8-cab-01", "m8-ui-01", "m6-usb-01", "m6-wet-02", "m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
+assert.equal(picker.value, "m8-ui-03");
+assert.deepEqual(picker.options.map(option => option.value), ["m8-ui-03", "m8-ui-02", "m8-cab-01", "m8-ui-01", "m6-usb-01", "m6-wet-02", "m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
 await el("firmware-version").onchange();
-assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m8-ui-02");
+assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m8-ui-03");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
@@ -90,12 +81,54 @@ for (const version of [22, 21, 970]) {
   assert.deepEqual(requested, {sysex: true});
   assert.equal(el("d-fw").textContent, identified.id.text);
   assert.equal(el("install").disabled, NEW_LAYOUT(identified.id) || version === 21);
-  assert.equal(el("load-effect").disabled, version !== 970);
+  assert.equal(frames.length,0);
 }
+assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
+assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
+globalThis.confirm = () => false;
+await el("install").onclick();
+assert.equal(installs, 0);
+access.onstatechange({port:{state:"disconnected"}});
+assert.equal(el("install").disabled, true);
+for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_902", "ota-foreign_999"]) {
+  identified = {id: {text: name, model: name.split("_")[0]}, name: "Update"};
+  await el("connect").onclick();
+  assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
+
+}
+for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-ui-03"],
+                                 ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
+  picker.options = [];
+  window.location.search = query;
+  const url = new URL(entry, root);
+  url.searchParams.set("scenario", expected + query);
+  await (await import(url)).ready;
+  assert.equal(picker.value, expected);
+}
+assert(!elements.has("live-controls"));
+assert.match(html,/href="editor.html"/);
+const editorHtml=await readFile(new URL("editor.html",root),"utf8");
+assert.match(editorHtml,/href="index.html"/);
+elements=pageElements(editorHtml);
+assert(!elements.has("firmware-version"));
+const slots = el("effect-slot");
+slots.options = [{}, {}];
+slots.replaceChildren = (...items) => { slots.options = items; };
+const list = el("effect-list");
+list.replaceChildren = () => { list.options = []; list.value = ""; };
+list.add = option => { if (!list.options.length) list.value = option.value; list.options.push(option); };
+el("bundled-effect").href = editorHtml.match(/id="bundled-effect" href="([^"]+)"/)[1];
+el("effect-slot").value = "1";
+el("effect-route").value = "serial";
+el("effect-file").files = [];
+
+identified={id:{text:"BlackBox_970",model:"BlackBox",version:970},name:input.name,inputId:input.id,outputId:output.id};
+await import(new URL(editorHtml.match(/<script type="module" src="([^"]+)"/)[1],root));
+await el("connect").onclick();
 const btn = el("load-effect");
 const bytes = new Uint8Array(await readFile(new URL(el("bundled-effect").href, root)));
 const loading = btn.onclick();
-assert.ok(btn.disabled && el("install").disabled && el("connect").disabled);
+assert.ok(btn.disabled && el("connect").disabled);
 await btn.onclick();
 await loading;
 assert.match(el("effect-status").textContent, /KENTAUR.llfx loaded in slot 1/);
@@ -161,27 +194,4 @@ assert.equal(el("effect-route").disabled, true);
 await el("clear-slot").onclick();
 assert.equal(frames.at(-1)[6], 10);
 assert.equal(frames.at(-1)[11], 2);
-assert.equal((await loadBuild("m8-cab-01")).product, "BlackBox_972");
-assert.equal((await loadBuild("m8-ui-02")).product, "BlackBox_972");
-globalThis.confirm = () => false;
-await el("install").onclick();
-assert.equal(installs, 0);
-access.onstatechange({port:{state:"disconnected"}});
-assert.equal(el("install").disabled, true);
-for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_902", "ota-foreign_999"]) {
-  identified = {id: {text: name, model: name.split("_")[0]}, name: "Update"};
-  await el("connect").onclick();
-  assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
-  assert.equal(btn.disabled, true);
-}
-for (const [query, expected] of [["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-ui-02"],
-                                 ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
-  picker.options = [];
-  window.location.search = query;
-  const url = new URL(entry, root);
-  url.searchParams.set("scenario", expected + query);
-  await import(url);
-  assert.equal(picker.value, expected);
-}
-console.log("PASS: M6 serial-chain default, direct links and historical builds, damaged manifest/FWSC, read-only Connect, V22 guard, cancel, disconnect and resume eligibility");
-console.log("PASS: browser LLFX upload, bundled digest, local file, slot and topology, overlapping clicks, device rejection and port change");
+console.log("PASS separate installer and editor, protected firmware updates, bundled/local LLFX and serial chain transactions");

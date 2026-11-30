@@ -37,6 +37,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "usb_dma.h"
 #if COMPUTE_M7
 #include "m7.h"
+#include "m8_display.h"
 #endif
 
 #ifdef COMPUTE_CAB_TEST
@@ -54,7 +55,9 @@ int main(int argc, char **argv)
     delay_size = read_file(argv[3], delay_file, sizeof delay_file);
     require_drained = 1;
 #if COMPUTE_M7
-    return test_presets(k);
+    int rc=test_presets(k);
+    if (!rc) test_display();
+    return rc;
 #endif
     FxSetup empty = {0};
     assert(!fx_publish(&empty));

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-cab-01";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-cab-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-03";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-ui-03";
+import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -40,20 +41,21 @@ export function startEditor(session) {
     $("ir-install").disabled=!ready || !selectedDevice?.split;
     $("library-download").disabled=!online.length;
   }
-  let midi=null;
-  function release() { midi?.close(); midi=null; }
-  async function linkFor(device) {
-    if (!midi || midi.lost) {
-      release();
+  let focusSlot=0, dragSlot=null;
+  const colors={DRV:"#ffc300",DRI:"#ffc300",CAB:"#cc8952",DLY:"#42ffff",MOD:"#7baaff",
+    REV:"#8cff00",AMP:"#ff6500",PIT:"#c563ff",CMP:"#5ab2ff"};
+  function withLink(device,action,skipBusy=false) {
+    return usePedal(async()=>{
+      if (device!==selectedDevice) return;
       const link=await session(device);
-      if (device!==selectedDevice) { link.close(); throw new Error("Pedal disconnected"); }
-      midi=link;
-    }
-    return midi;
+      try {
+        if (device===selectedDevice) await action(link);
+      } finally { link.close(); }
+    },skipBusy);
   }
   function reset() {
-    release();
     state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
+    $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
     $("library-installed").replaceChildren(); $("library-space").textContent="";
@@ -72,9 +74,100 @@ export function startEditor(session) {
   function send(op,bytes,rev=state.rev) {
     return transact(link=>editorEdit(link,rev,op,bytes));
   }
+  // EttoreBox sound view: the signal strip selects one block inspector.
+  // Slot indices remain the device's actual indices, including missing LLFX.
+  function paintChain(s,slots) {
+    const selected=slots.find(slot=>slot.i===focusSlot) || slots[0];
+    focusSlot=selected?.i ?? 0;
+    const chain=$("live-chain");
+    chain.classList.toggle("parallel",!!s.parallel);
+    const restoreFocus=chain.contains(document.activeElement);
+    function select(i) {
+      focusSlot=i;
+      paintChain(s,slots);
+      chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+    }
+    function swap(from,to) {
+      return transact(async link=>{
+        await editorEdit(link,s.rev,edit.swap,[from,to]);
+        focusSlot=to;
+      });
+    }
+    chain.replaceChildren(...slots.map(({i,name,missing,category},index)=>{
+      const on=!!(s.masks[s.scene]&(1<<i)) && !missing;
+      const choose=h("button",{className:"tsel",tabIndex:i===focusSlot?0:-1,onclick:()=>select(i)},
+        h("span",{className:"tt",textContent:"Slot "+(i+1)}),h("strong",{className:"tl",textContent:name}));
+      choose.setAttribute("aria-pressed",String(i===focusSlot));
+      choose.setAttribute("aria-keyshortcuts","Space ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight");
+      choose.onkeydown=event=>{
+        const step=event.key==="ArrowLeft" ? -1 : event.key==="ArrowRight" ? 1 : 0;
+        if (step) {
+          event.preventDefault();
+          if (event.altKey) {
+            if (i+step>=0 && i+step<(s.parallel?2:16)) swap(i,i+step);
+          } else if (slots[index+step]) select(slots[index+step].i);
+        } else if (event.key===" " && !missing) {
+          event.preventDefault(); send(edit.enable,[i,+!on],s.rev);
+        }
+      };
+      const power=h("button",{className:"pw",disabled:missing,onclick:()=>send(edit.enable,[i,+!on],s.rev)},
+        h("i",{}),missing?"Missing":on?"On":"Bypassed");
+      power.setAttribute("aria-label",name+(on?" bypass":" enable"));
+      const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
+      tile.style.setProperty("--c",colors[category?.slice(0,3)] || "var(--ink)");
+      tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";};
+      tile.ondragover=e=>{if (dragSlot?.rev===s.rev) e.preventDefault();};
+      tile.ondrop=e=>{
+        e.preventDefault();
+        if (dragSlot?.rev===s.rev && dragSlot.i!==i) swap(dragSlot.i,i);
+        dragSlot=null;
+      };
+      tile.ondragend=()=>{dragSlot=null;};
+      return tile;
+    }));
+    if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+    const block=$("block");
+    if (!selected) {
+      chain.textContent="Empty chain";
+      block.replaceChildren();
+      return;
+    }
+    const {i,name,params}=selected;
+    block.style.setProperty("--c",colors[selected.category?.slice(0,3)] || "var(--ink)");
+    const widgets=params.map((p,k)=>{
+      const cab=s.ids[i]===0x43414231;
+      if (cab && (p.name==="Cabinet" || p.name==="Long")) {
+        const pick=h("select",{});
+        const rows=p.name==="Long" ? [["Off",0],["On",1]] : impulses.map(e=>[e.name+" · "+e.id,e.id]);
+        if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
+        options(pick,rows,p.value);
+        pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
+        return h("label",{},p.name,pick);
+      }
+      const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
+      const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
+      slider.setAttribute("aria-label",p.name);
+      value.setAttribute("aria-label",p.name+" value");
+      slider.oninput=()=>{value.value=slider.value;};
+      slider.onchange=()=>{value.value=slider.value;value.onchange();};
+      value.onchange=()=>{
+        if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
+        const n=Number(value.value);
+        send(edit.param,[i,k,n&255,n>>8],s.rev);
+      };
+      return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
+    });
+    const move=to=>swap(i,to);
+    block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
+      h("span",{className:"pos",textContent:"Slot "+(i+1)}),
+      h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
+      h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+      h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
+      h("div",{className:"params"},...widgets));
+  }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
-    const prior=$("live-presets").value;
+    const prior=$("live-presets").value || "0";
     options($("live-presets"),names.map((name,i)=>[(i+1)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
     $("live-name").value=s.name;
     $("live-save").disabled=s.active===255;
@@ -88,32 +181,7 @@ export function startEditor(session) {
     ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
-    $("live-chain").replaceChildren(...slots.map(({i,name,params,missing})=>{
-      const enabled=!!(s.masks[s.scene]&(1<<i));
-      const widgets=params.map((p,k)=>{
-        const cab=s.ids[i]===0x43414231;
-        if (cab && (p.name==="Cabinet" || p.name==="Long")) {
-          const pick=h("select",{});
-          const rows=p.name==="Long" ? [["Off",0],["On",1]] : impulses.map(e=>[e.name+" · "+e.id,e.id]);
-          if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
-          options(pick,rows,p.value);
-          pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
-          return h("label",{},p.name,pick);
-        }
-        const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
-        value.onchange=()=>{
-          if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
-          const n=Number(value.value);
-          send(edit.param,[i,k,n&255,n>>8],s.rev);
-        };
-        return h("label",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : ""),value);
-      });
-      const button=(text,op,args,off=false)=>h("button",{textContent:text,disabled:off,onclick:()=>send(op,args,s.rev)});
-      return h("article",{},h("strong",{textContent:(i+1)+" · "+name}),h("div",{className:"row"},
-        button(enabled ? "Bypass" : "Enable",edit.enable,[i,+!enabled],missing),
-        button("←",edit.swap,[i,i-1],i===0),button("→",edit.swap,[i,i+1],i===(s.parallel?1:15)),
-        button("Remove",edit.remove,[i])),...widgets);
-    }));
+    paintChain(s,slots);
     options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id]),$("library-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma;
@@ -148,9 +216,7 @@ export function startEditor(session) {
     working=true;
     controls();
     const device=selectedDevice;
-    pending=pending.then(async()=>{
-      if (device!==selectedDevice) return;
-      const link=await linkFor(device);
+    pending=pending.then(()=>withLink(device,async link=>{
       try {
         await action(link);
         await sync(link,device);
@@ -161,17 +227,14 @@ export function startEditor(session) {
         await sync(link,device);
         throw error;
       }
-    }).catch(e=>{release();status(e.message);}).finally(()=>{working=false;controls();});
+    })).catch(e=>{status(e.message);}).finally(()=>{working=false;controls();});
     return pending;
   }
   function poll() {
     if (working || locked || pollBusy || !selectedDevice || document.hidden) return;
     pollBusy=true;
     const device=selectedDevice;
-    pending=(async()=>{
-      await sync(await linkFor(device),device);
-    })().catch(e=>{
-      release();
+    pending=withLink(device,link=>sync(link,device),true).catch(e=>{
       state=null;
       controls();
       $("live-status").textContent=e.message;
@@ -269,5 +332,5 @@ export function startEditor(session) {
   refresh();
   window.setInterval(poll,1000);
   controls();
-  return {update,idle:async()=>{await pending;release();}};
+  return {update,idle:()=>pending};
 }

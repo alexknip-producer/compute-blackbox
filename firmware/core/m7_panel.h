@@ -87,6 +87,8 @@ static void llp_panel_push(void)
     llp_panel_result(rc);
 }
 
+static int llp_active_for_feet(void) { return llp_active>=0; }
+
 static void llp_panel_foot(int step)
 {
     llp_editing=0;
@@ -133,80 +135,127 @@ static void llp_panel_draw(void)
     panel_line(196,llp_editing && llp_field==LLP_NAME ? "# ends name" : "Feet: scene A-D");
 }
 
-enum { CH_ADD, CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_ROUTE, CH_ACTIONS };
-static const char *const chain_labels[]={"Add from library","Parameters","Bypass","Swap positions","Remove from chain","Routing"};
-static unsigned chain_field, chain_level, chain_choice, chain_from;
+enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_ACTIONS };
+enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_ROUTING };
+enum { CH_ADD_ITEM=FX_SLOTS, CH_ROUTE_ITEM };
+static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Remove from chain"};
+static unsigned chain_level, chain_cursor, chain_field, chain_choice;
 static const char *chain_message;
-static int chain_choice_ok(unsigned i)
+
+static int chain_present(unsigned slot)
 {
-    if (chain_field==CH_ADD) return store_ready && !library.entries[i].kind && library.entries[i].id && !store_damaged[i];
-    if (chain_field==CH_ROUTE || chain_level==2) return 1;
-    return fx_live.slot[i] || ((chain_field==CH_REMOVE || chain_field==CH_MOVE) && (llp_missing>>i&1));
+    return fx_live.slot[slot] || ((llp_missing>>slot)&1);
+}
+
+static int library_choice(unsigned i)
+{
+    return store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i];
 }
 
 static void chain_panel_open(void)
 {
-    page=CHAIN_VIEW; chain_level=chain_field=0; chain_message=0;
+    page=CHAIN_VIEW;
+    chain_level=CH_BLOCKS;
+    chain_cursor=chain_present(fx_selected) ? fx_selected : CH_ADD_ITEM;
+    chain_message=0;
 }
 
 static void chain_panel_turn(int step)
 {
     chain_message=0;
-    if (!chain_level) { chain_field=wrapped(chain_field,step,CH_ACTIONS); return; }
-    unsigned n=chain_field==CH_ADD ? STORE_SLOTS : chain_field==CH_ROUTE ? 2 : FX_SLOTS;
-    for (unsigned i=0; i<n; ++i) {
-        chain_choice=wrapped(chain_choice,step,n);
-        if (chain_choice_ok(chain_choice)) return;
+    switch (chain_level) {
+    case CH_BLOCKS:
+        do chain_cursor=wrapped(chain_cursor,step,FX_SLOTS+2);
+        while (chain_cursor<FX_SLOTS && !chain_present(chain_cursor));
+        if (chain_cursor<FX_SLOTS) fx_selected=chain_cursor;
+        break;
+    case CH_ACTION:
+        do chain_field=wrapped(chain_field,step,CH_ACTIONS);
+        while (!fx_live.slot[chain_cursor] && chain_field<CH_MOVE);
+        break;
+    case CH_LIBRARY:
+        for (unsigned i=0;i<STORE_SLOTS;++i) {
+            chain_choice=wrapped(chain_choice,step,STORE_SLOTS);
+            if (library_choice(chain_choice)) break;
+        }
+        break;
+    case CH_DEST: chain_choice=wrapped(chain_choice,step,fx_live.parallel?2:FX_SLOTS); break;
+    case CH_ROUTING: chain_choice^=1; break;
     }
 }
 
 static void chain_panel_push(void)
 {
-    if (!chain_level) {
-        chain_level=1; chain_message=0;
-        chain_choice=chain_field==CH_ROUTE ? fx_live.parallel : 0;
-        if (!chain_choice_ok(chain_choice)) chain_panel_turn(1);
-        if (!chain_choice_ok(chain_choice)) {
-            chain_level=0;
-            chain_message=chain_field==CH_ADD ? "Library empty" : "Chain empty";
-        }
-        return;
-    }
-    if (chain_field==CH_MOVE && chain_level==1) {
-        chain_from=chain_choice;
-        chain_level=2;
-        return;
-    }
     unsigned rc=FX_ORDER;
-    if (chain_choice_ok(chain_choice)) switch (chain_field) {
-    case CH_ADD: rc=chain_add(chain_choice); break;
-    case CH_PARAMS: panel_effect_open(chain_choice); rc=FX_OK; break;
-    case CH_BYPASS: rc=fx_toggle(chain_choice); break;
-    case CH_MOVE: rc=chain_swap(chain_from,chain_choice); break;
-    case CH_REMOVE: rc=chain_remove(chain_choice); break;
-    case CH_ROUTE: rc=chain_route(chain_choice); break;
+    chain_message=0;
+    switch (chain_level) {
+    case CH_BLOCKS:
+        if (chain_cursor==CH_ADD_ITEM) {
+            chain_choice=0;
+            while (chain_choice<STORE_SLOTS && !library_choice(chain_choice)) ++chain_choice;
+            if (chain_choice==STORE_SLOTS) chain_message="Library empty";
+            else chain_level=CH_LIBRARY;
+        } else if (chain_cursor==CH_ROUTE_ITEM) {
+            chain_choice=fx_live.parallel;
+            chain_level=CH_ROUTING;
+        } else if (chain_present(chain_cursor)) {
+            chain_field=fx_live.slot[chain_cursor] ? CH_PARAMS : CH_MOVE;
+            chain_level=CH_ACTION;
+        } else chain_panel_open();
+        return;
+    case CH_ACTION:
+        if (chain_field==CH_PARAMS && fx_live.slot[chain_cursor]) {
+            panel_effect_open(chain_cursor);
+            return;
+        }
+        if (chain_field==CH_MOVE) {
+            chain_choice=chain_cursor;
+            chain_level=CH_DEST;
+            return;
+        }
+        if (chain_field==CH_BYPASS && fx_live.slot[chain_cursor]) rc=fx_toggle(chain_cursor);
+        if (chain_field==CH_REMOVE) rc=chain_remove(chain_cursor);
+        break;
+    case CH_LIBRARY: if (library_choice(chain_choice)) rc=chain_add(chain_choice); break;
+    case CH_DEST:
+        rc=chain_swap(chain_cursor,chain_choice);
+        if (!rc) fx_selected=chain_cursor=chain_choice;
+        break;
+    case CH_ROUTING: rc=chain_route(chain_choice); break;
     }
-    chain_level=0;
-    chain_message=rc==FX_OK ? "OK" : rc==FX_FULL ? "Chain full" : "Unavailable";
+    if (page==CHAIN_VIEW) {
+        chain_level=CH_BLOCKS;
+        if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) chain_cursor=CH_ADD_ITEM;
+        chain_message=!rc ? "OK" : rc==FX_FULL ? "Chain full" : "Unavailable";
+    }
+}
+
+static const char *chain_action_label(void)
+{
+    if (chain_level==CH_LIBRARY || chain_cursor==CH_ADD_ITEM) return "Add from library";
+    if (chain_level==CH_ROUTING || chain_cursor==CH_ROUTE_ITEM) return "Routing";
+    if (chain_level==CH_DEST) return "Move to slot";
+    return chain_level==CH_ACTION ? chain_actions[chain_field] : "Select block";
 }
 
 static void chain_panel_draw(void)
 {
-    char line[32];
-    const char *value=chain_message ? chain_message : "Push PARA";
-    if (chain_level) {
-        if (chain_field==CH_ROUTE) value=chain_choice ? "Parallel" : "Serial";
-        else if (chain_field==CH_ADD) value=(const char *)library.entries[chain_choice].name;
-        else {
-            char *end=number(line,chain_choice+1);
-            *end++=' ';
-            if (fx_live.slot[chain_choice]) memcpy(end,fx_live.slot[chain_choice]->image+40,20);
-            else if (llp_missing>>chain_choice&1) memcpy(end,"Missing",8);
-            else memcpy(end,"Empty",6);
-            value=line;
-        }
-    }
-    panel_line(69,chain_level==2 ? "Swap with slot" : chain_labels[chain_field]);
-    panel_line(96,value);
-    panel_line(196,"PARA: select   HOME: exit");
+    panel_line(69,"CHAIN");
+    panel_line(96,chain_action_label());
+    panel_line(196,chain_message ? chain_message : "PARA select  HOME back");
+}
+
+static void chain_panel_back(void)
+{
+    if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
+        chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
+        chain_message=0;
+        panel_dirty=1;
+    } else if ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain) {
+        chain_panel_open();
+        panel_dirty=1;
+    } else if (page==PLAY) {
+        llp_panel_open();
+        panel_dirty=1;
+    } else panel_home();
 }

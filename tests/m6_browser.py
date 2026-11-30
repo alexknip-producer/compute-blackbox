@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Drive the installer in headless Chromium against the production SysEx/LLFX host model."""
+"""Drive the effect library in headless Chromium against the production SysEx/LLFX host model."""
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -39,33 +39,35 @@ def main():
               }};
               return {inputs:new Map([['in',input]]), outputs:new Map([['out',output]])};
             }});""")
-            page.goto(f"http://127.0.0.1:{server.server_port}/?version=m6-store-02")
-            expect(page.locator("#pkgver")).to_contain_text("m6-store-02")
+            page.goto(f"http://127.0.0.1:{server.server_port}/editor.html")
+            page.locator("#tab-library").click()
             connect = page.get_by_role("button", name="Connect", exact=True)
             connect.click()
             expect(page.locator("#effect-list option")).to_have_text("No installed effects")
             install = page.get_by_role("button", name="Install effect to pedal")
+            bundled = Path("web/modules/m5-kentaur-01/KENTAUR.llfx").read_bytes()
+            expected = "KENTAUR · v" + str(int.from_bytes(bundled[16:20], "little"))
             install.click()
-            expect(page.locator("#effect-list option")).to_have_text("KENTAUR · v3")
+            expect(page.locator("#effect-list option")).to_have_text(expected)
             assert command("cold") == 1 and command("coldplay")
             page.reload()
             connect.click()
-            expect(page.locator("#effect-list option")).to_have_text("KENTAUR · v3")
+            expect(page.locator("#effect-list option")).to_have_text(expected)
             page.locator("summary").filter(has_text="local .llfx").click()
             page.locator("#effect-file").set_input_files(Path("web/modules/m6-store-02/SOFT-FOLD.llfx"))
             install.click()
-            expect(page.locator("#effect-list option")).to_have_text(["KENTAUR · v3", "SOFT FOLD · v1"])
+            expect(page.locator("#effect-list option")).to_have_text([expected, "SOFT FOLD · v1"])
             assert command("cold") == 1 and command("coldplay")
             page.reload()
             connect.click()
-            expect(page.locator("#effect-list option")).to_have_text(["KENTAUR · v3", "SOFT FOLD · v1"])
+            expect(page.locator("#effect-list option")).to_have_text([expected, "SOFT FOLD · v1"])
             page.locator("#effect-list").select_option(label="SOFT FOLD · v1")
             page.get_by_role("button", name="Load installed effect").click()
             expect(page.locator("#effect-status")).to_have_text("SOFT FOLD loaded in slot 1.")
             assert command("fold")
-            page.locator("#effect-list").select_option(label="KENTAUR · v3")
+            page.locator("#effect-list").select_option(label=expected)
             page.get_by_role("button", name="Remove").click()
-            expect(page.locator("#effect-list option")).to_have_text("SOFT FOLD · v1")
+            expect(page.locator("#effect-list option")).to_have_text(["SOFT FOLD · v1"])
             assert command("cold") == 1 and command("fold")
             page.get_by_role("button", name="Remove").click()
             expect(page.locator("#effect-list option")).to_have_text("No installed effects")
@@ -74,8 +76,10 @@ def main():
             page.get_by_role("button", name="Load effect to RAM").click()
             expect(page.locator("#effect-status")).to_contain_text("loaded in slot 1")
             assert command("cold") == 0
+            local = Path("build/modules/KENTAUR.llfx").read_bytes()
+            expected = "KENTAUR · v" + str(int.from_bytes(local[16:20], "little"))
             install.click()
-            expect(page.locator("#effect-list option")).to_have_text("KENTAUR · v3")
+            expect(page.locator("#effect-list option")).to_have_text(expected)
             assert command("cold") == 1
             browser.close()
         print("PASS: Chromium, bundled and local install, readback after reconnect, removal and RAM-only load")

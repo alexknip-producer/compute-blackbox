@@ -59,6 +59,9 @@ static void llp_panel_open(void);
 static void llp_panel_turn(int step, int shifted);
 static void llp_panel_push(void);
 static void llp_panel_foot(int step);
+static int llp_active_for_feet(void);
+static unsigned fx_from_chain;
+static void chain_panel_back(void);
 static void llp_panel_draw(void);
 static void chain_panel_open(void);
 static void chain_panel_turn(int step);
@@ -89,6 +92,9 @@ static void panel_home(void)
     fm1_irq_off();
     tuning = 0;
     fm1_irq_on();
+#if COMPUTE_M7
+    fx_from_chain=0;
+#endif
     page = PLAY;
     panel_dirty = 1;
 }
@@ -131,6 +137,9 @@ static int cpu0_percent = -1;
 
 static void panel_effect_open(unsigned slot)
 {
+#if COMPUTE_M7
+    fx_from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
+#endif
     fx_selected = slot;
     service = FX_SERVICE + slot;
     fx_field = 0;
@@ -323,7 +332,13 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         home_fired = 1;
         if (page != TUNER) panel_open_tuner();
     }
-    if ((up & KEY_HOME) && !home_fired) panel_home();
+    if ((up & KEY_HOME) && !home_fired) {
+#if COMPUTE_M7
+        chain_panel_back();
+#else
+        panel_home();
+#endif
+    }
 #if COMPUTE_M7
     if ((down & KEY_PUSH) && (page==FX_EDIT || page==FX_VIEW) &&
         ((FM1_PR(FM1_PH,FM1_IN)^idle_ph) & PH_MOD))
@@ -338,6 +353,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
+        else if (page == PLAY && llp_active_for_feet()) llp_panel_foot(up & FOOT_UP ? 1 : -1);
         else if (page == CHAIN_VIEW) panel_turn(up & FOOT_UP ? 1 : -1);
         else if (page == LLP_VIEW) llp_panel_foot(up & FOOT_UP ? 1 : -1);
 #endif
@@ -450,9 +466,9 @@ static void panel_time(char *out, uint32_t us, unsigned valid)
 #endif
 
 // Keep CLIP, build ID, DMA mode and fault counts visible on every page.
+static unsigned painted = ~0u;
 static void panel_render(int diagnostics)
 {
-    static unsigned painted = ~0u;
     static unsigned last_service = ~0u;
     static int last_diagnostics = -1;
     int changed_page = painted != page;

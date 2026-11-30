@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Signal strip and block inspector adapted from EttoreBox docs/editor.css. */
+:root { --c:var(--compute-yellow); --raised:var(--panel); --surface:var(--bg); --line-soft:var(--line); --faint:var(--dim); --r-card:3px; }
+.wrap {max-width:1000px}
+.tabs {display:flex; gap:1rem}
+.tabs button[aria-pressed=true] {border-bottom:3px solid var(--ink);color:var(--ink)}
+#live-controls {border:0; padding:0; margin:0; min-width:0}
+#live-editor label,#module-library label {display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:.3em .5em .3em 0}
+#live-editor button,#module-library button,#live-editor select,#module-library select,#live-editor input,#module-library input {
+  font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:.25em .5em; max-width:100%
+}
+#live-editor button[aria-pressed="true"] {background:var(--ink);color:var(--bg)}
+#live-controls[disabled] {opacity:.55}
+.chain-wrap { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.cap-io { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; color: var(--faint); }
+.chain { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(105px,100%), 1fr)); gap: 6px; }
+.chain[inert], .block[inert] { opacity: 0.55; }
+.tile { position: relative; display: grid; grid-template-rows: minmax(50px,auto) 32px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line-soft); overflow: clip; touch-action: pan-y; }
+.tile .tsel { display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 2px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+.tile .tl { font-weight: 800; font-size: 0.9375rem; letter-spacing: 0.02em; line-height: 1.1; }
+.tile .tt { max-inline-size: 100%; font-size: 0.625rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.tile .pw { display: flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-block-start: 1px solid var(--line-soft); background: var(--bg); color: var(--faint); font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; }
+.tile .pw i { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--line); }
+.tile.on .tsel { background: var(--c); color: oklch(0.16 0.02 150); }
+.tile.on .pw { color: var(--ink); }
+.tile.on .pw i { background: var(--c); }
+.tile.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.tile .tsel:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.block { container-type: inline-size; background: var(--surface); border: 1px solid var(--line-soft); border-block-start: 3px solid var(--c); border-radius: var(--r-card); padding-block: 16px 20px; padding-inline: clamp(14px, 0.5rem + 1.2vw, 24px); display: grid; gap: 14px; }
+.block-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.block:empty {display:none}
+#live-chain .tile button {color:var(--dim);border:0;min-height:0;border-radius:0}
+#live-chain .tile.on .tsel {background:var(--c);color:var(--bg)}
+#live-chain .tile .pw {border-top:1px solid var(--line)}
+#live-chain .tl {overflow-wrap:anywhere}
+.chain.parallel {grid-template-columns:minmax(0,1fr);border-inline:2px solid var(--line);padding-inline:10px}
+.chain-wrap,.block,#live-scenes {margin-block:1rem}
+.params {display:grid;gap:.6rem}
+.prm {display:grid;grid-template-columns:minmax(6rem,1fr) minmax(4rem,2fr) 6rem;align-items:center;gap:10px}
+.prm input {width:100%;min-width:0;accent-color:var(--ink)}
+.block-head h2 {margin:0 auto 0 0}
+#live-editor fieldset {display:grid;gap:.6rem}
+#live-editor fieldset>.row {margin:0}
+@media(max-width:500px){.prm{grid-template-columns:minmax(5rem,1fr) minmax(3rem,1fr) 4.5rem}.cap-io{display:none}.chain-wrap{grid-template-columns:minmax(0,1fr)}}
+
+.appbar {align-items:center;padding:12px 0;gap:16px}
+.appbar h1 {font-size:1.75rem}
+.appbar>div {display:flex;align-items:baseline;gap:8px}
+.appbar>div>span,.device-bar {color:var(--dim)}
+.device-bar {display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.device-bar .dev {display:flex;gap:8px;align-items:baseline;font-size:.8rem;flex-wrap:wrap}
+.device-bar .dev dd {margin-inline-end:8px}
+#live-editor {padding:0}
+#live-editor #live-controls {display:grid;grid-template-columns:minmax(200px,26%) minmax(0,1fr);gap:0}
+.presets,.sound {min-width:0;padding:16px}
+.presets {border-inline-end:1px solid var(--line)}
+#live-presets {width:100%;padding:2px}
+#live-presets option {padding:5px}
+#live-editor .presets>label {display:block;margin:1rem 0}
+.visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.presets details,.sound details {margin-top:1rem}
+.block-head .pos {margin-inline-end:auto;color:var(--dim)}
+#live-editor .tile .tsel {background:transparent}
+#live-editor .tile.on .tsel {background:var(--c);color:var(--bg)}
+@media(max-width:700px){
+  #live-editor #live-controls {grid-template-columns:minmax(0,1fr)}
+  .presets {border:0;border-bottom:1px solid var(--line)}
+  #live-presets {max-height:8rem}
+}

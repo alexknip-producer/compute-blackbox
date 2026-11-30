@@ -4,12 +4,12 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ## Pedal
 
-1. Open **Presets** from Master with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
-2. Use either footswitch on the Presets page to move between scenes. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
+1. Press HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
+2. Use either footswitch on PLAY or the Presets page to move between scenes. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
 3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows its name, **Untitled** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
-5. From Master, select **Effect chain** with PARA. **Add from library** appends an installed module. **Parameters** opens the selected LLFX controls. **Swap positions** selects the source and destination in two pushes. MIDI assignments and all four scene masks move with the instances. **Remove from chain** also works on unresolved modules. **Routing** selects serial or two-slot parallel.
+5. From PLAY, select **Effect chain** with PARA. Turn through the tiles, Add and Routing. Push a tile for its actions. HOME backs out. **Add from library** appends an installed module. **Parameters** opens the selected LLFX controls. **Move to slot** highlights the destination. Push to swap. MIDI assignments and all four scene masks move with the instances. **Remove from chain** also works on unresolved modules. **Routing** selects serial or two-slot parallel.
 6. In **Presets → Name preset**, turn PARA to pick a character, then push for the next position. Select the end marker `#` and push to finish a short name. Save writes the working name. Names hold up to 16 printable ASCII characters.
 
 Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. A change to synchronous effects smooths the processed signal over 32 samples. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
@@ -35,7 +35,7 @@ The editor transport in web/llfx.js exposes presetBank, readPreset and writePres
 
 ## Web editor and library
 
-Connect once on the root installer page with Web MIDI SysEx access. The editor reads the pedal's LLFX descriptors, live parameters, all four masks and saved preset names. It polls RAM once per second and checks the live revision on edits. The firmware installer takes exclusive use of the MIDI connection during an update.
+Open [the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) and connect with Web MIDI SysEx access. The editor reads the pedal's LLFX descriptors, live parameters, all four masks and saved preset names. It polls RAM once per second and checks the live revision on edits. The separate firmware installer opens its own MIDI session.
 
 Install or update from the GitHub catalog, or select a local LLFX file. Installing writes the library. **Add to chain** creates an instance. Existing running instances keep their loaded version until recalled or replaced. Removing a module from Flash preserves the preset's references and parameters. **Export saved .llp** reads the selected saved slot. Import writes that slot, and **Load** makes it active.
 

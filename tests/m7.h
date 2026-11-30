@@ -90,8 +90,9 @@ static void test_full_bank(const uint8_t *bytes)
     unsigned mask=fx_live.enabled;
     page=PLAY; service=CHAIN_SERVICE; panel_push();
     assert(page==CHAIN_VIEW);
-    chain_field=CH_MOVE;
-    panel_push(); panel_push(); panel_turn(1); panel_push();
+    // Select slot 1, then Move in its action list, then slot 2.
+    while (chain_cursor!=0) panel_turn(1);
+    panel_push(); panel_turn(1); panel_turn(1); panel_push(); panel_turn(1); panel_push();
     assert(fx_live.slot[0]==second && fx_live.slot[1]==first);
     assert(fx_live.enabled==exchange_bits(mask,0,1));
     assert(llp_edit.midi[0].used && llp_edit.midi[0].slot==0);

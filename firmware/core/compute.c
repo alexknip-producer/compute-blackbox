@@ -143,6 +143,7 @@ static int foreground_due(uint32_t serviced_ms)
 
 #if COMPUTE_M7
 #include "m8_screen.h"
+#include "m8_ui.h"
 #endif
 
 static void run(void)
@@ -218,6 +219,8 @@ static void run(void)
 #endif
     uint32_t started = usb_ms;
 #if COMPUTE_M7
+    panel_home();
+    if (service<FX_SERVICE) service=CHAIN_SERVICE;
     uint32_t splash_at=started;
     int master_pending = 0, master_prime = 1;
     uint32_t master_adc_at = 0;
@@ -398,6 +401,16 @@ static void run(void)
             lcd_text(8,25,"COMPUTE 0.2.2",YEL,BLK,1);
             splash=0;
             panel_dirty=1;
+        }
+        if (configured && ui_graphic(position,clipped,faults,now)) {
+            if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
+            continue;
+        }
+        if (ui_screen) {
+            ui_screen=0;
+            lcd_rect(0,24,240,216,BLK);
+            painted=~0u; panel_dirty=1; shown_mode=-2; last_status=~0u;
+            displayed_faults=UINT32_MAX; shown_clip=2; shown=101;
         }
 #endif
         if (shown_revision != adaptive_revision) {
