@@ -39,7 +39,7 @@ def main():
               }};
               return {inputs:new Map([['in',input]]), outputs:new Map([['out',output]])};
             }});""")
-            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.goto(f"http://127.0.0.1:{server.server_port}/?version=m6-store-02")
             expect(page.locator("#pkgver")).to_contain_text("m6-store-02")
             connect = page.get_by_role("button", name="Connect", exact=True)
             connect.click()
