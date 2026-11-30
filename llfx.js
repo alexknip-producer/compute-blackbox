@@ -3,7 +3,10 @@ import { pack7, unpack7 } from "./pxota.js?v=m6-store-02";
 
 const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "mode or load limit",
-  "effect storage is full", "effect storage I/O error", "damaged installed effect"];
+  "effect storage is full", "effect storage I/O error", "damaged installed effect",
+  "insufficient effect state RAM", "insufficient executable RAM", "no free effect instances",
+  "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
+  "could not stop audio for loading"];
 
 async function exchange(link, header, data) {
   const body = [...header, ...data];
