@@ -42,6 +42,8 @@ The peaking and shelf responses use two integrators per channel for accuracy at 
 
 ## Cabinets
 
+CAB IR convolves the mono sum with an installed 48 kHz impulse. Long enables the CPU1 tail. [Controls and IR library](cab-ir/)
+
 CAB OPEN provides six OpenPocket speaker models plus DI, with Body, Bright, Mic and Volume controls on CPU0. [CAB-OPEN.llfx](../../web/modules/pedal-effects-v1/CAB-OPEN.llfx) · [DSP and controls](cab-open/)
 
 ## Build and verify

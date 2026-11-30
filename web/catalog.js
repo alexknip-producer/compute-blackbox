@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-ir-01", title: "Experimental M8 · m8-ir-01 · Cabinet impulse management", digest: "ae93ccbf82590627cc81e2b1531dffed4eabb8d15c63d9af648783aa97150379" },
   { version: "m8-stage-01", title: "Experimental M8 · m8-stage-01 · Color signal chain and Live preset preview", digest: "1f0e4399c45401cd9c2ebf1ffd950fde7336da47254c4d2efd7a8be9b3575892" },
   { version: "m8-pitch-01", title: "Experimental M8 · m8-pitch-01 · Pitch profiling and adaptive DMA", digest: "3725885eeebbd4a44c470c1e6ee82bd70060ccdcad6b4565f5e56b92d3541e81" },
   { version: "m8-preset-01", title: "Experimental M8 · m8-preset-01 · New empty preset", digest: "76e7e9c29f0308355afa353a73782a9674025fc46d692f4e8537392142f9c1bd" },

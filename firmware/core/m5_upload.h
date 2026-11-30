@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
-enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT, IR_PERSIST, IR_LIST, SPL_STATS };
+enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT, IR_PERSIST, IR_LIST, SPL_STATS, IR_REMOVE };
 static struct {
     uint32_t id;
     unsigned size, received, slot, parallel, committed;
@@ -50,11 +50,7 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
         if (!store_supported) return FX_IO;
         unsigned rc=lir_validate(fx_transfer,offset);
         if (rc) return rc;
-        int mode=store_pause_audio();
-        if (mode==-2) return FX_MODE;
-        rc=store_ready ? FX_OK : store_mount();
-        if (!rc) rc=store_change_kind(1+fx_u16(fx_transfer+6),fx_transfer,offset,0,STORE_IR);
-        store_resume_audio(mode);
+        rc=store_edit_ir(fx_u16(fx_transfer+6),fx_transfer,offset,0);
         if (!rc) fx_upload.committed=IR_PERSIST;
         return rc;
     }

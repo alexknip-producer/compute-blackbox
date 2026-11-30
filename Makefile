@@ -148,7 +148,7 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-stage-01
+	python3 tests/package.py build/m8-ir-01
 
 .PHONY: tempo-delay
 tempo-delay:
@@ -170,7 +170,7 @@ PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$
 pedal-effects-test: pedal-effects ritmik-test glitschmaschine-test equalizers-test cab-open-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) ritmik-amp glitschmaschine cab-open equalizers
+pedal-effects: $(PEDAL_LLFX) ritmik-amp glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -207,18 +207,18 @@ glitschmaschine-test: glitschmaschine
 	python3 tests/glitschmaschine.py
 
 .PHONY: glitschmaschine-host-test
-glitschmaschine-host-test: m8-test glitschmaschine cab-ir-fixture
-	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DTEST_AMP_CHAIN=1 -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c archive/llfx/cab-ir/head.c archive/llfx/cab-ir/tail.c build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
+glitschmaschine-host-test: m8-test glitschmaschine cab-ir
+	$(CC) $(M6_MODEL) -DCOMPUTE_GLITSCH_TEST=1 -DTEST_AMP_CHAIN=1 -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(GLITSCH_SRC)/glitschmaschine.c modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/glitschmaschine
 	build/host/glitschmaschine build/modules/pedal-effects/glitschmaschine.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir
 
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
-.PHONY: cab cab-test cab-ir-fixture
-cab: cab-open
+.PHONY: cab cab-test cab-ir
+cab: cab-open cab-ir
 
-cab-ir-fixture:
-	python3 sdk/llfx/build.py archive/llfx/cab-ir/module.json archive/llfx/cab-ir/head.c build/modules/cab/CAB-IR.llfx
+cab-ir:
+	python3 sdk/llfx/build.py modules/pedal-effects/cab-ir/module.json modules/pedal-effects/cab-ir/head.c build/modules/cab/CAB-IR.llfx
 	set -e; slot=0; for ir in Atlanta 212modern 1960A 1960V Recto SVT; do \
-	    python3 sdk/llfx/ir.py --slot $$slot archive/llfx/cab-ir/irs/$$ir.wav build/modules/cab/$$ir.llir; \
+	    python3 sdk/llfx/ir.py --slot $$slot modules/pedal-effects/cab-ir/irs/$$ir.wav build/modules/cab/$$ir.llir; \
 	    slot=$$((slot + 1)); \
 	done
 
@@ -232,7 +232,7 @@ build/modules/cab/CAB-OPEN.llfx: $(CAB_OPEN_SRC)/module.json $(CAB_OPEN_SRC)/cab
 cab-open-test: cab-open ritmik-amp build/modules/pedal-effects/poly-pitch.llfx
 	python3 tests/cab_open.py
 
-cab-test: cab-ir-fixture cab-open-test
+cab-test: cab-ir cab-open-test
 	python3 tests/cab.py
 	node tests/cab_transport.mjs
 
@@ -245,9 +245,9 @@ pitch-test: m7-test cab-open $(addprefix build/modules/pedal-effects/,poly-pitch
 	python3 tests/pitch_performance.py
 
 .PHONY: cab-host-test
-cab-host-test: m8-test cab-ir-fixture
+cab-host-test: m8-test cab-ir
 	python3 -c 'import sys; sys.path.insert(0,"sdk/llfx"); from ir import encode; t=[0.]*8192; t[0],t[511],t[512],t[-1]=1,.25,.5,.125; open("build/host/edges.llir","wb").write(encode(t,0,"Edges"))'
-	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c archive/llfx/cab-ir/head.c archive/llfx/cab-ir/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
+	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab-ir/head.c modules/pedal-effects/cab-ir/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 0
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 1
 	build/host/cab-host build/modules/cab/CAB-IR.llfx $(WET_FIXTURE) build/host/edges.llir 0 build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx

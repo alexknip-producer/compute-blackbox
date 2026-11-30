@@ -42,6 +42,25 @@ static void panel_select_remaining(void)
     panel_home();
 }
 
+#if COMPUTE_M7
+// The wire slot is 0-based. The IR directory reserves ID zero for free entries.
+static unsigned store_edit_ir(unsigned slot, const uint8_t *file, unsigned size, unsigned generation)
+{
+    if (slot >= 32 || (!file && !generation)) return FX_BOUNDS;
+    if (!store_supported) return FX_IO;
+    int mode = store_pause_audio();
+    if (mode == -2) return FX_AUDIO_BUSY;
+    unsigned rc = store_ready ? FX_OK : store_mount();
+    if (!rc) rc = store_change_kind(slot+1,file,size,generation,STORE_IR);
+    if (!rc && !file && spl.bound && spl.ir_slot==slot) {
+        split_epoch();
+        spl.bound = spl.long_on = 0;
+    }
+    store_resume_audio(mode);
+    return rc;
+}
+#endif
+
 static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
 {
     if (!store_supported) return FX_IO;

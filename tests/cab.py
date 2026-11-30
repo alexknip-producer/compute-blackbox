@@ -41,7 +41,7 @@ head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
 magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
 assert magic == b"SPL1" and control == [0,3,4,1] and 0 <= head_entry < tail_entry < text_bytes
 assert not (head_entry | tail_entry) & 1 and 144+text_bytes+const_bytes+4 == len(pkg)
-assert pkg[144+text_bytes:-4] == (ROOT/"archive/llfx/cab-ir/fft.f32").read_bytes()
+assert pkg[144+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab-ir/fft.f32").read_bytes()
 assert struct.unpack_from("<H",pkg,64+3*16+12)[0] == 0
 assert head_bytes + tail_bytes + 192128 <= 0x3e000
 constants = C.create_string_buffer(pkg[144+text_bytes:-4])
@@ -51,7 +51,7 @@ def build_host(tmp):
     cc = os.environ.get("CC","cc")
     lib = Path(tmp)/"cab.so"
     subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
-                    "-Isdk/llfx","archive/llfx/cab-ir/head.c","archive/llfx/cab-ir/tail.c",
+                    "-Isdk/llfx","modules/pedal-effects/cab-ir/head.c","modules/pedal-effects/cab-ir/tail.c",
                     "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
     dll = C.CDLL(str(lib))
     dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
@@ -117,6 +117,7 @@ def run(dll, asset, stereo, long, *, dma=8, volume=100, lowcut=0, delay=False, s
 
 
 def oracle(stereo, nonzero, volume=100, lowcut=0):
+    stereo = [v for l,r in zip(stereo[::2],stereo[1::2]) for v in [(l+r)//2]*2]
     result, low = [], [0.,0.]
     w = lowcut*6.28318530718/48000
     for j in range(len(stereo)):
@@ -139,7 +140,7 @@ def suite(dll):
         asset = checked(file.read_bytes())
         magic, version, slot, size, rate, n = struct.unpack_from("<4sHHIII",asset)
         assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot==slot_expected
-        taps = ir.samples(ROOT/"archive/llfx/cab-ir/irs"/(file.stem+".wav"))
+        taps = ir.samples(ROOT/"modules/pedal-effects/cab-ir/irs"/(file.stem+".wav"))
         assert n==len(taps) and asset==ir.encode(ir.cabinet_taps(taps),slot,file.stem)
         # Independent oracle from the unmodified WAV. A single scale must fit
         # every tap in both modes, including the first worker partition.
@@ -153,7 +154,9 @@ def suite(dll):
             out,_ = run(dll,asset,stereo,long)
             expected = [0]*len(out)
             for k,h in enumerate(taps[:n if long else 512]):
-                expected[2*k],expected[2*k+15] = int(h*stereo[0]),int(h*stereo[15])
+                for ch in (0,1):
+                    expected[2*k+ch] += int(h*stereo[0]/2)
+                    expected[2*k+14+ch] += int(h*stereo[15]/2)
             peak = max(abs(a-b) for a,b in zip(expected,out))
             assert peak<100, (file, long, peak)
             errors.append(peak)
@@ -165,12 +168,12 @@ def suite(dll):
             signed = [0]*(2*frames)
             for k,h in enumerate(reversed(used)):
                 signed[2*k] = peak_in if h>0 else -peak_in if h<0 else 0
-                signed[2*k+1] = -signed[2*k]
+                signed[2*k+1] = signed[2*k]
             stress,_ = run(dll,asset,signed,long)
             expected_peak = peak_in*sum(map(abs,used))
             hit = 2*(len(used)-1)
             assert abs(stress[hit]-expected_peak) < 0.002*peak_in, (name,long,stress[hit])
-            assert abs(stress[hit+1]+expected_peak) < 0.002*peak_in
+            assert abs(stress[hit+1]-expected_peak) < 0.002*peak_in
             assert max(map(abs,stress)) < peak_in, (name,long,"clipped")
         print(f"{file.stem}: {n} taps, peak short/full PCM error {errors}; full-scale crest passed")
     rng = random.Random(789)
@@ -188,7 +191,7 @@ def suite(dll):
     assert not any(mute)
     # On a discontinuity, drop stale history in O(1) partitions. Resume at
     # the correct time without replaying the lost input or its delayed tap.
-    impulses = [0]*(2*11520); impulses[0]=1000000; impulses[4*128]=500000
+    impulses = [0]*(2*11520); impulses[0]=1000000; impulses[4*128]=impulses[4*128+1]=500000
     taps = [0.]*8192; taps[-1]=.5
     recovered,_ = run(dll,ir.encode(taps,31,"Gap"),impulses,1,skipped={1})
     assert abs(recovered[2*(8191+256)]-250000)<100 and not any(recovered[:2*8191])

@@ -36,7 +36,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
-        reply[n++] = COMPUTE_M7 ? 15 : 1; // wet, split head/tail with IR library, packed controls, host controls
+        reply[n++] = COMPUTE_M7 ? 31 : 1; // wet, split head/tail with IR library, packed controls, host controls, IR removal
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
 #endif
@@ -75,6 +75,10 @@ static int store_service(const uint8_t *p, unsigned decoded)
                 n += 33;
             }
         }
+#if COMPUTE_M7
+    } else if (p[0] == IR_REMOVE && decoded == 22 && fx_u32(p+1) && !fx_u16(p+5)) {
+        reply[7] = store_edit_ir(fx_u32(p+7), NULL, 0, fx_u32(p+11));
+#endif
     } else if (p[0] == FX_REMOVE && decoded == 22 && fx_u32(p+1) && !fx_u16(p+5)) {
         uint32_t id = fx_u32(p+7), generation = fx_u32(p+11);
         reply[7] = store_edit(id, 0, 0, generation);

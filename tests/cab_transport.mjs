@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {pack7, unpack7} from "../web/pxota.js";
-import {uploadImpulse} from "../web/llfx.js";
+import {uploadImpulse,removeImpulse,effectCapabilities} from "../web/llfx.js";
 
 const file = await readFile("build/modules/cab/Atlanta.llir");
 function pedal(flags) {
@@ -18,6 +18,7 @@ function pedal(flags) {
       if (op === 1) { token=id; assert.deepEqual(body.slice(7),[0,0]); }
       if (op === 1 || op === 11) assert.equal(offset,file.length);
       if (op === 2 || op === 11) assert.deepEqual(id,token);
+      if (op === 14) assert.deepEqual(body.slice(5),[0,0,31,0,0,0,0x78,0x56,0x34,0x12]);
       if (op === 2) {
         assert.equal(offset,received.length);
         assert.ok(body.length-7 <= 256);
@@ -40,4 +41,10 @@ const old = pedal(1);
 await assert.rejects(uploadImpulse(old,file), /ABI 1.3/);
 assert.deepEqual(old.ops,[9]);
 await assert.rejects(uploadImpulse(old,file.subarray(0,-4)), /Invalid LIR1/);
-console.log("PASS LIR1 capability check, upload and slot-preserving commit");
+
+assert.equal((await effectCapabilities(compatible)).irRemove,false);
+const current=pedal(31);
+assert.equal((await effectCapabilities(current)).irRemove,true);
+await removeImpulse(current,{id:31,generation:0x12345678});
+assert.deepEqual(current.ops,[9,14]);
+console.log("PASS LIR1 capability flags, upload and generation-checked removal");

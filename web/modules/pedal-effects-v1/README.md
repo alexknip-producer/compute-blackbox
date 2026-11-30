@@ -5,7 +5,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Category | Modules |
 | --- | --- |
 | Amp | [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
-| Cabinet | [CAB OPEN](CAB-OPEN.llfx) |
+| Cabinet | [CAB IR](CAB-IR.llfx) · [IR files](ir/), [CAB OPEN](CAB-OPEN.llfx) |
 | Delay | [DIGITAL DELAY v4 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |

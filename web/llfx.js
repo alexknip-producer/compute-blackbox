@@ -39,7 +39,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -131,6 +131,10 @@ function entryKey(entry) {
   view.setUint32(0, entry.id, true);
   view.setUint32(4, entry.generation, true);
   return bytes;
+}
+
+export async function removeImpulse(link, entry) {
+  await exchange(link, transaction()(14, 0), entryKey(entry));
 }
 
 export async function removeEffect(link, entry) {

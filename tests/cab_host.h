@@ -92,7 +92,7 @@ static int test_cab_host(int argc,char **argv)
     mode_is(8);
     fx_put(c->image,c->value,3,1);
     split_service();
-    assert(spl.bound && spl.long_on && spl.state_size==51456);
+    assert(spl.bound && spl.long_on && spl.state_size==32508);
     assert(((uintptr_t)spl.state%16)==0);
     mode_is(8);
     // Delay defaults to 363 ms, long after the last CAB reference sample.
@@ -109,8 +109,8 @@ static int test_cab_host(int argc,char **argv)
         run_job();
         for (unsigned i=0;i<8;++i) {
             unsigned at=t+i;
-            int y=at==0 ? 65536 : at==511 ? 16384 : at==512 ? 32768 : at==8191 ? 8192 : 0;
-            if (abs(out[2*i]-y)>16 || abs(out[2*i+1]+y/2)>16) {
+            int y=at==0 ? 16384 : at==511 ? 4096 : at==512 ? 8192 : at==8191 ? 2048 : 0;
+            if (abs(out[2*i]-y)>16 || abs(out[2*i+1]-y)>16) {
                 fprintf(stderr,"order %u sample %u got %d/%d expected %d faults %u misses %u/%u drops %u\n",
                         order,at,out[2*i],out[2*i+1],y,dma.stats->faults,wet.misses,spl.misses,spl.drops);
                 abort();
@@ -157,7 +157,31 @@ static int test_cab_host(int argc,char **argv)
     assert(!fx_toggle(order));
     split_service();
     assert(spl.bound && pauses==foreground_waits);
-    printf("PASS DMA8 %s: samples 0/511/512/8191, phase sharing, stalls, fallback, IR replacement and CRC\n",
+    unsigned generation=spl.ir_generation;
+    assert(store_edit_ir(0,NULL,0,gen)==FX_ORDER); // replaced since enumeration
+    assert(spl.bound && store_edit_ir(32,NULL,0,generation)==FX_BOUNDS);
+    unsigned occupied=0;
+    for (unsigned i=2;i<STORE_SECTORS;++i) occupied += !!library.owner[i];
+    assert(!store_edit_ir(0,NULL,0,generation));
+    int32_t probe[]={197,-301,0,42};
+    split_process(c,probe,2);
+    assert(probe[0]==197 && probe[1]==-301 && probe[2]==0 && probe[3]==42);
+    unsigned remaining=0;
+    for (unsigned i=2;i<STORE_SECTORS;++i) remaining += !!library.owner[i];
+    assert(occupied-remaining==(len+STORE_PAYLOAD-1)/STORE_PAYLOAD);
+    split_service();
+    assert(!spl.bound && !spl.long_on && !spl.state && fx_live.slot[order]==c);
+    unsigned writes=mutations;
+    assert(!store_edit_ir(0,NULL,0,generation) && mutations==writes);
+    int parked=store_pause_audio();
+    assert(parked!=-2 && !store_mount());
+    for (unsigned i=0;i<STORE_SLOTS;++i)
+        assert(library.entries[i].kind!=STORE_IR || library.entries[i].id!=1);
+    store_resume_audio(parked);
+    assert(!persist_ir(ir,len,4));
+    split_service();
+    assert(spl.bound && spl.long_on);
+    printf("PASS DMA8 %s: samples 0/511/512/8191, phase sharing, stalls, fallback, IR replacement/removal, Flash reclamation and CRC\n",
            order ? "Delay -> CAB" : "CAB -> Delay");
     return 0;
 }
