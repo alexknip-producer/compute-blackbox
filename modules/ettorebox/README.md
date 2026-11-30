@@ -23,7 +23,7 @@ COMPUTE already covers Squash, Poly Octave, Whammy (Poly Pitch), Harmonizer, Chu
 ## Execution
 
 * The direct effects process one mono signal per frame. Separate dry mixes retain the input channels. FLANGER and ROTARY generate the original stereo side tap.
-* All six delays use the existing CPU1 wet lane with a mono 24 kHz feedback ring and stereo return. Audible taps compensate the two 32-frame transport blocks. Feedback uses the full delay. The host sums dry at unity, preserving the wet/dry ratio with an overall level 0.34–0.78 dB above the donor's calibrated delay block. The host's existing one-wet-worker limit applies.
+* All six delays use the existing CPU1 wet lane with a mono 24 kHz feedback ring and stereo return. Audible taps compensate the two 32-frame transport blocks. Feedback uses the full delay. Firmware m8-wet-01 applies independent Dry and Wet levels from mute to +6 dB. Defaults are 0 dB dry and −12 dB wet. The host's existing one-wet-worker limit applies.
 * SLOW SWELL declares its 127-frame lookahead. Fitted amps and drives retain the donor's 4× half-band filtering around the nonlinear stages.
 * Grain correlation and the MONO SYNTH / TAPE FLUTE YIN estimator run incrementally across DMA calls. An estimate uses a fixed input window and is delivered within 116 samples (2.42 ms) of its boundary. This scheduling can change oscillator phase and the alignment selected on transients.
 * In PAD, the UP press captures or replaces the held chord and DOWN releases it. Capture normalization runs incrementally while the slice is available to play.

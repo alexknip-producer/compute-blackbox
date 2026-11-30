@@ -93,6 +93,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         if post_pair:
             base, step, hi, lo = post_pair.groups()
             return f'mem[{base}/4] = {lo}; mem[{base}/4+1] = {hi}; {base} += {step};'
+        move_pair = re.fullmatch(r'(r\d+)_(r\d+) = (r\d+)_(r\d+)', ins)
+        if move_pair:
+            hi, lo, src_hi, src_lo = move_pair.groups()
+            return f'{{ uint32_t high = {src_hi}, low = {src_lo}; {hi} = high; {lo} = low; }}'
         store_pair = re.fullmatch(r'd(\[.+\]) = (r\d+)_(r\d+)', ins)
         if store_pair:
             addr, hi, lo = store_pair.groups()

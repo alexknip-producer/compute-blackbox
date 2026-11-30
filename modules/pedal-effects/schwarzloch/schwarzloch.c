@@ -29,7 +29,7 @@ typedef struct {
     unsigned bank, geometry, cursor, age;
     float fade;
     float gain, damping, diffusion, early, depth, rate, angle;
-    float send, volume, phase_l, phase_r, peak;
+    float phase_l, phase_r, peak;
     float travel_l, travel_r;
     float pole[4];
     Channel channel[2];
@@ -39,7 +39,7 @@ typedef struct {
     Control s;
     float ring[RING];
 } Reverb;
-_Static_assert(sizeof(Reverb) == 65740, "manifest state size");
+_Static_assert(sizeof(Reverb) == 65732, "manifest state size");
 
 INLINE float read_tap(const Reverb *r, unsigned base, unsigned n)
 {
@@ -225,15 +225,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     Rotation sum_rotation = rotation(s->angle + matrix_depth * lfo_sin(s->phase_l));
     Rotation diff_rotation = rotation(s->angle + matrix_depth * lfo_sin(wrap1(s->phase_r + .311f)));
 
-    float send_target = .01f * p[7], volume_target = .0125f * p[8];
-    if (first) { s->send = send_target; s->volume = volume_target; }
     float inject = .12f + .56f * (1.f - s->gain);
     float g = s->diffusion;
     for (unsigned i = 0; i < frames; i += 2, pcm += 4) {
-        s->send = approach(s->send, send_target, .0025f);
-        s->volume = approach(s->volume, volume_target, .0025f);
-        float in_l = down(&s->channel[0], pcm[0], pcm[2]) * s->send;
-        float in_r = down(&s->channel[1], pcm[1], pcm[3]) * s->send;
+        float in_l = down(&s->channel[0], pcm[0], pcm[2]);
+        float in_r = down(&s->channel[1], pcm[1], pcm[3]);
         write_tap(r, PRE_L, in_l);
         write_tap(r, PRE_R, in_r);
         in_l = blended(r, PRE_L, a->pred, b->pred);
@@ -265,8 +261,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         // Different projections of all four histories; both inputs excite the tank.
         float wet_l = .56f * (diff0 + plus1) + .31f * read_tap(r, F1, 149);
         float wet_r = .56f * (plus0 - diff1) - .31f * read_tap(r, F2, 211);
-        stereo_return(s, pcm, (s->early * in_l + wet_l) * s->volume,
-                      (s->early * in_r + wet_r) * s->volume);
+        stereo_return(s, pcm, s->early * in_l + wet_l,
+                      s->early * in_r + wet_r);
         s->cursor = (s->cursor - 1) & MASK;
         if (s->age < PRED) ++s->age;
         if (s->fade > 0.f) {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=copilot-01";
-import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=panel-groups-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=levels-01";
+import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=levels-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -44,7 +44,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels);
   await upload(link,bytes,1,false,true);
 }
 export async function updateInstalled(link,catalog,device,status) {
@@ -229,12 +229,13 @@ export function startEditor(session) {
     block.style.setProperty("--c",categoryColor(selected.category));
     const widgets=params.map((p,k)=>{
       const cab=s.ids[i]===0x43414231;
-      if (p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+      if (p.level || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});
         slider.oninput=()=>{
-          const label=p.choices[(Number(slider.value)-p.min)/p.step];
+          const n=Number(slider.value);
+          const label=p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
@@ -485,7 +486,7 @@ export function startEditor(session) {
       if (source!=="installed") {
         if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
         const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -561,7 +562,7 @@ export function startEditor(session) {
     const file=$("library-file").files[0];
     if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls);
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels);
       await upload(link,bytes,1,false,true);
     });
   };

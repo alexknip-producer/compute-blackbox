@@ -11,7 +11,6 @@ INLINE void configure(px_engine *e, const uint8_t *q)
     e->dly_tgt = len;
     e->dly_fb = f01(q[1]) * 0.95f;
     e->dly_satn = 1.0f;
-    e->dly_mix = f01(q[2]);
     e->dly_wow = 0.0f;
     e->dly_flut = 0.0f;
     e->dly_sat = 0.0f;

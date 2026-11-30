@@ -19,7 +19,7 @@ The 64-byte LLFX header retains the parameter count at byte 32. A little-endian 
 |---:|---:|---|
 | 0 | 12 | Printable ASCII name, NUL-terminated |
 | 12, 14, 16 | 2 each | Minimum, maximum, default |
-| 18, 19 | 1 each | Step and unit (0 plain, 1 ms) |
+| 18, 19 | 1 each | Step and unit (0 plain, 1 ms, 2 dry dB, 3 wet dB) |
 | 20, 21 | 1 each | Bit offset and width within the snapshot |
 | 22 | 2 | Choice table byte offset plus one, or zero for a numeric control |
 
@@ -27,4 +27,4 @@ The first bit offset is zero and each subsequent field starts at the end of the 
 
 ## Hosts
 
-The M8 firmware advertises ABI 1.4 in bit 2 of the operation 9 capability flags. Editor operation 36 pages four descriptors at a time and reports the number of choices in descriptor byte 21. Operation 39 takes the slot in the request header and a payload of live revision (u32), field index (u8) and first choice (u8). The reply contains up to eight consecutive 12-byte labels. All pages use the same revision. Direct edits and MIDI learn address each field independently. [Preset storage and MIDI mapping](../../docs/LLP.md)
+The M8 firmware advertises ABI 1.4 in bit 2 of the operation 9 capability flags. Bit 7 advertises paired Dry/Wet dB controls. Editor operation 36 pages four descriptors at a time and reports the number of choices in descriptor byte 21. Operation 39 takes the slot in the request header and a payload of live revision (u32), field index (u8) and first choice (u8). The reply contains up to eight consecutive 12-byte labels. All pages use the same revision. Direct edits and MIDI learn address each field independently. [Preset storage and MIDI mapping](../../docs/LLP.md)

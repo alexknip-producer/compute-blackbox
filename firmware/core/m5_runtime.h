@@ -97,7 +97,8 @@ static unsigned fx_state_bytes(const uint8_t *image)
     return fx_u16(image+26) | fx_u16(image+38) << 16;
 }
 
-typedef struct { unsigned min, max, initial, step, ms; } FxControl;
+#include "levels.h"
+typedef struct { unsigned min, max, initial, step, unit; } FxControl;
 static FxControl fx_control(const uint8_t *image, unsigned field)
 {
     const uint8_t *p = fx_param(image, field);
@@ -262,12 +263,17 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
-    unsigned bits=0, labels=0;
+    unsigned bits=0, labels=0, levels=0;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_WET || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
+        if (c.unit>=LLFX_UNIT_DRY) {
+            unsigned flag=1u<<(c.unit-LLFX_UNIT_DRY);
+            if ((levels & flag) || c.min || c.max!=LLFX_LEVEL_MAX || c.step!=1) return FX_FORMAT;
+            levels |= flag;
+        }
         if (p[6]==4) {
             unsigned width=v[21], offset=fx_u16(v+22);
             if (!width || width>16 || v[20]!=bits || bits+width>FX_CONTROL_BITS || c.max >= (1u<<width)) return FX_FORMAT;
@@ -281,6 +287,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         }
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
+    if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
 
@@ -675,7 +682,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         for (unsigned i = 0; i < old->image[32]; ++i) {
             FxControl c = fx_control(image,i);
             unsigned v = fx_get(old, i);
-            if (v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
+            if (fx_control(old->image,i).unit == c.unit && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }
         if (fx_u32(image+12)==FX_RITMIK_ID && old->image[6]==1 && old->image[32]==8 &&

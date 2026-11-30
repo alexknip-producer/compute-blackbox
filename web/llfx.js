@@ -45,7 +45,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -239,7 +239,7 @@ export async function editorSlot(link,slot,rev) {
       }
       params.push({name:stringAt(b.slice(i,i+12)),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
-      value:v.getUint16(i+18,true),ms:!!b[i+20],...(choices.length ? {choices} : {})});
+      value:v.getUint16(i+18,true),ms:b[i+20]===1,...(b[i+20]===2 || b[i+20]===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
   return {name,category,params};

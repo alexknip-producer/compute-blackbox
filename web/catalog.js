@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-wet-01", title: "Experimental M8 · m8-wet-01 · Independent Dry and Wet levels", digest: "de367417999824a79d0c4a25a72ac0ee53e9fb1e7edc8684ef91e55c0dde319b" },
   { version: "m8-freeze-01", title: "Experimental M8 · m8-freeze-01 · Freeze footswitch routing", digest: "b141598c517f209dec3b519c0367a79cc363eb1884aa321e2ffc02a3577109aa" },
   { version: "m8-bypass-04", title: "Experimental M8 · m8-bypass-04 · Centered FX titles", digest: "b24990c3007bd5dc507f73e9e87357fb931c3e9f68f962f89d085ce5368dcd67" },
   { version: "m8-bypass-03", title: "Experimental M8 · m8-bypass-03 · Chain selection and FX titles", digest: "305203492ae79f7485977d807a06a0aa2317cb557700f4c49ee474fc500ff270" },

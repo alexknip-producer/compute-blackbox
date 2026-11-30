@@ -22,6 +22,9 @@ static int test_schwarzloch_host(char **paths)
         panel_push();
         panel_turn(1);
     }
+    // Restore unity dry after exercising every panel control.
+    fx_put(rev->image,rev->value,8,LLFX_LEVEL_UNITY);
+    settings[8]=LLFX_LEVEL_UNITY;
     assert(!llp_save(0,1) && !llp_save(1,1));
     assert(!llp_scene(1) && !fx_toggle(3));
     assert(!llp_scene(0) && wet.active);

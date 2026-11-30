@@ -531,8 +531,7 @@ static void edit_view(void)
         FxControl range=fx_control(inst->image,fx_field);
         unsigned v=fx_get(inst,fx_field);
         const char *choice=fx_choice(inst->image,fx_field,v);
-        char *end=number(val,v);
-        if (range.ms) memcpy(end," ms",4);
+        panel_control_text(val,v,range.unit);
         line(2,(const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
         if (!choice) {
@@ -556,8 +555,7 @@ static void edit_view(void)
         unsigned v=fx_get(inst,k);
         FxControl range=fx_control(inst->image,k);
         const char *choice=fx_choice(inst->image,k,v);
-        char *end=number(val,v);
-        if (range.ms) memcpy(end," ms",4);
+        panel_control_text(val,v,range.unit);
         int sel=k==fx_field;
         uint16_t bg=sel ? UI_CARD : BLK;
         uint16_t accent=sel && page==FX_EDIT ? YEL : color;

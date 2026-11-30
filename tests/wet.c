@@ -39,6 +39,7 @@ static uint32_t reference_state[192128/4];
 static void generic_job(uint32_t value) { assert(value == 42); }
 
 #include "usb_dma.h"
+#include "wet_levels.h"
 #if COMPUTE_M7
 #include "m7.h"
 #include "m8_display.h"
@@ -64,6 +65,11 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #endif
 int main(int argc, char **argv)
 {
+    if (argc>2 && !strcmp(argv[1],"--levels")) {
+        for (int i=2;i<argc;++i) test_wet_levels(argv[i]);
+        puts("PASS DMA8 stereo dry/wet, startup, ramp, boost, saturation and tail");
+        return 0;
+    }
 #ifdef TEST_NEBEL
     assert(argc == 6);
     return test_nebelmaschine_host(argv);

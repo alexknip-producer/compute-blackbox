@@ -266,7 +266,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     }
     const Poles hp = SPRING ? (Poles){.977814777f, -1.95514694f, .956112166f}
                             : (Poles){.990694457f, -1.98130403f, .981473792f};
-    float mix = p[4] * (1.4f * .01f * 8388608.f);
+    const float scale = 1.4f * 8388608.f; // CPU0 applies both output faders.
     float first = 0.f;
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float x = (pcm[0] + pcm[1]) * (.5f / 8388608.f);
@@ -326,7 +326,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float side = s->age >= 236 ? .6f * r->side[(w - 471) & 511] : 0.f;
         r->side[w] = acc;
         s->side_write = (w + 1) & 511;
-        pcm[0] = pcm24(mix * (acc + side));
-        pcm[1] = pcm24(mix * (acc - side));
+        pcm[0] = pcm24(scale * (acc + side));
+        pcm[1] = pcm24(scale * (acc - side));
     }
 }

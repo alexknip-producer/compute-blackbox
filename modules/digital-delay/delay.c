@@ -95,7 +95,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         target=sync==1 ? quarter : sync==2 ? quarter*.5f : sync==3 ? quarter*.75f : quarter*(1.f/3.f);
     }
 #endif
-    float feedback = p[2]*.0095f, mix = p[4]*(8388608.f*.01f);
+    float feedback = p[2]*.0095f;
+#if LLFX_HOST_CONTROLS && LLFX_WET_FRAMES
+    const float mix = 8388608.f; // normalized stereo return for the host faders
+#else
+    float mix = p[4]*(8388608.f*.01f);
+#endif
     if (!s->length || s->tone != p[6]) tone_filter(s, p[6]);
     if (!s->length) s->length = target;
     for (unsigned i = 0; i < frames; i += 2, pcm += 4) {

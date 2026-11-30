@@ -102,6 +102,10 @@ def build(module, source, output, defines, version):
     labels = bytearray()
     bit = 0
     descriptor_size = 24 if minor == 4 else 16
+    levels = [p for p in spec["parameters"] if p.get("unit") in ("dry_db", "wet_db")]
+    if levels and (minor < 2 or sorted(p["unit"] for p in levels) != ["dry_db", "wet_db"] or
+                   any((p["min"], p["max"], p["step"]) != (0, 67, 1) for p in levels)):
+        raise ValueError("Dry and Wet require a pair of 0..67 gain controls")
     for param in spec["parameters"]:
         lo, hi, initial, step = [param[k] for k in ("min", "max", "default", "step")]
         if not (0 <= lo <= initial <= hi <= (65535 if minor >= 2 else 255) and 0 < step <= 255
@@ -119,11 +123,11 @@ def build(module, source, output, defines, version):
                 offset = len(labels) + 1
                 for choice in choices:
                     labels.extend(label(choice, 12))
-            unit = {"": 0, "ms": 1}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3}[param.get("unit", "")]
             params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:
-            unit = {"": 0, "ms": 1}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))

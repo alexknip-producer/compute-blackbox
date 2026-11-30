@@ -47,6 +47,17 @@ for (const row of rows) {
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cabinet:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (["Reverb","Delay"].includes(row.category)) {
+    assert.throws(()=>checkModule(bytes,true,true,true,true,false),/Dry.Wet/);
+    const packed=bytes[6]===4, units=new Map();
+    for (let k=0;k<bytes[32];++k) {
+      const at=(packed ? 68 : 64)+k*(packed ? 24 : 16), values=at+(packed ? 12 : 8);
+      const role=bytes[values+7];
+      if (role===2 || role===3) units.set(role,bytes[values+4]);
+    }
+    assert.equal(units.get(2),61,row.name+" unity dry default");
+    assert(units.get(3)>0 && units.get(3)<=54,row.name+" wet default");
+  }
   if (bytes[33]===2) assert.throws(()=>checkModule(bytes,true,true,true,false),/profile/);
   if (bytes[35]) assert.throws(()=>checkModule(bytes,false),/profile/);
   bytes[40]^=1;
@@ -173,7 +184,7 @@ const store={
   async read() {return response;}
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
-  {wet:true,split:true,extended:true,hostControls:true},()=>{});
+  {wet:true,split:true,extended:true,hostControls:true,levels:true},()=>{});
 await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
 assert.deepEqual(written,[pitch.id]);
 commitError=7;

@@ -16,7 +16,6 @@ typedef struct {
     float dly_len;
     float dly_tgt;
     float dly_fb;
-    float dly_mix;
     float dly_ph;
     float dly_ph2;
     float dly_inc;
@@ -90,7 +89,7 @@ INLINE float delay_sample(px_engine *e, float x, int heads, int modulation, int 
     if (!e->dly_tick) {
         e->dly_xa = x;
         e->dly_tick = 1;
-        return e->dly_y1 * e->dly_mix;
+        return e->dly_y1;
     }
     x = .5f * (e->dly_xa + x);
     e->dly_len += (e->dly_tgt - e->dly_len) * .0008f;
@@ -127,7 +126,7 @@ INLINE float delay_sample(px_engine *e, float x, int heads, int modulation, int 
 
     float shaped = 1.15f * wet - .15f * e->dly_dp;
     e->dly_dp = wet;
-    float output = .5f * (e->dly_y1 + shaped) * e->dly_mix;
+    float output = .5f * (e->dly_y1 + shaped);
     e->dly_y1 = shaped;
     e->dly_tick = 0;
     return output;

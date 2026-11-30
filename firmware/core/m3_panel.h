@@ -217,6 +217,21 @@ static unsigned wrapped(unsigned index, int step, unsigned count)
 }
 
 #if COMPUTE_M5
+static void panel_control_text(char *out,unsigned value,unsigned unit)
+{
+    if (unit==LLFX_UNIT_DRY || unit==LLFX_UNIT_WET) {
+        if (!value) { memcpy(out,"Mute",5); return; }
+        if (value<LLFX_LEVEL_UNITY) { *out++='-'; value=LLFX_LEVEL_UNITY-value; }
+        else { if (value>LLFX_LEVEL_UNITY) *out++='+'; value-=LLFX_LEVEL_UNITY; }
+        memcpy(number(out,value)," dB",4);
+    } else {
+        char *end=number(out,value);
+        if (unit==LLFX_UNIT_MS) memcpy(end," ms",4);
+    }
+}
+#endif
+
+#if COMPUTE_M5
 static unsigned fx_selected, fx_field;
 static int cpu0_percent = -1;
 
@@ -279,7 +294,7 @@ static void panel_effect_turn(int step, int shifted)
     if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
     else {
         FxControl c = fx_control(inst->image, fx_field);
-        int value = (int)fx_get(inst, fx_field) + step*(int)c.step*(shifted ? (c.ms ? 50 : 10) : 1);
+        int value = (int)fx_get(inst, fx_field) + step*(int)c.step*(shifted ? (c.unit==LLFX_UNIT_MS ? 50 : 10) : 1);
         if (value < (int)c.min) value = c.min;
         if (value > (int)c.max) value = c.max;
         fm1_irq_off();
@@ -832,8 +847,7 @@ static void panel_render(int diagnostics)
             const char *choice=fx_choice(inst->image,fx_field,value);
             if (choice) memcpy(line+i,choice,12);
             else {
-                char *end=number(line+i,value);
-                if (fx_control(inst->image,fx_field).ms) memcpy(end," ms",4);
+                panel_control_text(line+i,value,fx_control(inst->image,fx_field).unit);
             }
             lcd_text(8, 96, line, page == FX_EDIT ? YEL : WHT, BLK, 1);
         }

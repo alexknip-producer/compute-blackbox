@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine reverse grains, one 24 kHz tick for each stereo frame pair.
 #include "dsp.h"
+#include "levels.h"
 #include "../digital-delay/side.h"
 
 enum { LINE = 2 * 24000 }; // a backwards head can reach two full windows back
@@ -14,14 +15,16 @@ typedef struct {
     DelaySide side;
     unsigned write, start, count;
     float length;
+    LlfxLevels levels;
 } Reverse;
-_Static_assert(sizeof(Reverse) == 97144, "manifest state size");
+_Static_assert(sizeof(Reverse) == 97176, "manifest state size");
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Reverse *s = state;
     float target = control(p, 0) * 24.f;
-    float feedback = p[2] * .0095f, mix = p[4] * .01f;
+    float feedback = p[2] * .0095f;
+    llfx_levels_set(&s->levels,p[6],p[4]);
     if (!s->length) s->length = target;
     const Poles lp = {0.567116369f, 0.939629166f, 0.328836310f};  // 9 kHz
     const Poles hp = {0.988843969f, -1.977565939f, 0.977809937f}; // 60 Hz
@@ -47,12 +50,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         if (c->envelope >= 3.2768f) v += v >= 0 ? .5f : -.5f;
         s->ring[s->write] = (int16_t)(v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v);
         float out = (1.15f * wet - .15f * c->previous) * 512.f;
-        float first = mix*c->held, second = .5f*mix*(c->held+out);
+        float first = c->held, second = .5f*(c->held+out);
         float side0 = delay_side(&s->side, first), side1 = delay_side(&s->side, second);
-        pcm[0] = pcm24(pcm[0] + (first + side0));
-        pcm[1] = pcm24(pcm[1] + (first - side0));
-        pcm[2] = pcm24(pcm[2] + (second + side1));
-        pcm[3] = pcm24(pcm[3] + (second - side1));
+        llfx_levels_tick(&s->levels);
+        pcm[0] = pcm24(s->levels.dry*pcm[0] + s->levels.wet*(first + side0));
+        pcm[1] = pcm24(s->levels.dry*pcm[1] + s->levels.wet*(first - side0));
+        llfx_levels_tick(&s->levels);
+        pcm[2] = pcm24(s->levels.dry*pcm[2] + s->levels.wet*(second + side1));
+        pcm[3] = pcm24(s->levels.dry*pcm[3] + s->levels.wet*(second - side1));
         c->previous = wet;
         c->held = out;
         ++s->count;

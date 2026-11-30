@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
         params = (ct.c_uint8 * width)(ms & 255, ms >> 8, 80, 0, 100, 0, 50)
         reference=(ct.c_uint8*16)(*params[:16])
         if host:
+            params[4]=61
             params[8]=division
             params[17]=bpm
             if division: params[0],params[1]=20,0

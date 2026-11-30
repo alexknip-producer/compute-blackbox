@@ -123,18 +123,37 @@ def triangle_response(process, State):
 
 def reverse_grain(process, State, p):
     state = State()
-    p[0], p[1], p[2], p[4] = 250, 0, 0, 100
+    p[0], p[1], p[2], p[4], p[6] = 250, 0, 0, 61, 0
     echoes = []
     for t in range(0, 24000, 16):
         data = [0]*32
         if t in (2400, 7200):
             data[0] = data[1] = 4194304 if t == 2400 else 1048576
         out = call(process, state, p, data)
-        if t >= 12000:
+        if t < 12000:
+            assert not any(out), "dry leaked through fully wet reverse delay"
+        else:
             echoes.extend((l+r)*.5 for l,r in zip(out[::2],out[1::2]))
     # Pulses at 50 and 150 ms return in reverse order, around 350 and 450 ms.
     for at, amplitude in ((4800, 1048576), (9600, 4194304)):
         assert .5*amplitude < max(echoes[at-4:at+4]) < .65*amplitude
+
+
+def reverse_levels(process, State, p):
+    state = State()
+    dry = [100000, -250000]*8
+    p[4], p[6] = 0, 61
+    assert call(process, state, p, dry) == dry
+    p[6] = 67
+    ramp = []
+    for _ in range(8):
+        ramp.extend(call(process, state, p, dry)[::2])
+    assert all(a < b for a, b in zip([dry[0]] + ramp, ramp))
+    assert abs(ramp[-1] - dry[0]*10**.3) <= 1
+    p[6] = 0
+    for _ in range(8):
+        call(process, state, p, dry)
+    assert not any(call(process, state, p, dry))
 
 
 def check(path, work):
@@ -209,6 +228,7 @@ def check(path, work):
         church_registers(native, State)
     if path.stem == "reverse-delay":
         reverse_grain(native, State, p)
+        reverse_levels(native, State, p)
     print(path.stem, "OK", flush=True)
 
 

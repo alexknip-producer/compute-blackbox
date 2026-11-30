@@ -67,7 +67,7 @@ def compare(native, host):
 
 def impulse(host, mode, left, right, pre=0, depth=65):
     knobs = Params(*defaults)
-    knobs[0], knobs[4], knobs[6], knobs[7] = mode, depth, pre, 100
+    knobs[0], knobs[4], knobs[6] = mode, depth, pre
     state = State()
     out = []
     for j in range(750):
@@ -111,12 +111,14 @@ def automation(host):
         changed[i] = param["max"]
         y = call(host, probe, changed, signal)
         assert max(abs(a-b) for a,b in zip(y[:2], ref[:2])) < 4000, param["name"]
-    for i in (7,8):
-        muted = Params(*defaults)
-        muted[i] = 0
-        cold = State()
-        for j in range(250):
-            assert not any(call(host, cold, muted, signal))
+    # CPU0 owns the output faders. Automating them must leave the tank intact.
+    assert any(ref)
+    for dry, wet in ((0, 0), (67, 0), (0, 67), (67, 67)):
+        probe = State.from_buffer_copy(state)
+        changed = Params.from_buffer_copy(knobs)
+        changed[8], changed[7] = dry, wet
+        assert call(host, probe, changed, signal) == ref
+        assert bytes(probe) == bytes(plain)
 
 
 def acoustics(host):
@@ -135,7 +137,7 @@ def acoustics(host):
             seconds = (25 if decay == 62 else 70) if mode == 2 else 15
             x = np.zeros((seconds*48000, 2), dtype=np.int32)
             x[0,0] = 8000000
-            render(x, Params(mode, 65, decay, 40, 65, 32, 0, 100, 80))
+            render(x, Params(mode, 65, decay, 40, 65, 32, 0, 61, 0))
             low = sosfilt(band, x, axis=0)
             energy = (low.reshape(-1,4800,2)**2).sum(axis=(1,2))
             integrated = energy[::-1].cumsum()[::-1]
@@ -149,7 +151,7 @@ def acoustics(host):
         t = np.arange(48000*2)/48000
         x = np.zeros((len(t),2), dtype=np.int32)
         x[:,0] = (1000000*np.sin(2*np.pi*freq*t)).astype(np.int32)
-        render(x, Params(1, 65, 62, damping, 0, 32, 0, 100, 80))
+        render(x, Params(1, 65, 62, damping, 0, 32, 0, 61, 0))
         return x[48000:].astype(float)
 
     # 16 kHz aliases to 8 kHz when decimated. Measure end-to-end rejection.
@@ -179,7 +181,7 @@ def acoustics(host):
     t = np.arange(48000*12)/48000
     x = np.zeros((len(t),2), dtype=np.int32)
     x[:] = (8200000*np.sin(2*np.pi*82.41*t))[:, None]
-    render(x, Params(2, 100, 100, 0, 100, 100, 0, 100, 100))
+    render(x, Params(2, 100, 100, 0, 100, 100, 0, 61, 0))
     assert 7000000 < np.abs(x).max() <= 7460001
 
 

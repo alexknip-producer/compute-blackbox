@@ -148,13 +148,14 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-freeze-01
+	python3 tests/package.py build/m8-wet-01
 
 .PHONY: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: m7-test tempo-delay
+m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx
+	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
 	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx
 	node tests/editor.mjs
 
@@ -175,7 +176,7 @@ pedal-effects: $(PEDAL_LLFX) nebelmaschine schwarzloch ritmik-amp glitschmaschin
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h
+build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
 
 NEBEL_SRC := $(PEDAL_FX)/nebelmaschine
 .PHONY: nebelmaschine nebelmaschine-test

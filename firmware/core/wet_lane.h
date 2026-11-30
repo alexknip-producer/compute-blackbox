@@ -14,10 +14,14 @@ typedef struct {
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
 static struct {
     FxInstance *volatile owner; // pinned through tail playback and final worker completion
-    unsigned frames, offset, capture, work, play, inflight, playable, sent;
+    unsigned frames, offset;
+    uint8_t capture, work, play, inflight, playable, sent;
     uint8_t tail_params[LLFX_PROCESS_BYTES];
+    uint8_t dry_field, wet_field; // one-based, zero for additive wet-only modules
+    LlfxLevels levels;
     unsigned peak_ticks;
-    unsigned active, tail_gain, quiet, reset, sequence, submitted, misses;
+    uint8_t active, tail_gain, reset;
+    unsigned quiet, sequence, submitted, misses;
 } wet;
 
 static void wet_render(uint32_t bank)
@@ -59,6 +63,13 @@ static void wet_commit(const FxSetup *g)
         wet.frames = inst->image[60];
         wet.offset = wet.capture = wet.inflight = wet.playable = wet.sent = 0;
         wet.reset = 1;
+        wet.dry_field=wet.wet_field=0;
+        wet.levels=(LlfxLevels){0};
+        for (unsigned i=0;i<inst->image[32];++i) {
+            unsigned unit=fx_control(inst->image,i).unit;
+            if (unit==LLFX_UNIT_DRY) wet.dry_field=i+1;
+            if (unit==LLFX_UNIT_WET) wet.wet_field=i+1;
+        }
         wet.owner = inst;
     }
     wet.active = 1;
@@ -77,7 +88,19 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
     if (inst != wet.owner || !wet.active) return;
     unsigned at = wet.offset*2;
     memcpy(wet_banks[wet.capture].pcm+at, pcm, n*2*sizeof *pcm);
-    if (wet.playable)
+    if (wet.dry_field) {
+        // Capture the unscaled stereo input even when both outputs are muted.
+        llfx_levels_set(&wet.levels,fx_get(inst,wet.dry_field-1),fx_get(inst,wet.wet_field-1));
+        const int32_t *ret=wet_banks[wet.play].pcm+at;
+        for (unsigned i=0;i<2*n;i+=2) {
+            llfx_levels_tick(&wet.levels);
+            for (unsigned ch=0;ch<2;++ch) {
+                float value=pcm[i+ch]*wet.levels.dry;
+                if (wet.playable) value+=ret[i+ch]*wet.levels.wet;
+                pcm[i+ch]=llfx_level_clip(value);
+            }
+        }
+    } else if (wet.playable)
         for (unsigned i = 0; i < 2*n; ++i)
             pcm[i] = wet_add(pcm[i], wet_banks[wet.play].pcm[at+i]);
     wet.sent = 1;
@@ -154,8 +177,16 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
         memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);
         if (wet.playable && !wet.active) {
             unsigned loud = 0;
+            float branch_gain = wet.tail_gain==2 ? .5f : 1.f;
             for (unsigned i = 0; i < 2*n; ++i) {
                 int echo = pcm24(wet_banks[wet.play].pcm[at+i]);
+                if (wet.wet_field) {
+                    if (!(i & 1)) llfx_levels_tick(&wet.levels);
+                    float tail=echo*(wet.levels.wet*branch_gain);
+                    loud |= tail>1.f || tail< -1.f;
+                    if (guitar) tx[i]=llfx_level_clip(pcm24(dry[i])+tail);
+                    continue;
+                }
                 loud |= echo > 1 || echo < -1;
                 if (guitar) tx[i] = wet_add(pcm24(dry[i]), echo/(int)wet.tail_gain);
             }

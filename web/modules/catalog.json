@@ -102,76 +102,76 @@
     },
     {
       "id": 1161955585,
-      "version": 1,
+      "version": 2,
       "name": "ANALOG BBD",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/analog-bbd.llfx",
-      "sha256": "68403eaa7f324484e6e72606c8919c07990feb1c459b1048e1f50d70f679583a"
+      "sha256": "7da9e5b8d0368c6cc8149a7d6afcf10337999e37ad73869e154aba7cab314623"
     },
     {
       "id": 1145326681,
-      "version": 4,
+      "version": 5,
       "name": "DIGITAL DELAY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
-      "sha256": "141f68a1be8112b926fcf1420fd6aeed124858d3bb4c6710eeed9446a34b5043",
+      "sha256": "f47d1c7ba650c31031c4aaaa7b12993d1a53a35980c56151ee8ed1bdb81fcf48",
       "variant": "CPU1 wet · tempo sync"
     },
     {
       "id": 1161955591,
-      "version": 1,
+      "version": 2,
       "name": "DUAL TAP",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/dual-tap.llfx",
-      "sha256": "e8ddf723f36380524aaffbeb8bcdd6a461ed575821b2a598f3362c4baa18fafc"
+      "sha256": "9c7e6317157f34912d6103789b8228d3dad4cd0bd040e0391103f0b4a206b460"
     },
     {
       "id": 1161955590,
-      "version": 1,
+      "version": 2,
       "name": "LO-FI",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/lo-fi.llfx",
-      "sha256": "70110c4bd0e4595fcdf92df1661feac434cc681d1ff6062b92964f11032ec201"
+      "sha256": "cab32a9e4278cc54679c40faded63febb5b1fb343190df5380d506358dce3009"
     },
     {
       "id": 1161955586,
-      "version": 1,
+      "version": 2,
       "name": "MEMORY MAN",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/memory-man.llfx",
-      "sha256": "2908b1a5c89d0fca9a1040aa7d0b062e814cec4577c230abd8c052fede9f0c61"
+      "sha256": "d9a738c09e81f3d8e176423a473acd5bd026b3ca09f33802a8a335cd9ae3e9ee"
     },
     {
       "id": 1380275780,
-      "version": 2,
+      "version": 3,
       "name": "REVERSE DELAY",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "pedal-effects-v1/reverse-delay.llfx",
-      "sha256": "90265690502da22ff432543c7d8d377efcc94c742a97ae57e561103ed4f48517"
+      "sha256": "08a9478a989d0e476439d8dcd8a990fe00e13e4ae76d4dbe73803d5b82838edc"
     },
     {
       "id": 1161955588,
-      "version": 1,
+      "version": 2,
       "name": "SPACE ECHO",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/space-echo.llfx",
-      "sha256": "8f9982368f980c3181a14951153b273fc175104fa7c11bd096d377da05eb76ad"
+      "sha256": "feaaa288188c98d495d0951552319faf7be95d96176bc9b1419690ceaa96a873"
     },
     {
       "id": 1161955587,
-      "version": 1,
+      "version": 2,
       "name": "TAPE EP-3",
       "category": "Delay",
       "panelButton": "DLY",
       "file": "ettorebox/tape-ep-3.llfx",
-      "sha256": "3f5805409241537fe37a7a077f6fd8d89c58e20d440eed97a0f0ae112f8fc63e"
+      "sha256": "3dac6b36c6077ffe9d594f28820c328472629cbaeddb1228ab274bef7122d305"
     },
     {
       "id": 1263292238,
@@ -499,85 +499,85 @@
     },
     {
       "id": 1095582292,
-      "version": 1,
+      "version": 2,
       "name": "AMBIENT",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/ambient.llfx",
-      "sha256": "09550e974712154f9c2e583b6ae5945f392693e98bb58639054e09c5885c3686"
+      "sha256": "261fbcbe941cc501ab13e09a885717b2b85ff91a3cc88357fd98150893a5103f"
     },
     {
       "id": 1129596996,
-      "version": 1,
+      "version": 2,
       "name": "CATHEDRAL",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/cathedral.llfx",
-      "sha256": "270ed131c9d8745469e849674f3a0917fdff4eac3f9b1cfa4ee3f260d827bd72"
+      "sha256": "5df6770cc0951573b5bc77b8a83a09ea3ce0688dfed086d70f55b59b6cb7c8e9"
     },
     {
       "id": 1195463748,
-      "version": 1,
+      "version": 2,
       "name": "GATED",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/gated.llfx",
-      "sha256": "f960f0100887742864460389272fdf262bcdc175bce8c89d8ff595b82b334a96"
+      "sha256": "04d8b846fb59989461504905811ba130c91b8caea30f4ba98d56da2af5bc3438"
     },
     {
       "id": 1212238924,
-      "version": 1,
+      "version": 2,
       "name": "HALL",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/hall.llfx",
-      "sha256": "9494bf5492828931e35702ff88267d047584d5e757d59b641b739801363456f1"
+      "sha256": "1bf45620810dc64df783511c88522535e20061e33a95c1bd8f99ed9926e0c289"
     },
     {
       "id": 1347174740,
-      "version": 1,
+      "version": 2,
       "name": "PLATE",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/plate.llfx",
-      "sha256": "eebdd032dca857c6aff9f4af727129a745b68eef242402115ed07fbe6eaa92b8"
+      "sha256": "a8ea8f62ebe5c232b2d4ac823f0ddd499ebe339baaa05cfa6ef1af1501325b75"
     },
     {
       "id": 1380929357,
-      "version": 1,
+      "version": 2,
       "name": "ROOM",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/room.llfx",
-      "sha256": "dd4f5f372badb7e37f5f418e231e1db5ed226d0fc1fa74a0d2d41d5fd9d9943e"
+      "sha256": "5b15aef39e037a87587d4094873b5e39b012ece255fe7ec2fe98c6fc3129dd59"
     },
     {
       "id": 1396918362,
-      "version": 2,
+      "version": 3,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/schwarzloch.llfx",
-      "sha256": "273c5ab582f66ea5f123caf02950b6d887e99091679c236c5d4dc4739a7ce392",
+      "sha256": "1adc4feae36d90e557e8fb1260a41373370de169bbb74a8e91875858ec201476",
       "variant": "CPU1 wet"
     },
     {
       "id": 1397246285,
-      "version": 2,
+      "version": 3,
       "name": "SHIMMER",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/shimmer.llfx",
-      "sha256": "8b77d182ace9c6d9e0d1ec9c4e7c2a327a365cbbb4849ec037726860ffa974c0"
+      "sha256": "15bc274b995c312060f8fb72016c1cd799479e17c5008741d38c08a7f7e7905d"
     },
     {
       "id": 1397772871,
-      "version": 1,
+      "version": 2,
       "name": "SPRING",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/spring.llfx",
-      "sha256": "e1623b7c7304223b1ba3774098702689750c195130089bb16922be0292540446"
+      "sha256": "4976d30eb160eb1c3df3801874d362e52469edeb250d10aeab0e3f3d614db005"
     },
     {
       "id": 1161954049,

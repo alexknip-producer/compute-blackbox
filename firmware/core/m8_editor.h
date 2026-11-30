@@ -212,7 +212,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             FxControl c=fx_control(inst->image,i);
             unsigned value=fx_get(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
-            memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.ms;
+            memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
         }
