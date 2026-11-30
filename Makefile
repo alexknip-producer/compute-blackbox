@@ -323,3 +323,8 @@ ORANGE_SRC := $(PEDAL_FX)/orange-squeezer
 pedal-effects: build/modules/pedal-effects/orange-squeezer.llfx
 build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+PERC_SRC := $(PEDAL_FX)/percolator
+pedal-effects: build/modules/pedal-effects/percolator.llfx
+build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
