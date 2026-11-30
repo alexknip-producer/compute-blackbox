@@ -194,6 +194,6 @@ def set_parameters(preset, files, params):
         preset[offset + 20] = count
         if packed:
             preset[offset + 4 : offset + 20] = bits.to_bytes(16, "little")
-            preset[offset + 22] = ord("P")
+            preset[offset + 22] = ord("N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")

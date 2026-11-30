@@ -1,10 +1,10 @@
 {
   "id": "0x45420906",
-  "version": 3,
+  "version": 4,
   "name": "LO-FI",
   "category": "DLY",
   "abi_minor": 4,
-  "state_bytes": 98256,
+  "state_bytes": 98260,
   "latency_frames": 0,
   "async_wet": {
     "block_frames": 32,
@@ -12,11 +12,12 @@
     "tail_quiet_ms": 2500
   },
   "parameters": [
-    {"name": "TIME", "min": 0, "max": 100, "default": 28, "step": 1, "bits": 8},
+    {"name": "TIME", "display": {"unit": "ms", "curve": "piecewise", "points": [20, 80, 1000, 2000]}, "min": 0, "max": 100, "default": 28, "step": 1, "bits": 8},
     {"name": "FDBK", "min": 0, "max": 100, "default": 30, "step": 1, "bits": 8},
     {"name": "WET", "min": 0, "max": 67, "default": 49, "step": 1, "unit": "wet_db", "bits": 8},
     {"name": "GRIT", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
     {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db", "bits": 8},
-    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"}
+    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "unit": "sync"}
   ]
 }

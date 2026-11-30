@@ -540,15 +540,16 @@ index fcf8b7f..8679685 100644
              if let (Ok(t), Some(id)) = (t.trim().parse::<u64>(), id) {
                  let at = soc.periph.cycle_of_ms(t);
 diff --git a/crates/fm1-soc/src/usb.rs b/crates/fm1-soc/src/usb.rs
-index 37c1447..bbb69ac 100644
+index 37c1447..ef59562 100644
 --- a/crates/fm1-soc/src/usb.rs
 +++ b/crates/fm1-soc/src/usb.rs
-@@ -261,6 +261,13 @@ pub struct Usb {
+@@ -261,6 +261,14 @@ pub struct Usb {
      audio_want: Option<u32>,
      pub audio_stream: Option<AudioStream>,
      audio_step: AudioStep,
-+    /// Headless Black Box host: a 48 kHz stereo UAC1 playback stream.
-+    pub playback_want: bool,
++    /// Headless Black Box host: requested stereo UAC1 playback rate.
++    pub playback_want: Option<u32>,
++    playback_fraction: u32,
 +    playback_stream: Option<AudioStream>,
 +    playback_step: AudioStep,
 +    pub playback_pcm: VecDeque<i16>,
@@ -557,7 +558,7 @@ index 37c1447..bbb69ac 100644
      /// The recording: interleaved 16-bit samples as the device sent them, at `audio_rate`.
      pub audio: Vec<i16>,
      pub audio_rate: u32,
-@@ -733,6 +740,8 @@ impl Usb {
+@@ -733,6 +741,8 @@ impl Usb {
                  self.ctl = None;
                  self.out_q.clear();
                  self.audio_step = AudioStep::Off;
@@ -566,26 +567,26 @@ index 37c1447..bbb69ac 100644
              }
              return;
          }
-@@ -758,6 +767,7 @@ impl Usb {
+@@ -758,6 +768,7 @@ impl Usb {
              HostState::Configured => {
                  self.midi_frame(dma);
                  self.audio_frame(dma);
-+                if self.playback_want { self.playback_frame(dma); }
++                if let Some(rate) = self.playback_want { self.playback_frame(dma, rate); }
              }
              _ => {}
          }
-@@ -893,6 +903,10 @@ impl Usb {
+@@ -893,6 +904,10 @@ impl Usb {
              Step::SetConfig => {
                  self.find_midi();
                  self.audio_stream = find_audio(&self.conf);
-+                if self.playback_want {
++                if let Some(rate) = self.playback_want {
 +                    self.playback_stream = find_stream(&self.conf, false).filter(|s|
-+                        s.channels == 2 && s.sample_bytes == 2 && s.max_packet >= 192 && s.offers(48000));
++                        s.channels == 2 && s.sample_bytes == 2 && s.max_packet >= 192 && s.offers(rate));
 +                }
                  self.audio_step = AudioStep::Off;
                  let vid = u16::from_le_bytes([self.dev_desc[8], self.dev_desc[9]]);
                  let pid = u16::from_le_bytes([self.dev_desc[10], self.dev_desc[11]]);
-@@ -969,6 +983,10 @@ impl Usb {
+@@ -969,6 +984,10 @@ impl Usb {
      fn audio_control(&mut self, step: AudioStep) {
          let Some(a) = self.audio_stream.clone() else { return };
          let rate = self.audio_want.unwrap_or(44_100);
@@ -596,18 +597,18 @@ index 37c1447..bbb69ac 100644
          let (s, out) = match step {
              // SET_INTERFACE (standard, to the interface): its alternate setting with the endpoint
              AudioStep::SetInterface => ([0x01, 0x0b, a.alt, 0, a.interface, 0, 0, 0], Vec::new()),
-@@ -979,6 +997,48 @@ impl Usb {
+@@ -979,6 +998,53 @@ impl Usb {
          self.ctl = Some(Ctl { setup: s, want: out.len(), out, ..Default::default() });
      }
 
-+    fn playback_frame(&mut self, dma: &mut dyn Dma) {
++    fn playback_frame(&mut self, dma: &mut dyn Dma, rate: u32) {
 +        // EP0 can carry only one setup transaction. Let recording negotiate first.
 +        if matches!(self.audio_step, AudioStep::SetInterface | AudioStep::SetRate) { return; }
 +        let Some(stream) = self.playback_stream.as_ref() else { return };
 +        match self.playback_step {
 +            AudioStep::Off => {
 +                self.playback_step = AudioStep::SetInterface;
-+                self.stream_control(&stream.clone(), 48000, AudioStep::SetInterface);
++                self.stream_control(&stream.clone(), rate, AudioStep::SetInterface);
 +            }
 +            AudioStep::SetInterface | AudioStep::SetRate => {
 +                let stream = stream.clone();
@@ -615,9 +616,10 @@ index 37c1447..bbb69ac 100644
 +                    Ok(None) => {}
 +                    Ok(Some(_)) if self.playback_step == AudioStep::SetInterface && stream.rate_control => {
 +                        self.playback_step = AudioStep::SetRate;
-+                        self.stream_control(&stream, 48000, AudioStep::SetRate);
++                        self.stream_control(&stream, rate, AudioStep::SetRate);
 +                    }
-+                    Ok(Some(_)) if self.playback_step == AudioStep::SetRate || stream.default_rate() == 48000 => {
++                    Ok(Some(_)) if self.playback_step == AudioStep::SetRate || stream.default_rate() == rate => {
++                        self.playback_fraction = 0;
 +                        self.playback_step = AudioStep::Streaming;
 +                    }
 +                    _ => {
@@ -628,12 +630,16 @@ index 37c1447..bbb69ac 100644
 +            }
 +            AudioStep::Streaming => {
 +                let ep = (stream.ep & 15) as usize;
-+                let mut packet = [0; 192];
++                self.playback_fraction += rate;
++                let frames = (self.playback_fraction / 1000) as usize;
++                self.playback_fraction %= 1000;
++                let mut buf = [0; 192];
++                let packet = &mut buf[..4 * frames];
 +                for word in packet.chunks_exact_mut(2) {
 +                    word.copy_from_slice(&self.playback_pcm.pop_front().unwrap_or(0).to_le_bytes());
 +                }
 +                // Isochronous OUT has no retry. An occupied RX bank loses this millisecond.
-+                if self.dev_out(dma, self.addr, ep, &packet) == Reply::Ack {
++                if self.dev_out(dma, self.addr, ep, packet) == Reply::Ack {
 +                    self.playback_packets += 1;
 +                } else {
 +                    self.playback_lost += 1;
@@ -645,7 +651,7 @@ index 37c1447..bbb69ac 100644
      /// The recording's part of a frame: the stream's start (control transfers), then one
      /// isochronous IN transaction a frame.
      fn audio_frame(&mut self, dma: &mut dyn Dma) {
-@@ -1043,6 +1103,10 @@ impl Usb {
+@@ -1043,6 +1109,10 @@ impl Usb {
  /// descriptor follows: a synch endpoint has none) and no isochronous OUT one (a playback
  /// interface), and the Type I format descriptor (CS_INTERFACE, FORMAT_TYPE) in it.
  pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
@@ -656,7 +662,7 @@ index 37c1447..bbb69ac 100644
      let mut i = 0usize;
      // the setting being read, its endpoint waiting for its class-specific descriptor, an iso OUT
      let (mut cur, mut pending, mut out): (Option<AudioStream>, Option<(u8, u16)>, bool) = (None, None, false);
-@@ -1076,9 +1140,9 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
+@@ -1076,9 +1146,9 @@ pub fn find_audio(conf: &[u8]) -> Option<AudioStream> {
              }
              5 if len >= 7 && d[3] & 3 == 1 => {
                  pending = None;

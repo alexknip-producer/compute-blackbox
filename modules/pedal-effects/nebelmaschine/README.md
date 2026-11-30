@@ -2,7 +2,7 @@
 
 A stereo granular processor for COMPUTE. It records the input into a rolling history and plays up to eight overlapping grains, each with its own position, direction, glide and pan. The default patch plays 250 ms grains from about 300 ms behind the input. The pedal shows **NEBEL** in the **SFX** category.
 
-In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-freeze-01` or later with NEBEL. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
+In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-sync-01` or later with NEBEL. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
 
 ## Controls
 
@@ -11,13 +11,13 @@ In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**
 | GRAIN SIZE, DENSITY, SHAPE | Set duration (10–1000 ms), free-running launch rate (0.5–80 grains/s, exponential), and envelope. Shape goes from a plucked attack through a smooth bell at 50 to a flat top with tapered edges at 100. A full voice bank skips a launch. |
 | PITCH, SPREAD, SCALE, REVERSE | Transpose by −24 to +24 semitones. Spread scatters each grain around that interval. Free spread reaches ±12 semitones. Octaves, fifths, major, minor and pentatonic choose intervals over up to two octaves each way. Reverse sets the percentage of grains that run backwards. |
 | POSITION, SPRAY, SCAN | Position chooses 20–1300 ms of lookback. Spray adds a random 0–1000 ms. The read path stays inside the recorded loop. Frozen Scan moves the read position backward or forward by up to one second per second. STILL parks it. |
-| FREEZE, FOOT MODE, FREEZE FOOT | Freeze stops writes to the history, including feedback. Set it directly, learn it to a MIDI CC, or assign a footswitch. LEFT is DOWN and RIGHT is UP. MOMENTARY freezes while held. LATCH toggles on each press. A manually selected FROZEN keeps the loop frozen after foot release. On m8-freeze-01 or later, the assigned switch operates Freeze exclusively. Short taps on a free switch navigate scenes or presets. Hold both switches for the tuner. |
+| FREEZE, FOOT MODE, HOLD | Freeze stops writes to the history, including feedback. Set it directly, learn it to a MIDI CC, or assign a footswitch. HOLD assigns the right switch. MOMENTARY freezes while held. LATCH toggles on each press. A manually selected FROZEN keeps the loop frozen after foot release. On m8-sync-01 or later, the assigned switch operates Freeze exclusively. Short taps on a free switch navigate scenes or presets. Hold both switches for the tuner. |
 | MOTION RATE, MOTION DEP, GLIDE | A 0.02–5 Hz wave moves each new grain's position by up to ±200 ms and pitch by up to ±0.3 semitone. Glide sweeps each grain up or down by as much as an octave over its life. |
 | TONE, FEEDBACK, DRY, WET | Tone sweeps from dark through open at 50 to a high-passed cloud. Feedback soft-limits the returning cloud and reaches a loop gain of 0.9. Dry scales the direct stereo input. Wet scales the granular return. Each offers Mute and −60 to +6 dB, with 1 dB steps from −52 dB up. Both default to −2 dB. |
 | WIDTH | Each grain gets its own equal-power pan. Zero centers all grains. Maximum spreads launches across the stereo field. |
-| SYNC, RHYTHM | FREE uses Density. Rhythm moves from irregular cloud spacing to an even pulse. Sync selects a half, quarter, eighth, sixteenth or thirty-second note, including triplet (T) and dotted (D) variants. Each division follows preset or MIDI-derived Master BPM. The launch clock has local phase, as COMPUTE supplies tempo only. |
+| SYNC, RHYTHM | FREE uses Density. Rhythm moves from irregular cloud spacing to an even pulse. Sync selects a whole, half, quarter, eighth, sixteenth or thirty-second note, including triplet (T) and dotted (D) variants. Each division follows preset or MIDI-derived Master BPM. The launch clock keeps its local phase. |
 
-For a held pad, start with 450 ms grains, Width near 100%, Scale at FIFTHS and Freeze Foot at LEFT. Play a chord before holding the switch. For a microloop, try 60 ms grains, Shape 100, Spray 0 ms and Sync 1/16. Set Dry to Mute, Wet to 0 dB and Pitch to +12 for a fully shifted return.
+For a held pad, start with 450 ms grains, Width near 100%, Scale at FIFTHS and Hold on. Play a chord before holding the switch. For a microloop, try 60 ms grains, Shape 100, Spray 0 ms and Sync 1/16. Set Dry to Mute, Wet to 0 dB and Pitch to +12 for a fully shifted return.
 
 ## Processing and resources
 

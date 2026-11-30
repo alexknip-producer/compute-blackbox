@@ -19,9 +19,29 @@ Set `"host_controls": true` in the LLFX manifest. The builder emits stereo port 
 | 18 | Held footswitches. Bit 0 is UP, bit 1 is DOWN. Read with `llfx_foot_held(p, foot)`. |
 | 19, 20 | Per-instance UP and DOWN press counters modulo 256. Read with `llfx_foot_presses(p, foot)`. |
 
-A debounced single footswitch down edge immediately sends a press to each enabled profile-2 instance. Release clears its held bit. Releasing before 300 ms navigates on an unclaimed switch. Starting with m8-freeze-01, an enabled ABI 1.4 host-control module can claim its assigned switch with a control named `FREEZE FOOT` and choices `OFF`, `LEFT`, `RIGHT` (0–2, step 1). The pedal decides ownership on press. A two-switch chord withdraws the provisional press on a claimed contact. Holding both switches reserves the tuner gesture and releases any hold that already reached an instance. To detect short-lived holds between worker calls, keep the preceding counter in instance state and subtract in unsigned 8-bit arithmetic. Use the held bit for momentary controls. The messages carry no sample timestamps or beat phase. A wet tail retains its captured tempo and receives a released footswitch state. A submitted worker job owns its snapshot until completion.
+Starting with **m8-sync-01**, holding LEFT for 300 ms toggles TAP MODE. In that mode each debounced RIGHT press taps immediately. The next valid interval sets the manual BPM. External MIDI Clock has priority when enabled and receiving ticks. Outside TAP MODE a module with HOLD enabled claims RIGHT on press. Release ends momentary actions. The two-switch tuner chord still has priority.
 
-Digital Delay v3 demonstrates the profile. Build it with `make tempo-delay`. The first four controls retain their layout. SYNC selects free milliseconds (default), a quarter, eighth, dotted eighth or eighth-note triplet. Delay time follows the effective tempo when SYNC selects a division.
+### Native clock and hold (port profile 3)
+
+Declare ordinary parameters with the following units. The packager selects profile 3, advertises its requirement in the file header and defines `LLFX_NATIVE_CLOCK`. Extension bit 3 of capability byte 3 identifies supporting firmware.
+
+| Unit | Range | Purpose |
+|---|---|---|
+| `sync` | 0–18 | OFF, then whole through thirty-second notes, in straight, triplet and dotted groups. |
+| `retrig` | 0–1 | Opt in to TAP edges while the instance and its RETRIG control are enabled. |
+| `pedal_hold` | 0–1 | Assign the right footswitch to this instance. |
+
+All three use step 1. The host supplies labels for the pedal and editor. Free-running modules read their usual Time or Rate. Call `llfx_sync_frames`, `llfx_sync_seconds` or `llfx_sync_hz` with that free value to select the effective duration or rate. Durations use 48 kHz frames even for internally decimated processors. Digital and EttoreBox delays have two seconds of history, Reverse Delay a one-second grain. Larger synced windows saturate at those limits.
+
+| Snapshot offset | Meaning |
+|---|---|
+| 21 | Hold cancellation counter. Clear a pedal latch on change, including between worker calls. |
+| 22 | Per-instance accepted RETRIG count modulo 256. Track the previous value in instance state. |
+| 24, 28 | Effective division in frames and Hz as little-endian floats. Both are zero in free mode. |
+| 32, 36 | First frame of this block modulo 2³² and quarter-note phase in 1/2,880,000 beat units. |
+| 40 | Audio frame of the most recent accepted RETRIG. On a changed counter, use `llfx_retrig_offset(p, frames)` to find its sample within the job. |
+
+Workers own their submitted snapshots until completion. Running tails retain their tempo. Tap edges reset the local beat phase only under internal clock. Each effect chooses its own response to a RETRIG. Profile-3 packed presets use the N discriminator in the existing LLP slot. The loader converts the private DIGITAL DELAY, NEBEL and GLITSCH division encodings and both old foot assignments on recall.
 
 ## Split modules and shared impulse responses
 

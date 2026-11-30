@@ -288,7 +288,7 @@ static int test_presets(unsigned k)
     assert(!editor_action(ED_BPM,&bpm,1) && !editor_action(ED_MIDI_BPM,&on,1));
     assert(llp_set_bpm(29)==FX_BOUNDS && llp_set_bpm(251)==FX_BOUNDS);
     uint32_t beat_start=UINT32_MAX-250;
-    for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24);
+    for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24,beat_start+i*500/24);
     assert(master_bpm==120 && llfx_master_bpm(delay->value)==120 && preset_bpm==97);
     LlpPreset clocked=llp_edit;
     llp_capture(&clocked);

@@ -126,6 +126,61 @@ static void usb_dma_trial(unsigned frames, unsigned rate, unsigned directions, i
            frames,rate,capture ? "IN" : "",playback ? "OUT" : "",with_wet,cpu1_batches);
 }
 
+// Cold module peaks exceed DMA8. Admission needs 32 measured paired IRQs,
+// preserves a real peak even before a new simplex route is warmed up, and
+// must reject a second direction without disturbing the accepted first one.
+static void usb_admission_test(void)
+{
+    usb.up = usb.config = 1;
+    uac_defaults();
+    assert(!set_latency(-1,80));
+    mode_is(8);
+    unsigned opened = opens, mode = active_mode;
+    FxInstance *inst = fx_live.slot[0];
+    unsigned cold = inst->ticks8;
+    inst->ticks8 = period;
+    run_periods(SHORT_PROVEN_BLOCKS + 2);
+    GraphTiming *dry = observing;
+    unsigned paired = dry->paired[mode];
+    assert(paired == SHORT_PROVEN_BLOCKS);
+    dry->paired[mode] = paired - 1;
+    assert(set_interface(UAC_AS_IF,1) == 0x60);
+    assert(!uac.alt && !adaptive_usb_request && !usb_audio.capture.enabled);
+    dry->paired[mode] = paired;
+    assert(set_interface(UAC_AS_IF,1) == 0x48);
+    adaptive_service();
+    assert(adaptive_services == LOAD_IN && observing != dry);
+
+    unsigned peak = observing->demand[mode];
+    unsigned window = dry->window[mode];
+    assert(window && !observing->paired[mode]);
+    // The IRQ fits alone, but adding playback would exceed the 90% budget.
+    adaptive_observe(window * MINIMAL_DSP_LIMIT / 100, 1, 0);
+    assert(set_interface(UAC_ASO_IF,1) == 0x60);
+    assert(!strcmp(adaptive_reason, "USB DMA: no budget"));
+    assert(!uo.alt && !usb_audio.playback.enabled && adaptive_usb_request == LOAD_IN);
+    assert(uac.alt && usb_audio.capture.enabled && adaptive_services == LOAD_IN);
+
+    GraphTiming *capture = observing;
+    capture->demand[mode] = peak;
+    assert(set_interface(UAC_ASO_IF,1) == 0x48);
+    // New pressure after ACK must not leave the host streaming into an
+    // unapplied service mask. Keep rendering and report the live pressure.
+    adaptive_observe(window * MINIMAL_DSP_LIMIT / 100, 1, 0);
+    adaptive_service();
+    assert(adaptive_services == (LOAD_IN | LOAD_OUT) && adaptive_warning);
+    capture->demand[mode] = peak;
+    run_periods(SHORT_PROVEN_BLOCKS + 2);
+    assert(set_interface(UAC_AS_IF,0) == 0x48);
+    adaptive_service();
+    assert(adaptive_services == LOAD_OUT && !adaptive_warning);
+    inst->ticks8 = cold;
+    assert(set_interface(UAC_ASO_IF,0) == 0x48);
+    adaptive_service();
+    assert(!adaptive_services && opens == opened);
+    puts("PASS MINIMAL measured USB admission, budget STALL, duplex and simplex without DMA restart");
+}
+
 static void usb_epoch_test(void)
 {
     // A rate change may interrupt an in-flight capture batch. The new endpoint

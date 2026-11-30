@@ -41,6 +41,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         if (!s->ready) s->volume = s->target;
     }
     s->ready = 1;
+    float increment=llfx_sync_hz(p,0.f)*(1.f/48000.f);
+    if (!increment) increment=s->increment;
     float depth = p[1]*.01f, color = p[2]*.01f, mix = p[4]*.01f;
     float upper = color > .6f ? (color-.6f)*2.5f : 0.f;
     float feedback = .5f*color + .42f*upper*upper;
@@ -48,7 +50,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float pos = depth;
         if (p[3] < 50) {
-            s->phase += s->increment;
+            s->phase += increment;
             if (s->phase >= 1.f) s->phase -= 1.f;
             float triangle = 1.f - __builtin_fabsf(2.f*s->phase-1.f);
             pos = triangle*(.05f+.95f*depth);

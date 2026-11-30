@@ -68,6 +68,33 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #endif
 int main(int argc, char **argv)
 {
+#if COMPUTE_M7
+    if (argc==4 && !strcmp(argv[1],"--clock-upgrade")) {
+        uint8_t old[4096];
+        unsigned old_size=read_file(argv[2],old,sizeof old);
+        unsigned size=read_file(argv[3],fx_transfer,sizeof fx_transfer);
+        assert(!fx_validate(old,old_size) && !fx_validate(fx_transfer,size));
+        FxInstance inst={.image=fx_transfer};
+        LlpInstance saved={.id=fx_u32(old+12),.count=old[32],.reserved={'P','4'}};
+        unsigned data[]={1777,83,37,13,0,52,0}, mapped[]={0,3,4,16,10};
+        for (unsigned div=0;div<5;++div) {
+            data[4]=div;
+            for (unsigned k=0;k<saved.count;++k) fx_put(old,(uint8_t *)saved.parameter,k,data[k]);
+            for (unsigned k=0;k<saved.count;++k) {
+                unsigned v=llp_clock_value(&inst,&saved,k);
+                assert(fx_migrate_clock(saved.id,k,v)==(k==4 ? mapped[div] : data[k]));
+            }
+        }
+        puts("PASS all five legacy digital-delay encodings, packed Dry/Wet and Tails");
+        return 0;
+    }
+#endif
+    if (argc==3 && !strcmp(argv[1],"--usb-admission")) {
+        unsigned size=read_file(argv[2],fx_transfer,sizeof fx_transfer);
+        assert(!fx_install(fx_transfer,size,0,0));
+        usb_admission_test();
+        return 0;
+    }
 #ifdef TEST_REVERSE_TAILS
     if (argc==3 && !strcmp(argv[1],"--reverse-tails")) {
         test_reverse_tails(argv[2]);
@@ -169,6 +196,7 @@ int main(int argc, char **argv)
     assert(!fx_publish(&empty));
     assert(!fx_install(fx_transfer,k,0,0));
     usb_filter_test();
+    usb_admission_test();
     usb_epoch_test();
     usb_dma_trial(8,44100,LOAD_IN|LOAD_OUT,0);
     usb_dma_trial(16,48000,LOAD_IN|LOAD_OUT,0);

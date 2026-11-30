@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools/compumulator.sh"
 sys.path.insert(0, str(ROOT / "tools/compumulator"))
 import pcm
+from profile_dsp import scenario as dsp_scenario
 
 PACKAGE = Path(sys.argv[1])
 FW = PACKAGE / next(
@@ -114,6 +115,14 @@ def main():
                     worker = {row["function"] for row in r["profile"][1]}
                     assert "LLFX/CAB-IR.llfx" in worker
                     assert worker.isdisjoint({"usb_render_batch", "usb_filter_block", "filter_stereo"})
+        heavy = dest / "six-duplex.json"
+        heavy.write_text(json.dumps(dsp_scenario("full-pitch", "minimal")))
+        r = run(dest / "minimal-duplex", "--scenario", heavy, "--mode", "strict",
+                "--usb-playback", "--usb-capture", "--usb-rate", 44100)
+        assert r["last_dma_frames"] == 8 and r["minimum_slack_us"] > 0
+        assert r["after"]["adaptive_services"] == 12 and not r["after"]["adaptive_warning"]
+        assert r["usb"]["packets"] == r["usb"]["out_packets"] == 250
+        assert r["after"]["usb_audio.capture.rate"] == r["after"]["usb_audio.playback.rate"] == 44100
         # Actual PCM failure, with the neighboring IRQ/PC observations and WAV excerpt.
         bad = dest / "bad.json"
         bad.write_text(json.dumps({"pcm": [{"start": 64, "end": 512, "max_peak": 0}]}))

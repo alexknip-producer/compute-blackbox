@@ -27,6 +27,7 @@ typedef struct {
     unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
     unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
     unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
+    uint32_t first_frame, first_phase;
     uint8_t params[LLFX_PROCESS_BYTES];
     LlfxTailJob job;
     volatile unsigned done, elapsed, finished;
@@ -143,6 +144,10 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (n>frames) n=frames;
         unsigned seq=spl.sequence, source=seq-spl.delay, bank=source%SPL_RETURNS;
         if (!spl.offset && spl.long_on) {
+            if (inst->image[33]==3) {
+                spl.first_frame=clock_frame;
+                spl.first_phase=clock_phase;
+            }
             spl.playing=spl.ready_epoch[bank]==spl.epoch && spl.ready_block[bank]==source;
             if (seq>=spl.delay && !spl.playing) { ++spl.misses; ++spl.strikes; }
             else if (spl.playing) spl.strikes=0;
@@ -164,6 +169,10 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         bank=seq%SPL_RETURNS;
         spl.ready_epoch[bank]=0;
         memcpy(spl.params,inst->value,sizeof spl.params);
+        if (inst->image[33]==3) {
+            memcpy(spl.params+LLFX_AUDIO_FRAME,&spl.first_frame,4);
+            memcpy(spl.params+LLFX_BEAT_PHASE,&spl.first_phase,4);
+        }
         spl.job=(LlfxTailJob){spl.params,split_memory()->ir,ctx.constants,split_memory()->input[spl.capture],
                               split_memory()->output[bank],0,0,spl.tail_reset};
         spl.capture^=1;

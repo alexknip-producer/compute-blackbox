@@ -623,19 +623,18 @@ static void uo_ep4_reset(void)                          /* EP4 OUT: isochronous,
     sie_wr(S_RXCSR1, 0x90);                             /* ClrDataTog + FlushFIFO */
     sie_wr(S_RXCSR2, 0x40);                             /* ISO */
 }
-static void uo_stream(uint32_t alt)                     /* SET_INTERFACE, configuration, bus reset */
+static void uo_stream(uint32_t alt, unsigned enabled)   /* SET_INTERFACE, configuration, bus reset */
 {
     uo.alt = alt;
 #if COMPUTE_ADAPTIVE
     if (alt && !usb.suspended) adaptive_usb_request |= LOAD_OUT;
     else adaptive_usb_request &= ~LOAD_OUT;
 #endif
-    usb_stream_set(&usb_audio.playback, usb_audio.playback.rate,
-                   alt && !usb.suspended && m3_admit(m3_load() | LOAD_OUT));
+    usb_stream_set(&usb_audio.playback, usb_audio.playback.rate, enabled);
 }
 #endif
 
-static void uac_stream(uint32_t alt)
+static void uac_stream(uint32_t alt, unsigned enabled)
 {
     uac.alt = alt;
 #if COMPUTE_ADAPTIVE
@@ -643,8 +642,7 @@ static void uac_stream(uint32_t alt)
     else adaptive_usb_request &= ~LOAD_IN;
 #endif
     usb_audio.cadence = 0;
-    usb_stream_set(&usb_audio.capture, usb_audio.capture.rate,
-                   alt && !usb.suspended && m3_admit(m3_load() | LOAD_IN));
+    usb_stream_set(&usb_audio.capture, usb_audio.capture.rate, enabled);
 }
 
 static void uac_defaults(void)
@@ -708,9 +706,9 @@ no_cdc:;
     fm1_usb_ep_enable(1u << 4);
 no_uac:
 #if FELUCCA_UAC_OUT
-    uo_stream(0);
+    uo_stream(0, 0);
 #endif
-    uac_stream(0);
+    uac_stream(0, 0);
 #endif
 }
 
@@ -803,9 +801,11 @@ static void ep0_service(void)
         if (sie_rd(S_COUNT0) != 3 || (hz != 44100 && hz != 48000)) goto stall;
         UsbStream *stream = ep == 0x84 ? &usb_audio.capture : &usb_audio.playback;
         if (stream->rate != hz) {
-            usb_stream_set(stream, hz, 0);
-            if (ep == 0x84) { uac_ep4_reset(); uac_stream(uac.alt); }
-            else { uo_ep4_reset(); uo_stream(uo.alt); }
+            // The alternate setting already reserved its share of the I2S
+            // deadline. Both USB rates use the same per-frame IRQ copy path.
+            if (ep == 0x84) { uac_ep4_reset(); usb_audio.cadence = 0; }
+            else uo_ep4_reset();
+            usb_stream_set(stream, hz, stream->enabled);
         }
         goto ack;
     }
@@ -842,12 +842,12 @@ static void ep0_service(void)
             sie_wr(S_INTRRX1E, 0);
 #if FELUCCA_UAC
         if (usb.config != 1u)
-            uac_stream(0);
+            uac_stream(0, 0);
         uac_defaults();                         /* a new configuration starts at 44.1 */
 #endif
 #if FELUCCA_UAC_OUT
         if (usb.config != 1u)
-            uo_stream(0);
+            uo_stream(0, 0);
 #endif
         goto ack;
     case 0x8008:
@@ -863,7 +863,7 @@ static void ep0_service(void)
         if (USB_UAC_ON && s[4] == UAC_AS_IF && wvalue <= 1u && usb.config) {
             if (wvalue && !m3_admit(m3_load() | LOAD_IN)) goto stall;
             uac_ep4_reset();
-            uac_stream(wvalue);
+            uac_stream(wvalue, wvalue && !usb.suspended);
             goto ack;
         }
 #endif
@@ -871,7 +871,7 @@ static void ep0_service(void)
         if (USB_UAC_ON && s[4] == UAC_ASO_IF && wvalue <= 1u && usb.config) {
             if (wvalue && !m3_admit(m3_load() | LOAD_OUT)) goto stall;
             uo_ep4_reset();
-            uo_stream(wvalue);
+            uo_stream(wvalue, wvalue && !usb.suspended);
             goto ack;
         }
 #endif
@@ -1297,7 +1297,7 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 #endif
     if (!usb.up) {
 #if FELUCCA_UAC
-        if (uac.alt || uo.alt) { uac_stream(0); uo_stream(0); }
+        if (uac.alt || uo.alt) { uac_stream(0, 0); uo_stream(0, 0); }
 #endif
         return;
     }
@@ -1380,11 +1380,11 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 #endif
 #if FELUCCA_UAC
         uac.e0_rx = 0;
-        uac_stream(0);
+        uac_stream(0, 0);
         uac_defaults();
 #endif
 #if FELUCCA_UAC_OUT
-        uo_stream(0);
+        uo_stream(0, 0);
 #endif
         fm1_usb_ep0_buf(ep0buf);
         sie_wr(S_INTRUSBE, 0x07);
@@ -1449,8 +1449,8 @@ static void usb_retry(uint32_t now_ms)
 static void usb_detach(void)
 {
 #if FELUCCA_UAC
-    uac_stream(0);
-    uo_stream(0);
+    uac_stream(0, 0);
+    uo_stream(0, 0);
 #endif
     usb.detached = 1;
     usb.up = 0;
@@ -1478,9 +1478,9 @@ static __attribute__((unused)) void usb_uac_switch(uint32_t on)
         fm1_usb_off();
     }
     usb.config = 0;
-    uac_stream(0);                                      /* the render stops feeding, the rings start over */
+    uac_stream(0, 0);                                   /* the render stops feeding, the rings start over */
 #if FELUCCA_UAC_OUT
-    uo_stream(0);
+    uo_stream(0, 0);
 #endif
     usb_uac_on = (uint8_t)on;
 }

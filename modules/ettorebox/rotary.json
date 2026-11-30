@@ -1,14 +1,15 @@
 {
   "id": "0x45420809",
-  "version": 1,
+  "version": 2,
   "name": "ROTARY",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 588,
+  "state_bytes": 592,
   "latency_frames": 0,
   "parameters": [
-    {"name": "SPEED", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SPEED", "display": {"unit": "Hz", "curve": "switch", "points": [0.83, 6.7]}, "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
     {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
-    {"name": "BALANCE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+    {"name": "BALANCE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "unit": "sync"}
   ]
 }

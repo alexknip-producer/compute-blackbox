@@ -11,6 +11,12 @@ enum { LOAD_EFFECTS = 32 };
 enum { LOAD_EFFECTS = 0 };
 #endif
 
+#if COMPUTE_M7
+#include "llfx.h"
+enum { CLOCK_BEAT = 60 * 48000 };
+static unsigned master_bpm=LLFX_DEFAULT_BPM;
+static volatile uint32_t clock_frame, clock_phase;
+#endif
 static SmartGate gate;
 static unsigned tuning, reamp, send_gated;
 static Tuner tuner;
@@ -230,6 +236,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx = tx;
     }
     raw_transfer(m, rx, tx, words);
+#if COMPUTE_M7
+    clock_frame+=frames;
+    unsigned phase=clock_phase+frames*master_bpm;
+    clock_phase=phase>=CLOCK_BEAT ? phase-CLOCK_BEAT : phase;
+#endif
 }
 
 void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)

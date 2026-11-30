@@ -11,13 +11,14 @@ typedef struct {
     float sfx_c;
     float sfx_d;
     float sfx_qd;
+    float last_sync_hz;
     uint8_t initialized, last[4];
 } px_engine;
 
 INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
-    e->sfx_inc = (0.1f + f01(q[0]) * f01(q[0]) * 7.9f) / sr;
+    e->sfx_inc = llfx_sync_hz(q,0.1f + f01(q[0]) * f01(q[0]) * 7.9f) / sr;
     e->sfx_c = f01(q[1]);
     e->sfx_qd = 1.0f - f01(q[2]) * 0.85f;
     e->sfx_d = f01(q[3]);

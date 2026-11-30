@@ -3,6 +3,7 @@ import ctypes as ct
 from pathlib import Path
 import tempfile
 import sys
+import struct
 
 from latency_modules import call, module
 from pi32_model import translate
@@ -14,15 +15,15 @@ capacity = int.from_bytes(blob[26:28],"little") | int.from_bytes(blob[38:40],"li
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     sync, Ref = module("build/host/fixtures/delay-sync.llfx", work/"sync")
-    host=blob[33]==2
+    host=blob[33]==3
     payload=((68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15) if blob[6]==4 else 64+16*blob[32]
-    width=21 if host else 17
+    width=44 if host else 17
     process = translate(blob[payload:-4], int.from_bytes(blob[30:32],"little"),
                         work, capacity, width, frames).process
     state = (ct.c_uint8 * capacity)()
     cases=[(ms,0,120) for ms in (20,363,2000)]
     if host:
-        cases += [(500,1,120),(250,2,120),(375,3,120),(200,4,100),(2000,1,30),(240,1,250)]
+        cases += [(500,3,120),(250,4,120),(375,16,120),(200,10,100),(2000,3,30),(240,3,250)]
     for ms,division,bpm in cases:
         params = (ct.c_uint8 * width)(ms & 255, ms >> 8, 80, 0, 100, 0, 50)
         reference=(ct.c_uint8*16)(*params[:16])
@@ -30,7 +31,9 @@ with tempfile.TemporaryDirectory() as tmp:
             params[4]=61
             params[8]=division
             params[17]=bpm
-            if division: params[0],params[1]=20,0
+            if division:
+                struct.pack_into("<ff",params,24,ms*48,1000/ms)
+                params[0],params[1]=20,0
         ref = Ref()
         queue = [[0]*(2*frames) for _ in range(blocks)]
         first = None

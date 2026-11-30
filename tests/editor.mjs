@@ -63,6 +63,7 @@ for (const row of rows) {
     assert.equal(units.get(2),61,row.name+" unity dry default");
     assert(units.get(3)>0 && units.get(3)<=54,row.name+" wet default");
   }
+  if (bytes[33]===3) assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,true,false),/profile/);
   if (bytes[33]===2) assert.throws(()=>checkModule(bytes,true,true,true,false),/profile/);
   if (bytes[35]) assert.throws(()=>checkModule(bytes,false),/profile/);
   bytes[40]^=1;

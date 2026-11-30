@@ -1,13 +1,14 @@
 {
   "id": "0x50483930",
-  "version": 1,
+  "version": 2,
   "name": "PHASE 90",
   "category": "MOD",
-  "abi_minor": 2,
+  "abi_minor": 4,
   "state_bytes": 36,
   "latency_frames": 0,
   "parameters": [
-    {"name": "SPEED", "min": 0, "max": 100, "default": 30, "step": 1},
-    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1}
+    {"name": "SPEED", "display": {"unit": "Hz", "curve": "quadratic", "points": [0.1, 8]}, "min": 0, "max": 100, "default": 30, "step": 1, "bits": 16},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 16},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "bits": 16, "unit": "sync"}
   ]
 }

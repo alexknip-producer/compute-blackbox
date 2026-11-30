@@ -1,6 +1,6 @@
 {
   "id": "0x5343485a",
-  "version": 4,
+  "version": 5,
   "name": "SCHWARZLOCH",
   "category": "REV",
   "abi_minor": 4,
@@ -18,10 +18,11 @@
     {"name": "DECAY", "min": 0, "max": 100, "default": 62, "step": 1, "bits": 8},
     {"name": "DAMPING", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 8},
     {"name": "MOD DEPTH", "min": 0, "max": 100, "default": 65, "step": 1, "bits": 8},
-    {"name": "MOD RATE", "min": 0, "max": 100, "default": 32, "step": 1, "bits": 8},
+    {"name": "MOD RATE", "display": {"unit": "Hz", "curve": "polynomial", "points": [0.12, 0.54, 0.78]}, "min": 0, "max": 100, "default": 32, "step": 1, "bits": 8},
     {"name": "PRE-DELAY", "min": 0, "max": 125, "default": 12, "step": 1, "unit": "ms", "bits": 8},
     {"name": "WET", "min": 0, "max": 67, "default": 53, "step": 1, "unit": "wet_db", "bits": 8},
     {"name": "DRY", "min": 0, "max": 67, "default": 61, "step": 1, "unit": "dry_db", "bits": 8},
-    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"}
+    {"name": "TAILS", "min": 0, "max": 1, "default": 1, "step": 1, "unit": "tails"},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "unit": "sync"}
   ]
 }

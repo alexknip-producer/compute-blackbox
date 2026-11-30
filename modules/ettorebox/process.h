@@ -14,6 +14,11 @@ void llfx_process(void *state, const uint8_t *q, int32_t *pcm, unsigned frames)
     llfx_volume_set(&e->volume,q[OUTPUT_VOLUME]);
 #endif
     unsigned changed = !e->initialized;
+#if LLFX_NATIVE_CLOCK && !defined(INDEPENDENT_HOLD)
+    float sync_hz=llfx_clock_float(q,LLFX_SYNC_HZ);
+    changed |= sync_hz!=e->last_sync_hz;
+    e->last_sync_hz=sync_hz;
+#endif
     for (unsigned j = 0; j < CONTROL_COUNT; ++j)
         changed |= e->last[j] != q[j];
     if (changed) {

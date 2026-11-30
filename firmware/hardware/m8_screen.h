@@ -60,6 +60,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
         page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
         page==TUNER?"TUNER":page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
+    if (tap_mode && page!=TUNER) title="TAP MODE";
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
         ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
@@ -82,7 +83,8 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         last_mode=mode;
     }
     char right[16]="B --";
-    if (volume_at && now-volume_at<1000) {
+    if (tap_mode && page!=TUNER) {end=number(right,master_bpm); memcpy(end," BPM",5);}
+    else if (volume_at && now-volume_at<1000) {
         memcpy(right,"V ",2); end=number(right+2,volume); memcpy(end,"%",2);
     } else if (battery>=0) {end=number(right+2,battery); memcpy(end,"%",2);}
     if (memcmp(right,last_right,sizeof right)) {

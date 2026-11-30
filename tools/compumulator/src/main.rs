@@ -119,10 +119,14 @@ fn main_run() -> Result<()> {
     let mut m = Machine::from_stock(stock, &opts);
     m.soc.periph.adc_value[2] = 512;
     m.soc.periph.adc_value[9] = 1023;
-    m.soc.usb.playback_want = j["usb_playback"] == true;
+    let usb_rate = j["usb_rate"].as_u64().unwrap_or(48000);
+    if !matches!(usb_rate, 44100 | 48000) {
+        return Err("unsupported USB sample rate".into());
+    }
+    m.soc.usb.playback_want = (j["usb_playback"] == true).then_some(usb_rate as u32);
     m.soc.usb_plug();
     if j["usb_capture"] == true {
-        m.soc.usb.audio_record(48000);
+        m.soc.usb.audio_record(usb_rate as u32);
     }
     let watches: Watches = serde_json::from_value(j["watch"].clone())?;
     let dma = j["dma"].as_u64().unwrap_or(0);
@@ -197,7 +201,19 @@ fn main_run() -> Result<()> {
         .map(|s| i32::from_le_bytes(s.try_into().unwrap()))
         .collect();
     if j["usb_playback"] == true {
-        m.soc.usb.playback_pcm = b.input.iter().map(|v| (v >> 8) as i16).collect();
+        // The guitar fixture is always 48 kHz. Feed the host the same DI at
+        // its negotiated sample rate, independently of the device ASRC.
+        let frames = b.input.len() / 2;
+        for i in 0..frames as u64 * usb_rate / 48000 {
+            let at = (i * 48000 / usb_rate) as usize;
+            let frac = (i * 48000 % usb_rate) as i64;
+            for ch in 0..2 {
+                let a = b.input[2 * at + ch] as i64;
+                let b = b.input[2 * (at + 1).min(frames - 1) + ch] as i64;
+                let sample = a + (b - a) * frac / usb_rate as i64;
+                m.soc.usb.playback_pcm.push_back((sample >> 8) as i16);
+            }
+        }
         if j["reamp"] == true {
             b.input.clear();
         }

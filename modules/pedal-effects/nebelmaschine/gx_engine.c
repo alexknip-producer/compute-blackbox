@@ -54,14 +54,6 @@ INLINE float window(float phase, float shape)
     return pluck + shape*(hann-pluck);
 }
 
-// SYNC enumerates straight, triplet, dotted within each note value.
-INLINE float grains_per_second(unsigned sync, unsigned bpm)
-{
-    unsigned group = (sync-1)/3, kind = (sync-1)%3;
-    float base = (float)(1u << group) * (bpm / 120.f);
-    return kind == 1 ? base*1.5f : kind == 2 ? base*(2.f/3.f) : base;
-}
-
 // Two six-bit dB scales fit alongside the granular controls in a 16-byte preset.
 INLINE float output_gain(unsigned value)
 {
@@ -69,11 +61,11 @@ INLINE float output_gain(unsigned value)
     return llfx_level_gain(value <= 4 ? 2*value-1 : value+4);
 }
 
-INLINE void controls(Nebel *e, const uint8_t *p, unsigned bpm)
+INLINE void controls(Nebel *e, const uint8_t *p)
 {
     e->size = GX_RATE*.001f*llfx_bits(p,0,10);
-    unsigned sync = llfx_bits(p,119,4);
-    float hz = sync ? grains_per_second(sync,bpm) :
+    unsigned sync = llfx_bits(p,118,5);
+    float hz = sync ? llfx_sync_hz(p,1.f) :
                .5f*exp2_control(llfx_bits(p,10,7)*.073219281f);
     e->density = hz / GX_RATE;
     e->jitter = sync ? 0.f : 1.f - llfx_bits(p,123,5)/31.f;
@@ -88,20 +80,20 @@ INLINE void controls(Nebel *e, const uint8_t *p, unsigned bpm)
     float spray = llfx_bits(p,58,5)/31.f;
     e->spray = GX_RATE*spray*spray;
     e->scan = ((int)llfx_bits(p,63,5)-15)/15.f;
-    e->motion_rate = (.02f/GX_RATE)*exp2_control(llfx_bits(p,72,5)*.256960f);
-    e->depth = llfx_bits(p,77,5)/31.f;
-    e->glide = ((int)llfx_bits(p,82,5)-12)/12.f;
-    e->width = llfx_bits(p,114,5)/31.f;
+    e->motion_rate = (.02f/GX_RATE)*exp2_control(llfx_bits(p,71,5)*.256960f);
+    e->depth = llfx_bits(p,76,5)/31.f;
+    e->glide = ((int)llfx_bits(p,81,5)-12)/12.f;
+    e->width = llfx_bits(p,113,5)/31.f;
 
-    int tone = (int)llfx_bits(p,87,7)-50;
+    int tone = (int)llfx_bits(p,86,7)-50;
     float lp = tone < 0 ? 10500.f*exp2_control(tone*.0781378f) : 10500.f;
     float hp = tone > 0 ? 20.f*exp2_control(tone*.1245764f) : 20.f;
     e->lowpass = 1.f-exp2_control(lp*(-9.06472f/GX_RATE));
     e->highpass = 1.f-exp2_control(hp*(-9.06472f/GX_RATE));
-    e->feedback = llfx_bits(p,94,7)*.009f;
+    e->feedback = llfx_bits(p,93,7)*.009f;
 
-    float dry_target = output_gain(llfx_bits(p,101,7));
-    float wet_target = output_gain(llfx_bits(p,108,6));
+    float dry_target = output_gain(llfx_bits(p,100,7));
+    float wet_target = output_gain(llfx_bits(p,107,6));
     if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
     e->dry_target = dry_target;
     e->wet_target = wet_target;
@@ -112,13 +104,15 @@ INLINE void controls(Nebel *e, const uint8_t *p, unsigned bpm)
 
 INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
 {
-    unsigned foot = llfx_bits(p,70,2), latch_mode = llfx_bits(p,69,1);
+    unsigned foot = llfx_bits(p,70,1), latch_mode = llfx_bits(p,69,1);
     unsigned assignment = foot + 4*latch_mode;
-    unsigned which = foot == 1 ? LLFX_FOOT_DOWN : LLFX_FOOT_UP;
+    unsigned which = LLFX_FOOT_UP;
     uint8_t count = llfx_foot_presses(p,which);
-    if (first) e->latch = foot && latch_mode && (count & 1);
+    if (e->cancel!=p[LLFX_HOLD_CANCEL]) e->latch=0;
+    else if (first) e->latch = foot && latch_mode && (count & 1);
     else if (assignment != e->assignment) e->latch = 0;
     else if (foot && latch_mode) e->latch ^= (count ^ e->last_press) & 1;
+    e->cancel=p[LLFX_HOLD_CANCEL];
     e->last_press = count;
     e->assignment = assignment;
     unsigned frozen = llfx_bits(p,68,1) || (foot && (latch_mode ? e->latch : llfx_foot_held(p,which)));
@@ -216,7 +210,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     while (i < 16 && e->saved[i] == p[i]) ++i;
     if (i < 16 || e->bpm != bpm) {
         for (; i<16; ++i) e->saved[i] = p[i];
-        controls(e,p,bpm);
+        controls(e,p);
         e->bpm = bpm;
     }
     if (first) {

@@ -17,7 +17,7 @@ src = Path("modules/pedal-effects/schwarzloch")
 spec = json.loads((src / "module.json").read_text())
 package = Path("build/modules/pedal-effects/schwarzloch.llfx")
 State = ct.c_uint8 * spec["state_bytes"]
-Params = ct.c_uint8 * 17
+Params = ct.c_uint8 * 44
 modes = spec["parameters"][0]["choices"]
 defaults = [v["default"] for v in spec["parameters"]]
 zero = [0] * 64
@@ -25,12 +25,12 @@ zero = [0] * 64
 
 def packaged_entry(work):
     b = package.read_bytes()
-    assert b[6] == 4 and b[32] == 10 and b[35] == 1 and b[60:62] == bytes((32, 2))
+    assert b[6] == 4 and b[32] == len(defaults) and b[35] == 1 and b[60:62] == bytes((32, 2))
     assert int.from_bytes(b[-4:], "little") == zlib.crc32(b[:-4])
     assert int.from_bytes(b[26:28], "little") + (int.from_bytes(b[38:40], "little") << 16) == ct.sizeof(State)
     payload = (68 + 24*b[32] + int.from_bytes(b[64:68], "little") + 15) & ~15
     return translate(b[payload:-4], int.from_bytes(b[30:32], "little"), work,
-                     ct.sizeof(State), 17, 32, count_instructions=True)
+                     ct.sizeof(State), 44, 32, count_instructions=True)
 
 
 def compare(native, host):

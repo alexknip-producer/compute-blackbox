@@ -83,7 +83,7 @@ static unsigned llp_crc(const void *p, unsigned n)
 
 static int llp_packed(const LlpInstance *s)
 {
-    return s->reserved[0]=='P' && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
+    return (s->reserved[0]=='P' || s->reserved[0]=='N') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
 }
 
 // Old LLP1 slots have zero or the literal P4 here. A tagged second byte

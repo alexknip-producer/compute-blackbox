@@ -18,7 +18,7 @@ typedef struct {
     Grain grains[GX_VOICES];
     unsigned write, voices, random, resume_left;
     float resume_from;
-    uint8_t saved[16], bpm, assignment, last_press, latch, frozen;
+    uint8_t saved[16], bpm, assignment, last_press, latch, frozen, cancel;
     float window[65];
     unsigned window_cursor, window_pending, gain_ramp;
     float size, density, shape, pitch, spread, reverse, position, spray;

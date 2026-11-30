@@ -1,14 +1,15 @@
 {
   "id": "0x43454348",
-  "version": 1,
+  "version": 2,
   "name": "CE CHORUS",
   "category": "MOD",
-  "abi_minor": 2,
+  "abi_minor": 4,
   "state_bytes": 4648,
   "latency_frames": 0,
   "parameters": [
-    {"name": "RATE", "min": 0, "max": 100, "default": 30, "step": 1},
-    {"name": "DEPTH", "min": 0, "max": 100, "default": 40, "step": 1},
-    {"name": "MIX", "min": 0, "max": 100, "default": 40, "step": 1}
+    {"name": "RATE", "display": {"unit": "Hz", "curve": "quadratic", "points": [0.1, 6.1]}, "min": 0, "max": 100, "default": 30, "step": 1, "bits": 16},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 16},
+    {"name": "MIX", "min": 0, "max": 100, "default": 40, "step": 1, "bits": 16},
+    {"name": "SYNC", "min": 0, "max": 18, "default": 0, "step": 1, "bits": 16, "unit": "sync"}
   ]
 }

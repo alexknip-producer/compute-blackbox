@@ -18,10 +18,10 @@ PACKAGES = Path("build/modules/pedal-effects")
 
 
 def controls(spec, field):
-    raw = bytearray(17)
+    raw = bytearray(44)
     for i, p in enumerate(spec["parameters"]):
         struct.pack_into("<H", raw, 2*i, p[field])
-    return (ct.c_uint8 * 17).from_buffer_copy(raw)
+    return (ct.c_uint8 * 44).from_buffer_copy(raw)
 
 
 # Short-window quadrature tolerates the donor's SOLA grain sidebands.
@@ -59,7 +59,7 @@ def church_registers(process, State):
     chord = [int(900000*(math.sin(math.tau*240*t/48000) + math.sin(math.tau*360*t/48000)))
              for t in range(25600)]
     for stop, ratio in enumerate((.5, 1, 2, 4)):
-        state, p = State(), (ct.c_uint8 * 17)()
+        state, p = State(), (ct.c_uint8 * 44)()
         p[2*stop] = 100
         rendered = []
         for t in range(0, len(chord), 16):
@@ -72,7 +72,7 @@ def church_registers(process, State):
         for f in (240, 360):
             hz = f*ratio
             assert band_power(rendered, hz) > 5*band_power(rendered, hz+30), ("organ stop", stop, hz)
-    state, p = State(), (ct.c_uint8 * 17)()
+    state, p = State(), (ct.c_uint8 * 44)()
     p[8] = 100
     src = [8388607, -8388608]*8
     assert call(process, state, p, src) == src
@@ -83,7 +83,7 @@ def triangle_response(process, State):
     # at different pot positions must match the loaded analogue network.
     def render(hz, sustain, tone, volume=65):
         state = State()
-        p = (ct.c_uint8 * 17)(sustain, 0, tone, 0, volume)
+        p = (ct.c_uint8 * 44)(sustain, 0, tone, 0, volume)
         result = []
         for t in range(0, 11200, 16):
             pcm = [v for k in range(t, t+16)
@@ -111,7 +111,7 @@ def triangle_response(process, State):
 
     # Both inputs contribute with equal weight to the single circuit.
     left, right = State(), State()
-    p = (ct.c_uint8 * 17)(70, 0, 50, 0, 60)
+    p = (ct.c_uint8 * 44)(70, 0, 50, 0, 60)
     rng = random.Random(71)
     for block in range(80):
         block = [rng.randrange(-1000000, 1000000) for _ in range(16)]
@@ -162,7 +162,7 @@ def check(path, work):
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = 32 if wet else 16
-    assert blob[:8] == b"LLFX\x01\x01\x02\x01"
+    assert blob[:8] == b"LLFX\x01\x01" + bytes([spec["abi_minor"],1])
     assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
@@ -172,8 +172,9 @@ def check(path, work):
                     "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={blob[60]}",
                     "-Isdk/llfx", source, "-o", work/"ref.so"], check=True)
     reference = ct.CDLL(str(work/"ref.so")).llfx_process
-    native = translate(blob[64+16*blob[32]:-4], int.from_bytes(blob[30:32], "little"),
-                       work, state_bytes, 17, frames).process
+    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
+    native = translate(blob[offset:-4], int.from_bytes(blob[30:32], "little"),
+                       work, state_bytes, 44, frames).process
     State = ct.c_uint8 * state_bytes
     ref, actual, short = State(), State(), State()
     rng = random.Random(249)
