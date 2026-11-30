@@ -553,7 +553,10 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         }
         if (up & bit) {
             if (bit==KEY_MOD && mod_used) continue;
-            if (!(held & bit)) panel_shortcut(i);
+            if (!(held & bit) && bit==KEY_FX && (page==FX_VIEW || page==FX_EDIT)) {
+                if (fx_live.slot[fx_selected]) fx_toggle(fx_selected);
+                panel_dirty=1;
+            } else if (!(held & bit)) panel_shortcut(i);
             else if (bit==KEY_MOD) shortcut_hold(i);
         }
     }

@@ -323,8 +323,8 @@ static void edit_view(void)
     panel_category(inst,cat);
     uint16_t color=category_color(cat);
     int on=!!(fx_live.enabled & (1u<<fx_selected));
-    cell(0,0,180,slot_title(fx_selected),NAME,BLK,color,FLAT);
-    cell(0,1,60,on?"ON":"OFF",MEDIUM,on?BLK:WHT,on?color:UI_CARD,FLAT);
+    cell(0,0,160,slot_title(fx_selected),NAME,BLK,color,FLAT);
+    cell(0,1,80,on?"FX: ON":"FX: OFF",MEDIUM,on?BLK:WHT,on?color:UI_CARD,TILE);
     cell(1,0,158,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
     memcpy(val,"Slot ",5);number(val+5,fx_selected+1);
     cell(1,1,82,val,SMALL,UI_DIM,BLK,FLAT);

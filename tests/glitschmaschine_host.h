@@ -20,6 +20,15 @@ static int test_glitschmaschine_host(const char *path)
     assert(!llp_save(0,1) && !llp_scene(1));
     slot_set_buttons(&llp_edit.slot[0],0); // no hardware shortcut
     assert(assigned_slot(0)<0);
+    panel_effect_open(0);
+    panel_turn(1);
+    keys_at(KEY_FX,0); keys_at(0,20);
+    frame(20,50);
+    assert(page==FX_VIEW && fx_field==1 && !fx_live.enabled && !strcmp(glass[0][1].text,"FX: OFF"));
+    panel_push();
+    keys_at(KEY_FX,40); keys_at(0,60);
+    frame(60,50);
+    assert(page==FX_EDIT && fx_field==1 && fx_live.enabled==1 && !strcmp(glass[0][1].text,"FX: ON"));
     chain_panel_open();
     keys_at(KEY_PUSH,100); keys_at(0,150);
     frame(160,50);
