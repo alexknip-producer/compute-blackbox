@@ -87,6 +87,45 @@ static void llp_panel_push(void)
     llp_panel_result(rc);
 }
 
+enum { LOGO_OFF_MARKER=0x46464f4c };
+_Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
+static int logo_read(uint32_t *word);
+static int logo_write(int enabled);
+
+static void logo_load(void)
+{
+    uint32_t word;
+    logo_enabled=!store_supported || logo_read(&word) || word!=LOGO_OFF_MARKER;
+}
+
+static int logo_save(unsigned enabled)
+{
+    int mode=llp_pause();
+    if (mode==-2) return -1;
+    uint32_t word;
+    int rc=logo_write(enabled) || logo_read(&word) || word!=(enabled ? UINT32_MAX : LOGO_OFF_MARKER);
+    if (!rc) logo_enabled=enabled;
+    store_resume_audio(mode);
+    return rc;
+}
+
+static void preset_step(int step)
+{
+    unsigned slot=llp_active<0 ? (step>0 ? LLP_SLOTS-1 : 0) : (unsigned)llp_active;
+    for (unsigned n=0;n<LLP_SLOTS;++n) {
+        slot=wrapped(slot,step,LLP_SLOTS);
+        if (llp_exists(slot)) {
+            if ((int)slot!=llp_active) {
+                unsigned rc=llp_apply(slot);
+                if (rc) adaptive_notice("Preset unavailable");
+                else {panel_home(); service=CHAIN_SERVICE;}
+            }
+            break;
+        }
+    }
+    panel_dirty=1;
+}
+
 static int llp_active_for_feet(void) { return llp_active>=0; }
 
 static void llp_panel_foot(int step)

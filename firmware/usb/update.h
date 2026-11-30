@@ -11,10 +11,12 @@
 #include "../core/m6_layout.h"
 #if COMPUTE_M7
 #define FL_LLP_OK(off,n) FL_IN(off,n,LLP_LO,LLP_HI)
+#define FL_PREFS_OK(off,n) FL_IN(off,n,PANEL_PREFS_LO,PANEL_PREFS_HI)
 #else
 #define FL_LLP_OK(off,n) 0
+#define FL_PREFS_OK(off,n) 0
 #endif
-#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI) || FL_LLP_OK(off,n))
+#define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, M6_STORE_LO, M6_STORE_HI) || FL_LLP_OK(off,n) || FL_PREFS_OK(off,n))
 #else
 #define FL_RANGE_OK(off, n) FL_IN(off, n, FL_OTA_LO, FL_OTA_HI)
 #endif
@@ -112,6 +114,13 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 }
 #if COMPUTE_M6
 #if COMPUTE_M7
+static int logo_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
+static int logo_write(int enabled)
+{
+    uint32_t ticks, marker=LOGO_OFF_MARKER;
+    if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
+    return enabled ? 0 : fl_write(PANEL_PREFS_LO,&marker,sizeof marker);
+}
 static int llp_read(unsigned addr, void *p, unsigned n)
 {
     return FL_LLP_OK(addr,n) ? ota_fread(addr,p,n) : -1;

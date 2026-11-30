@@ -13,7 +13,7 @@ with out.open("w") as f:
           "const uint32_t *off; const uint8_t *bits; } op_font;", file=f)
     for name, size, height, chars in [
         ("SM", 12, 15, range(32,127)), ("MD", 15, 23, range(32,127)),
-        ("NM", 23, 32, range(32,127)), ("XL", 52, 45, range(48,58))
+        ("NM", 23, 32, range(32,127)), ("DMA", 28, 24, [45,*range(48,58)]), ("XL", 52, 45, range(48,58))
     ]:
         font = ImageFont.truetype(str(face), size)
         chars = "".join(map(chr,chars))

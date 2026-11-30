@@ -158,9 +158,7 @@ static void run(void)
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
     memset(&spl,0,sizeof spl);
-    wordmark_strip(0,LOGO_W,YEL);
-    lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
-    int battery=battery_percent(), splash=1;
+    int battery=battery_percent(), splash;
     uint32_t battery_at=0;
     status_bar(battery,-1);
 #else
@@ -200,6 +198,12 @@ static void run(void)
     fm1_irq_enable_all();
 #if COMPUTE_M6
 #if COMPUTE_M7
+    logo_load();
+    splash=logo_enabled;
+    if (splash) {
+        wordmark_strip(0,LOGO_W,YEL);
+        lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
+    }
     int preset_boot = llp_boot();
     unsigned installed_size = preset_boot ? 0 : store_boot_read();
 #else

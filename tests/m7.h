@@ -137,6 +137,9 @@ static int test_presets(unsigned k)
     memset(nor,0xff,sizeof nor);
     store_supported=1;
     assert(!llp_boot() && !llp_bank.used);
+    logo_load(); assert(logo_enabled);
+    assert(!logo_save(0)); logo_enabled=1; logo_load(); assert(!logo_enabled);
+    assert(!logo_save(1)); logo_enabled=0; logo_load(); assert(logo_enabled);
     uint8_t kentaur[8192];
     assert(k<=sizeof kentaur);
     memcpy(kentaur,fx_transfer,k);

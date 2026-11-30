@@ -11,7 +11,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        LATENCY_SERVICE,
 #endif
 #if COMPUTE_M7
-       PRESET_SERVICE, CHAIN_SERVICE, BUTTON_SERVICE, SETUP_SERVICE,
+       PRESET_SERVICE, CHAIN_SERVICE, BUTTON_SERVICE, LOGO_SERVICE, SETUP_SERVICE,
 #endif
        FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
@@ -37,10 +37,12 @@ static int shown_note = -2, shown_cents;
 enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<<9 };
 static volatile unsigned mod_used;
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
-static unsigned analog_key;
+static unsigned analog_key, live_mode, logo_enabled=1, logo_edit, logo_error;
+static void preset_step(int step);
+static int logo_save(unsigned enabled);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-static const unsigned setup_services[]={GATE_SERVICE,USB_SERVICE,LATENCY_SERVICE,BUTTON_SERVICE,CPU_SERVICE,TUNER_SERVICE};
-static const char *const setup_names[]={"Smart Gate","USB Audio","Latency","Panel buttons","CPU usage","Tuner"};
+static const unsigned setup_services[]={GATE_SERVICE,USB_SERVICE,LATENCY_SERVICE,BUTTON_SERVICE,CPU_SERVICE,TUNER_SERVICE,LOGO_SERVICE};
+static const char *const setup_names[]={"Smart Gate","USB Audio","Latency","Panel buttons","CPU usage","Tuner","Startup Logo"};
 enum { SETUP_COUNT=sizeof setup_services/sizeof *setup_services };
 static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
@@ -188,6 +190,7 @@ static const char *panel_service_name(void)
 #endif
 #if COMPUTE_M7
     if (service == SETUP_SERVICE) return "Settings";
+    if (service == LOGO_SERVICE) return "Startup Logo";
     if (service == BUTTON_SERVICE) return "Panel buttons";
     if (service == PRESET_SERVICE) return "Presets";
     if (service == CHAIN_SERVICE) return "Effect chain";
@@ -227,6 +230,11 @@ static void panel_adjust(int step, int shifted)
     if (page == TUNER) return;
 #if COMPUTE_M5
 #if COMPUTE_M7
+    if (page==PLAY && live_mode) { preset_step(step); return; }
+    if ((page==SETTINGS || page==EDIT_VALUE) && service==LOGO_SERVICE) {
+        if (page==EDIT_VALUE) logo_edit^=1;
+        panel_dirty=1; return;
+    }
     if (page==SETTINGS_HUB) { setup_cursor=wrapped(setup_cursor,step,SETUP_COUNT); panel_dirty=1; return; }
     if ((page==SETTINGS || page==EDIT_VALUE) && service==BUTTON_SERVICE) { button_assign_turn(step); panel_dirty=1; return; }
     if (page == CHAIN_VIEW) { chain_panel_turn(step); panel_dirty=1; return; }
@@ -238,7 +246,7 @@ static void panel_adjust(int step, int shifted)
         do service = wrapped(service, step, SERVICE_COUNT);
         while ((service >= FX_SERVICE && !fx_live.slot[service-FX_SERVICE])
 #if COMPUTE_M7
-               || service<PRESET_SERVICE || service==BUTTON_SERVICE
+               || service<PRESET_SERVICE || service==BUTTON_SERVICE || service==LOGO_SERVICE
 #endif
         );
         if (service >= FX_SERVICE) fx_selected = service - FX_SERVICE;
@@ -297,6 +305,14 @@ static void panel_push(void)
         page=PLAY;
         panel_push();
     }
+    else if (service==LOGO_SERVICE && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
+        logo_error=0;
+        if (page==SETTINGS) {logo_edit=logo_enabled; page=EDIT_VALUE;}
+        else {
+            if (page==EDIT_VALUE && logo_edit!=logo_enabled) logo_error=logo_save(logo_edit)!=0;
+            page=SETTINGS;
+        }
+    }
     else if (service==BUTTON_SERVICE && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) button_assign_push();
     else if (page == PLAY && service == PRESET_SERVICE) llp_panel_open();
     else if (page == LLP_VIEW) llp_panel_push();
@@ -346,16 +362,28 @@ static void panel_push(void)
 }
 
 // Single foot actions occur on release, so a chord cannot edit a parameter.
-// Consume all its release edges before rearming. HOME alone opens the tuner;
-// entering ROM requires a separate two-key hold.
+// Consume chord releases before rearming. HOME + FX retains ROM recovery.
 static int panel_buttons(unsigned keys, uint32_t ticks)
 {
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;
+#if COMPUTE_M7
+    static uint32_t home_release,fx_since;
+    static unsigned pending_tap, second_tap, fx_held;
+    if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=270000u*FM1_TICKS_PER_US) {
+        pending_tap=0;
+        live_mode^=1;
+        panel_home();
+        service=CHAIN_SERVICE;
+    }
+#endif
     if (keys != previous) { previous = keys; return 0; }
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
     if ((keys & ROM_KEYS) == ROM_KEYS) {
+#if COMPUTE_M7
+        pending_tap=second_tap=0;
+#endif
         if (!rom_chord) { rom_since = ticks; rom_chord = 1; }
         return ticks - rom_since >= 2000000u * FM1_TICKS_PER_US;
     }
@@ -375,16 +403,34 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (!(keys & FEET)) foot_chord = 0;
         up &= ~FEET;
     }
+#if COMPUTE_M7
+    if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
+    if (down & KEY_FX) { fx_since=ticks; fx_held=0; }
+    if ((keys & KEY_FX) && !fx_held && ticks-fx_since>=700000u*FM1_TICKS_PER_US) {
+        fx_held=1;
+        panel_home(); in_setup=1; setup_cursor=0;
+        service=GATE_SERVICE; field=GATE_ON; page=SETTINGS;
+    }
+    if (fx_held) up &= ~KEY_FX;
+#endif
     if (down & KEY_HOME) { home_since = ticks; home_fired = 0; }
     if ((keys & KEY_HOME) && !home_fired && ticks - home_since >= 700000u * FM1_TICKS_PER_US) {
         home_fired = 1;
+#if COMPUTE_M7
+        second_tap=0;
+        panel_home(); in_setup=1; page=SETTINGS_HUB; service=SETUP_SERVICE;
+#else
         if (page != TUNER) panel_open_tuner();
+#endif
     }
     if ((up & KEY_HOME) && !home_fired) {
 #if COMPUTE_M7
-        chain_panel_back();
-        back_paint_page=page;
-        back_paint_pending=1;
+        if (second_tap) {
+            second_tap=0;
+            chain_panel_back();
+            back_paint_page=page;
+            back_paint_pending=1;
+        } else { pending_tap=1; home_release=ticks; }
 #else
         panel_home();
 #endif
@@ -411,10 +457,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-        else if (page == PLAY && llp_active_for_feet()) llp_panel_foot(up & FOOT_UP ? 1 : -1);
-        else if (page == CHAIN_VIEW) panel_turn(up & FOOT_UP ? 1 : -1);
-        else if (page == LLP_VIEW) llp_panel_foot(up & FOOT_UP ? 1 : -1);
-#endif
+        else {
+            int step=up & FOOT_UP ? 1 : -1;
+            if (live_mode) { if (llp_active_for_feet()) llp_panel_foot(step); }
+            else preset_step(step);
+        }
+#else
         else if ((up & FOOT_DOWN) && fx_live.slot[fx_selected]) {
             fx_toggle(fx_selected);
             panel_dirty = 1;
@@ -425,7 +473,10 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
             }
         }
 #endif
+#endif
+#if !COMPUTE_M7
         else panel_turn(up & FOOT_UP ? 1 : -1);
+#endif
     }
     return 0;
 }

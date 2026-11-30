@@ -74,6 +74,19 @@ static void fm1_adc_start(unsigned channel,unsigned config)
 #define fm1_adc_take() (adc_channel==9 ? 706 : 512)
 #include "../firmware/hardware/m8_panel_io.h"
 
+static void keys_at(unsigned keys,unsigned ms)
+{
+    uint32_t t=ms*1000u*FM1_TICKS_PER_US;
+    panel_buttons(keys,t);
+    panel_buttons(keys,t);
+}
+
+static void double_home(void)
+{
+    keys_at(KEY_HOME,0); keys_at(0,40);
+    keys_at(KEY_HOME,120); keys_at(0,160);
+}
+
 static void test_home_with_effects(void)
 {
     assert(fx_live.enabled==15 && wet.active);
@@ -84,8 +97,7 @@ static void test_home_with_effects(void)
         unsigned start=2000+500*i, prev=opens, faults=dma.stats->faults;
         frame(start,51);
         unsigned transfers=dma.stats->transfers;
-        panel_buttons(KEY_HOME,0); panel_buttons(KEY_HOME,0);
-        panel_buttons(0,1000); panel_buttons(0,1000);
+        double_home();
         frame(start+100,51);
         clock_display=0;
         assert(page==PLAY && dma.stats->transfers>transfers && dma.stats->faults==faults && opens==prev);
@@ -99,18 +111,36 @@ static void test_home_with_effects(void)
 
 static void test_display(void)
 {
+    panel_home();
+    unsigned preset=llp_active, current_scene=llp_edit.scene;
+    keys_at(KEY_HOME,0); keys_at(0,60); keys_at(0,340);
+    assert(live_mode && page==PLAY); panel_lights(340); assert(!(leds_byte&1));
+    keys_at(FOOT_UP,400); keys_at(0,450);
+    assert(llp_edit.scene==(current_scene+1)%4 && llp_active==(int)preset);
+    panel_turn(1); assert(llp_active!=(int)preset);
+    panel_turn(-1); assert(llp_active==(int)preset);
+    keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
+    panel_lights(940); assert(!live_mode && (leds_byte&1));
+    keys_at(FOOT_UP,1000); keys_at(0,1050); assert(llp_active!=(int)preset);
+    keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
+    keys_at(KEY_HOME,1200); keys_at(KEY_HOME,1910); keys_at(0,1940);
+    assert(page==SETTINGS_HUB && !live_mode);
+    keys_at(KEY_FX,2000); keys_at(KEY_FX,2710); keys_at(0,2740);
+    assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON);
+    keys_at(FEET,2800); keys_at(FEET,3510); keys_at(0,3550);
+    assert(page==TUNER);
+    panel_home();
+    assert(!llp_scene(current_scene));
     const int mode_order[]={DMA48_16,DMA48_32,DMA48_64,DMA48_128,DMA48_8};
     const uint16_t colors[]={0x87f0,0xbfa3,YEL,RED,0x04a4};
     const char *digits[]={"16","32","64","128","8"};
     for (unsigned i=0;i<5;++i) {
         status_bar(78,mode_order[i]);
-        unsigned x=236;
-        for (const char *c=digits[i]; *c; ++c) x-=font_width[*c-32];
-        // Render a reference lower on the LCD, including both black margins.
-        lcd_text(x,25,digits[i],colors[i],BLK,1);
-        for (unsigned y=0;y<LCD_FONT_HEIGHT;++y)
-            assert(!memcmp(&framebuffer[3+y][120],&framebuffer[25+y][120],120*sizeof(uint16_t)));
-        lcd_rect(120,25,120,LCD_FONT_HEIGHT,BLK);
+        unsigned width=ft_width(&FT_DMA,digits[i]);
+        ft_box(236-width,25,width,digits[i],&FT_DMA,colors[i],BLK,0);
+        for (unsigned y=0;y<24;++y)
+            assert(!memcmp(&framebuffer[y][120],&framebuffer[25+y][120],120*sizeof(uint16_t)));
+        lcd_rect(120,25,120,24,BLK);
     }
     wordmark_strip(0,LOGO_W,YEL);
     unsigned phase=8;
@@ -145,8 +175,7 @@ static void test_display(void)
     unsigned opened=opens, faults=dma.stats->faults, transfers=dma.stats->transfers;
     ui_pixels=0;
     clock_display=1;
-    panel_buttons(KEY_HOME,0); panel_buttons(KEY_HOME,0);
-    panel_buttons(0,1000); panel_buttons(0,1000);
+    double_home();
     assert(page==PLAY);
     unsigned peak=frame(800,51);
     clock_display=0;

@@ -21,7 +21,7 @@ static void panel_lights(unsigned now)
     static unsigned last;
     if (!panel_dirty && now-last<50) return;
     last=now;
-    unsigned lit=page==TUNER && !(now/250%2);
+    unsigned lit=live_mode;
     for (unsigned key=0;key<6;++key) {
         int slot=shortcut_slot(key);
         if (slot>=0 ? (fx_live.enabled & (1u<<slot)) : (!key && gate.enabled))

@@ -164,11 +164,20 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
     char name[17],value[16];
     preset_name(&llp_edit,name);
     preset_top(llp_active,*name ? name : llp_active>=0 ? "Untitled" : "Live chain");
-    for (unsigned i=0;i<4;++i) {
-        char s[]={'A'+i,0};
-        int on=i==llp_edit.scene;
-        cell(1,i,60,s,MEDIUM,on?BLK:UI_DIM,on?YEL:UI_CARD,TILE);
+    if (live_mode) {
+        static const uint16_t colors[]={0x47ff,0xfb20,0x8fe0,0xc31f};
+        for (unsigned i=0;i<4;++i) {
+            int active=llp_active>=0 && i==llp_edit.scene;
+            char label[]="SCENE 1"; label[6]+=i;
+            cell(1+i,0,240,label,NAME,active?BLK:WHT,
+                 active?colors[i]:ft_mix(colors[i],BLK,5),active?SELECTED:TILE);
+        }
+        line(5,"LIVE   /   SCENES",SMALL,YEL,BLK);
+        return;
     }
+    cell(1,0,150,"PRESETS",MEDIUM,YEL,BLK,FLAT);
+    char scene[]="SCENE 1"; scene[6]+=llp_edit.scene;
+    cell(1,1,90,llp_active>=0?scene:"",SMALL,UI_DIM,BLK,FLAT);
     chain_tiles(service>=FX_SERVICE ? fx_selected : FX_SLOTS,0);
     const char *focus=service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name();
     cell(4,0,176,focus,NAME,WHT,UI_CARD,FLAT);
@@ -197,7 +206,7 @@ static void chain_view(void)
     else if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
     else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(slot)?slot_title(slot):"+ ADD FX";
     line(4,label,NAME,BLK,YEL);
-    line(5,chain_message ? chain_message : "PARA select     HOME back",SMALL,UI_DIM,BLK);
+    line(5,chain_message ? chain_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static void edit_view(void)
@@ -232,7 +241,7 @@ static void edit_view(void)
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
     char *end=number(val,total?fx_field+1:0); *end++='/'; number(end,total);
-    cell(5,0,165,page==FX_EDIT?"MOD + turn: coarse":"PARA edit   HOME back",SMALL,UI_DIM,BLK,FLAT);
+    cell(5,0,165,page==FX_EDIT?"MOD + turn: coarse":"PARA edit   2xHOME",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 
@@ -281,7 +290,7 @@ static void presets_view(void)
         line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }
     line(5,llp_message ? llp_message : bank ? (llp_field==LLP_LOAD ? "Turn: preset    Push: load" : "Turn: preset    Push: copy") :
-         llp_editing && llp_field==LLP_NAME ? "PARA next    # ends name" : "PARA select     HOME back",SMALL,UI_DIM,BLK);
+         llp_editing && llp_field==LLP_NAME ? "PARA next    # ends name" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static void settings_view(void)
@@ -292,6 +301,11 @@ static void settings_view(void)
     if (hub) {
         for (int i=0;i<3;++i) line(2+i,setup_names[wrapped(setup_cursor,i-1,SETUP_COUNT)],
                                   i==1?NAME:MEDIUM,i==1?BLK:UI_DIM,i==1?YEL:BLK);
+    } else if (service==LOGO_SERVICE) {
+        line(2,"On next startup",MEDIUM,UI_DIM,BLK);
+        line(3,(page==EDIT_VALUE?logo_edit:logo_enabled)?"ON":"OFF",NAME,
+             page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
+        line(4,logo_error?"Flash write failed":"",SMALL,YEL,BLK);
     } else {
         line(2,buttons?button_names[button_index]:fields[field],MEDIUM,UI_DIM,BLK);
         const char *value;
@@ -309,7 +323,7 @@ static void settings_view(void)
         line(3,value,NAME,page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
         line(4,buttons?"Save bindings with preset":service==LATENCY_SERVICE?adaptive_reason:"",SMALL,UI_DIM,BLK);
     }
-    line(5,page==EDIT_VALUE?"PARA apply     HOME back":"PARA select     HOME back",SMALL,UI_DIM,BLK);
+    line(5,page==EDIT_VALUE?"PARA apply   2xHOME back":"PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)

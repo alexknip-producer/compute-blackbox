@@ -6,3 +6,6 @@
 // Five pairs of M7 snapshot sectors. Both M6 updater stages stop below M6_STORE_LO.
 #define LLP_LO M6_STORE_HI
 #define LLP_HI (LLP_LO + 10*M6_SECTOR)
+
+#define PANEL_PREFS_LO LLP_HI
+#define PANEL_PREFS_HI (PANEL_PREFS_LO + M6_SECTOR)

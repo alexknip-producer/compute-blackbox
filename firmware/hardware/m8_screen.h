@@ -72,10 +72,9 @@ static void status_bar(int battery, int mode)
         char label[12]="--";
         unsigned frames=mode>=0 ? modes[mode].frames : 0;
         if (frames) number(label,frames);
-        unsigned x=RIGHT;
-        for (const char *c=label; *c; ++c) x-=font_width[*c-32];
-        if (previous_x<x) lcd_rect(previous_x,3,x-previous_x,LCD_FONT_HEIGHT,BLK);
-        lcd_text(x,3,label,dma_indicator_color(frames),BLK,1);
+        unsigned width=ft_width(&FT_DMA,label), x=RIGHT-width;
+        if (previous_x<x) lcd_rect(previous_x,0,x-previous_x,24,BLK);
+        ft_box(x,0,width,label,&FT_DMA,dma_indicator_color(frames),BLK,0);
         previous_x=x;
         last_mode=mode;
     }
