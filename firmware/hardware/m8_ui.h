@@ -17,7 +17,8 @@ enum { ROWS=6, COLS=4 };
 typedef UiCell UiRow[COLS];
 static UiRow target[ROWS] __attribute__((section(".noinit")));
 static UiRow glass[ROWS] __attribute__((section(".noinit")));
-static const uint8_t row_y[]={24,74,108,141,174,213,240};
+enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
+static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};
 static unsigned ui_screen, next_row;
 
 static void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned face,
@@ -41,15 +42,17 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
 {
     unsigned w=c->width;
     const op_font *font=ft_width(&FT_MD,c->text)<=w-8 ? &FT_MD : &FT_SM;
-    unsigned ty=y+(h-font->h)/2;
-    lcd_rect(x,y,w,2,BLK);
-    lcd_rect(x,y+2,2,h-4,BLK);
-    lcd_rect(x+w-2,y+2,2,h-4,BLK);
-    lcd_rect(x+2,y+2,w-4,ty-y-2,c->bg);
+    unsigned top=y+2+(c->shape==PATH_TILE ? PATH_DROP : 0);
+    unsigned bottom=y+h-MARK_GAP-MARK_HEIGHT;
+    unsigned ty=top+(bottom-top-font->h)/2;
+    lcd_rect(x,y,w,top-y,BLK);
+    lcd_rect(x,top,2,bottom-top,BLK);
+    lcd_rect(x+w-2,top,2,bottom-top,BLK);
+    lcd_rect(x+2,top,w-4,ty-top,c->bg);
     ft_box(x+2,ty,w-4,c->text,font,c->fg,c->bg,1);
-    lcd_rect(x+2,ty+font->h,w-4,y+h-2-ty-font->h,c->bg);
-    lcd_rect(x,y+h-2,w,2,BLK);
-    if (c->bar_color==WHT) lcd_rect(x+(w-16)/2,y+h-2,16,2,WHT);
+    lcd_rect(x+2,ty+font->h,w-4,bottom-ty-font->h,c->bg);
+    lcd_rect(x,bottom,w,MARK_GAP+MARK_HEIGHT,BLK);
+    if (c->bar_color) lcd_rect(x+(w-36)/2,y+h-MARK_HEIGHT,36,MARK_HEIGHT,c->bar_color);
 }
 static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
 {
@@ -179,7 +182,7 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
     }
     unsigned row=lane ? 2+position : 2, width=lane ? 147 : 60;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
-    target[row][column].bar_color=focused ? WHT : BLK;
+    if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
 
 static void signal_path(unsigned focus,int editing)
@@ -497,7 +500,9 @@ static void edit_view(void)
     uint16_t color=category_color(cat);
     int on=!!(fx_live.enabled & (1u<<fx_selected));
     const char *name=slot_title(fx_selected);
-    line(0,name,NAME,BLK,color);
+    uint16_t title_fg,title_bg;
+    path_colors(fx_selected,color,&title_fg,&title_bg);
+    line(0,name,NAME,title_fg,title_bg);
     cell(1,0,95,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
     memcpy(val,"Slot ",5); number(val+5,fx_selected+1);
     cell(1,1,79,val,SMALL,UI_DIM,BLK,FLAT);
@@ -813,6 +818,14 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==9) tuner_view();
+        // The serial path borrows space from the blank strip beneath it.
+        unsigned split=PATH_SPLIT;
+        if (target[2][0].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;
+        if (row_y[3]!=split) {
+            row_y[3]=split;
+            memset(glass[2],0,sizeof(UiRow));
+            memset(glass[3],0,sizeof(UiRow));
+        }
         // Empty strips must overwrite the preceding screen as well.
         for (unsigned r=0;r<ROWS;++r)
             if (!target[r][0].width) line(r,"",SMALL,UI_DIM,BLK);

@@ -356,29 +356,44 @@ static void test_horizontal_chain(void)
     chain_panel_open(); chain_cursor=0; panel_dirty=1;
     assert(frame(17400,51)<=12000);
     assert(!strcmp(glass[2][0].text,"FX") && !strcmp(glass[4][0].text,longest));
-    assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==WHT && strstr(glass[1][1].text,"01/16"));
+    assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==glass[2][0].bg && strstr(glass[1][1].text,"01/16"));
     memcpy(descriptor+40,"Example\0DRIVE",14);
     fx_live.enabled|=1; panel_dirty=1;
     frame(17420,51);
     assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==PANEL_AMBER);
-    assert(framebuffer[122][2]==PANEL_AMBER && framebuffer[140][30]==WHT);
+    assert(framebuffer[122][2]==PANEL_AMBER && framebuffer[150][30]==PANEL_AMBER);
+    assert(framebuffer[115][8]==BLK && framebuffer[116][8]==PANEL_AMBER);
+    for (unsigned y=147;y<=150;++y) {
+        assert(framebuffer[y][11]==BLK && framebuffer[y][48]==BLK);
+        for (unsigned x=12;x<48;++x) assert(framebuffer[y][x]==PANEL_AMBER);
+    }
+    assert(framebuffer[146][30]==BLK);
     fx_live.enabled&=~1u; panel_dirty=1;
     frame(17440,51);
-    assert(framebuffer[122][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[122][2]==UI_BYPASS && framebuffer[140][30]==WHT);
+    assert(framebuffer[122][8]==UI_BYPASS && glass[2][0].fg==WHT && framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==UI_BYPASS);
     assert(glass[4][0].bg==UI_BYPASS && strstr(glass[1][1].text,"BYP"));
     chain_level=CH_DEST; chain_choice=2; panel_dirty=1;
     frame(17450,51);
-    assert(!strcmp(glass[2][2].text,"DRV") && glass[2][2].bg==UI_BYPASS && glass[2][2].bar_color==WHT);
+    assert(!strcmp(glass[2][2].text,"DRV") && glass[2][2].bg==UI_BYPASS && glass[2][2].bar_color==UI_BYPASS);
     chain_level=CH_BLOCKS;
     fx_live.parallel=1; panel_dirty=1;
     frame(17460,51);
     assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==UI_BYPASS && glass[2][1].fg==WHT);
     fx_live.parallel=0; chain_cursor=1; panel_dirty=1;
     frame(17480,51);
-    assert(framebuffer[122][2]==UI_BYPASS && framebuffer[140][30]==BLK && framebuffer[140][90]==WHT);
+    assert(framebuffer[122][2]==UI_BYPASS && framebuffer[150][30]==BLK && framebuffer[150][90]==glass[2][1].bar_color);
     for (unsigned y=row_y[3];y<row_y[4];++y)
         for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
     check_frame(17500,51); ui_pixels=0; frame(17600,51); assert(!ui_pixels);
+    fx_live=original;
+    panel_effect_open(0);
+    for (unsigned view=0;view<2;++view) {
+        fx_live.enabled&=~1u; panel_dirty=1; frame(17700+300*view,51);
+        assert(glass[0][0].bg==UI_BYPASS && framebuffer[25][1]==UI_BYPASS);
+        fx_live.enabled|=1u; panel_dirty=1; frame(17800+300*view,51);
+        assert(framebuffer[25][1]==module_color(fx_live.slot[0]->image+40));
+        if (!view) {panel_push(); assert(page==FX_EDIT);}
+    }
     fx_live=original;
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");
 }
@@ -619,7 +634,7 @@ static void test_display(void)
     chain_panel_open(); chain_cursor=FX_SLOTS-1;
     frame(1170,51);
     assert(!strcmp(glass[0][0].text,"Slots 13-16") && strstr(glass[1][1].text,"16/16"));
-    assert(glass[2][3].bar_color==WHT);
+    assert(glass[2][3].bar_color==glass[2][3].bg);
     check_frame(1230,51);
     fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;

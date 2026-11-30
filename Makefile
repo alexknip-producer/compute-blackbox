@@ -148,7 +148,7 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-bypass-02
+	python3 tests/package.py build/m8-bypass-03
 
 .PHONY: tempo-delay
 tempo-delay:
