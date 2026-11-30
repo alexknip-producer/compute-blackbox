@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
+// live controls generated from its descriptors, and a separate saved bank.
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-01";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js";
+const $=id=>document.getElementById(id);
+function h(tag,props,...children) {
+  const node=document.createElement(tag);
+  Object.assign(node,props);
+  node.append(...children);
+  return node;
+}
+function options(select,rows,keep) {
+  select.replaceChildren(...rows.map(([label,value])=>new Option(label,String(value))));
+  if (rows.some(([,v])=>String(v)===String(keep))) select.value=String(keep);
+}
+
+function saveFile(bytes,filename) {
+  const url=URL.createObjectURL(new Blob([bytes]));
+  h("a",{href:url,download:filename}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+// The installer lends its selected MIDI pair exclusively for each transaction.
+export function startEditor(session) {
+  let state=null, names=[], installed=[], online=[], selectedDevice=null, locked=false;
+  let pending=Promise.resolve(), working=false, pollBusy=false;
+  const status=msg=>{$("library-status").textContent=msg;};
+  function controls() {
+    const ready=!!selectedDevice && !!state && !locked && !working;
+    $("live-controls").disabled=!ready;
+    const used=names[Number($("live-presets").value)]!=null;
+    $("live-new").disabled=used;
+    $("live-load").disabled=$("live-export").disabled=!used;
+    $("live-save").disabled=$("live-copy").disabled=!state || state.active===255;
+    $("library-add").disabled=$("library-remove").disabled=!ready || !installed.length;
+    $("library-install").disabled=!ready || !online.length;
+    $("library-local").disabled=!ready;
+    $("library-download").disabled=!online.length;
+  }
+  let midi=null;
+  function release() { midi?.close(); midi=null; }
+  async function linkFor(device) {
+    if (!midi || midi.lost) {
+      release();
+      const link=await session(device);
+      if (device!==selectedDevice) { link.close(); throw new Error("Pedal disconnected"); }
+      midi=link;
+    }
+    return midi;
+  }
+  function reset() {
+    release();
+    state=null; names=[]; installed=[];
+    $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
+    $("live-presets").replaceChildren(); $("live-name").value="";
+    $("library-installed").replaceChildren(); $("library-space").textContent="";
+    $("live-status").textContent="Connect a Black Box running M8.";
+  }
+  function update(device,blocked) {
+    locked=blocked;
+    const current=device?.editor ? device : null;
+    if (current!==selectedDevice) {
+      selectedDevice=current;
+      reset();
+      if (current) window.setTimeout(poll,0);
+    }
+    controls();
+  }
+  function send(op,bytes,rev=state.rev) {
+    return transact(link=>editorEdit(link,rev,op,bytes));
+  }
+  function paint(s,slots) {
+    const activeChanged=!state || state.active!==s.active;
+    const prior=$("live-presets").value;
+    options($("live-presets"),names.map((name,i)=>[(i+1)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    $("live-name").value=s.name;
+    $("live-save").disabled=s.active===255;
+    $("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
+      const button=h("button",{textContent:letter,disabled:s.active===255,onclick:()=>send(edit.scene,[i],s.rev)});
+      button.setAttribute("aria-pressed",String(i===s.scene));
+      return button;
+    }));
+    $("live-route").value=String(s.parallel);
+    $("live-gate").checked=!!s.gate[0];
+    ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
+    $("live-latency").value=String(s.latency);
+    $("live-limit").value=s.limit;
+    $("live-chain").replaceChildren(...slots.map(({i,name,params,missing})=>{
+      const enabled=!!(s.masks[s.scene]&(1<<i));
+      const widgets=params.map((p,k)=>{
+        const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
+        value.onchange=()=>{
+          if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
+          const n=Number(value.value);
+          send(edit.param,[i,k,n&255,n>>8],s.rev);
+        };
+        return h("label",{},p.name+(p.ms ? " (ms)" : ""),value);
+      });
+      const button=(text,op,args,off=false)=>h("button",{textContent:text,disabled:off,onclick:()=>send(op,args,s.rev)});
+      return h("article",{},h("strong",{textContent:(i+1)+" · "+name}),h("div",{className:"row"},
+        button(enabled ? "Bypass" : "Enable",edit.enable,[i,+!enabled],missing),
+        button("←",edit.swap,[i,i-1],i===0),button("→",edit.swap,[i,i+1],i===(s.parallel?1:15)),
+        button("Remove",edit.remove,[i])),...widgets);
+    }));
+    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id]),$("library-installed").value);
+    $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
+    $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma;
+  }
+  async function sync(link,device) {
+    const s=await editorState(link);
+    if (selectedDevice!==device) return;
+    if (state && s.rev===state.rev && s.dma===state.dma) return;
+    const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
+    const lib=!state || state.library!==s.library ? await installedEffects(link) : installed;
+    const slots=[];
+    for (const [i,id] of s.ids.entries()) {
+      if (!id) continue;
+      if (s.missing & (1<<i)) slots.push({i,name:"Missing LLFX "+id.toString(16),params:[],missing:true});
+      else slots.push({i,...await editorSlot(link,i,s.rev)});
+    }
+    if (device!==selectedDevice) return;
+    names=bank; installed=lib;
+    paint(s,slots);
+    state=s;
+    controls();
+  }
+  function transact(action) {
+    if (working || locked || !selectedDevice) return;
+    working=true;
+    controls();
+    const device=selectedDevice;
+    pending=pending.then(async()=>{
+      if (device!==selectedDevice) return;
+      const link=await linkFor(device);
+      try {
+        await action(link);
+        await sync(link,device);
+        status("Applied");
+      } catch(error) {
+        // Restore authoritative controls for rejected or stale edits.
+        state=null;
+        await sync(link,device);
+        throw error;
+      }
+    }).catch(e=>{release();status(e.message);}).finally(()=>{working=false;controls();});
+    return pending;
+  }
+  function poll() {
+    if (working || locked || pollBusy || !selectedDevice || document.hidden) return;
+    pollBusy=true;
+    const device=selectedDevice;
+    pending=(async()=>{
+      await sync(await linkFor(device),device);
+    })().catch(e=>{
+      release();
+      state=null;
+      controls();
+      $("live-status").textContent=e.message;
+    }).finally(()=>{pollBusy=false;});
+  }
+  const dest=()=>Number($("live-presets").value);
+  $("live-presets").onchange=controls;
+  $("live-load").onclick=()=>send(edit.load,[dest()]);
+  $("live-save").onclick=()=>send(edit.save,[state.active]);
+  $("live-new").onclick=()=>send(edit.create,[dest()]);
+  $("live-copy").onclick=()=>{
+    if (state.active!==255 && (names[dest()]===null || confirm("Replace preset "+(dest()+1)+"?"))) send(edit.save,[dest()]);
+  };
+  $("live-export").onclick=()=>{
+    const slot=dest(), gen=state.bank;
+    if (names[slot]===null) {status("Select a saved preset.");return;}
+    transact(async link=>saveFile(await readPreset(link,slot+1,gen),"COMPUTE-"+(slot+1)+".llp"));
+  };
+  $("live-import").onclick=()=>{
+    const slot=dest(), gen=state.bank, file=$("live-file").files[0];
+    if (file?.size!==448) {status("Select a 448-byte LLP1 preset.");return;}
+    if (names[slot]!==null && !confirm("Replace saved preset "+(slot+1)+"?")) return;
+    transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
+  };
+  $("live-rename").onclick=()=>{
+    const name=$("live-name").value;
+    if (/^[ -~]{0,16}$/.test(name)) send(edit.name,[...new TextEncoder().encode(name)]);
+    else status("Use up to 16 printable ASCII characters.");
+  };
+  $("live-route").onchange=()=>send(edit.route,[Number($("live-route").value)]);
+  options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
+  $("live-set-latency").onclick=()=>{
+    const limit=$("live-limit");
+    if (limit.reportValidity() && limit.value!=="") send(edit.latency,[Number($("live-latency").value),Number(limit.value)]);
+  };
+  for (const [key,labels] of [["threshold",["AUTO",...Array.from({length:25},(_,i)=>(-84+i*3)+" dBFS")]],
+      ["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
+    options($("live-"+key),labels.map((x,i)=>[x,i]),0);
+  }
+  for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
+    [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
+  const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
+  $("library-add").onclick=()=>{const e=entry(); if(e) send(edit.add,[...le32(e.id),...le32(e.generation)]);};
+  $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
+  const chosen=()=>online[Number($("library-online").value)];
+  async function refresh() {
+    try {
+      const list=await moduleCatalog();
+      online=list.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name)||b.version-a.version);
+      options($("library-online"),online.map((e,i)=>[e.category+" · "+e.name+" · v"+e.version,i]),0);
+      status("");
+    } catch(e) {status(e.message);}
+    controls();
+  }
+  $("library-refresh").onclick=refresh;
+  $("library-install").onclick=()=>{
+    const e=chosen(); if (e) transact(async link=>upload(link,await downloadModule(e),1,false,true));
+  };
+  $("library-local").onclick=()=>{
+    const file=$("library-file").files[0];
+    if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
+    transact(async link=>{
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes);
+      await upload(link,bytes,1,false,true);
+    });
+  };
+  $("library-download").onclick=async()=>{
+    try {
+      const e=chosen(), bytes=await downloadModule(e);
+      saveFile(bytes,e.file.split("/").pop());
+    } catch(e) {status(e.message);}
+  };
+  refresh();
+  window.setInterval(poll,1000);
+  controls();
+  return {update,idle:async()=>{await pending;release();}};
+}

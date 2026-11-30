@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { Updater, NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=m6-store-02";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m7-presets-03";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-ui-01";
 
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m7-presets-03";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-ui-01";
+import { startEditor } from "./editor.js?v=m8-ui-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "1301ecd82f8428c85b37fe809d447424ff373e6f027b0bf636f1d1417dac017c";
@@ -37,20 +38,24 @@ let access, updater, device, build;
 let catalog = null;
 let writing = false, probing = false, selection = 0;
 
+const editor=startEditor(selectedLink);
+
 function log(text) {
   $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
   $("log").scrollTop = $("log").scrollHeight;
 }
 const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
-const wetBuild = version => ["m6-wet-01", "m6-wet-02", "m6-usb-01", "m7-presets-01", "m7-presets-02", "m7-presets-03"].includes(version);
+const wetBuild = version => ["m6-wet-01", "m6-wet-02", "m6-usb-01", "m7-presets-01", "m7-presets-02", "m7-presets-03", "m8-ui-01"].includes(version);
 const chainBuild = version => version === "m6-chain-01" || wetBuild(version);
 const latencyBuild = version => version === "m6-latency-01" || chainBuild(version);
 function render() {
+  editor.update(device,writing || probing);
   const id = device?.id;
   const loader = id && IS_OTA(id);
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
+  $("quick-loader").hidden = device ? !!device.editor : picker.value==="m8-ui-01";
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
   $("delay-file").hidden = !chainBuild(picker.value) && slots < 3;
@@ -128,6 +133,7 @@ async function selectedLink(selected) {
   dev?.link.close();
   device = null;
   $("state").textContent = "Check USB connection";
+  render();
   throw new Error("Reconnect the selected pedal.");
 }
 
@@ -140,6 +146,7 @@ async function connect() {
   render();
   $("state").textContent = "Searching…";
   try {
+    await editor.idle();
     if (!access) {
       access = await navigator.requestMIDIAccess({ sysex: true });
       updater = new Updater(access, log);
@@ -187,6 +194,7 @@ async function effectAction(action) {
   writing = true;
   render();
   try {
+    await editor.idle();
     link = await selectedLink(selected);
     if (action === "clear") {
       await clearSlot(link, slot);
@@ -267,6 +275,7 @@ async function install(resume) {
   $("state").textContent = "Updating";
   progress("start");
   try {
+    await editor.idle();
     const dev = await updater.find();
     if (!dev || dev.id.text !== selected.id.text || dev.name !== selected.name) {
       dev?.link.close();

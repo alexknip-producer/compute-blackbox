@@ -3,7 +3,8 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
-  { version: "m7-presets-03", title: "Experimental M7 · Live scene switching · 40 presets", digest: "8e5679d55cc32680caf0126d28c4d4fbc2beaae2c72f5ca2ecb9d6476cd5060e" },
+  { version: "m8-ui-01", title: "Experimental M8 · Pedal and web editor · LLFX library", digest: "f173d1a8dd1a4ae81435c27ae09b4896b12a4d80409fcd4a4594cdcebf9ecfcf" },
+  { version: "m7-presets-03", title: "Experimental M7 · Live scene switching · 40 presets", digest: "8e5679d55cc32680caf0126d28c4d4fbc2beaae2c72f5ca2ecb9d6476cd5060e", linkOnly: true },
   { version: "m7-presets-02", title: "Experimental M7 · 40 LLP presets · four scenes", digest: "c846072065ffd1074ae1c17c0460e579f6beb2075d7ab5fd5a0425becb5688bd", linkOnly: true },
   { version: "m7-presets-01", title: "Experimental M7 · 8 preset slots", digest: "cc7b36a819906d4be8f697b02e953242ea01514eeec6a678b8627175d7b99fc0", linkOnly: true },
   { version: "m6-usb-01", title: "Experimental M6 · USB Audio / adaptive DMA · 48 kHz core", digest: "3f871b602cd92d0cec0e20b5243b80f69d629a19bb5b20d5dfccf74385ca7510" },
