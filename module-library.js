@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -102,8 +102,9 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     if (numericTable) {
       if (tails || b[33]!==3 || !packed || !v.getUint16(offset+22,true)) throw new Error("Invalid physical display");
     } else if (unit>=6) {
+      if (unit===7 && max===2 && !attackRetrig) throw new Error("STUTTER requires firmware m8-stutter-01 or later");
       const flag=1<<(unit-6);
-      if (b[33]!==3 || (native & flag) || min || max!==(unit===6 ? 18 : 1) || step!==1 ||
+      if (b[33]!==3 || (native & flag) || min || (max!==(unit===6 ? 18 : 1) && !(unit===7 && max===2)) || step!==1 ||
           (packed && v.getUint16(offset+22,true))) throw new Error("Invalid native clock or hold control");
       native|=flag;
     } else if (tails) throw new Error("Unexpected control after Tails");
