@@ -7,7 +7,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Amp | [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Cabinet | [CAB IR](CAB-IR.llfx) · [IR files](ir/), [CAB OPEN](CAB-OPEN.llfx) |
 | Delay | [DIGITAL DELAY v6 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
-| Drive | [PERCOLATOR](percolator.llfx), [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
+| Drive | [Ampere Distiortion](ampere.llfx), [PERCOLATOR](percolator.llfx), [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
 | Dynamics | [ORANGE SQUEEZER](orange-squeezer.llfx), [SQUASH](squash.llfx) |
 | EQ | [PARAMETRIC EQ](parametric-eq.llfx), [GRAPHIC 5](graphic-5.llfx), [GRAPHIC 10](graphic-10.llfx), [STUDIO EQ](studio-eq.llfx) · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Glitch | [GLITSCHMASCHINE v4](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |

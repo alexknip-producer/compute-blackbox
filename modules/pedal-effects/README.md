@@ -63,3 +63,9 @@ ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, A
 ### PERCOLATOR
 
 The buffered HARMONICS control feeds a reduced model of the stock HP-1 complementary 2N404A/2N3565 pair. BIAS changes the collector headroom. The germanium clipper includes the unequal shunt resistance. SI and LED use progressively higher symmetric knees, and OFF leaves the transistor stages active. LOW CUT bypasses at zero and rises to 640 Hz. TONE reduces the series resistance of the RAT-style 3.3 nF low-pass as it turns clockwise. VOLUME trims only the wet path. DRY LEVEL retains the two original input channels. [Stock schematic, page 6](https://aionfx.com/app/files/docs/particle_documentation.pdf)
+
+### Ampere Distiortion
+
+AMPERE follows the supplied Ampere Distortion v4 schematic at 9 V. The first 2N5089 uses the nominal 7.2 kΩ emitter resistor and 2.2 MΩ collector-to-base feedback. The Bass rheostat bypasses the 2.2 nF capacitor and the upper Gain segment. The model solves that parallel network, the lower Gain segment and its 10 kΩ foot resistor against the varying input load of the Darlington. The 22 nF C8 integrates the signed base-port current. The asymmetric T1 transfer includes forward conduction through the collector-to-base 1N914 and positive-drive saturation. The passive Tone network includes C1, C5 and the input load of the final emitter-degenerated 2N5089.
+
+Calibration is internal to `ampere/ampere.c`. The pot positions use linear resistance interpolation because the drawing omits tapers. Input voltage, output conversion, transistor headrooms and the reduced T1 base/diode characteristic are nominal engineering estimates. The output pot is modeled with a high-impedance external load. The wet signal is polarity-aligned before parallel mixing and the sum retains the int32 headroom of the LLFX entry.

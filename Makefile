@@ -328,3 +328,8 @@ PERC_SRC := $(PEDAL_FX)/percolator
 pedal-effects: build/modules/pedal-effects/percolator.llfx
 build/modules/pedal-effects/percolator.llfx: $(PERC_SRC)/module.json $(PERC_SRC)/percolator.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+AMPERE_SRC := $(PEDAL_FX)/ampere
+pedal-effects: build/modules/pedal-effects/ampere.llfx
+build/modules/pedal-effects/ampere.llfx: $(AMPERE_SRC)/module.json $(AMPERE_SRC)/ampere.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
