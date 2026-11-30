@@ -1,0 +1,78 @@
+{
+  "id": "0x544d4d59",
+  "version": 1,
+  "name": "Tommy Overdrive",
+  "category": "DRIVE",
+  "abi_minor": 4,
+  "state_bytes": 60,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "Gain",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1
+    },
+    {
+      "name": "Bass",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "name": "Treble",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1
+    },
+    {
+      "name": "Volume",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1
+    },
+    {
+      "name": "Dry Mix",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "name": "Clipping",
+      "bits": 8,
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "Stock",
+        "Asym",
+        "MOSFET"
+      ]
+    },
+    {
+      "name": "Feedback",
+      "bits": 8,
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "Off",
+        "HF",
+        "Wide"
+      ]
+    }
+  ],
+  "lcd_name": "TOMMY"
+}
