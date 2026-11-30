@@ -178,6 +178,15 @@ static void test_direct_access(void)
     keys_at(KEY_PUSH,6300); keys_at(KEY_PUSH,7010); keys_at(0,7040);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && !direct_action);
     frame(7100,50); assert(!strcmp(glass[2][0].text,"REPLACE FX"));
+    panel_turn(-1);
+    frame(7130,50);
+    assert(!strcmp(glass[4][0].text,"BACK") && glass[4][0].bg==YEL);
+    FxInstance *managed=fx_live.slot[4];
+    unsigned mask_before_back=fx_live.enabled;
+    keys_at(KEY_PUSH,7140); keys_at(0,7170);
+    assert(page==FX_VIEW && fx_selected==4 && direct_key==5);
+    assert(fx_live.slot[4]==managed && fx_live.enabled==mask_before_back && library.revision==library_revision);
+    direct_manage();
     llp_edit.midi[6]=(LlpMapping){1,63,4,0};
     llp_edit.midi[7]=(LlpMapping){1,67,4,LLP_BYPASS_CONTROL};
     llp_edit.enabled[(llp_edit.scene+1)%4]|=16;

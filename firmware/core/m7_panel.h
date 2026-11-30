@@ -441,6 +441,7 @@ static int assigned_slot(unsigned key)
 }
 // Hardware shortcuts are LLP bindings. Browsing another copy is only a view.
 enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE };
+enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_BACK, MANAGE_COUNT };
 static unsigned direct_level, direct_slot, direct_choice, direct_action;
 static unsigned direct_id, direct_revision;
 static const char *direct_message;
@@ -502,7 +503,7 @@ static void direct_manage(void)
     if (!fx_live.slot[fx_selected]) {panel_home(); return;}
     direct_slot=fx_selected;
     direct_id=slot_id(direct_slot);
-    direct_action=0;
+    direct_action=MANAGE_REPLACE;
     direct_page(DIRECT_MANAGE);
 }
 
@@ -523,7 +524,10 @@ static void direct_library(unsigned level)
 
 static void direct_turn(int step)
 {
-    if (direct_level==DIRECT_MANAGE) direct_action^=1;
+    if (direct_level==DIRECT_MANAGE) {
+        direct_action=wrapped(direct_action,step,MANAGE_COUNT);
+        return;
+    }
     if ((direct_level!=DIRECT_ADD && direct_level!=DIRECT_REPLACE) || direct_choice>=STORE_SLOTS) return;
     if (direct_revision!=library.revision) {direct_library(direct_level); return;}
     for (unsigned i=0;i<STORE_SLOTS;++i) {
@@ -552,10 +556,11 @@ static void direct_push(void)
     if (direct_level!=DIRECT_ADD && (!chain_present(direct_slot) || slot_id(direct_slot)!=direct_id)) {
         panel_home(); return;
     }
-    if (direct_level==DIRECT_MISSING) {direct_action=0; direct_page(DIRECT_MANAGE); return;}
+    if (direct_level==DIRECT_MISSING) {direct_action=MANAGE_REPLACE; direct_page(DIRECT_MANAGE); return;}
     unsigned rc;
     if (direct_level==DIRECT_MANAGE) {
-        if (!direct_action) {direct_library(DIRECT_REPLACE); return;}
+        if (direct_action==MANAGE_BACK) {direct_back(); return;}
+        if (direct_action==MANAGE_REPLACE) {direct_library(DIRECT_REPLACE); return;}
         rc=chain_remove(direct_slot);
         if (!rc) {
             if (fx_from_chain) chain_panel_open();

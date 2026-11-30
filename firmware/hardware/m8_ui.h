@@ -300,8 +300,11 @@ static void direct_view(void)
     const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
     line(1,origin,MEDIUM,UI_DIM,BLK);
     if (direct_level==DIRECT_MANAGE) {
-        line(2,"REPLACE FX",MEDIUM,direct_action?WHT:BLK,direct_action?UI_CARD:YEL);
-        line(3,"REMOVE FX",MEDIUM,direct_action?BLK:WHT,direct_action?YEL:UI_CARD);
+        static const char *const actions[MANAGE_COUNT]={
+            [MANAGE_REPLACE]="REPLACE FX", [MANAGE_REMOVE]="REMOVE FX", [MANAGE_BACK]="BACK"
+        };
+        for (unsigned i=0;i<MANAGE_COUNT;++i)
+            line(2+i,actions[i],MEDIUM,i==direct_action?BLK:WHT,i==direct_action?YEL:UI_CARD);
     } else {
         const char *label=picker ? (direct_candidate(direct_choice) ? (const char *)library.entries[direct_choice].name : "No modules available") :
                           direct_level==DIRECT_EMPTY ? "+ ADD LLFX" : "Manage FX";
