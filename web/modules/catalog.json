@@ -462,6 +462,15 @@
       "sha256": "8996c6d63fa7cb6a9bbbd940c385bc2ab6efba70dd950d3a577882e67a246440"
     },
     {
+      "id": 1398035796,
+      "version": 1,
+      "name": "STUTTER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/stutter.llfx",
+      "sha256": "085997911549f466177831bb889e1b6c9b93eae8bcfbe1289878d2c98306e880"
+    },
+    {
       "id": 1447641669,
       "version": 2,
       "name": "UNI-VIBE",
