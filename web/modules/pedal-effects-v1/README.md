@@ -6,7 +6,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | --- | --- |
 | Amp | [RITMIK AMP](ritmik-amp.llfx) |
 | Cabinet | [CAB](CAB.llfx) |
-| Delay | [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [DIGITAL DELAY v1 (Synchronous)](DIGITAL-DELAY.llfx), [REVERSE DELAY](reverse-delay.llfx) |
+| Delay | [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
@@ -14,7 +14,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 
-Digital Delay v1 runs synchronously. Digital Delay v2 and the eight reverbs use the CPU1 wet worker. Both delay builds use the same module ID, so installing one replaces the other in Flash.
+Digital Delay v2 and the eight reverbs use the CPU1 wet worker.
 
 CAB uses ABI 1.3 and takes a cabinet impulse in a separate slot. The editor can install each of the six supplied IRs. [Impulse files](ir/) · [CAB controls and WAV import](../../../modules/pedal-effects/cab/README.md)
 

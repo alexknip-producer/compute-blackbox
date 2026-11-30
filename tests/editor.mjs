@@ -33,7 +33,13 @@ for (const file of await readdir(sources,{recursive:true})) {
   if (!file.endsWith(".json")) continue;
   const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
   if (!spec.id || !spec.parameters) continue;
-  assert.equal(byVersion.get(Number(spec.id)+"@"+spec.version)?.name,spec.name,file+" missing from catalog");
+  const id=Number(spec.id);
+  const v2=byVersion.get(id+"@2");
+  if (spec.version===1 && v2) {
+    assert(!byVersion.has(id+"@1"),file+" v1 superseded by v2");
+    continue;
+  }
+  assert.equal(byVersion.get(id+"@"+spec.version)?.name,spec.name,file+" missing from catalog");
 }
 for (const row of rows) {
   const bytes=await downloadModule(row);

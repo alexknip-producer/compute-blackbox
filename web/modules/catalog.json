@@ -27,15 +27,6 @@
       "variant": "CPU1 wet"
     },
     {
-      "id": 1145326681,
-      "version": 1,
-      "name": "DIGITAL DELAY",
-      "category": "Delay",
-      "file": "pedal-effects-v1/DIGITAL-DELAY.llfx",
-      "sha256": "48ad673c583ef4667bc6e8f3472049adc09dea478cd531a51bdfc01f64e5b848",
-      "variant": "Synchronous"
-    },
-    {
       "id": 1380275780,
       "version": 1,
       "name": "REVERSE DELAY",
