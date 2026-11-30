@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use fm1_core::Bus;
+use fm1_soc::{
+    machine::{Machine, Options},
+    stock_from_package, Board, RAM_BASE, XIP_BASE,
+};
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, error::Error, fs, io::Write};
+
+mod modules;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Watches = BTreeMap<String, Vec<u32>>;
+
+fn snapshot(m: &mut Machine, watches: &Watches) -> BTreeMap<String, u32> {
+    watches
+        .iter()
+        .filter_map(|(name, spec)| {
+            let mut addr = spec[0];
+            let size = spec[1];
+            if let Some(offset) = spec.get(2) {
+                let ptr = m.soc.read32(addr);
+                if ptr < RAM_BASE || ptr >= RAM_BASE + m.soc.ram.len() as u32 {
+                    return None;
+                }
+                addr = ptr + offset;
+            }
+            let value = match size {
+                1 => m.soc.read8(addr) as u32,
+                2 => m.soc.read16(addr) as u32,
+                _ => m.soc.read32(addr),
+            };
+            Some((name.clone(), value))
+        })
+        .collect()
+}
+
+fn run(m: &mut Machine, n: u32) -> Result<()> {
+    m.run(n)?;
+    if m.soc.resets != 0 {
+        return Err("firmware reset during test".into());
+    }
+    if let Some(fault) = &m.soc.periph.blackbox.dma_fault {
+        return Err(fault.clone().into());
+    }
+    if let Some(fault) = &m.soc.cpu1_fault {
+        return Err(fault.clone().into());
+    }
+    Ok(())
+}
+
+fn apply(m: &mut Machine, event: &Value) -> Result<()> {
+    let b = &mut m.soc.periph.blackbox;
+    if let Some(gpio) = event["gpio"].as_array() {
+        let port = gpio[0].as_u64().ok_or("GPIO port")? as usize;
+        let mask = gpio[1].as_u64().ok_or("GPIO mask")? as u32;
+        let pins = b.gpio_down.get_mut(port).ok_or("GPIO outside board")?;
+        if gpio[2] == true {
+            *pins |= mask;
+        } else {
+            *pins &= !mask;
+        }
+    } else if let Some(value) = event["encoder_pins"].as_u64() {
+        b.gpio_down[2] = (!value as u32) & 3;
+    } else if let Some(adc) = event["adc"].as_array() {
+        m.soc.periph.adc_value[adc[0].as_u64().ok_or("ADC channel")? as usize] =
+            adc[1].as_u64().ok_or("ADC value")? as u16;
+    } else if let Some(bytes) = event["midi"].as_array() {
+        let msg = bytes
+            .iter()
+            .map(|v| {
+                v.as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or("invalid MIDI byte")
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        m.soc.usb.midi_send(&msg);
+    }
+    Ok(())
+}
+
+fn main_run() -> Result<()> {
+    let path = std::env::args().nth(1).ok_or("expected a prepared job")?;
+    let j: Value = serde_json::from_slice(&fs::read(path)?)?;
+    let strict = j["mode"] == "strict";
+    let opts = Options {
+        strict,
+        sfc: true,
+        ram_size: 512 * 1024,
+        mhz: j["mhz"].as_u64().ok_or("MHz")?,
+        jit: !strict,
+        skip_idle: !strict,
+        lcd_timed: strict,
+        ..Default::default()
+    };
+    let mut stock =
+        stock_from_package(&fs::read(j["firmware"].as_str().ok_or("firmware")?)?, None)?;
+    if stock.board != Board::BlackBox {
+        return Err("expected BlackBox firmware".into());
+    }
+    if let Some(path) = j["elf_image"].as_str() {
+        let image = fs::read(path)?;
+        let start = (stock.entry - XIP_BASE) as usize;
+        if stock.xip.get(start..start + image.len()) != Some(&image) {
+            return Err("ELF load segments do not match the packaged app".into());
+        }
+    }
+    if let Some(file) = j["fixture"].as_str() {
+        if stock.app_end > 0x40000 {
+            return Err("firmware has no M6 library partition".into());
+        }
+        let data = fs::read(file)?;
+        stock
+            .flash
+            .get_mut(0x40000..0x40000 + data.len())
+            .ok_or("fixture size")?
+            .copy_from_slice(&data);
+    }
+    let mut m = Machine::from_stock(stock, &opts);
+    m.soc.periph.adc_value[2] = 512;
+    m.soc.periph.adc_value[9] = 1023;
+    m.soc.usb.playback_want = j["reamp"] == true;
+    m.soc.usb_plug();
+    if j["usb_capture"] == true {
+        m.soc.usb.audio_record(48000);
+    }
+    let watches: Watches = serde_json::from_value(j["watch"].clone())?;
+    let dma = j["dma"].as_u64().unwrap_or(0);
+    let mut failure = None;
+    let boot = (|| -> Result<()> {
+        let warm = j["warmup_ms"].as_u64().ok_or("warmup_ms")?;
+        loop {
+            run(&mut m, 4096)?;
+            let p = &m.soc.periph;
+            if p.ms() >= warm
+                && p.blackbox.amp
+                && p.blackbox.rate == 48000
+                && (dma == 0 || p.blackbox.last_words as u64 == 2 * dma)
+                && (!j["needs_usb"].as_bool().unwrap_or(false) || m.soc.usb.product().is_some())
+            {
+                break;
+            }
+            if p.ms() > warm + 3000 {
+                return Err("boot timeout waiting for amp, USB and requested DMA at 48 kHz".into());
+            }
+        }
+        // Arm immediately after a DMA boundary. The next RX half starts the DI.
+        let blocks = m.soc.periph.blackbox.blocks;
+        let timeout = m.soc.periph.ms() + 10;
+        while m.soc.periph.blackbox.blocks == blocks {
+            run(&mut m, 211)?;
+            if m.soc.periph.ms() > timeout {
+                return Err("DMA stopped before capture".into());
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = boot {
+        failure = Some(e.to_string());
+    }
+    let modules = modules::Modules::new(&j)?;
+    let ranges = modules.ranges(&m);
+    let mut current_ranges = ranges.clone();
+    let mut epochs = Vec::new();
+    let mut epoch_start = 0;
+    let mut next_scan = 0;
+    let images = watches
+        .iter()
+        .filter(|(k, _)| k.ends_with(".image") || k.ends_with(".crc"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut live = snapshot(&mut m, &images);
+    let before = snapshot(&mut m, &watches);
+    let start_ms = m.soc.periph.ms();
+    let usb_packets = m.soc.usb.audio_packets;
+    let usb_underruns = m.soc.usb.audio_underruns;
+    let usb_out = m.soc.usb.playback_packets;
+    let usb_lost = m.soc.usb.playback_lost;
+    m.soc.usb.audio.clear();
+    let b = &mut m.soc.periph.blackbox;
+    let start_tick = b.boundary;
+    let (blocks, irq, over, late, c1_run, irq_ticks) = (
+        b.blocks,
+        b.irq_count,
+        b.overruns,
+        b.late,
+        b.core1_ticks_run,
+        b.irq_time,
+    );
+    let masked = b.masked_overruns;
+    b.irq_peak = 0;
+    b.min_slack = None;
+    let input = fs::read(j["pcm"].as_str().ok_or("input PCM")?)?;
+    b.input = input
+        .chunks_exact(4)
+        .map(|s| i32::from_le_bytes(s.try_into().unwrap()))
+        .collect();
+    if j["reamp"] == true {
+        m.soc.usb.playback_pcm = b.input.drain(..).map(|v| (v >> 8) as i16).collect();
+    }
+    b.record = true;
+    let frames = j["frames"].as_u64().ok_or("frames")?;
+    let hz = m.soc.periph.hz;
+    let events = j["events"].as_array().ok_or("events")?;
+    let mut ei = 0;
+    let mut trace = fs::File::create("blocks.jsonl")?;
+    let mut history = Vec::new();
+    let mut pc0 = BTreeMap::<u32, u64>::new();
+    let mut last_block = blocks;
+    let counters = watches
+        .iter()
+        .filter(|(k, _)| {
+            k.ends_with(".faults")
+                || k.ends_with(".misses")
+                || k.ends_with(".count")
+                || k.ends_with(".rejected")
+                || k.ends_with(".overruns")
+                || k.ends_with(".underruns")
+        })
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut last_counts = snapshot(&mut m, &counters);
+    let mut irq_pc = 0;
+    let mut hot_irq = BTreeMap::<u32, u64>::new();
+    let mut c1_total = BTreeMap::<u32, u64>::new();
+    let stacks: Vec<(u32, u32, String)> = serde_json::from_value(j["stacks"].clone())?;
+    let mut stack_use = BTreeMap::<String, u32>::new();
+    let mut samples = 0u32;
+    let instructions = [
+        m.cpu.insn_count,
+        m.cpu1.as_ref().map_or(0, |c| c.insn_count),
+    ];
+    while failure.is_none() && m.soc.periph.blackbox.output.len() < frames as usize * 2 {
+        let now = m.soc.periph.cycles;
+        let frame = (now - start_tick) * 48000 / hz;
+        if frame > frames + 4800 {
+            failure = Some("DMA stopped during capture".into());
+            break;
+        }
+        while ei < events.len() && events[ei]["frame"].as_u64().ok_or("event frame")? <= frame {
+            let event = &events[ei];
+            if event.get("check").is_some() {
+                history
+                    .push(json!({"frame":frame,"event":event,"state":snapshot(&mut m,&watches)}));
+            } else {
+                apply(&mut m, event)?;
+                history.push(json!({"frame":frame,"event":event}));
+            }
+            ei += 1;
+        }
+        let pc = m.cpu.pc;
+        let in_audio_irq = m.soc.periph.blackbox.irq_start.is_some();
+        if in_audio_irq {
+            irq_pc = pc;
+        }
+        for (lo, hi, name) in &stacks {
+            for sp in [m.cpu.sp, m.cpu1.as_ref().map_or(0, |c| c.sp)] {
+                if (*lo..=*hi).contains(&sp) {
+                    let peak = stack_use.entry(name.clone()).or_default();
+                    *peak = (*peak).max(hi - sp);
+                }
+            }
+        }
+        // Vary the deterministic sample interval so it does not lock to a DMA period.
+        if let Err(e) = run(&mut m, 97 + samples % 157) {
+            failure = Some(e.to_string());
+            break;
+        }
+        samples = samples.wrapping_add(53);
+        let weight = m.soc.periph.cycles - now;
+        *pc0.entry(pc).or_default() += weight;
+        if in_audio_irq {
+            *hot_irq.entry(pc).or_default() += weight;
+        }
+        if m.soc.periph.blackbox.blocks != last_block {
+            let counts = snapshot(&mut m, &counters);
+            let changes: BTreeMap<_, _> = counts
+                .iter()
+                .filter(|(k, v)| last_counts.get(*k) != Some(*v))
+                .map(|(k, v)| (k.clone(), *v))
+                .collect();
+            last_counts = counts;
+            let b = &mut m.soc.periph.blackbox;
+            let hottest =
+                |hist: &BTreeMap<u32, u64>| hist.iter().max_by_key(|(_, v)| *v).map(|(pc, _)| *pc);
+            let cpu1_hot = hottest(&b.core1_profile);
+            for (pc, ticks) in std::mem::take(&mut b.core1_profile) {
+                *c1_total.entry(pc).or_default() += ticks;
+            }
+            let end = b.output.len() / 2;
+            writeln!(
+                trace,
+                "{}",
+                json!({"end":end,"frames":b.last_words/2,"amp":b.amp,"rate":b.rate,
+                "irq_pc_sample":irq_pc,"cpu0_irq_hot_pc":hottest(&hot_irq),"cpu1_hot_pc":cpu1_hot,
+                "previous_irq_ticks":b.last_irq_ticks,"previous_irq_slack_ticks":b.last_slack,"cpu0_pc":m.cpu.pc,"cpu1_pc":m.cpu1.as_ref().map(|c|c.pc),
+                "overwritten":b.overruns-over,"masked":b.masked_overruns-masked,"late":b.late-late,"counter_changes":changes})
+            )?;
+            hot_irq.clear();
+            irq_pc = 0;
+            last_block = b.blocks;
+            let graph = snapshot(&mut m, &images);
+            if graph != live || (images.is_empty() && end >= next_scan) {
+                live = graph;
+                next_scan = end + 2048;
+                let observed = modules.ranges(&m);
+                if observed != current_ranges {
+                    epochs.push(
+                        json!({"start":epoch_start,"end":end,"ranges":current_ranges,
+                        "ticks":[std::mem::take(&mut pc0),std::mem::take(&mut c1_total)]}),
+                    );
+                    current_ranges = observed;
+                    epoch_start = end;
+                }
+            }
+            if m.soc.periph.blackbox.rate != 48000 {
+                failure = Some("codec clock changed during 48 kHz capture".into());
+            }
+        }
+    }
+    let after = snapshot(&mut m, &watches);
+    let end_tick = m.soc.periph.cycles;
+    let b = &m.soc.periph.blackbox;
+    let scale = 1e6 / hz as f64;
+    let span = end_tick.saturating_sub(start_tick).max(1) as f64;
+    let pcm: Vec<u8> = b
+        .output
+        .iter()
+        .take(2 * frames as usize)
+        .flat_map(|s| s.to_le_bytes())
+        .collect();
+    fs::write("output.pcm", &pcm)?;
+    fm1_soc::write_bmp("lcd.bmp", &m.soc.lcd.fb, m.soc.lcd.inverted)?;
+    if j["usb_capture"] == true {
+        fs::write(
+            "usb.pcm",
+            m.soc
+                .usb
+                .audio
+                .iter()
+                .flat_map(|s| s.to_le_bytes())
+                .collect::<Vec<_>>(),
+        )?;
+    }
+    if let Some(path) = j["save_nor"].as_str() {
+        fs::write(path, &m.soc.flash.mem[0x40000..0x9b000])?;
+    }
+    epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));
+    let report = json!({"failure":failure,"boot_ms":start_ms,"mode":j["mode"],"clock_mhz":opts.mhz,
+        "rate":b.rate,"last_dma_frames":b.last_words/2,"rx_address":b.adr[1],"tx_address":b.adr[0],
+        "blocks":b.blocks-blocks,"irqs":b.irq_count-irq,"irq_peak_us":b.irq_peak as f64*scale,
+        "minimum_slack_us":b.min_slack.map(|v|v as f64*scale),"late_blocks":b.late-late,
+        "overwritten_blocks":b.overruns-over,"masked_blocks":b.masked_overruns-masked,"dma_gap_frames":b.gap_frames,
+        "cpu0_irq_percent":100.0*(b.irq_time-irq_ticks) as f64/span,
+        "cpu1_scheduled_percent":100.0*(b.core1_ticks_run-c1_run) as f64/span,
+        "instructions":[m.cpu.insn_count-instructions[0],m.cpu1.as_ref().map_or(0,|c|c.insn_count)-instructions[1]],
+        "final_pc":[m.cpu.pc,m.cpu1.as_ref().map(|c|c.pc)],"ticks_per_second":hz,"capture_ticks":end_tick.saturating_sub(start_tick),
+        "sampled_stack_peak_bytes":stack_use,"epochs":epochs,"module_ranges":ranges,"before":before,"after":after,
+        "events":history,"usb":{"product":m.soc.usb.product(),"midi_pending":m.soc.usb.midi_pending(),
+        "out_packets":m.soc.usb.playback_packets-usb_out,"out_lost":m.soc.usb.playback_lost-usb_lost,
+        "rate":m.soc.usb.audio_rate,"packets":m.soc.usb.audio_packets-usb_packets,
+        "underruns":m.soc.usb.audio_underruns-usb_underruns,"midi_received":m.soc.usb.midi_take()}});
+    fs::write("machine.json", serde_json::to_vec(&report)?)?;
+    Ok(())
+}
+
+fn main() {
+    if let Err(err) = main_run() {
+        eprintln!("COMPUMULATOR: {err}");
+        std::process::exit(2);
+    }
+}

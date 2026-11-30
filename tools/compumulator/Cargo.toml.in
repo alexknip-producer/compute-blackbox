@@ -1,0 +1,18 @@
+[package]
+name = "compumulator"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+members = ["crates/fm1-core", "crates/fm1-isa", "crates/fm1-soc"]
+
+[workspace.package]
+version = "0.5.1"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+fm1-soc = { path = "crates/fm1-soc" }
+fm1-core = { path = "crates/fm1-core" }
+serde_json = "1"

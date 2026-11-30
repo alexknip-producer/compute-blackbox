@@ -303,3 +303,14 @@ build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcar
 
 ettorebox-test: ettorebox
 	python3 tests/ettorebox.py
+
+.PHONY: compumulator compumulator-test compumulator-example
+compumulator:
+	tools/compumulator.sh build
+
+compumulator-test: m8
+	python3 tests/compumulator.py
+
+compumulator-example: m8
+	tools/compumulator.sh run --mode strict --firmware build/m8-wet-01/*-BlackBox.fwsc \
+	    --module build/modules/DIGITAL-DELAY-TEMPO.llfx --scenario tools/compumulator/scenarios/wet.json

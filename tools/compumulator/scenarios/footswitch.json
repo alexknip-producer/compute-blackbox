@@ -1,0 +1,21 @@
+{
+  "modules": ["../../../web/modules/pedal-effects-v1/glitschmaschine.llfx"],
+  "dma": 32,
+  "parameters": {"0":{"MODE":0, "LATCH":1}},
+  "presets": [{"index":1, "parameters":{"0":{"MODE":1, "LATCH":1}}}],
+  "events": [
+    {"frame":3000,"button":"down","action":"hold","duration":16500},
+    {"frame":6000,"expect":{"slot0.held":2,"slot0.press_down":1}},
+    {"frame":22000,"expect":{"slot0.held":0,"llp_active":0}},
+    {"frame":24000,"preset":1},
+    {"frame":32000,"expect":{"llp_active":1}},
+    {"frame":34000,"button":"down","action":"press"},
+    {"frame":35000,"expect":{"slot0.held":2}},
+    {"frame":50500,"button":"down","action":"release"},
+    {"frame":52500,"expect":{"slot0.held":0,"llp_active":1}}
+  ],
+  "tail_frames":43000,
+  "require_execution":["glitschmaschine.llfx"],
+  "transitions":[{"start":23900,"end":30000,"allow":["amp","masked"]}],
+  "allow_dma_gap_frames":4800
+}
