@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-dma-02", title: "Experimental M8 · m8-dma-02 · Adaptive DMA16 trial", digest: "eb860f3a1506c7764f3c63f746851aa9ac262a73ebd6cb81bca383902ba5740d" },
   { version: "m8-load-01", title: "Experimental M8 · m8-load-01 · LLFX load diagnostics", digest: "b868fc462dc54f88d6cb95de24d48f2273448afc869c409990cdb674d01022cd" },
   { version: "m8-live-11", title: "Experimental M8 · m8-live-11 · Preset switching, Gate and Latency first", digest: "bf963cfbbfa5931dc41e8e013fd70c12c1fa4f4a3550a0e715fa12a07f95b9b8" },
   { version: "m8-live-10", title: "Experimental M8 · m8-live-10 · Effect keys, HOME and library colors", digest: "8db8ae08e5b14f5351dc8493ad4360996c052b0d30b6179805293b6ca2f0a2b1" },
