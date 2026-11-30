@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-sram-01", title: "Experimental M8 · m8-sram-01 · CAB SRAM allocation", digest: "9ced21b9961aff85c3bba16ac0492fd45581b31d024232baa79d8a3dfd3d1d72" },
   { version: "m8-stutter-01", title: "Experimental M8 · STUTTER", digest: "68fb32eaf7cb9109568d7a606aa04684d1cd577405cb5119f539fea6a5178343" },
   { version: "m8-sync-01", title: "Experimental M8 · m8-sync-01 · Native tempo sync and pedal hold", digest: "d895e5722b6dcd84f9a72a561817d1824e1a21262d2b3eccf8ac29204b578186" },
   { version: "m8-cab-02", title: "Experimental M8 · m8-cab-02 · CAB IR v6", digest: "7ab0bf6147564f7d7a27021b2614282a14793994cb2106e29052d21be7e61b14" },
