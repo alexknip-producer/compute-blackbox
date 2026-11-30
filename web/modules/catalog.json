@@ -201,6 +201,15 @@
       "sha256": "446c36f7b7d6f3c1334d9252230d141bc430e5e83ba3b8dd03f5b6a5fa58cf0d"
     },
     {
+      "id": 1346720323,
+      "version": 1,
+      "name": "PERCOLATOR",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/percolator.llfx",
+      "sha256": "21a37deddd8360aef1aa9795dd04e51be5609973ad42718ad3661dd6261f9b59"
+    },
+    {
       "id": 1397116748,
       "version": 4,
       "name": "SOFT FOLD",
