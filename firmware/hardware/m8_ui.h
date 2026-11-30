@@ -1,254 +1,344 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Adapted from EttoreBox firmware/ui.h (draw_play_top, draw_tile,
-// draw_info, draw_band, draw_row/draw_bar) and ui_text.h. See NOTICE.md.
-// The view reads the live graph only in foreground.
-enum { UI_OFF=0x2124, UI_LINE=0x2945, UI_CARD=0x18e3, UI_BAR=0x3186 };
-/* rounded box: corners of radius r (0..6) in the background colour bg, one pixel stream per corner row */
-static void ui_rbox(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t r, uint16_t col, uint16_t bg)
+// EttoreBox ui.h: draw_play_top, draw_tile, draw_info, draw_band, draw_row,
+// draw_bar and the preset browser. Shared strips let HOME reuse the LCD image.
+#include "ettore/ui_text.h"
+
+enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_DIM=0xad55 };
+enum { SMALL, MEDIUM, NAME, DIGITS };
+static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
+enum { FLAT, TILE, SELECTED };
+typedef struct {
+    char text[40];
+    uint16_t fg,bg,bar_color;
+    uint8_t width,font,shape,bar; // bar: pixel length + 1, zero disables
+} UiCell;
+enum { ROWS=6, COLS=4 };
+typedef UiCell UiRow[COLS];
+static UiRow target[ROWS] __attribute__((section(".noinit")));
+static UiRow glass[ROWS] __attribute__((section(".noinit")));
+static const uint8_t row_y[]={24,74,108,141,174,213,240};
+static unsigned ui_screen, next_row;
+
+static void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned face,
+                 uint16_t fg,uint16_t bg,unsigned shape)
 {
-    static const uint8_t IN[7][6] = {{0}, {1}, {1, 0}, {2, 1, 0}, {2, 1, 0, 0}, {3, 2, 1, 1, 0}, {3, 2, 1, 1, 0, 0}};
-    if (r > 6u) r = 6u;
-    if (2u * r > h) r = h / 2u;
-    if (2u * r > w) r = w / 2u;
-    for (uint32_t i = 0; i < r; i++) {
-        uint32_t k = IN[r][i];
-        for (int side = 0; side < 2; side++) {
-            uint32_t yy = side ? y + h - 1u - i : y + i;
-            if (k) { lcd_rect(x, yy, k, 1, bg); lcd_rect(x + w - k, yy, k, 1, bg); }
-            lcd_rect(x + k, yy, w - 2u * k, 1, col);
-        }
-    }
-    lcd_rect(x, y + r, w, h - 2u * r, col);
+    UiCell *c=&target[row][col];
+    unsigned n=0;
+    while (s[n] && n<sizeof c->text-1) { c->text[n]=s[n]; ++n; }
+    c->text[n]=0;
+    c->width=w; c->font=face; c->shape=shape; c->fg=fg; c->bg=bg;
 }
 
-enum { TITLE, PRESET, ROUTE, SCENES, TILES=SCENES+4, FOCUS=TILES+8,
-       DETAIL, FOOTER, METER, LABELS, VALUES=LABELS+3, BOXES=VALUES+3 };
-typedef struct { char text[40]; unsigned style; char flags; } UiBox;
-static UiBox boxes[BOXES] __attribute__((section(".noinit"))); // invalidated on screen entry
-static unsigned ui_screen, bar_pixels[3], bar_color[3];
-
-// Fixed box geometry within each screen. Cache the visible text and style so
-// polling MIDI and moving Master never repaint the rest of the display.
-static void ui_box(unsigned id, unsigned x,unsigned y,unsigned w,unsigned h,
-                   const char *text,unsigned scale,uint16_t fg,uint16_t bg,int tile)
+static void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t bg)
 {
-    char fitted[40];
-    unsigned n=0, width=0, pad=tile ? 4 : 2;
-    while (text[n] && n+1<sizeof fitted) {
-        unsigned c=(unsigned char)text[n];
-        if (c<32 || c>126) c='?';
-        unsigned advance=font_width[c-32]*scale;
-        if (width+advance+2*pad>w) break;
-        fitted[n++]=c;
-        width+=advance;
-    }
-    fitted[n]=0;
-    // Each style attribute participates independently; scale also affects fit.
-    UiBox *b=boxes+id;
-    unsigned style=((unsigned)fg<<16)|bg;
-    char flags=(char)(scale+4*tile);
-    if (b->flags==flags && b->style==style && !memcmp(b->text,fitted,n+1)) return;
-    if (!tile && b->flags==flags && b->style==style) {
-        lcd_update_text(x+pad,y+(h-LCD_FONT_HEIGHT*scale)/2,fitted,b->text,fg,bg,scale);
+    memset(target[row],0,sizeof(UiRow));
+    cell(row,0,240,s,face,fg,bg,FLAT);
+}
+
+static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
+{
+    unsigned w=c->width, tile=c->shape!=FLAT, pad=tile?5:6;
+    if (c->bar && old->bar && !tile && old->shape==FLAT && w==old->width &&
+        c->fg==old->fg && c->bg==old->bg && c->font==old->font &&
+        c->bar_color==old->bar_color && !memcmp(c->text,old->text,sizeof c->text)) {
+        unsigned lo=c->bar<old->bar ? c->bar : old->bar;
+        unsigned hi=c->bar>old->bar ? c->bar : old->bar;
+        lcd_rect(x+pad+lo-1,y+h-5,hi-lo,3,c->bar>old->bar ? c->bar_color : UI_TRACK);
         return;
     }
-    memcpy(b->text,fitted,n+1); b->flags=flags; b->style=style;
-    if (tile) {
-        uint16_t rim=tile==2 ? WHT : BLK;
-        ui_rbox(x,y,w,h,4,rim,BLK);
-        ui_rbox(x+2,y+2,w-4,h-4,3,bg,rim);
-    } else lcd_rect(x,y,w,h,bg);
-    lcd_text(tile ? x+(w-width)/2 : x+pad,y+(h-LCD_FONT_HEIGHT*scale)/2,fitted,fg,bg,scale);
-}
-
-static unsigned title_scale(const char *s,unsigned room)
-{
-    unsigned width=0;
-    for (;*s;++s) width+=font_width[(unsigned char)*s-32];
-    return 2*width+4<=room ? 2 : 1;
-}
-
-static const char *slot_title(unsigned slot)
-{
-    if (fx_live.slot[slot]) return (const char *)fx_live.slot[slot]->image+40;
-    return (llp_missing & (1u<<slot)) ? "Missing LLFX" : "Empty slot";
-}
-
-// Category colours from EttoreBox ui_colors.h; unknown categories use COMPUTE yellow.
-static uint16_t slot_color(FxInstance *inst)
-{
-    if (!inst) return UI_OFF;
-    const uint8_t *name=inst->image+40;
-    unsigned i=0;
-    while (i<20 && name[i]) ++i;
-    if (i+4>20) return YEL;
-    const uint8_t *cat=name+i+1;
-    static const struct { char prefix[4]; uint16_t rgb; } colors[]={
-        {"MOD",0x7d5f},{"DLY",0x47ff},{"REV",0x8fe0},{"CAB",0xcc4a},
-        {"AMP",0xfb20},{"PIT",0xc31f},{"CMP",0x5d9f},{"DRV",0xfe00},{"DRI",0xfe00}
-    };
-    for (unsigned j=0;j<sizeof colors/sizeof colors[0];++j)
-        if (!memcmp(cat,colors[j].prefix,3)) return colors[j].rgb;
-    return YEL;
-}
-
-static void ui_scene_strip(void)
-{
-    for (unsigned i=0;i<4;++i) {
-        char scene[]={(char)('A'+i),0};
-        int current=i==llp_edit.scene;
-        ui_box(SCENES+i,89+37*i,26,35,25,scene,1,current?BLK:WHT,current?YEL:UI_OFF,1);
-    }
-}
-
-static void ui_tiles(unsigned selected,int move)
-{
-    unsigned slots[FX_SLOTS], count=0, focus=0;
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (fx_live.slot[i] || (llp_missing & (1u<<i)) || (move && i==selected)) {
-            if (i==selected) focus=count;
-            slots[count++]=i;
+    unsigned font=c->font;
+    while (font>SMALL && ft_width(faces[font],c->text)>w-2*pad) --font;
+    const op_font *f=faces[font];
+    int fresh=c->bg!=old->bg || c->shape!=old->shape || w!=old->width;
+    unsigned room=w-2*pad, tw=ft_width(f,c->text);
+    if (tw>room) tw=room;
+    unsigned ty=y+(h-f->h)/2-(c->bar && h>=f->h+6u ? 3:0);
+    if (fresh && tile) {
+        lcd_rect(x,y,w,2,BLK); lcd_rect(x,y+h-2,w,2,BLK);
+        lcd_rect(x,y+2,1,h-4,BLK); lcd_rect(x+w-1,y+2,1,h-4,BLK);
+        if (c->shape==SELECTED) {
+            ui_rbox(x+1,y+2,w-2,h-4,5,WHT,BLK);
+            ui_rbox(x+3,y+4,w-6,h-8,3,c->bg,WHT);
+        } else ui_rbox(x+1,y+2,w-2,h-4,5,c->bg,BLK);
+    } else if (fresh) {
+        // ft_box writes an opaque rectangle. Clear only its four margins.
+        if (!tw) lcd_rect(x,y,w,h,c->bg);
+        else {
+            lcd_rect(x,y,w,ty-y,c->bg);
+            lcd_rect(x,ty,pad,f->h,c->bg);
+            lcd_rect(x+pad+tw,ty,w-pad-tw,f->h,c->bg);
+            lcd_rect(x,ty+f->h,w,y+h-ty-f->h,c->bg);
         }
-    }
-    // The same banks of tiles show both branches in parallel mode.
-    // Invalidate geometry on page entry or when the topology changes.
-    static unsigned layout=~0u;
-    unsigned shape=fx_live.parallel ? 2 : count ? 1 : 0;
-    if (!boxes[TILES].flags || layout!=shape) {
-        layout=shape;
-        lcd_rect(0,112,240,54,BLK);
-        memset(boxes+TILES,0,8*sizeof *boxes);
-        if (layout==2) {
-            lcd_rect(4,138,26,2,UI_LINE); lcd_rect(210,138,26,2,UI_LINE);
-            lcd_rect(29,124,2,28,UI_LINE); lcd_rect(209,124,2,28,UI_LINE);
-            lcd_rect(30,124,180,2,UI_LINE); lcd_rect(30,151,180,2,UI_LINE);
-        } else if (!layout) lcd_rect(5,138,230,2,UI_LINE);
-    }
-    if (!layout) {
-        ui_box(TILES,69,125,102,26,"Dry thru",1,WHT,UI_OFF,1);
-        return;
-    }
-    int parallel=layout==2;
-    unsigned tiles=parallel ? 2 : 8;
-    for (unsigned k=0;k<tiles;++k) {
-        unsigned index=(focus/8)*8+k;
-        uint16_t bg=BLK, fg=WHT;
-        char label[30]="";
-        int tile=0;
-        if (parallel || index<count) {
-            unsigned slot=parallel ? k : slots[index];
-            const char *name=slot_title(slot);
-            char *end=number(label,slot+1);
-            *end++=' ';
-            while ((*end++=*name++)) {}
-            int on=fx_live.slot[slot] && (fx_live.enabled & (1u<<slot));
-            bg=on ? slot_color(fx_live.slot[slot]) : UI_OFF; fg=on ? BLK : WHT;
-            tile=slot==selected ? 2 : 1;
-        }
-        ui_box(TILES+k,parallel?48:2+59*(k%4),112+27*(parallel?k:k/4),parallel?144:58,26,label,1,fg,bg,tile);
-    }
-}
-
-static void ui_play_chain(unsigned position,unsigned clipped,unsigned faults)
-{
-    char preset[17], line[32]="LLP ";
-    if (llp_active>=0) number(line+4,llp_active+1);
-    else memcpy(line+4,"--",3);
-    ui_box(TITLE,3,24,85,28,line,1,YEL,BLK,0);
-    ui_scene_strip();
-    preset_name(&llp_edit,preset);
-    const char *title=page==CHAIN_VIEW ? "CHAIN" : *preset ? preset : llp_active<0 ? "Live chain" : "Untitled";
-    ui_box(PRESET,3,51,234,40,title,title_scale(title,234),WHT,BLK,0);
-    ui_box(ROUTE,3,91,234,20,fx_live.parallel ? "IN  /  PARALLEL  /  OUT" : "IN  >  SERIAL  >  OUT",1,WHT,BLK,0);
-    unsigned slot=page==PLAY ? fx_selected : chain_level==CH_DEST ? chain_choice : chain_cursor;
-    ui_tiles(slot,page==CHAIN_VIEW && chain_level==CH_DEST);
-    const char *focus=page==PLAY ? (service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name()) :
-        chain_level==CH_BLOCKS && slot<FX_SLOTS ? slot_title(slot) : chain_action_label();
-    ui_box(FOCUS,3,166,234,26,focus,1,BLK,YEL,0);
-    if (page==CHAIN_VIEW) {
-        const char *detail=chain_message ? chain_message : "Push PARA to select";
-        if (chain_level==CH_LIBRARY) detail=library_choice(chain_choice) ? (const char *)library.entries[chain_choice].name : "Unavailable";
-        else if (chain_level==CH_ROUTING) detail=chain_choice ? "Parallel" : "Serial";
-        else if (chain_level==CH_DEST || (chain_level==CH_ACTION && slot<FX_SLOTS)) {
-            char *end=number(line,slot+1); *end++=' ';
-            const char *name=slot_title(slot); while ((*end++=*name++)) {}
-            detail=line;
-        }
-        ui_box(DETAIL,3,193,234,22,detail,1,WHT,BLK,0);
-        ui_box(FOOTER,3,216,234,22,"PARA select   HOME back",1,WHT,BLK,0);
     } else {
-        memcpy(line,"VOL ",4);
-        char *end=number(line+4,position);
-        *end++='%'; *end=0;
-        if (clipped) memcpy(end," CLIP",6);
-        ui_box(DETAIL,3,193,139,22,line,1,clipped?RED:WHT,BLK,0);
-        memcpy(line,"CPU ",4);
-        end=number(line+4,cpu0_percent<0?0:(unsigned)cpu0_percent);
-        *end++='%'; *end=0;
-        ui_box(METER,142,193,95,22,line,1,WHT,BLK,0);
-        ui_box(FOOTER,3,216,234,22,adaptive_warning ? adaptive_reason : faults ? "DMA faults: see CPU" : llp_active>=0 ? "Feet: scene   PARA: open" : "Turn: select   PARA: open",1,WHT,BLK,0);
+        // Erase just the preceding glyph box if the alignment/face changes.
+        unsigned kind=old->font;
+        while (kind>SMALL && ft_width(faces[kind],old->text)>room) --kind;
+        unsigned ow=ft_width(faces[kind],old->text);
+        if (ow>room) ow=room;
+        unsigned oy=y+(h-faces[kind]->h)/2-(old->bar && h>=faces[kind]->h+6u ? 3:0);
+        if (ow && (kind!=font || oy!=ty || (tile && ow!=tw)))
+            lcd_rect(x+pad+(tile?(room-ow)/2:0),oy,ow,faces[kind]->h,c->bg);
+        else if (ow>tw) lcd_rect(x+pad+tw,ty,ow-tw,f->h,c->bg);
+        if (old->bar && !c->bar) lcd_rect(x+pad,y+h-5,room,3,c->bg);
+    }
+    if (tw) ft_box(x+pad+(tile?(room-tw)/2:0),ty,tw,c->text,f,c->fg,c->bg,0);
+    if (c->bar) {
+        lcd_rect(x+pad,y+h-5,room,3,UI_TRACK);
+        if (c->bar>1) lcd_rect(x+pad,y+h-5,c->bar-1,3,c->bar_color);
     }
 }
 
-static void ui_edit(void)
+static const char *slot_title(unsigned i)
+{
+    return fx_live.slot[i] ? (const char *)fx_live.slot[i]->image+40 :
+           llp_missing & (1u<<i) ? "Missing LLFX" : "Empty slot";
+}
+static uint16_t category_color(const char *cat)
+{
+    static const struct {char key[4]; uint16_t rgb;} palette[]={
+        {"MOD",0x7d5f},{"DLY",0x47ff},{"DEL",0x47ff},{"REV",0x8fe0},{"CAB",0xcc4a},{"AMP",0xfb20},
+        {"PIT",0xc31f},{"COM",0x5d9f},{"CMP",0x5d9f},{"DRV",0xfe00},{"DRI",0xfe00},
+        {"SYN",0xf8b2},{"EQ",0x6fe8},{"SFX",0xfb1a}
+    };
+    for (unsigned i=0;i<sizeof palette/sizeof *palette;++i)
+        if (!memcmp(cat,palette[i].key,3)) return palette[i].rgb;
+    unsigned hash=0;
+    for (;*cat;++cat) hash=hash*33+(unsigned char)*cat;
+    return hash ? palette[hash%(sizeof palette/sizeof *palette)].rgb : YEL;
+}
+
+static void chain_tiles(unsigned select,int move)
+{
+    unsigned slots[FX_SLOTS],n=0,at=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) if (chain_present(i) || (move && i==select)) {
+        if (i==select) at=n;
+        slots[n++]=i;
+    }
+    if (fx_live.parallel) {slots[0]=0;slots[1]=1;n=2;}
+    unsigned cols=fx_live.parallel ? 1 : 4;
+    for (unsigned k=0;k<cols*2;++k) {
+        unsigned i=(at/8)*8+k, row=2+k/cols, col=k%cols, w=240/cols;
+        if (i>=n) {cell(row,col,w,"",SMALL,WHT,BLK,FLAT);continue;}
+        unsigned slot=slots[i];
+        char cat[21]={0},label[36];
+        if (fx_live.slot[slot]) panel_category(fx_live.slot[slot],cat);
+        char *s=number(label,slot+1); *s++=' ';
+        const char *tag=fx_live.parallel ? slot_title(slot) : *cat ? cat : fx_live.slot[slot] ? "FX" : "--";
+        while ((*s++=*tag++)) {}
+        uint16_t color=category_color(cat);
+        int on=fx_live.slot[slot] && (fx_live.enabled & (1u<<slot));
+        cell(row,col,w,label,SMALL,on?BLK:ft_mix(color,UI_CARD,11),on?color:UI_CARD,slot==select?SELECTED:TILE);
+    }
+    if (!n) line(2,"IN    >    Dry thru    >    OUT",MEDIUM,UI_DIM,BLK);
+}
+
+static void preset_top(unsigned index,const char *name)
+{
+    char num[]="--";
+    if (index<LLP_SLOTS) { num[0]='0'+(index+1)/10;num[1]='0'+(index+1)%10; }
+    cell(0,0,92,num,index<LLP_SLOTS?DIGITS:NAME,YEL,BLK,FLAT);
+    cell(0,1,148,name,NAME,WHT,BLK,FLAT);
+}
+
+static void play_view(unsigned volume,unsigned clip,unsigned faults)
+{
+    char name[17],value[16];
+    preset_name(&llp_edit,name);
+    preset_top(llp_active,*name ? name : llp_active>=0 ? "Untitled" : "Live chain");
+    for (unsigned i=0;i<4;++i) {
+        char s[]={'A'+i,0};
+        int on=i==llp_edit.scene;
+        cell(1,i,60,s,MEDIUM,on?BLK:UI_DIM,on?YEL:UI_CARD,TILE);
+    }
+    chain_tiles(service>=FX_SERVICE ? fx_selected : FX_SLOTS,0);
+    const char *focus=service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name();
+    cell(4,0,176,focus,NAME,WHT,UI_CARD,FLAT);
+    cell(4,1,64,service>=FX_SERVICE ? (fx_live.enabled&(1u<<fx_selected) ? "ON":"OFF") : "OPEN",MEDIUM,YEL,UI_CARD,FLAT);
+    if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : "DMA faults: see CPU",SMALL,YEL,BLK);
+    else {
+        memcpy(value,"VOL ",4); char *end=number(value+4,volume); memcpy(end,"%",2);
+        cell(5,0,96,clip?"CLIP":value,SMALL,clip?RED:UI_DIM,BLK,FLAT);
+        memcpy(value,"CPU ",4); end=number(value+4,cpu0_percent<0?0:cpu0_percent); memcpy(end,"%",2);
+        cell(5,1,84,value,SMALL,UI_DIM,BLK,FLAT);
+        cell(5,2,60,fx_live.parallel?"PAR":"SER",SMALL,UI_DIM,BLK,FLAT);
+    }
+}
+
+static void chain_view(void)
+{
+    unsigned slot=chain_level==CH_DEST ? chain_choice : chain_cursor;
+    cell(0,0,150,"CHAIN",NAME,WHT,BLK,FLAT);
+    cell(0,1,90,fx_live.parallel?"Parallel":"Serial",MEDIUM,YEL,BLK,FLAT);
+    char desc[32]="Signal order";
+    if (slot<FX_SLOTS) {memcpy(desc,"Slot ",5); number(desc+5,slot+1);}
+    line(1,desc,MEDIUM,UI_DIM,BLK);
+    chain_tiles(slot,chain_level==CH_DEST);
+    const char *label=chain_action_label();
+    if (chain_level==CH_LIBRARY && library_choice(chain_choice)) label=(const char *)library.entries[chain_choice].name;
+    else if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
+    else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=slot_title(slot);
+    line(4,label,NAME,BLK,YEL);
+    line(5,chain_message ? chain_message : "PARA select     HOME back",SMALL,UI_DIM,BLK);
+}
+
+static void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
-    unsigned count=inst->image[32], first=(fx_field/3)*3;
-    int enabled=!!(fx_live.enabled & (1u<<fx_selected));
-    uint16_t color=slot_color(inst);
-    ui_box(TITLE,0,25,182,29,slot_title(fx_selected),1,BLK,color,0);
-    ui_box(DETAIL,182,25,58,29,enabled?"ON":"OFF",1,enabled?BLK:WHT,enabled?color:UI_OFF,0);
+    unsigned total=inst->image[32];
+    if (fx_field>=total) fx_field=0;
+    char cat[21]={0},val[18];
+    panel_category(inst,cat);
+    uint16_t color=category_color(cat);
+    int on=!!(fx_live.enabled & (1u<<fx_selected));
+    cell(0,0,180,slot_title(fx_selected),NAME,BLK,color,FLAT);
+    cell(0,1,60,on?"ON":"OFF",MEDIUM,on?BLK:WHT,on?color:UI_CARD,FLAT);
+    cell(1,0,158,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
+    memcpy(val,"Slot ",5);number(val+5,fx_selected+1);
+    cell(1,1,82,val,SMALL,UI_DIM,BLK,FLAT);
+    unsigned first=fx_field/3*3;
     for (unsigned i=0;i<3;++i) {
-        unsigned k=first+i, y=56+53*i;
-        const char *label="";
-        char val[16]="";
-        uint16_t bg=UI_OFF, fill=UI_LINE;
-        unsigned width=0;
-        if (k<count) {
-            FxControl c=fx_control(inst->image,k);
-            unsigned value=fx_get(inst,k);
-            label=(const char *)fx_param(inst->image,k);
-            const char *choice=fx_choice(inst->image,k,value);
-            if (choice) memcpy(val,choice,12);
-            else {
-                char *end=number(val,value);
-                if (c.ms) memcpy(end," ms",4);
-            }
-            if (k==fx_field) { bg=UI_CARD; fill=YEL; } else { bg=BLK; fill=WHT; }
-            if (c.max>c.min) width=220*(value-c.min)/(c.max-c.min);
-        } else bg=BLK;
-        ui_box(LABELS+i,4,y,120,40,label,1,k==fx_field?YEL:WHT,bg,0);
-        ui_box(VALUES+i,124,y,112,40,val,title_scale(val,112),WHT,bg,0);
-        if (bar_pixels[i]!=width || bar_color[i]!=fill) {
-            lcd_rect(10,y+42,220,4,k<count?UI_BAR:BLK);
-            if (width) lcd_rect(10,y+42,width,4,fill);
-            bar_pixels[i]=width; bar_color[i]=fill;
+        unsigned k=first+i;
+        if (k>=total) {line(2+i,!i?"No parameters":"",SMALL,UI_DIM,BLK);continue;}
+        unsigned v=fx_get(inst,k);
+        FxControl range=fx_control(inst->image,k);
+        const char *choice=fx_choice(inst->image,k,v);
+        char *end=number(val,v);
+        if (range.ms) memcpy(end," ms",4);
+        int sel=k==fx_field;
+        uint16_t bg=sel ? UI_CARD : BLK;
+        uint16_t accent=sel && page==FX_EDIT ? YEL : color;
+        cell(2+i,0,122,(const char *)fx_param(inst->image,k),MEDIUM,sel?color:WHT,bg,FLAT);
+        target[2+i][0].bar=1+(range.max>range.min ? 110*(v-range.min)/(range.max-range.min) : 0);
+        target[2+i][0].bar_color=accent;
+        cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
+    }
+    char *end=number(val,total?fx_field+1:0); *end++='/'; number(end,total);
+    cell(5,0,165,page==FX_EDIT?"MOD + turn: coarse":"PARA edit   HOME back",SMALL,UI_DIM,BLK,FLAT);
+    cell(5,1,75,val,SMALL,color,BLK,FLAT);
+}
+
+static void presets_view(void)
+{
+    char buf[40];
+    cell(0,0,169,"PRESETS",NAME,BLK,YEL,FLAT);
+    if (llp_active>=0) number(buf,llp_active+1); else memcpy(buf,"--",3);
+    cell(0,1,71,buf,NAME,BLK,YEL,FLAT);
+    int bank=llp_editing && (llp_field==LLP_LOAD || llp_field==LLP_COPY);
+    if (llp_editing) line(1,llp_labels[llp_field],MEDIUM,YEL,BLK);
+    else {
+        preset_name(&llp_edit,buf);
+        cell(1,0,164,*buf ? buf : llp_active>=0 ? "Untitled" : "Live chain",MEDIUM,WHT,BLK,FLAT);
+        memcpy(buf,"Scene A",8); buf[6]+=llp_edit.scene;
+        cell(1,1,76,buf,SMALL,YEL,BLK,FLAT);
+    }
+    for (int i=0;i<3;++i) {
+        unsigned r=2+i;
+        int selected=i==1;
+        const char *text="";
+        if (!llp_editing) text=llp_labels[wrapped(llp_field,i-1,LLP_FIELDS)];
+        else if (bank) {
+            unsigned slot=wrapped(llp_value,i-1,LLP_SLOTS);
+            buf[0]='0'+(slot+1)/10; buf[1]='0'+(slot+1)%10; buf[2]=0;
+            uint16_t bg=selected ? UI_CARD : BLK;
+            cell(r,0,48,buf,MEDIUM,slot==(unsigned)llp_active ? YEL : selected ? WHT : UI_DIM,bg,FLAT);
+            const char *name=llp_groups[slot/8].name[slot%8];
+            if (!llp_exists(slot)) name="Empty"; else if (!*name) name="Untitled";
+            cell(r,1,192,name,selected?NAME:MEDIUM,selected?WHT:UI_DIM,bg,FLAT);
+            continue;
+        } else if (selected) {
+            if (llp_field==LLP_NAME) {
+                char *end=buf;
+                for (unsigned j=name_at>6 ? name_at-6 : 0;j<FX_SLOTS;++j) {
+                    if (j==name_at) *end++='[';
+                    *end++=name_draft[j]?name_draft[j]:(j==name_at?'#':' ');
+                    if (j==name_at) *end++=']';
+                }
+                *end=0;
+            } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) {
+                memcpy(buf,"Scene A",8); buf[6]+=llp_value;
+            } else number(buf,llp_value+(llp_field!=LLP_CC));
+            text=buf;
         }
+        line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }
-    ui_box(FOOTER,3,216,183,22,!count?"No parameters":page==FX_EDIT?"EDIT   MOD: coarse":"PARA: edit",1,page==FX_EDIT?YEL:WHT,BLK,0);
-    char index[12]="";
-    if (count) {
-        char *end=number(index,fx_field+1); *end++='/'; number(end,count);
+    line(5,llp_message ? llp_message : bank ? (llp_field==LLP_LOAD ? "Turn: preset    Push: load" : "Turn: preset    Push: copy") :
+         llp_editing && llp_field==LLP_NAME ? "PARA next    # ends name" : "PARA select     HOME back",SMALL,UI_DIM,BLK);
+}
+
+static void settings_view(void)
+{
+    line(0,"SETTINGS",NAME,BLK,YEL);
+    int hub=page==SETTINGS_HUB, buttons=service==BUTTON_SERVICE;
+    line(1,hub?"Pedal setup":panel_service_name(),MEDIUM,YEL,BLK);
+    if (hub) {
+        for (int i=0;i<3;++i) line(2+i,setup_names[wrapped(setup_cursor,i-1,SETUP_COUNT)],
+                                  i==1?NAME:MEDIUM,i==1?BLK:UI_DIM,i==1?YEL:BLK);
+    } else {
+        line(2,buttons?button_names[button_index]:fields[field],MEDIUM,UI_DIM,BLK);
+        const char *value;
+        char buf[32];
+        if (buttons) {
+            int slot=page==EDIT_VALUE ? (int)button_target-1 : assigned_slot(button_index);
+            if (slot<0) value="Auto category";
+            else {
+                char *end=number(buf,slot+1); *end++=' ';
+                const char *s=slot_title(slot);
+                while ((*end++=*s++)) {}
+                value=buf;
+            }
+        } else value=panel_value();
+        line(3,value,NAME,page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
+        line(4,buttons?"Save bindings with preset":service==LATENCY_SERVICE?adaptive_reason:"",SMALL,UI_DIM,BLK);
     }
-    ui_box(METER,186,216,51,22,index,1,WHT,BLK,0);
+    line(5,page==EDIT_VALUE?"PARA apply     HOME back":"PARA select     HOME back",SMALL,UI_DIM,BLK);
 }
 
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
-    static uint32_t painted_at;
+    static unsigned due;
+    static uint32_t updated;
     unsigned screen=page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
-        (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 : 0;
-    if (!screen) return 0;
-    if (screen!=ui_screen) {
-        lcd_rect(0,24,240,216,BLK);
-        memset(boxes,0,sizeof boxes);
-        memset(bar_pixels,0xff,sizeof bar_pixels);
-        ui_screen=screen;
-        panel_dirty=1;
+        (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
+        page==LLP_VIEW ? 4 : page==SETTINGS || page==EDIT_VALUE || page==SETTINGS_HUB ? 5 : 0;
+    if (!screen) { back_paint_pending=0; return 0; }
+    if (page!=back_paint_page) back_paint_pending=0;
+    CpuStamp begin={0};
+    if (back_paint_pending) begin=cpu_stamp();
+    if (screen!=ui_screen || panel_dirty || now-updated>=100) {
+        if (!ui_screen) memset(glass,0,sizeof glass);
+        if (screen!=ui_screen) next_row=0;
+        memset(target,0,sizeof target);
+        if (screen==1) play_view(position,clipped,faults);
+        if (screen==2) chain_view();
+        if (screen==3) edit_view();
+        if (screen==4) presets_view();
+        if (screen==5) settings_view();
+        ui_screen=screen; panel_dirty=0; due=ROWS; updated=now;
     }
-    if (panel_dirty || now-painted_at>=100) {
-        if (screen==3) ui_edit(); else ui_play_chain(position,clipped,faults);
-        painted_at=now; panel_dirty=0;
+    while (due) {
+        unsigned r=next_row;
+        next_row=(r+1)%ROWS;
+        --due;
+        if (!memcmp(glass[r],target[r],sizeof(UiRow))) continue;
+        unsigned x=0,old_x=0;
+        for (unsigned c=0;c<COLS && x<240;++c) {
+            UiCell *want=&target[r][c], *old=&glass[r][c];
+            unsigned previous_width=old->width;
+            if (x!=old_x || memcmp(want,old,sizeof *old)) {
+                if (x!=old_x) old->width=0;
+                paint_cell(x,row_y[r],row_y[r+1]-row_y[r],want,old);
+            }
+            x+=want->width;
+            old_x+=previous_width;
+        }
+        memcpy(glass[r],target[r],sizeof(UiRow));
+        break; // give MIDI, panel scanning and the foreground worker a turn
+    }
+    if (back_paint_pending) {
+        CpuStamp end=cpu_stamp();
+        unsigned wall=end.tick-begin.tick, irq=end.interrupts-begin.interrupts;
+        if (wall>irq && wall-irq>back_paint_ticks) back_paint_ticks=wall-irq;
+        if (!due) back_paint_pending=0;
     }
     return 1;
 }

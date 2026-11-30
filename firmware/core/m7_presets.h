@@ -20,6 +20,7 @@ static void llp_capture(LlpPreset *p)
         FxInstance *inst=fx_live.slot[i];
         if (!inst && (llp_missing & (1u<<i))) continue;
         LlpInstance *s=&p->slot[i];
+        unsigned buttons=slot_buttons(s);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
@@ -34,6 +35,7 @@ static void llp_capture(LlpPreset *p)
             s->reserved[0]='P'; s->reserved[1]='4';
             memcpy(s->parameter,inst->value,sizeof s->parameter);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
+        slot_set_buttons(s,buttons);
     }
     p->enabled[p->scene]=mask;
 }

@@ -65,7 +65,7 @@ enum { FM1_PA, FM1_PC, FM1_PH };
 enum { FM1_DIR, FM1_DIE, FM1_PU, FM1_IN };
 static unsigned gpio[3][4];
 #define FM1_PR(port, reg) gpio[port][reg]
-enum { LCD_FONT_HEIGHT = 20, BLK, WHT, GRN, YEL };
+enum { LCD_FONT_HEIGHT = 20, BLK=0, WHT=0xffff, GRN=0x07e0, YEL=0xffe0 };
 #define lcd_rect(x,y,w,h,color) ((void)(color))
 #define lcd_text(x,y,s,fg,bg,scale) ((void)(y), (void)(s))
 static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n); }

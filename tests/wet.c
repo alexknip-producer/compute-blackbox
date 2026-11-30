@@ -80,6 +80,9 @@ int main(int argc, char **argv)
         assert(requested_services() & LOAD_GATE);
         mode_is(8);
         for (unsigned i=0;i<128;++i) {run_periods(1); run_job();}
+#if COMPUTE_M7
+        test_home_with_effects();
+#endif
         unsigned opened=opens;
         short_rx=1; run_periods(1); short_rx=0;
         run_periods(40);

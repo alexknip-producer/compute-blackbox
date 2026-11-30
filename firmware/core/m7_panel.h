@@ -247,7 +247,11 @@ static void chain_panel_draw(void)
 
 static void chain_panel_back(void)
 {
-    if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
+    if (page==EDIT_VALUE) { page=SETTINGS; panel_dirty=1; }
+    else if (in_setup && (page==SETTINGS || page==CPU_VIEW || page==TUNER)) {
+        panel_home(); in_setup=1; page=SETTINGS_HUB; service=SETUP_SERVICE;
+    } else if (page==LLP_VIEW && llp_editing) { llp_editing=0; panel_dirty=1; }
+    else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
         chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
         chain_message=0;
         panel_dirty=1;
@@ -258,4 +262,73 @@ static void chain_panel_back(void)
         llp_panel_open();
         panel_dirty=1;
     } else panel_home();
+}
+
+// The SDK stores a NUL-terminated category after the module name. Older
+// modules can leave the remaining bytes empty or use all of them.
+static void panel_category(const FxInstance *inst,char category[21])
+{
+    unsigned i=0,n=0;
+    const uint8_t *name=inst->image+40;
+    while (i<20 && name[i]) ++i;
+    for (++i;i<20 && name[i]>=32 && name[i]<=126;++i) category[n++]=name[i];
+    category[n]=0;
+}
+
+static int assigned_slot(unsigned key)
+{
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (chain_present(i) && (slot_buttons(&llp_edit.slot[i]) & (1u<<key))) return i;
+    return -1;
+}
+static int shortcut_slot(unsigned key)
+{
+    int slot=assigned_slot(key);
+    if (slot>=0) return slot;
+    for (unsigned i=0;i<FX_SLOTS;++i) if (fx_live.slot[i]) {
+        char cat[21]={0};
+        panel_category(fx_live.slot[i],cat);
+        unsigned group=!memcmp(cat,"DEL",3) ? 3 : 0;
+        for (unsigned k=1;k<6;++k) if (!memcmp(cat,button_names[k],3)) group=k;
+        if (group==key) return i;
+    }
+    return -1;
+}
+
+static void panel_shortcut(unsigned key)
+{
+    if (page==TUNER) { panel_home(); return; }
+    int slot=shortcut_slot(key);
+    if (slot<0) {
+        if (!key) panel_gate_toggle();
+        return;
+    }
+    if (!fx_live.slot[slot]) { chain_panel_open(); chain_cursor=slot; panel_dirty=1; return; }
+    if ((page==FX_VIEW || page==FX_EDIT) && fx_selected==(unsigned)slot) {
+        fx_toggle(slot);
+        panel_dirty=1;
+    } else panel_effect_open(slot);
+}
+
+static void button_assign_turn(int step)
+{
+    if (page==SETTINGS) button_index=wrapped(button_index,step,6);
+    else do button_target=wrapped(button_target,step,FX_SLOTS+1);
+         while (button_target && !chain_present(button_target-1));
+}
+
+static void button_assign_push(void)
+{
+    if (page==PLAY) { page=SETTINGS; return; }
+    if (page==SETTINGS) {
+        button_target=assigned_slot(button_index)+1;
+        page=EDIT_VALUE;
+        return;
+    }
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        unsigned mask=slot_buttons(&llp_edit.slot[i]) & ~(1u<<button_index);
+        if (i+1==button_target && chain_present(i)) mask|=1u<<button_index;
+        slot_set_buttons(&llp_edit.slot[i],mask);
+    }
+    page=SETTINGS;
 }

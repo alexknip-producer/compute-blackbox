@@ -144,6 +144,7 @@ static int foreground_due(uint32_t serviced_ms)
 #if COMPUTE_M7
 #include "m8_screen.h"
 #include "m8_ui.h"
+#include "m8_panel_io.h"
 #endif
 
 static void run(void)
@@ -180,6 +181,14 @@ static void run(void)
 
 #if COMPUTE_M3
     panel_init();
+#if COMPUTE_M7
+    unsigned ladder_pins=(1u<<7)|(1u<<8);
+    FM1_PR(FM1_PA,FM1_DIR)|=ladder_pins;
+    FM1_PR(FM1_PA,FM1_DIE)&=~ladder_pins;
+    FM1_PR(FM1_PA,FM1_PU)&=~ladder_pins;
+    FM1_PR(FM1_PA,FM1_PD)&=~ladder_pins;
+    leds_init();
+#endif
 #endif
 #if COMPUTE_M4
     extern uint8_t _effect_storage[], _effect_storage_end[];
@@ -222,8 +231,7 @@ static void run(void)
     panel_home();
     if (service<FX_SERVICE) service=CHAIN_SERVICE;
     uint32_t splash_at=started;
-    int master_pending = 0, master_prime = 1;
-    uint32_t master_adc_at = 0;
+    uint32_t sar_started=0;
 #endif
     int shown_mode = -2;
     unsigned position = 0, shown = 101, shown_clip = 2, last_status = 4;
@@ -309,15 +317,10 @@ static void run(void)
         }
 #endif
 #if COMPUTE_M7
-        // Launch just before the 10 ms control tick. Only a mux change needs
-        // a discarded conversion. LCD and audio can run while the SAR settles.
-        if (!master_pending && now - previous_sample >= 8) {
-            if (master_prime) {
-                master_prime = fm1_adc_read(2) < 0;
-            }
-            fm1_adc_start(2, FM1_ADC_CON_SDK);
-            master_adc_at = now;
-            master_pending = 1;
+        if (!sar_phase) sar_started=now;
+        if (sar_phase<5) panel_sample();
+        if (sar_phase && sar_phase<5 && now-sar_started>20) {
+            fm1_adc_abort(); sar_phase=0;
         }
 #endif
         if (now - previous_sample < 10) continue;
@@ -334,15 +337,10 @@ static void run(void)
         }
 #endif
 #if COMPUTE_M7
-        int sample = -1;
-        if (master_pending && fm1_adc_done()) {
-            sample = (int)fm1_adc_take();
-            master_pending = 0;
-            if (master_prime) sample = -1;
-        } else if (master_pending && now - master_adc_at >= 10) {
-            fm1_adc_abort();
-            master_pending = 0;
-        }
+        int sample=master_sample;
+        master_sample=-1;
+        if (sar_phase==5) sar_phase=0;
+        panel_lights(now);
 #else
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
@@ -388,9 +386,8 @@ static void run(void)
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
         if (now-battery_at>=2000) {
-            if (master_pending) fm1_adc_abort();
-            master_pending = 0;
-            master_prime = 1;
+            if (sar_phase) fm1_adc_abort();
+            sar_phase=0;
             battery=battery_percent();
             battery_at=now;
         }

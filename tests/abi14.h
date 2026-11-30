@@ -67,9 +67,11 @@ static int test_extended_amp(const char *path)
     assert(!strcmp((const char *)reply+21,"STOMP") && reply[42]==2);
     q[0]=ED_CHOICES;
     assert(!editor_exchange(q,13,reply,&size) && size==24 && !strcmp((const char*)reply+12,"ON"));
+    slot_set_buttons(&llp_edit.slot[0],2);
     assert(!llp_save(0,1));
     assert(store_pause_audio()>=0 && llp_boot());
     amp=fx_live.slot[0];
+    assert(llp_packed(&llp_edit.slot[0]) && assigned_slot(1)==0);
     assert(fx_get(amp,0)==3 && fx_get(amp,8)==1);
     llp_learn(0,9); // serialized index of the ninth field, 8 is bypass
     llp_midi(0x0037b00b);

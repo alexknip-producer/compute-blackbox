@@ -3,55 +3,183 @@
 // model has recalled a populated LLP. Check incremental paint and panel gestures.
 #undef lcd_rect
 #undef lcd_text
-static unsigned ui_pixels, ui_left;
+static unsigned ui_pixels, ui_left,wx,wy,ww,position_in_window;
+static int clock_display;
+static uint16_t framebuffer[240][240],reference_frame[240][240];
+// Black Box SPI1 sends RGB565 at 20 MHz. Advance the register model during
+// an open LCD transaction so ALNK can preempt a foreground paint.
+static void lcd_transfer_time(unsigned pixels)
+{
+    if (!clock_display || !pixels) return;
+    assert(irqs);
+    uint32_t end=clock_ticks+((11u+2u*pixels)*8u*FM1_TICKS_PER_US)/20u;
+    while ((int32_t)(end-fm1_ticks())>0) run_job();
+}
 static void lcd_rect(unsigned x,unsigned y,unsigned w,unsigned h,uint16_t color)
 {
     assert(x+w<=240 && y+h<=240);
+    lcd_transfer_time(w*h);
     ui_pixels+=w*h;
-    (void)color;
+    for (unsigned j=0;j<h;++j)
+        for (unsigned i=0;i<w;++i) framebuffer[y+j][x+i]=color;
 }
 static void lcd_win(unsigned x,unsigned y,unsigned w,unsigned h)
 {
     assert(!ui_left && x+w<=240 && y+h<=240);
-    ui_left=w*h;
+    wx=x; wy=y; ww=w; position_in_window=0; ui_left=w*h;
 }
-static void lcd_px(uint16_t c) { assert(ui_left); --ui_left; ++ui_pixels; (void)c; }
-static void lcd_end(void) { assert(!ui_left); }
+static void lcd_px(uint16_t c)
+{
+    assert(ui_left);
+    framebuffer[wy+position_in_window/ww][wx+position_in_window%ww]=c;
+    ++position_in_window; --ui_left; ++ui_pixels;
+}
+static void lcd_end(void) { assert(!ui_left); lcd_transfer_time(position_in_window); }
 #define RED 0xf800
 #include "../firmware/hardware/lcd_text.h"
 #include "../firmware/hardware/lcd_value.h"
+#define fm1_wdt_feed() ((void)0)
 #include "../firmware/hardware/m8_ui.h"
+
+// Complete the progressive scan at the same 10 ms cadence as the board.
+static unsigned frame(unsigned ms,unsigned volume)
+{
+    unsigned worst=0;
+    for (unsigned i=0;i<ROWS;++i) {
+        unsigned before=ui_pixels;
+        assert(ui_graphic(volume,0,0,ms+10*i));
+        unsigned pixels=ui_pixels-before;
+        if (pixels>worst) worst=pixels;
+    }
+    return worst;
+}
+
+// An incremental transition must leave the same pixels as a cold redraw.
+static void check_frame(unsigned time,unsigned volume)
+{
+    memcpy(reference_frame,framebuffer,sizeof framebuffer);
+    memset(framebuffer+24,0xa5,216*sizeof *framebuffer);
+    ui_screen=0; frame(time,volume);
+    assert(!memcmp(framebuffer,reference_frame,sizeof framebuffer));
+}
+
+static unsigned led_regs[6],led_edges,adc_channel,adc_starts;
+#define LEDS_PC(offset) led_regs[(offset)/4]
+#define LEDS_WAIT() ((void)0)
+#define LEDS_EDGE() (++led_edges)
+static void fm1_adc_start(unsigned channel,unsigned config)
+{ (void)config; adc_channel=channel; ++adc_starts; }
+#define FM1_ADC_CON_SDK 0
+#define fm1_adc_done() 1
+#define fm1_adc_take() (adc_channel==9 ? 706 : 512)
+#include "../firmware/hardware/m8_panel_io.h"
+
+static void test_home_with_effects(void)
+{
+    assert(fx_live.enabled==15 && wet.active);
+    for (unsigned i=0;i<2;++i) {
+        assert(!set_latency(i ? DMA48_8 : DMA48_16,80));
+        page=PLAY; service=CHAIN_SERVICE; panel_push();
+        clock_display=1;
+        unsigned start=2000+500*i, prev=opens, faults=dma.stats->faults;
+        frame(start,51);
+        unsigned transfers=dma.stats->transfers;
+        panel_buttons(KEY_HOME,0); panel_buttons(KEY_HOME,0);
+        panel_buttons(0,1000); panel_buttons(0,1000);
+        frame(start+100,51);
+        clock_display=0;
+        assert(page==PLAY && dma.stats->transfers>transfers && dma.stats->faults==faults && opens==prev);
+        printf("PASS CHAIN/HOME with Gate + KENTAUR + RITMIK + MISTRESS + CPU1 Delay at DMA%u\n",dma.mode->frames);
+    }
+    assert(!set_latency(-1,80));
+}
 
 static void test_display(void)
 {
-    panel_home();
-    service=CHAIN_SERVICE;
-    assert(ui_graphic(50,0,0,100) && ui_pixels);
-    ui_pixels=0;
-    assert(ui_graphic(50,0,0,200) && !ui_pixels);
-    assert(ui_graphic(51,0,0,300) && ui_pixels && ui_pixels<2000);
-    panel_push();
-    assert(page==CHAIN_VIEW && ui_graphic(51,0,0,400));
+    for (unsigned i=0;i<5;++i) panel_sample();
+    assert(adc_starts==4 && master_sample==512 && analog_key==KEY_DLY);
+    analog_key=0;
+    assert(ladder_decode(617)==KEY_CAB && ladder_decode(788)==KEY_REV && !ladder_decode(1023));
+    panel_home(); service=CHAIN_SERVICE;
+    frame(100,50); ui_pixels=0;
+    frame(200,50); assert(!ui_pixels);
+    frame(300,51); assert(ui_pixels && ui_pixels<2000);
+    panel_push(); assert(page==CHAIN_VIEW); frame(400,51);
     while (chain_cursor!=0) panel_turn(1);
     panel_push(); panel_push();
-    assert(page==FX_VIEW && ui_graphic(51,0,0,500));
-    panel_push();
-    assert(page==FX_EDIT);
-    panel_adjust(1,1);
-    ui_graphic(51,0,0,600);
-    chain_panel_back();
-    assert(page==CHAIN_VIEW && ui_graphic(51,0,0,700));
-    chain_panel_back();
+    assert(page==FX_VIEW); frame(500,51);
+    panel_push(); panel_adjust(1,1); frame(600,51);
+    chain_panel_back(); frame(700,51);
+    assert(!set_latency(DMA48_8,80));
+    unsigned opened=opens, faults=dma.stats->faults, transfers=dma.stats->transfers;
+    ui_pixels=0;
+    clock_display=1;
+    panel_buttons(KEY_HOME,0); panel_buttons(KEY_HOME,0);
+    panel_buttons(0,1000); panel_buttons(0,1000);
     assert(page==PLAY);
-    // A pedal may have sixteen distinct slots or a missing instance at any position.
+    unsigned peak=frame(800,51);
+    clock_display=0;
+    assert(peak<22000 && ui_pixels<51840 && opens==opened && dma.stats->faults==faults);
+    assert(active_mode==DMA48_8 && dma.stats->transfers>transfers && back_paint_ticks && !back_paint_pending);
+    printf("HOME chain -> play: %u total pixels, %u max per pass, %u DMA8 transfers during LCD writes, no new faults\n",
+        ui_pixels,peak,dma.stats->transfers-transfers);
+    unsigned back_total=ui_pixels;
+    check_frame(860,51);
+    chain_panel_back(); frame(900,51); assert(ui_screen==4);
+    llp_field=LLP_LOAD; llp_panel_push(); llp_value=39;
+    frame(1000,51); assert(strstr(glass[3][0].text,"40"));
+    panel_home(); service=SETUP_SERVICE; panel_push(); frame(1100,51);
+    assert(ui_screen==5 && page==SETTINGS_HUB);
+    setup_cursor=3; panel_push(); button_index=5; panel_push();
+    button_target=1; panel_push(); assert(assigned_slot(5)==0);
+    assert(llp_active>=0 && !llp_save(llp_active,0));
+    unsigned saved=llp_active;
+    slot_set_buttons(&llp_edit.slot[0],0);
+    assert(!llp_apply(saved) && assigned_slot(5)==0);
+    panel_home(); panel_shortcut(5);
+    assert(page==FX_VIEW && fx_selected==0);
+    unsigned before=fx_live.enabled;
+    panel_shortcut(5); assert((before^fx_live.enabled)==1);
+    leds_init(); panel_lights(1190);
+    assert(!!((uint8_t)~leds_byte & (1u<<6))==!!(fx_live.enabled&1));
+    unsigned edges=led_edges;
+    panel_lights(1250); assert(edges==led_edges);
+    llp_capture(&llp_edit);
+    assert(slot_buttons(&llp_edit.slot[0]) & 32);
+    // All six release gestures resolve to a per-instance binding. A shifted
+    // detent must leave the current parameter and bypass state selected.
+    static const unsigned keys[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
+    slot_set_buttons(&llp_edit.slot[0],63);
+    for (unsigned i=0;i<6;++i) {
+        panel_home();
+        panel_buttons(keys[i],0); panel_buttons(keys[i],0);
+        panel_buttons(0,1000); panel_buttons(0,1000);
+        assert(page==FX_VIEW && fx_selected==0);
+    }
+    panel_push(); assert(page==FX_EDIT);
+    before=fx_live.enabled;
+    panel_buttons(KEY_MOD,0); panel_buttons(KEY_MOD,0);
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph^PH_MOD;
+    static const unsigned quadrature[]={1,3,2,0};
+    enc_last=enc_partial=0;
+    for (unsigned i=0;i<4;++i) { FM1_PR(FM1_PC,FM1_IN)=quadrature[i]; panel_encoder_tick(); }
+    assert(mod_used);
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph;
+    panel_buttons(0,1000); panel_buttons(0,1000);
+    assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
+    // Render a full bank of tiles, including repeated module descriptors.
+    FxSetup saved_setup=fx_live;
+    for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];
+    chain_panel_open(); chain_cursor=FX_SLOTS-1;
+    frame(1170,51);
+    assert(!strncmp(glass[2][0].text,"9 ",2) && !strncmp(glass[3][3].text,"16 ",3));
+    check_frame(1230,51);
+    fx_live=saved_setup;
     fx_live.slot[FX_SLOTS-1]=0;
     llp_missing|=1u<<(FX_SLOTS-1);
     chain_panel_open();
     while (chain_cursor!=FX_SLOTS-1) panel_turn(1);
-    ui_graphic(51,0,0,800);
-    assert(!strcmp(boxes[FOCUS].text,"Missing LLFX"));
-    fx_live.parallel=1;
-    ui_graphic(51,0,0,1000);
-    assert(strstr(boxes[ROUTE].text,"PARALLEL"));
-    puts("PASS 240x240 PLAY/CHAIN/EDIT, scene and slot display, missing LLFX, parallel layout and incremental Master paint");
+    frame(1320,51); assert(!strcmp(glass[4][0].text,"Missing LLFX"));
+    fx_live.parallel=1; frame(1400,51); assert(!strcmp(glass[0][1].text,"Parallel"));
+    printf("PASS five graphical views, all slots, buttons and incremental back (%u pixels)\n",back_total);
 }

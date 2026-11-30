@@ -64,7 +64,19 @@ static unsigned llp_crc(const void *p, unsigned n)
 
 static int llp_packed(const LlpInstance *s)
 {
-    return s->reserved[0]=='P' && s->reserved[1]=='4';
+    return s->reserved[0]=='P' && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
+}
+
+// Old LLP1 slots have zero or the literal P4 here. A tagged second byte
+// carries the six panel buttons while the first still identifies packed data.
+static unsigned slot_buttons(const LlpInstance *s)
+{
+    return (s->reserved[1]&0xc0)==0x80 ? s->reserved[1]&63 : 0;
+}
+
+static void slot_set_buttons(LlpInstance *s,unsigned buttons)
+{
+    s->reserved[1]=buttons ? 0x80|buttons : s->reserved[0]=='P' ? '4' : 0;
 }
 
 static int llp_valid(const LlpPreset *p)

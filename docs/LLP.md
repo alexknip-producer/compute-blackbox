@@ -4,13 +4,19 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ## Pedal
 
+![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
+
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-panel-01/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-panel-01/)
+
 1. Press HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. Use either footswitch on PLAY or the Presets page to move between scenes. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
-3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows its name, **Untitled** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
+3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows its name, **Untitled** or **Empty** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
 5. From PLAY, select **Effect chain** with PARA. Turn through the tiles, Add and Routing. Push a tile for its actions. HOME backs out. **Add from library** appends an installed module. **Parameters** opens the selected LLFX controls. **Move to slot** highlights the destination. Push to swap. MIDI assignments and all four scene masks move with the instances. **Remove from chain** also works on unresolved modules. **Routing** selects serial or two-slot parallel.
 6. In **Presets → Name preset**, turn PARA to pick a character, then push for the next position. Select the end marker `#` and push to finish a short name. Save writes the working name. Names hold up to 16 printable ASCII characters.
+7. In **Settings → Panel buttons**, choose FX, AMP, CAB, MOD, DLY or REV and push PARA. Turn to the desired instance and push to apply. **Auto category** picks the first matching live effect. FX covers the remaining categories and controls Gate on a chain without an FX match. Tap a bound button to open the instance, then tap again to toggle bypass. Its light follows the active scene. Hold MOD and turn PARA for coarse edits. Save the preset to retain its bindings. They follow their instance when it moves.
+8. **Settings → CPU usage** shows the peak audio callback time, DSP headroom and run faults. **Back paint** is the greatest CPU0 foreground time for one graphical update following a short HOME press, excluding audio and timer interrupts. Push PARA on this page to reset the peaks.
 
 Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. A change to synchronous effects smooths the processed signal over 32 samples. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
 
@@ -32,6 +38,8 @@ The portable LLP1 file is 448 bytes, little-endian. It starts with ASCII LLP1 an
 | 12 bytes | Last scene (0–3), parallel flag, latency index (MINIMAL then FIXED 8/16/32/64/128), DSP limit, Gate enabled/threshold/attack/release, MIDI channel (0–15), scene CC, USB send gated, reamp |
 
 An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
+
+An explicit pedal button assignment sets the second format byte to `0x80 | mask`. Bits 0–5 represent FX, AMP, MOD, DLY, REV and CAB. The first format byte still identifies packed parameters with `P`. The preset file size is unchanged.
 
 The editor transport in web/llfx.js exposes presetBank, readPreset and writePreset. Reads and writes carry the directory generation. A write imports into Flash and an explicit Load publishes the stored graph. A retry of the same file is idempotent. Use `make m8` to build and `make m8-test` to run the NOR, runtime and catalog checks.
 
