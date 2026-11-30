@@ -2,6 +2,60 @@
   "format": 1,
   "modules": [
     {
+      "id": 1161954567,
+      "version": 1,
+      "name": "5150",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/5150.llfx",
+      "sha256": "3c310fbc5dad621182727fa959b75710c37e090c0a15d3f7e14723ac4ed7e9db"
+    },
+    {
+      "id": 1161954561,
+      "version": 1,
+      "name": "AC15 TB",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/ac15-tb.llfx",
+      "sha256": "a86204defabfba3bd3c91adc40fc90aa5f0e318af9581ba3fbdbae7cbfd9433d"
+    },
+    {
+      "id": 1161954563,
+      "version": 1,
+      "name": "JCM2000",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/jcm2000.llfx",
+      "sha256": "fa5d630b380d407d7d047b222b95fe66b3279a7cceba8c1c094e76576ec64310"
+    },
+    {
+      "id": 1161954562,
+      "version": 1,
+      "name": "JCM900",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/jcm900.llfx",
+      "sha256": "796d20986212e3958c61becf85ec1dd4770ed6bd3c4634ac2e74d596f9b6d9e2"
+    },
+    {
+      "id": 1161954564,
+      "version": 1,
+      "name": "MARK IV",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/mark-iv.llfx",
+      "sha256": "40dc9e261545914f60f7825b74a7511f2c13a587ed032c1e277e9573299e6497"
+    },
+    {
+      "id": 1161954566,
+      "version": 1,
+      "name": "PRO MOD",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/pro-mod.llfx",
+      "sha256": "2d760e525616d1139955fe8749f4081ed2392da46655ba4ccc020fec9358f0d6"
+    },
+    {
       "id": 1381253453,
       "version": 4,
       "name": "RITMIK AMP",
@@ -9,6 +63,24 @@
       "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
       "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
+    },
+    {
+      "id": 1161954565,
+      "version": 1,
+      "name": "SHIRLEY",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/shirley.llfx",
+      "sha256": "ec94d9bfeca4c9609e7f1e002bc88c43cf70372a17bb8c65e091b5b25d927cda"
+    },
+    {
+      "id": 1161954560,
+      "version": 1,
+      "name": "TWIN",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/twin.llfx",
+      "sha256": "3b69a934a26a7d01e106bfa541952725bdecae6e7c546aa9e380238722fa23fa"
     },
     {
       "id": 1128350257,
@@ -29,6 +101,15 @@
       "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba"
     },
     {
+      "id": 1161955585,
+      "version": 1,
+      "name": "ANALOG BBD",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/analog-bbd.llfx",
+      "sha256": "68403eaa7f324484e6e72606c8919c07990feb1c459b1048e1f50d70f679583a"
+    },
+    {
       "id": 1145326681,
       "version": 4,
       "name": "DIGITAL DELAY",
@@ -37,6 +118,33 @@
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "141f68a1be8112b926fcf1420fd6aeed124858d3bb4c6710eeed9446a34b5043",
       "variant": "CPU1 wet · tempo sync"
+    },
+    {
+      "id": 1161955591,
+      "version": 1,
+      "name": "DUAL TAP",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/dual-tap.llfx",
+      "sha256": "e8ddf723f36380524aaffbeb8bcdd6a461ed575821b2a598f3362c4baa18fafc"
+    },
+    {
+      "id": 1161955590,
+      "version": 1,
+      "name": "LO-FI",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/lo-fi.llfx",
+      "sha256": "70110c4bd0e4595fcdf92df1661feac434cc681d1ff6062b92964f11032ec201"
+    },
+    {
+      "id": 1161955586,
+      "version": 1,
+      "name": "MEMORY MAN",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/memory-man.llfx",
+      "sha256": "2908b1a5c89d0fca9a1040aa7d0b062e814cec4577c230abd8c052fede9f0c61"
     },
     {
       "id": 1380275780,
@@ -48,6 +156,24 @@
       "sha256": "90265690502da22ff432543c7d8d377efcc94c742a97ae57e561103ed4f48517"
     },
     {
+      "id": 1161955588,
+      "version": 1,
+      "name": "SPACE ECHO",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/space-echo.llfx",
+      "sha256": "8f9982368f980c3181a14951153b273fc175104fa7c11bd096d377da05eb76ad"
+    },
+    {
+      "id": 1161955587,
+      "version": 1,
+      "name": "TAPE EP-3",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "ettorebox/tape-ep-3.llfx",
+      "sha256": "3f5805409241537fe37a7a077f6fd8d89c58e20d440eed97a0f0ae112f8fc63e"
+    },
+    {
       "id": 1263292238,
       "version": 5,
       "name": "KENTAUR",
@@ -55,6 +181,15 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/KENTAUR.llfx",
       "sha256": "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f"
+    },
+    {
+      "id": 1161954306,
+      "version": 1,
+      "name": "M77 OD",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/m77-od.llfx",
+      "sha256": "549ae8fb73210fb4d96eb0ade174548e215bc343a871204cc67cc095b9b1c1f8"
     },
     {
       "id": 1297434192,
@@ -75,6 +210,24 @@
       "sha256": "6a5a1e2c31295ccf41f98d4c63278d872a8a31b9233c6f7fc52abbceb532cc70"
     },
     {
+      "id": 1161954307,
+      "version": 1,
+      "name": "SWEDE HM-2",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/swede-hm-2.llfx",
+      "sha256": "125b5d363fb40364e485e78b0ee8957a6df699cfcfbd0a70ef2ee9696c9cef04"
+    },
+    {
+      "id": 1161954308,
+      "version": 1,
+      "name": "TREBLE BOOST",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/treble-boost.llfx",
+      "sha256": "93992b869b85f2a8f8a0c9fceaf6396d168d5c300ef9ab8132edbec351a81e8d"
+    },
+    {
       "id": 1414679878,
       "version": 2,
       "name": "TRIANGLE MUFF",
@@ -84,6 +237,33 @@
       "sha256": "bdbd597ad69aadd4ad8c84810d6f1a6c27b88421ff8c95957ead06746f7524fa"
     },
     {
+      "id": 1161954304,
+      "version": 1,
+      "name": "TS9",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/ts9.llfx",
+      "sha256": "646e58c869d8553a6680b3b1aae8240730863edd75cd720bf365899e0caa2a22"
+    },
+    {
+      "id": 1161953538,
+      "version": 1,
+      "name": "OPTO LA-2",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/opto-la-2.llfx",
+      "sha256": "69a37f8596a32ee8a6f08ad489403005b35133c3a5d44897fb0c6fccb0552f12"
+    },
+    {
+      "id": 1161953539,
+      "version": 1,
+      "name": "SLOW SWELL",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/slow-swell.llfx",
+      "sha256": "c6d41b739f6f3a7fbc691e5946273447b71f7077f3c61c5db2d49345d9dad19d"
+    },
+    {
       "id": 1397838664,
       "version": 2,
       "name": "SQUASH",
@@ -91,6 +271,24 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/squash.llfx",
       "sha256": "064530ae37322aaa4303df7fa3211d56805ebd2cdde6f8c3ff9fa9636db3a24a"
+    },
+    {
+      "id": 1161953537,
+      "version": 1,
+      "name": "STUDIO",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "ettorebox/studio.llfx",
+      "sha256": "d2afe09f5c48ffdf4e90ae3f2d8bfaf87d626e700962e83e7bb70c38e944a1fd"
+    },
+    {
+      "id": 1161955072,
+      "version": 1,
+      "name": "5 BAND",
+      "category": "EQ",
+      "panelButton": "FX",
+      "file": "ettorebox/5-band.llfx",
+      "sha256": "f4f8152dc7377ec599b085b6fd77893c94fb9fb7396880ed752f67a3d5659d0d"
     },
     {
       "id": 1162948912,
@@ -138,6 +336,15 @@
       "sha256": "07125447eec01b327fca32e3a06da739a5701684b711a6a077882d9f838c40d9"
     },
     {
+      "id": 1161955335,
+      "version": 1,
+      "name": "BIAS TREMOLO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/bias-tremolo.llfx",
+      "sha256": "77ddf34f1e754abbb25fdffc4cf5103710f71c983a6cf8151213b0db48575468"
+    },
+    {
       "id": 1128612680,
       "version": 1,
       "name": "CE CHORUS",
@@ -156,6 +363,24 @@
       "sha256": "85fe1b34c33a49bdc152b64fae6a1b80f7ff4584f88d8f67e58818849db8860c"
     },
     {
+      "id": 1161955330,
+      "version": 1,
+      "name": "FLANGER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/flanger.llfx",
+      "sha256": "c2d0895160dd022f549cac227de9161f97a1dac032a17868d172d12c71da6803"
+    },
+    {
+      "id": 1161955336,
+      "version": 1,
+      "name": "HARMONIC TREM",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/harmonic-trem.llfx",
+      "sha256": "2b363b93984c64c0335b81c2cebea16bf2da1c4c053bd41079d1785772f36683"
+    },
+    {
       "id": 1296651092,
       "version": 2,
       "name": "MISTRESS",
@@ -165,6 +390,15 @@
       "sha256": "f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"
     },
     {
+      "id": 1161955334,
+      "version": 1,
+      "name": "OPTO TREMOLO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/opto-tremolo.llfx",
+      "sha256": "7f577d52557ff4b5cbca0040716e0a55237185f363aa5aa6da48285f87d75128"
+    },
+    {
       "id": 1346910512,
       "version": 1,
       "name": "PHASE 90",
@@ -172,6 +406,15 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "5e45b81547632ff0a075264aba8bdb57fe04c933208022799e123bb9d4ebc1f7"
+    },
+    {
+      "id": 1161955337,
+      "version": 1,
+      "name": "ROTARY",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/rotary.llfx",
+      "sha256": "bfe7d44d3ab7ca98749b740b683cd173090060c7dd625fedce5b53b2272fb984"
     },
     {
       "id": 1398034254,
@@ -192,6 +435,24 @@
       "sha256": "3196e6c3020723d7a6ad9fdf83b95da32071c4c3f20a04bc2ce37fa2547be7c4"
     },
     {
+      "id": 1161955338,
+      "version": 1,
+      "name": "VIBRATO",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ettorebox/vibrato.llfx",
+      "sha256": "31f10251decafa37fb87ebcdbb6aa04ddf609d331f36d214a67878fda8d5c4f3"
+    },
+    {
+      "id": 1161953796,
+      "version": 1,
+      "name": "DETUNE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/detune.llfx",
+      "sha256": "d6151240d209af867b3d9a4a075803301199250f66ed8ee42161298fad758348"
+    },
+    {
       "id": 1212240461,
       "version": 3,
       "name": "HARMONIZER",
@@ -199,6 +460,24 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/harmonizer.llfx",
       "sha256": "4dbe2630b195c01147b9ab8af3fb3225508eac06bfa6fbcf9be12b767e3ea4bc"
+    },
+    {
+      "id": 1161953797,
+      "version": 1,
+      "name": "LOW OCTAVE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/low-octave.llfx",
+      "sha256": "cb205de054510078d85fce3372141c9e0e728fc735e2f7c9291aeb8bc8152531"
+    },
+    {
+      "id": 1161953792,
+      "version": 1,
+      "name": "OCTAVER",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/octaver.llfx",
+      "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb"
     },
     {
       "id": 1347371860,
@@ -291,6 +570,123 @@
       "sha256": "e1623b7c7304223b1ba3774098702689750c195130089bb16922be0292540446"
     },
     {
+      "id": 1161954049,
+      "version": 1,
+      "name": "AUTO WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/auto-wah.llfx",
+      "sha256": "2238f7cc874377d7a3be3fe745d4e5eedd62f6e161513f13f3dac928c1aed4e5"
+    },
+    {
+      "id": 1161954051,
+      "version": 1,
+      "name": "BITCRUSHER",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/bitcrusher.llfx",
+      "sha256": "af35480844d510a1b5a3eeb7ab3300b5a8070570aacc22e2879946946e3f5ffb"
+    },
+    {
+      "id": 1161954048,
+      "version": 1,
+      "name": "ENVELOPE WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/envelope-wah.llfx",
+      "sha256": "f09424d264602ec477fa8b10f2cdc36320d4e2b95a16146bc03862d66cbe2704"
+    },
+    {
+      "id": 1161954053,
+      "version": 1,
+      "name": "LO-FI RADIO",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/lo-fi-radio.llfx",
+      "sha256": "afcce65e00ac6e861419987381bc024b2de9b3c3899cfd0b6daae8c0bc74c291"
+    },
+    {
+      "id": 1161954050,
+      "version": 1,
+      "name": "RING MOD",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/ring-mod.llfx",
+      "sha256": "c4f04b22e3a9a88f3c715faec60c928c79a9f6dbf60f584ac168ccde08c7ccf2"
+    },
+    {
+      "id": 1161954052,
+      "version": 1,
+      "name": "SLICER",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/slicer.llfx",
+      "sha256": "8494f5cf1e15d47dbab09496d32471b0bceff252cc351b3ac12eff45a3559425"
+    },
+    {
+      "id": 1161954054,
+      "version": 1,
+      "name": "SQUARE SYNTH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/square-synth.llfx",
+      "sha256": "6343c49c7fea124eacab60ea0c5660571e1a24f5261ecda259940281533eccd2"
+    },
+    {
+      "id": 1161954055,
+      "version": 1,
+      "name": "WAH",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "ettorebox/wah.llfx",
+      "sha256": "fd8eb9e83904ba8da8ca79ea4bb7c6373f281da933fa03af1a6631713e295ce3"
+    },
+    {
+      "id": 1161956103,
+      "version": 1,
+      "name": "12-STRING",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/12-string.llfx",
+      "sha256": "757cf6539926216ab6d5cdcc0ce507e183185ff7051f45ef274aed30d1b3aaf0"
+    },
+    {
+      "id": 1161956104,
+      "version": 1,
+      "name": "ACOUSTIC",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/acoustic.llfx",
+      "sha256": "a3d087ad189566f371947ba618f2d00e3ccf734e4169dbbd641320c3d9fe6033"
+    },
+    {
+      "id": 1161956106,
+      "version": 1,
+      "name": "BARITONE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/baritone.llfx",
+      "sha256": "b70d29ee550fbfc4cbc175378bcfd9b2c553367cd22e590ba4a355790f675b49"
+    },
+    {
+      "id": 1161956102,
+      "version": 1,
+      "name": "BASS SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/bass-synth.llfx",
+      "sha256": "f9f494c4989ce35758e5ecc69a38c84f6f5034a2628c8cc4110bfa833c9a0234"
+    },
+    {
+      "id": 1161956099,
+      "version": 1,
+      "name": "CHOIR",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/choir.llfx",
+      "sha256": "d7e71e809d613dc6ad52bdef0b48ff7e1827666050052e122b1d9f271d494ebd"
+    },
+    {
       "id": 1129271879,
       "version": 2,
       "name": "CHURCH ORGAN",
@@ -298,6 +694,69 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/church-organ.llfx",
       "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
+    },
+    {
+      "id": 1161956100,
+      "version": 1,
+      "name": "MONO SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/mono-synth.llfx",
+      "sha256": "59a4bd5cb31ea4d2944670fbc3fa73330f4a1d1d03cd2dbcae96418d65e9b79a"
+    },
+    {
+      "id": 1161956096,
+      "version": 1,
+      "name": "ORGAN",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/organ.llfx",
+      "sha256": "43dc537f5812104fd62a1c882a24ad78c663d659fc314c4b9aafd2bad23446ff"
+    },
+    {
+      "id": 1161956107,
+      "version": 1,
+      "name": "PAD",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/pad.llfx",
+      "sha256": "1ad159c4353de4e9c3fb213365d187a1f62350c6f09ad138a6a6cf926b748b3d"
+    },
+    {
+      "id": 1161956101,
+      "version": 1,
+      "name": "PWM SYNTH",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/pwm-synth.llfx",
+      "sha256": "b353be61cc0f8b9826c5ee94f05292e28337cb3250d7ce6f62336ad22cad28d0"
+    },
+    {
+      "id": 1161956105,
+      "version": 1,
+      "name": "SITAR",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/sitar.llfx",
+      "sha256": "fa2669c9796917b883369bdc1c4dea27c871aad0c9f2b00b0ad913c635457eb3"
+    },
+    {
+      "id": 1161956098,
+      "version": 1,
+      "name": "STRINGS",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/strings.llfx",
+      "sha256": "0928e0de912c516d1e6bb3cc510670d8c5d0de0e0956de760ae75592d9adbab9"
+    },
+    {
+      "id": 1161956108,
+      "version": 1,
+      "name": "TAPE FLUTE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "ettorebox/tape-flute.llfx",
+      "sha256": "3e3f97687b39db9de6cc1302937dd90596148131896b0f2683ad1ddbe6f8f0e2"
     }
   ]
 }
