@@ -360,13 +360,24 @@ static void test_horizontal_chain(void)
     memcpy(descriptor+40,"Example\0DRIVE",14);
     fx_live.enabled|=1; panel_dirty=1;
     frame(17420,51);
-    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==0xfe00);
+    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==PANEL_AMBER);
+    assert(framebuffer[122][2]==WHT);
     fx_live.enabled&=~1u; panel_dirty=1;
     frame(17440,51);
-    assert(framebuffer[122][8]==ft_mix(0xfe00,UI_CARD,9) && strstr(glass[1][1].text,"BYP"));
+    assert(framebuffer[122][8]==UI_CARD && glass[2][0].fg==PANEL_AMBER && framebuffer[122][2]==WHT);
+    assert(glass[4][0].bg==UI_CARD && strstr(glass[1][1].text,"BYP"));
+    chain_level=CH_DEST; chain_choice=2; panel_dirty=1;
+    frame(17450,51);
+    assert(!strcmp(glass[2][2].text,"DRV") && glass[2][2].bg==UI_CARD && glass[2][2].bar_color==WHT);
+    chain_level=CH_BLOCKS;
     fx_live.parallel=1; panel_dirty=1;
     frame(17460,51);
-    assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==ft_mix(0xfe00,UI_CARD,9));
+    assert(!strcmp(glass[2][1].text,"DRV") && glass[2][1].bg==UI_CARD && glass[2][1].fg==PANEL_AMBER);
+    fx_live.parallel=0; chain_cursor=1; panel_dirty=1;
+    frame(17480,51);
+    assert(framebuffer[122][2]==UI_CARD && framebuffer[122][62]==WHT);
+    for (unsigned y=row_y[3];y<row_y[4];++y)
+        for (unsigned x=0;x<240;++x) assert(framebuffer[y][x]==BLK);
     check_frame(17500,51); ui_pixels=0; frame(17600,51); assert(!ui_pixels);
     fx_live=original;
     puts("PASS horizontal CHAIN, color abbreviations, complete detail names, insert preview in both directions, unchanged sound on cancel and idle LCD");

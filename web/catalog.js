@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-bypass-01", title: "Experimental M8 · m8-bypass-01 · Effect bypass colors", digest: "e86f26e037ea32c34e5e24a37ecf6cdba01ca5417213d7bd8026437039289054" },
   { version: "m8-copilot-01", title: "Experimental M8 · m8-copilot-01 · USB Copilot", digest: "78beb4444575e9e179a04f450f66ff12974ce0d8e47e3cdb4c44f9a65afcece1" },
   { version: "m8-groups-01", title: "Experimental M8 · m8-groups-01 · Panel effect groups", digest: "d7d85b4bf5f7434b7b1869d9f22fd4c5460e29cf163f3f1b3a6616ec2a078bcb" },
   { version: "m8-ir-01", title: "Experimental M8 · m8-ir-01 · Cabinet impulse management", digest: "ae93ccbf82590627cc81e2b1531dffed4eabb8d15c63d9af648783aa97150379" },

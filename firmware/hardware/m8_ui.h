@@ -153,6 +153,18 @@ static unsigned path_source(unsigned position)
            moved_slot(position,chain_choice,chain_cursor) : position;
 }
 
+static void path_colors(unsigned slot,uint16_t category,uint16_t *fg,uint16_t *bg)
+{
+    if (fx_live.enabled & (1u<<slot)) {
+        unsigned luma=2*((category>>11)&31)+3*((category>>5)&63)+(category&31);
+        *fg=luma>108 ? BLK : WHT;
+        *bg=category;
+    } else {
+        *fg=category;
+        *bg=UI_CARD;
+    }
+}
+
 static void path_tile(unsigned column,unsigned position,int focused,int lane)
 {
     unsigned source=path_source(position);
@@ -167,20 +179,11 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
         else if (!memcmp(cat,"COM",3)) label="CMP";
         else if (*cat) {memcpy(tag,cat,3); label=tag;}
         else label="FX";
-        bg=category_color(cat);
-        if (!(fx_live.enabled & (1u<<source))) bg=ft_mix(bg,UI_CARD,9);
-        unsigned luma=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
-        fg=luma>108 ? BLK : WHT;
+        path_colors(source,category_color(cat),&fg,&bg);
     }
     unsigned row=lane ? 2+position : 2, width=lane ? 147 : 60;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
     target[row][column].bar_color=focused ? WHT : BLK;
-    if (!lane) {
-        char meta[12], *end=slot_number(meta,position);
-        const char *state=effect ? (fx_live.enabled&(1u<<source) ? " ON" : " BYP") : "";
-        while ((*end++=*state++)) {}
-        cell(3,column,width,effect ? meta : chain_present(source) ? "MISS" : "EMPTY",SMALL,focused ? WHT : UI_DIM,BLK,FLAT);
-    }
 }
 
 static void signal_path(unsigned focus,int editing)
@@ -220,7 +223,7 @@ static void signal_path(unsigned focus,int editing)
     for (unsigned col=0;col<cols;++col) {
         unsigned i=first+col,w=240/cols;
         if (i<n) path_tile(col,slots[i],slots[i]==focus,0);
-        else for (unsigned r=2;r<=3;++r) cell(r,col,w,"",SMALL,WHT,BLK,FLAT);
+        else cell(2,col,w,"",SMALL,WHT,BLK,FLAT);
     }
 }
 
@@ -445,12 +448,13 @@ static void chain_view(void)
     }
     signal_path(slot,1);
     const char *label=chain_action_label();
-    uint16_t bg=YEL;
+    uint16_t fg=BLK,bg=YEL;
     if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
     else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
-    if (loaded && (chain_level==CH_BLOCKS || moving)) bg=module_color(fx_live.slot[source]->image+40);
+    if (loaded && (chain_level==CH_BLOCKS || moving))
+        path_colors(source,module_color(fx_live.slot[source]->image+40),&fg,&bg);
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
-    line(4,label,NAME,missing?WHT:BLK,missing?UI_CARD:bg);
+    line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
     line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : chain_level==CH_ROUTING ? routing_hint(desc) : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
