@@ -158,6 +158,23 @@ def acoustics(host):
     rejection = 10*np.log10(passed/folded)
     assert rejection > 50
     print(f"16 kHz rejection relative to 8 kHz at the stereo return: {rejection:.1f} dB")
+    # Fractionally moving tank voices spread a sustained pitch across nearby
+    # frequencies. Test the useful middle of the knob as well as the extreme.
+    t = np.arange(12*48000)/48000
+    held = np.rint(500000*np.sin(2*np.pi*440*t)).astype(np.int32)
+    for mode, name in enumerate(modes):
+        fractions = []
+        for depth in (0, 65, 100):
+            x = np.column_stack((held, held))
+            render(x, Params(mode, 65, 62, 40, depth, 32, 12, 100, 80))
+            tail = x[-6*48000:]
+            power = (np.abs(np.fft.rfft(tail*np.hanning(len(tail))[:,None], axis=0))**2).sum(axis=1)
+            offset = np.abs(np.fft.rfftfreq(len(tail), 1/48000)-440)
+            fractions.append(power[(offset >= 1) & (offset <= 12)].sum()/power[offset <= 12].sum())
+        assert fractions[0] < .005 and .10 < fractions[1] < fractions[2]
+        print(name, "440 Hz wet sideband power fraction at Depth 0 / 65 / 100:",
+              *(round(f,3) for f in fractions))
+
     # Held low E, both channels near full scale, maximum feedback and return.
     t = np.arange(48000*12)/48000
     x = np.zeros((len(t),2), dtype=np.int32)

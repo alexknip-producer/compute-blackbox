@@ -20,7 +20,7 @@ The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMI
 | [Church Organ](../../web/modules/pedal-effects-v1/church-organ.llfx) | Pipe organ with independent 16′, 8′, 4′ and 2′ stops and DRY. The stops sound at −12, 0, +12 and +24 semitones. The wet path retains the 60 ms attack, 450 ms release and 0.4 Hz celeste. |
 | Harmonizer | Ettorebox beta 54 fixed interval and mix, with unity dry. INTVL selects −12, −7, −5, −4, −3, +3, +4, +5, +7 or +12 semitones in order. |
 | [NEBELMASCHINE](nebelmaschine/) | Eight independently panned grains, scale and pitch spread, frozen scan, motion, glide and straight, triplet or dotted tempo divisions. LCD name NEBEL. |
-| [SCHWARZLOCH](schwarzloch/) | Stereo Plate, Hall and Blackhole. Size, decay, damping, modulation depth and rate, pre-delay, send mix and return volume. Requires wet-capable ABI 1.4 firmware. |
+| [SCHWARZLOCH v2](schwarzloch/) | Stereo Plate, Hall and Blackhole with detuned input voices and modulated tank diffusers. Size, decay, damping, modulation depth and rate, pre-delay, send mix and return volume. Requires wet-capable ABI 1.4 firmware. |
 | Room, Hall, Cathedral, Ambient | Each has its own eight-line feedback network tuning, modulation and decay. Controls are decay, tone and mix. |
 | Plate | Dattorro cross-coupled plate. Decay, tone and mix. |
 | Spring | Dispersive spring tank. Decay, tone, mix and drip. |

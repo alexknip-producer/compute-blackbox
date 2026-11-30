@@ -10,10 +10,11 @@ enum {
     PRE_L = 0, PRE_R = PRE_L + PRED + 1,
     IN_L1 = PRE_R + PRED + 1, IN_L2 = IN_L1 + 54,
     IN_R1 = IN_L2 + 128, IN_R2 = IN_R1 + 80,
-    AP0 = IN_R2 + 164, AP1 = AP0 + 114, AP2 = AP1 + 174, AP3 = AP2 + 272,
-    F0 = AP3 + 380, F1 = F0 + 1278, F2 = F1 + 1622, F3 = F2 + 2082
+    AP0 = IN_R2 + 164, AP1 = AP0 + 114, AP2 = AP1 + 246, AP3 = AP2 + 356,
+    F0 = AP3 + 380, F1 = F0 + 1278, F2 = F1 + 1622, F3 = F2 + 2082,
+    VOICE_L = F3 + 2588, VOICE_R = VOICE_L + 512
 };
-_Static_assert(F3 + 2587 < RING, "delay lines must be disjoint");
+_Static_assert(VOICE_R + 512 <= RING, "delay lines must be disjoint");
 
 typedef struct {
     unsigned pred, len[4];
@@ -29,6 +30,7 @@ typedef struct {
     float fade;
     float gain, damping, diffusion, early, depth, rate, angle;
     float send, volume, phase_l, phase_r, peak;
+    float travel_l, travel_r;
     float pole[4];
     Channel channel[2];
 } Control;
@@ -37,7 +39,7 @@ typedef struct {
     Control s;
     float ring[RING];
 } Reverb;
-_Static_assert(sizeof(Reverb) == 65732, "manifest state size");
+_Static_assert(sizeof(Reverb) == 65740, "manifest state size");
 
 INLINE float read_tap(const Reverb *r, unsigned base, unsigned n)
 {
@@ -62,6 +64,30 @@ INLINE float diffuser(Reverb *r, unsigned base, unsigned n, float x, float g)
     float w = x - g * y;
     write_tap(r, base, w);
     return y + g * w;
+}
+
+// Linear interpolation keeps moving reads inside the range of adjacent taps.
+INLINE float fractional(const Reverb *r, unsigned base, float delay)
+{
+    unsigned n = (unsigned)delay;
+    float a = read_tap(r, base, n);
+    return a + (delay - (float)n) * (read_tap(r, base, n + 1) - a);
+}
+
+INLINE float moving_diffuser(Reverb *r, unsigned base, float delay, float x, float g)
+{
+    float y = fractional(r, base, delay);
+    float w = x - g * y;
+    write_tap(r, base, w);
+    return y + g * w;
+}
+
+// Ramp between control-rate positions at the tank rate. Limit read speed
+// during parameter edits as well as during normal oscillation.
+INLINE float travel_step(float position, float target)
+{
+    float step = (target - position) * (2.f / LLFX_WET_FRAMES);
+    return step < -.014f ? -.014f : step > .014f ? .014f : step;
 }
 
 // Half-band polyphase IIR. The two cascades approximate a half-sample
@@ -182,14 +208,22 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     s->diffusion = approach(s->diffusion, diffusion, smooth);
     s->early = approach(s->early, plate ? .52f : hall ? .27f : .08f, smooth);
     s->angle = approach(s->angle, plate ? .41f : hall ? .53f : .32f, smooth);
-    s->depth = approach(s->depth, p[4] * (plate ? .0013f : hall ? .0037f : .0061f), smooth);
+    s->depth = approach(s->depth, p[4] * .01f, smooth);
     float rate = .01f * p[5];
-    s->rate = approach(s->rate, (.04f + 1.4f * rate * rate) * (plate ? 1.f : hall ? .83f : .47f), smooth);
+    s->rate = approach(s->rate, (.12f + .54f * rate + .78f * rate * rate) * (plate ? 1.f : hall ? .91f : .69f), smooth);
     float dt = frames * (1.f / 48000.f);
     s->phase_l = wrap1(s->phase_l + s->rate * dt);
     s->phase_r = wrap1(s->phase_r + s->rate * (.737f * dt));
-    Rotation sum_rotation = rotation(s->angle + s->depth * lfo_sin(s->phase_l));
-    Rotation diff_rotation = rotation(s->angle + s->depth * lfo_sin(wrap1(s->phase_r + .311f)));
+    float matrix_depth = s->depth * (plate ? .13f : hall ? .37f : .61f);
+    float excursion = s->depth * (plate ? 72.f : hall ? 112.f : 135.f) / (1.f + 2.f * s->rate);
+    float goal_l = excursion * lfo_sin(s->phase_l);
+    float goal_r = excursion * lfo_sin(wrap1(s->phase_r + .46f));
+    if (first) { s->travel_l = goal_l; s->travel_r = goal_r; }
+    float step_l = travel_step(s->travel_l, goal_l);
+    float step_r = travel_step(s->travel_r, goal_r);
+    float voice = .72f * s->depth, center = 1.f - .31f * s->depth;
+    Rotation sum_rotation = rotation(s->angle + matrix_depth * lfo_sin(s->phase_l));
+    Rotation diff_rotation = rotation(s->angle + matrix_depth * lfo_sin(wrap1(s->phase_r + .311f)));
 
     float send_target = .01f * p[7], volume_target = .0125f * p[8];
     if (first) { s->send = send_target; s->volume = volume_target; }
@@ -204,6 +238,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         write_tap(r, PRE_R, in_r);
         in_l = blended(r, PRE_L, a->pred, b->pred);
         in_r = blended(r, PRE_R, a->pred, b->pred);
+        // The centre and two detuned voices excite the input diffusers.
+        // Two feedback arms move in the opposite direction on every return.
+        s->travel_l += step_l;
+        s->travel_r += step_r;
+        write_tap(r, VOICE_L, in_l);
+        write_tap(r, VOICE_R, in_r);
+        in_l = center * in_l + voice * fractional(r, VOICE_L, 271.f + s->travel_l);
+        in_r = center * in_r + voice * fractional(r, VOICE_R, 353.f + s->travel_r);
         in_l = diffuser(r, IN_L2, 127, diffuser(r, IN_L1, 53, in_l, g), g);
         in_r = diffuser(r, IN_R2, 163, diffuser(r, IN_R1, 79, in_r, g), g);
 
@@ -216,8 +258,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float w3 = diff_rotation.s * diff0 + diff_rotation.c * diff1;
         float il = in_l * inject, ir = in_r * inject;
         write_tap(r, F0, limit_line(diffuser(r, AP0, 113, il + s->gain * w0, g)));
-        write_tap(r, F1, limit_line(diffuser(r, AP1, 173, ir + s->gain * w1, g)));
-        write_tap(r, F2, limit_line(diffuser(r, AP2, 271, -ir + s->gain * w2, g)));
+        write_tap(r, F1, limit_line(moving_diffuser(r, AP1, 173.f - .52f * s->travel_l, ir + s->gain * w1, g)));
+        write_tap(r, F2, limit_line(moving_diffuser(r, AP2, 271.f - .60f * s->travel_r, -ir + s->gain * w2, g)));
         write_tap(r, F3, limit_line(diffuser(r, AP3, 379, il + s->gain * w3, g)));
 
         // Different projections of all four histories; both inputs excite the tank.
