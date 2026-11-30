@@ -142,7 +142,7 @@ wet-test: wet-delay kentaur mistress
 .PHONY: m8 m8-test m7-test
 m8: wet-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-ui-03
+	python3 tests/package.py build/m8-llfx-04
 
 m8-test: m7-test
 	node tests/editor.mjs
@@ -192,3 +192,8 @@ cab-host-test: m8-test cab
 	$(CC) $(M6_MODEL) -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab/head.c modules/pedal-effects/cab/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
 	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 0
 	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 1
+
+.PHONY: abi14-test
+abi14-test: m8-test ritmik-test
+	$(CC) $(M6_MODEL) -DCOMPUTE_ABI14_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(RITMIK_SRC)/amp.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/abi14
+	build/host/abi14 build/modules/pedal-effects/ritmik-amp.llfx

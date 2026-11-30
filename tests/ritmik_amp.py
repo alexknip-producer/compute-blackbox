@@ -10,11 +10,13 @@ import subprocess
 import tempfile
 import zlib
 
-from latency_modules import Params, call, module
+from latency_modules import call, module
+
+Params = ct.c_uint8 * 16
 
 PACKAGE = Path("build/modules/pedal-effects/ritmik-amp.llfx")
 SOURCE = Path("modules/pedal-effects/ritmik-amp")
-DEFAULT = [0, 45, 50, 50, 50, 50, 70, 35]
+DEFAULT = [0, 45, 50, 50, 50, 50, 70, 35, 0]
 
 
 def check_dma(proc, native, state_type, size):
@@ -22,8 +24,8 @@ def check_dma(proc, native, state_type, size):
     rng = random.Random(5150)
     for i in range(8192):
         if i % 73 == 0:
-            params = Params(rng.randrange(8), *(rng.randrange(101) for _ in range(6)),
-                            rng.randrange(20, 251))
+            params = Params(rng.randrange(4), *(rng.randrange(101) for _ in range(6)),
+                            rng.randrange(20, 251), rng.randrange(2))
         pcm = [rng.randrange(-8388608, 8388608) for _ in range(32)]
         expected = call(native, host, params, pcm)
         split = call(proc, eight, params, pcm[:16]) + call(proc, eight, params, pcm[16:])
@@ -31,7 +33,7 @@ def check_dma(proc, native, state_type, size):
         assert max(split) <= 8388607 and min(split) >= -8388608
     assert bytes(eight) == bytes(sixteen) == bytes(host)
     assert not any(bytes(host)[size:])
-    print("131072 stereo frames, random parameter and mode edits: DMA8/DMA16/C PCM and state identical")
+    print("131072 stereo frames, random channel, Stomp and knob edits: DMA8/DMA16/C PCM and state identical")
 
 
 def response(proc, state_type, controls, frequency, amplitude):
@@ -57,10 +59,10 @@ def response(proc, state_type, controls, frequency, amplitude):
 
 
 def check_sound(proc, state_type):
-    for shift in (0, 1):
+    for stomp in (0, 1):
         previous = -1
         for channel in range(4):
-            controls = [2*channel+shift, 50, 50, 50, 50, 50, 70, 35]
+            controls = [channel, 50, 50, 50, 50, 50, 70, 35, stomp]
             quiet, light_thd = response(proc, state_type, controls, 234.375, .01)
             loud, hard_thd = response(proc, state_type, controls, 234.375, .25)
             assert hard_thd > light_thd and quiet > loud
@@ -70,31 +72,31 @@ def check_sound(proc, state_type):
                 assert hard_thd < .03
             if channel == 3:
                 assert quiet/loud > 5
-            print(f"mode {controls[0]}: 1%/25% FS, harmonics 2..9 = "
+            print(f"channel {channel}, stomp {stomp}: 1%/25% FS, harmonics 2..9 = "
                   f"{light_thd*100:.2f}% / {hard_thd*100:.2f}%")
-    for mode in (0, 1):
+    for stomp in (0, 1):
         for control, frequency in ((1, 375), (2, 94), (3, 750), (4, 6000),
                                    (5, 9000), (6, 375), (7, 47)):
             controls = DEFAULT.copy()
-            controls[0] = mode
+            controls[8] = stomp
             controls[control] = 20 if control == 7 else 15
             low, _ = response(proc, state_type, controls, frequency, .002)
             controls[control] = 250 if control == 7 else 85
             high, _ = response(proc, state_type, controls, frequency, .002)
-            assert (low/high if control == 7 else high/low) > 1.1, (mode, control, low, high)
+            assert (low/high if control == 7 else high/low) > 1.1, (stomp, control, low, high)
 
-    for mode, knobs in itertools.product(range(8), itertools.product((0, 100), repeat=3)):
-        p = Params(mode, 100, *knobs, 100, 100, 250)
+    for channel, stomp, knobs in itertools.product(range(4), (0, 1), itertools.product((0, 100), repeat=3)):
+        p = Params(channel, 100, *knobs, 100, 100, 250, stomp)
         state = state_type()
         for _ in range(32):
             call(proc, state, p, [-8388608, 8388607]*8)
         for _ in range(3072):
             out = call(proc, state, p, [0]*16)
         # Input coupling and even-order DC have settled after 512 ms.
-        assert max(map(abs, out)) < 8, (mode, knobs, out)
+        assert max(map(abs, out)) < 8, (channel, stomp, knobs, out)
         assert all(math.isfinite(x) for x in (ct.c_float*26).from_buffer(state))
-    for mode in range(8):
-        p = Params(mode, *DEFAULT[1:])
+    for channel, stomp in itertools.product(range(4), (0, 1)):
+        p = Params(channel, *DEFAULT[1:8], stomp)
         attack = call(proc, state_type(), p, [500000, 0]+[0]*14)
         assert attack[0] != 0
         p[6] = 0
@@ -142,10 +144,10 @@ if __name__ == "__main__":
     blob = PACKAGE.read_bytes()
     assert blob == Path("web/modules/pedal-effects-v1/ritmik-amp.llfx").read_bytes()
     size = spec["state_bytes"]
-    assert list(blob[4:8]) == [1, 1, 1, 1] and int.from_bytes(blob[20:24], "little") == 48000
+    assert list(blob[4:8]) == [1, 1, 4, 1] and int.from_bytes(blob[20:24], "little") == 48000
     assert int.from_bytes(blob[26:28], "little") == size
-    assert list(blob[32:38]) == [8, 1, 1, 0, 0, 0]
-    assert [blob[64+16*i+14] for i in range(8)] == DEFAULT
+    assert list(blob[32:38]) == [9, 1, 1, 0, 0, 0]
+    assert [int.from_bytes(blob[84+24*i:86+24*i],"little") for i in range(9)] == DEFAULT
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)

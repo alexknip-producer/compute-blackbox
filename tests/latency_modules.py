@@ -19,7 +19,11 @@ def module(path, work):
     # any last word of module state is addressable.
     work.mkdir()
     capacity = (max(size, 512) + 15) & ~15
-    process = translate(blob[64+16*blob[32]:-4], entry, work, capacity).process
+    packed = blob[6] == 4
+    offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
+    if packed:
+        offset = (offset+15) & ~15
+    process = translate(blob[offset:-4], entry, work, capacity, 16 if packed else 8).process
     return process, (ct.c_uint8 * capacity)
 
 

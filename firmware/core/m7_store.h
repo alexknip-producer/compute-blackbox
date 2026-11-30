@@ -3,7 +3,7 @@
 enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP_MAGIC = 0x31504c4c, LLP_CURSOR = 0x31525543 };
 typedef struct {
     uint32_t id;
-    uint16_t parameter[FX_PARAMS];
+    uint16_t parameter[FX_LEGACY_PARAMS];
     uint8_t count, name_char, reserved[2]; // one preset-name character per slot, in LLP1 padding
 } LlpInstance;
 typedef struct { uint8_t used, cc, slot, control; } LlpMapping;
@@ -62,6 +62,11 @@ static unsigned llp_crc(const void *p, unsigned n)
     return ota_crc16((const uint8_t *)p+4,n-8,0);
 }
 
+static int llp_packed(const LlpInstance *s)
+{
+    return s->reserved[0]=='P' && s->reserved[1]=='4';
+}
+
 static int llp_valid(const LlpPreset *p)
 {
     if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
@@ -72,14 +77,14 @@ static int llp_valid(const LlpPreset *p)
         const LlpMapping *m=&p->midi[i];
         if (!m->used) continue;
         if (m->used != 1 || m->cc > 127 || m->cc == p->scene_cc ||
-            m->slot >= FX_SLOTS || m->control > FX_PARAMS) return 0;
+            m->slot >= FX_SLOTS || m->control > FX_CONTROL_BITS) return 0;
         for (unsigned j=0;j<i;++j)
             if (p->midi[j].used && p->midi[j].cc==m->cc) return 0;
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         if (p->slot[i].name_char && (p->slot[i].name_char < 32 || p->slot[i].name_char > 126)) return 0;
-        if (p->slot[i].count > FX_PARAMS || (p->parallel && i>=2 && p->slot[i].id)) return 0;
+        if (p->slot[i].count > (llp_packed(&p->slot[i]) ? FX_CONTROL_BITS : FX_LEGACY_PARAMS) || (p->parallel && i>=2 && p->slot[i].id)) return 0;
         if (p->slot[i].id) occupied |= 1u<<i;
     }
     for (unsigned scene=0;scene<LLP_SCENES;++scene)

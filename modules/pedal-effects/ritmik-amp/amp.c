@@ -6,7 +6,7 @@
 #include "tone.h"
 
 _Static_assert(LLFX_SAMPLE_RATE == 48000, "filter tuning requires 48 kHz");
-enum { MODE, GAIN, BASS, MID, TREBLE, PRESENCE, VOLUME, LOW_CUT, CONTROLS };
+enum { CHANNEL, GAIN, BASS, MID, TREBLE, PRESENCE, VOLUME, LOW_CUT, STOMP, CONTROLS };
 enum { CLEAN, BREAKUP, CRUNCH, LEAD };
 typedef struct {
     ToneMemory tone;
@@ -27,13 +27,13 @@ typedef struct {
     unsigned ready;
     float fade;
 } Amp;
-_Static_assert(sizeof(Amp)==320, "match module.json state_bytes");
+_Static_assert(sizeof(Amp)==324, "match module.json state_bytes");
 
 INLINE void configure(Amp *s, unsigned tone_changed)
 {
     const uint8_t *p=s->knob;
     // Stop the pi32 compiler lowering these profiles to external switch tables.
-    volatile unsigned model=p[MODE]>>1;
+    volatile unsigned model=p[CHANNEL];
     Coeff *k=&s->k;
     float gain=p[GAIN]*.01f, bass=p[BASS]*.01f, mid=p[MID]*.01f, treble=p[TREBLE]*.01f;
     // Fullerton, Tweed, Citrus and Meridian voicings use the component
@@ -59,7 +59,7 @@ INLINE void configure(Amp *s, unsigned tone_changed)
     k->presence_pole=model==CRUNCH || model==BREAKUP ? .436f : .473f;
     k->presence_gain=(p[PRESENCE]-50)*.018f;
     k->mid_gain=1.25f*((.5f+1.5f*mid)/(2.f-1.5f*mid)-1.f);
-    if (p[MODE]&1) {
+    if (p[STOMP]) {
         if (tone_changed) configure_bax(&k->stack.bax,bass,treble);
         k->makeup=1.f;
     } else if (tone_changed) configure_passive(&k->stack.passive,model,bass,mid,treble);
@@ -75,26 +75,26 @@ INLINE float lp(float x, float coeff, float *z)
     return *z;
 }
 
-INLINE float tone(const Coeff *k, ToneMemory *s, float x, unsigned mode)
+INLINE float tone(const Coeff *k, ToneMemory *s, float x, unsigned stomp)
 {
-    return (mode&1) ? stomp_sample(&k->stack.bax,s,x,k->mid_gain) :
+    return stomp ? stomp_sample(&k->stack.bax,s,x,k->mid_gain) :
                       passive_sample(&k->stack.passive,s,x)*k->makeup;
 }
 
 INLINE float sample(Amp *s, Lane *ch, float x)
 {
     const Coeff *k=&s->k;
-    unsigned mode=s->knob[MODE], model=mode>>1;
+    unsigned stomp=s->knob[STOMP], model=s->knob[CHANNEL];
     x -= lp(x,k->cut,&ch->input_lp);
     x=adaa(s->curve,&ch->first,x*k->drive);
-    if (model==CLEAN) x=tone(k,&ch->tone,x,mode);
+    if (model==CLEAN) x=tone(k,&ch->tone,x,stomp);
     x -= lp(x,k->coupling,&ch->coupling_lp);
     x=lp(x,k->bandwidth,&ch->plate_lp);
     // Offset the grid operating point inside the curve's linear segment.
     x=shape(s->curve,x*k->inter_gain+k->bias)-.96f*k->bias;
     if (model>=CRUNCH) x=shape(s->curve,x*k->last_gain);
     if (model==LEAD) x=shape(s->curve,1.85f*x-.19f)+(.96f*.19f);
-    if (model!=CLEAN) x=tone(k,&ch->tone,x,mode);
+    if (model!=CLEAN) x=tone(k,&ch->tone,x,stomp);
     x += k->presence_gain*(x-lp(x,k->presence_pole,&ch->presence_lp));
     // Supply draw follows the pick attack; the reservoir recovers more
     // slowly. Keep the two independent stereo instances electrically isolated.
@@ -131,12 +131,15 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
     // timing therefore follow the same sample clock at DMA8 and DMA16.
     while (frames) {
         unsigned run=frames<8 ? frames : 8;
-        if (s->fade==0.f && s->knob[MODE]!=p[MODE]) {
+        unsigned switching=s->knob[CHANNEL]!=p[CHANNEL] || s->knob[STOMP]!=p[STOMP];
+        if (s->fade==0.f && switching) {
             clear_lanes(s);
-            s->knob[MODE]=p[MODE];
+            s->knob[CHANNEL]=p[CHANNEL];
+            s->knob[STOMP]=p[STOMP];
+            switching=0;
             tone_changed=changed=1;
         }
-        for (unsigned i=1; i<CONTROLS; ++i) {
+        for (unsigned i=GAIN; i<=LOW_CUT; ++i) {
             int diff=(int)p[i]-s->knob[i];
             if (diff) {
                 int step=i==LOW_CUT ? 6 : 2;
@@ -151,7 +154,7 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             configure(s,tone_changed);
             tone_changed=changed=0;
         }
-        float step=s->knob[MODE]!=p[MODE] ? -1.f/64.f : 1.f/64.f;
+        float step=switching ? -1.f/64.f : 1.f/64.f;
         frames-=run;
         for (; run; --run) {
             s->fade+=step;

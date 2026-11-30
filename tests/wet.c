@@ -43,8 +43,15 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef COMPUTE_CAB_TEST
 #include "cab_host.h"
 #endif
+#ifdef COMPUTE_ABI14_TEST
+#include "abi14.h"
+#endif
 int main(int argc, char **argv)
 {
+#ifdef COMPUTE_ABI14_TEST
+    assert(argc==2);
+    return test_extended_amp(argv[1]);
+#endif
 #ifdef COMPUTE_CAB_TEST
     assert(argc==5);
     return test_cab_host(argv);

@@ -4,6 +4,10 @@ M5 loads a native CPU0 stereo block processor into the Black Box's executable SR
 
 The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, Church Organ, reverse delay and eight CPU1 reverbs. Build the amplifier and the 20 ABI 1.2 effects with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
 
+## Extended controls
+
+LLFX 1.4 supports named choices and packs variable-width parameters into the existing 16-byte snapshot. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)
+
 ## Split modules and shared impulse responses
 
 ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/pedal-effects/cab/README.md)
@@ -70,7 +74,7 @@ With a single installed KENTAUR, power-up selects slot 1 and opens the effect sc
 
 ## File format
 
-Integers use little-endian byte order. The file consists of a 64-byte header, parameter records in display order, native text and a final four-byte IEEE CRC-32 (the Python `zlib.crc32` of all preceding bytes). M5 and BlackBox_971 accept up to 4096 bytes. BlackBox_972 accepts even file sizes through 65,534 bytes, the maximum even size in a u16 transfer.
+The following table describes ABI 1.1. For ABI 1.4 see [Extended controls](CONTROLS.md). Integers use little-endian byte order. The file consists of a 64-byte header, parameter records in display order, native text and a final four-byte IEEE CRC-32 (the Python `zlib.crc32` of all preceding bytes). M5 and BlackBox_971 accept up to 4096 bytes. BlackBox_972 accepts even file sizes through 65,534 bytes, the maximum even size in a u16 transfer.
 
 | Offset | Type | Meaning in format 1 |
 |---|---|---|
@@ -94,7 +98,7 @@ The package builder checks the ELF architecture, allocated sections, relocations
 
 ## Native ABI and host services
 
-Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. Values are the u8 parameter steps in declaration order. Input words are sign-extended. Return each output word within −8388608 to +8388607. Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
+Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. ABI 1.1 passes u8 values in declaration order. ABI 1.4 uses the bit positions in its descriptors. Input words are sign-extended. Return each output word within −8388608 to +8388607. Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
 
 ABI 1.1 has a single process entry and zero host imports. Use a single executable section containing position-independent instructions, local relative branches and immediate constants. Mutable globals, separate constant pools, external calls and link-time relocations are outside this profile. The SDK rejects objects requiring them. Persistent state belongs in the declared state region. Keep stack use small and bounded. Do all setup expressible as metadata at load time. A process function must finish in bounded time without allocation, blocking, I/O, flash writes, register access or retaining the audio buffer. Report any algorithmic delay in the manifest. M4 mixes the current block without branch delay compensation.
 

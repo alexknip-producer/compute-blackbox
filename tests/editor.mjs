@@ -53,3 +53,48 @@ for (const row of rows) {
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});
 assert.equal((await moduleCatalog())[0].name,"Published later");
 console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and wet compatibility");
+
+// Exercise paging over actual SysEx frames, including choice names on the last page.
+const {editorSlot}=await import("../web/llfx.js");
+const {pack7,unpack7}=await import("../web/pxota.js");
+const amp=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
+assert.throws(()=>checkModule(amp,true,true,false),/profile/);
+const spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
+const encode=new TextEncoder();
+const pages=[];
+let answer;
+const link={
+  send(frame) {
+    const d=unpack7(frame.slice(1,-1)), field=d[17];
+    assert.equal(d[11],3);
+    let data;
+    if (d[6]===36) {
+      const part=spec.parameters.slice(field,field+4);
+      data=new Uint8Array(21+22*part.length);
+      data.set(amp.slice(40,60)); data[20]=spec.parameters.length;
+      const view=new DataView(data.buffer);
+      part.forEach((p,k)=>{
+        const at=21+22*k;
+        data.set(encode.encode(p.name),at);
+        [p.min,p.max,p.step,p.default].forEach((value,j)=>view.setUint16(at+12+2*j,value,true));
+        data[at+21]=p.choices?.length || 0;
+      });
+    } else {
+      assert.equal(d[6],39);
+      const labels=spec.parameters[field].choices.slice(d[18],d[18]+8);
+      data=new Uint8Array(12*labels.length);
+      labels.forEach((label,i)=>data.set(encode.encode(label),12*i));
+    }
+    pages.push([d[6],field]);
+    const body=[...d.slice(6,13),0,...data];
+    answer=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((s,v)=>s+v,0)&255]),0xf7];
+    return true;
+  },
+  async read() { return answer; }
+};
+const slot=await editorSlot(link,3,17);
+assert.deepEqual(pages,[[36,0],[39,0],[36,4],[36,8],[39,8]]);
+assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
+assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
+assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
+console.log("PASS named Web MIDI channel and Stomp controls across three pages");

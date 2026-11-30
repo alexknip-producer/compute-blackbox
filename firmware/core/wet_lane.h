@@ -8,14 +8,14 @@ typedef struct {
     unsigned frames, ticks;
     unsigned split;
     volatile unsigned done;
-    uint8_t params[2*FX_PARAMS + 1]; // byte 16 requests a discontinuity reset
+    uint8_t params[FX_CONTROL_BYTES + 1]; // byte 16 requests a discontinuity reset
     int32_t pcm[2*WET_MAX];
 } WetBank;
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
 static struct {
     FxInstance *volatile owner; // pinned through tail playback and final worker completion
     unsigned frames, offset, capture, work, play, inflight, playable, sent;
-    uint8_t tail_params[2*FX_PARAMS];
+    uint8_t tail_params[FX_CONTROL_BYTES];
     unsigned peak_ticks;
     unsigned active, tail_gain, quiet, reset, sequence, submitted, misses;
 } wet;
@@ -108,8 +108,8 @@ static void wet_boundary(void)
         job->state = wet.owner->state;
         job->frames = wet.frames;
         job->done = 0;
-        memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, 2*FX_PARAMS);
-        job->params[2*FX_PARAMS] = wet.reset;
+        memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, FX_CONTROL_BYTES);
+        job->params[FX_CONTROL_BYTES] = wet.reset;
 #if COMPUTE_M7
         job->split=split_offer(wet.frames);
 #endif

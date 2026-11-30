@@ -14,7 +14,8 @@
 #endif
 
 enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * FX_SLOTS : FX_SLOTS + 1, FX_CAPACITY = COMPUTE_M6 ? 65534 : 4096,
-       FX_PARAMS = 8, FX_STATE = COMPUTE_ADAPTIVE ? 0x3e000 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
+       FX_LEGACY_PARAMS = 8, FX_CONTROL_BYTES = 16, FX_CONTROL_BITS = 8*FX_CONTROL_BYTES,
+       LLP_BYPASS_CONTROL = 8, FX_RITMIK_ID = 0x5254414d, FX_STATE = COMPUTE_ADAPTIVE ? 0x3e000 : 512, FX_HEADER = 64, FX_PARAM_SIZE = 16 };
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
     const uint8_t *image;
@@ -26,9 +27,9 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16;
     uint8_t *state;
-    uint8_t value[2 * FX_PARAMS];
+    uint8_t value[FX_CONTROL_BYTES];
 #else
-    uint8_t value[FX_PARAMS];
+    uint8_t value[FX_LEGACY_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
 #endif
 } FxInstance;
@@ -64,7 +65,15 @@ static unsigned fx_u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 static uint32_t fx_u32(const uint8_t *p) { return fx_u16(p) | (uint32_t)fx_u16(p+2) << 16; }
 static const uint8_t *fx_param(const uint8_t *image, unsigned index)
 {
+    if (image[6]==4) return image + FX_HEADER + 4 + index*24;
     return image + FX_HEADER + index * FX_PARAM_SIZE;
+}
+
+static const uint8_t *fx_payload(const uint8_t *image)
+{
+    if (image[6]!=4) return fx_param(image,image[32]);
+    unsigned end=68+24*image[32]+fx_u32(image+64);
+    return image+((end+15u)&~15u);
 }
 
 static unsigned fx_state_bytes(const uint8_t *image)
@@ -76,19 +85,47 @@ typedef struct { unsigned min, max, initial, step, ms; } FxControl;
 static FxControl fx_control(const uint8_t *image, unsigned field)
 {
     const uint8_t *p = fx_param(image, field);
+    if (image[6]==4) return (FxControl){fx_u16(p+12),fx_u16(p+14),fx_u16(p+16),p[18],p[19]};
     if (image[6] >= 2)
         return (FxControl){fx_u16(p+8), fx_u16(p+10), fx_u16(p+12), p[14], p[15]};
     return (FxControl){p[12], p[13], p[14], p[15], 0};
 }
 
+static const char *fx_choice(const uint8_t *image, unsigned field, unsigned value)
+{
+    if (image[6]!=4) return 0;
+    const uint8_t *d=fx_param(image,field);
+    unsigned offset=fx_u16(d+22);
+    if (!offset || value<fx_u16(d+12) || value>fx_u16(d+14)) return 0;
+    return (const char *)fx_param(image,image[32])+offset-1+12*((value-fx_u16(d+12))/d[18]);
+}
+
+static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsigned field)
+{
+    const uint8_t *d=fx_param(image,field);
+    return llfx_bits(values,d[20],d[21]);
+}
+
 static unsigned fx_get(const FxInstance *inst, unsigned field)
 {
+    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value,field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
 
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
-    if (image[6] >= 2) {
+    if (image[6]==4) {
+        const uint8_t *d=fx_param(image,field);
+        unsigned shift=d[20]%8, mask=((1u<<d[21])-1u)<<shift;
+        unsigned data=value<<shift;
+        uint8_t *byte=values+d[20]/8;
+        do {
+            *byte=(*byte & ~mask) | (data & mask);
+            ++byte;
+            mask>>=8;
+            data>>=8;
+        } while (mask);
+    } else if (image[6] >= 2) {
         values[field*2] = value;
         values[field*2+1] = value >> 8;
     } else values[field] = value;
@@ -124,7 +161,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #if COMPUTE_ADAPTIVE
         (p[6] != 1 && p[6] != 2
 #if COMPUTE_M7
-         && p[6] != 3
+         && p[6] != 3 && p[6] != 4
 #endif
         ) ||
 #else
@@ -134,10 +171,10 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         fx_u16(p+24) != EFFECT_FRAMES || p[33] != 1 || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
-        (p[6]==3 ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
+        ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
                      p[61]<2 || p[61]>8 || fx_u16(p+62)!=16) :
 #endif
-        (p[35] == 1 ? (p[6] != 2 || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
+        (p[35] == 1 ? ((p[6] != 2 && p[6] != 4) || (p[60] != 32 && p[60] != 64 && p[60] != 128) ||
                         p[61] != 2 || !fx_u16(p+62)) : (p[35] || fx_u32(p+60)))
 #if COMPUTE_M7
         )
@@ -148,11 +185,18 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
         (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
-    unsigned extra=0;
+    unsigned extra=0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
+    if (p[6]==4) {
+        end=68+24*p[32];
+        if (end>n-4 || fx_u32(p+64)>n-4-end || p[32]>FX_CONTROL_BITS) return FX_BOUNDS;
+        end+=fx_u32(p+64);
+        unsigned aligned=(end+15u)&~15u;
+        if (aligned>n-4) return FX_BOUNDS;
+        while (end<aligned) if (p[end++]) return FX_FORMAT;
+    } else if (p[32]>FX_LEGACY_PARAMS) return FX_BOUNDS;
 #if COMPUTE_M7
-    if (p[6]==3) {
-        unsigned end=FX_HEADER+p[32]*FX_PARAM_SIZE;
-        if (p[32]>FX_PARAMS || end+16+4>n) return FX_BOUNDS;
+    if (p[35]==2) {
+        if (end+16+4>n) return FX_BOUNDS;
         const uint8_t *d=p+end;
         unsigned tail=fx_u16(d+10);
         if (memcmp(d,"SPL1",4) || !fx_u32(d+4) || fx_u32(d+4)>FX_STATE ||
@@ -165,15 +209,28 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         extra=16+fx_u16(d+8);
     }
 #endif
-    if (p[32] > FX_PARAMS || fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
-        entry >= code || FX_HEADER + p[32]*FX_PARAM_SIZE + extra + code + 4 != n) return FX_BOUNDS;
+    if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
+        entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
+    unsigned bits=0, labels=0;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, p[6] >= 2 ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.ms > 1 || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
+        if (p[6]==4) {
+            unsigned width=v[21], offset=fx_u16(v+22);
+            if (!width || width>16 || v[20]!=bits || bits+width>FX_CONTROL_BITS || c.max >= (1u<<width)) return FX_FORMAT;
+            bits+=width;
+            if (offset) {
+                unsigned count=1+(c.max-c.min)/c.step;
+                if (count>255 || offset!=labels+1 || labels+12*count>fx_u32(p+64)) return FX_FORMAT;
+                for (unsigned j=0;j<count;++j,labels+=12)
+                    if (!fx_label(fx_param(p,p[32])+labels,12)) return FX_FORMAT;
+            }
+        }
     }
+    if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
     return FX_OK;
 }
 
@@ -436,7 +493,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #endif
     } else
 #endif
-    fresh->process = FX_BIND(fx_param(image, image[32]), fx_u16(image+28), fx_u16(image+30));
+    fresh->process = FX_BIND(fx_payload(image), fx_u16(image+28), fx_u16(image+30));
     for (unsigned i = 0; i < image[32]; ++i) fx_put(image, fresh->value, i, fx_control(image,i).initial);
     // A revision that appends controls keeps compatible positional values.
     // New controls retain their declared defaults (KENTAUR MIX starts at 100).
@@ -448,6 +505,14 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
             unsigned v = fx_get(old, i);
             if (v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
+        }
+        if (fx_u32(image+12)==FX_RITMIK_ID && old->image[6]==1 && old->image[32]==8 &&
+            fx_u32(old->image+16)==1 && image[6]==4 && image[32]>=9) {
+            unsigned mode=fx_get(old,0);
+            if (mode<=7 && fx_control(image,0).max==3 && fx_control(image,8).max==1) {
+                fx_put(image,fresh->value,0,mode>>1);
+                fx_put(image,fresh->value,8,mode&1);
+            }
         }
     }
 #if COMPUTE_ADAPTIVE

@@ -1,67 +1,94 @@
 {
   "id": "0x5254414D",
-  "version": 1,
+  "version": 2,
   "name": "RITMIK AMP",
   "category": "AMP",
   "sample_rate": 48000,
-  "state_bytes": 320,
+  "state_bytes": 324,
   "latency_frames": 0,
   "parameters": [
     {
-      "name": "MODE",
+      "name": "CHANNEL",
       "min": 0,
-      "max": 7,
+      "max": 3,
       "default": 0,
-      "step": 1
+      "step": 1,
+      "choices": [
+        "CLEAN",
+        "BREAKUP",
+        "CRUNCH",
+        "LEAD"
+      ],
+      "bits": 8
     },
     {
       "name": "GAIN",
       "min": 0,
       "max": 100,
       "default": 45,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "BASS",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "MID",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "TREBLE",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "PRESENCE",
       "min": 0,
       "max": 100,
       "default": 50,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "VOLUME",
       "min": 0,
       "max": 100,
       "default": 70,
-      "step": 1
+      "step": 1,
+      "bits": 8
     },
     {
       "name": "LOW CUT Hz",
       "min": 20,
       "max": 250,
       "default": 35,
-      "step": 1
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "STOMP",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "choices": [
+        "OFF",
+        "ON"
+      ],
+      "bits": 8
     }
-  ]
+  ],
+  "abi_minor": 4
 }

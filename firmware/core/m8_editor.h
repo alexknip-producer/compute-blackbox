@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT };
+enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
 enum { ED_PARAM=1, ED_ENABLE, ED_SWAP, ED_REMOVE, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE };
 
@@ -103,10 +103,23 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         }
         return FX_OK;
     }
+    if (p[0]==ED_CHOICES && n==13 && index<FX_SLOTS) {
+        FxInstance *inst=fx_live.slot[index];
+        unsigned field=p[11], first=p[12];
+        if (!inst || field>=inst->image[32]) return FX_BOUNDS;
+        FxControl c=fx_control(inst->image,field);
+        unsigned count=1+(c.max-c.min)/c.step;
+        if (!fx_choice(inst->image,field,c.min) || first>=count) return FX_BOUNDS;
+        for (unsigned i=first; i<count && i<first+8; ++i) {
+            memcpy(out+*size,fx_choice(inst->image,field,c.min+i*c.step),12);
+            *size+=12;
+        }
+        return FX_OK;
+    }
     if (p[0]==ED_SLOT && n==12 && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned first=p[11];
-        if (!inst || (first!=0 && first!=4)) return FX_BOUNDS;
+        if (!inst || (first%4 || (first && first>=inst->image[32]))) return FX_BOUNDS;
         memcpy(out,inst->image+40,20);
         out[20]=inst->image[32];
         *size=21;
@@ -114,11 +127,12 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             const uint8_t *param=fx_param(inst->image,i);
             uint8_t *d=out+*size;
             memset(d,0,22);
-            memcpy(d,param,inst->image[6]>=2 ? 8 : 12);
+            memcpy(d,param,(inst->image[6]==2 || inst->image[6]==3) ? 8 : 12);
             FxControl c=fx_control(inst->image,i);
             unsigned value=fx_get(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.ms;
+            if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
         }
         return FX_OK;

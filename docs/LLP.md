@@ -26,10 +26,12 @@ The portable LLP1 file is 448 bytes, little-endian. It starts with ASCII LLP1 an
 
 | Count | Field |
 |---|---|
-| 8 × 4 bytes | MIDI mapping (used, CC, zero-based slot, zero-based parameter or 8 for bypass) |
-| 16 × 24 bytes | Instance (32-bit LLFX ID, eight unsigned 16-bit parameter values, one-byte parameter count, one preset-name character, two reserved bytes). ID zero is an empty slot. |
+| 8 × 4 bytes | MIDI mapping (used, CC, zero-based slot, parameter code: 0–7 for fields 0–7, 8 for bypass, 9–128 for fields 8–127) |
+| 16 × 24 bytes | Instance (32-bit LLFX ID, 16 bytes of control values, one-byte parameter count, one preset-name character, two format bytes). ID zero is an empty slot. |
 | 4 × 2 bytes | Scene enable masks in A/B/C/D order |
 | 12 bytes | Last scene (0–3), parallel flag, latency index (MINIMAL then FIXED 8/16/32/64/128), DSP limit, Gate enabled/threshold/attack/release, MIDI channel (0–15), scene CC, USB send gated, reamp |
+
+An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
 
 The editor transport in web/llfx.js exposes presetBank, readPreset and writePreset. Reads and writes carry the directory generation. A write imports into Flash and an explicit Load publishes the stored graph. A retry of the same file is idempotent. Use `make m8` to build and `make m8-test` to run the NOR, runtime and catalog checks.
 

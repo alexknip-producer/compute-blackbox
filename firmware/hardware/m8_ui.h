@@ -208,8 +208,12 @@ static void ui_edit(void)
             FxControl c=fx_control(inst->image,k);
             unsigned value=fx_get(inst,k);
             label=(const char *)fx_param(inst->image,k);
-            char *end=number(val,value);
-            if (c.ms) memcpy(end," ms",4);
+            const char *choice=fx_choice(inst->image,k,value);
+            if (choice) memcpy(val,choice,12);
+            else {
+                char *end=number(val,value);
+                if (c.ms) memcpy(end," ms",4);
+            }
             if (k==fx_field) { bg=UI_CARD; fill=YEL; } else { bg=BLK; fill=WHT; }
             if (c.max>c.min) width=220*(value-c.min)/(c.max-c.min);
         } else bg=BLK;

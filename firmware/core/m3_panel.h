@@ -342,7 +342,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #if COMPUTE_M7
     if ((down & KEY_PUSH) && (page==FX_EDIT || page==FX_VIEW) &&
         ((FM1_PR(FM1_PH,FM1_IN)^idle_ph) & PH_MOD))
-        llp_learn(fx_selected,page==FX_EDIT ? fx_field : FX_PARAMS);
+        llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
     else
 #endif
     if (down & KEY_PUSH) panel_push();
@@ -540,12 +540,17 @@ static void panel_render(int diagnostics)
         lcd_text(8, 69, mode_line, WHT, BLK, 1);
         if (inst->image[32]) {
             const uint8_t *param = fx_param(inst->image, fx_field);
-            char line[20];
+            char line[28];
             unsigned i = 0;
             while (param[i]) { line[i] = param[i]; ++i; }
             line[i++] = ' ';
-            char *end = number(line+i, fx_get(inst, fx_field));
-            if (fx_control(inst->image, fx_field).ms) memcpy(end, " ms", 4);
+            unsigned value=fx_get(inst,fx_field);
+            const char *choice=fx_choice(inst->image,fx_field,value);
+            if (choice) memcpy(line+i,choice,12);
+            else {
+                char *end=number(line+i,value);
+                if (fx_control(inst->image,fx_field).ms) memcpy(end," ms",4);
+            }
             lcd_text(8, 96, line, page == FX_EDIT ? YEL : WHT, BLK, 1);
         }
     }

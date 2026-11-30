@@ -18,7 +18,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         ota_send_msg(FX_REPLY,reply,n);
         return 1;
     }
-    if (p[0]>=ED_STATE && p[0]<=ED_EDIT) {
+    if (p[0]>=ED_STATE && p[0]<=ED_CHOICES) {
         unsigned size=0;
         reply[7]=editor_exchange(p,decoded-7,reply+8,&size);
         ota_send_msg(FX_REPLY,reply,8+size);
@@ -36,7 +36,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
-        reply[n++] = COMPUTE_M7 ? 3 : 1; // wet, split head/tail + IR library
+        reply[n++] = COMPUTE_M7 ? 7 : 1; // wet, split head/tail with IR library, packed controls
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
 #endif

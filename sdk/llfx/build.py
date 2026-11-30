@@ -48,13 +48,13 @@ def build(module, source, output, defines, version):
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain"))
     wet = spec.get("async_wet")
     if wet is not None:
-        if (spec.get("abi_minor") != 2 or wet["block_frames"] not in (32, 64, 128) or
+        if (spec.get("abi_minor") not in (2, 4) or wet["block_frames"] not in (32, 64, 128) or
                 wet["return_blocks"] != 2 or not 1 <= wet["tail_quiet_ms"] <= 65535):
             raise ValueError("unsupported wet block, return latency or silence window")
         defines = [*defines, f"LLFX_WET_FRAMES={wet['block_frames']}"]
     minor = spec.get("abi_minor", 1)
     split = spec.get("split")
-    if minor not in (1, 2, 3) or (minor == 3) != (split is not None):
+    if minor not in (1, 2, 3, 4) or (minor == 3 and split is None) or (split is not None and minor < 3):
         raise ValueError("ABI 1.3 requires the split execution descriptor")
     if split is not None and not isinstance(split, dict):
         raise ValueError("split must be a descriptor object")
@@ -94,20 +94,42 @@ def build(module, source, output, defines, version):
         extension = struct.pack("<4sIHH4B", b"SPL1", split["state_bytes"], len(constants),
                                 tail_entry, resource, enable, split["phases"], 1)
     params = bytearray()
+    labels = bytearray()
+    bit = 0
+    descriptor_size = 24 if minor == 4 else 16
     for param in spec["parameters"]:
         lo, hi, initial, step = [param[k] for k in ("min", "max", "default", "step")]
         if not (0 <= lo <= initial <= hi <= (65535 if minor >= 2 else 255) and 0 < step <= 255
                 and (hi-lo) % step == 0 and (initial-lo) % step == 0):
             raise ValueError("invalid parameter range")
-        if minor >= 2:
+        if minor == 4:
+            width = param.get("bits", max(1, hi.bit_length()))
+            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 128:
+                raise ValueError("control does not fit ABI 1.4 parameter snapshot")
+            choices = param.get("choices")
+            offset = 0
+            if choices is not None:
+                if not isinstance(choices, list) or len(choices) != 1 + (hi-lo)//step or len(choices)>255:
+                    raise ValueError("choice count must match the control steps and fit one byte")
+                offset = len(labels) + 1
+                for choice in choices:
+                    labels.extend(label(choice, 12))
+            unit = {"": 0, "ms": 1}[param.get("unit", "")]
+            params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
+            bit += width
+        elif minor >= 2:
             unit = {"": 0, "ms": 1}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
-    total = 64 + len(params) + len(extension) + len(code) + len(constants) + 4
+    control_header = struct.pack("<I", len(labels)) if minor == 4 else b""
+    controls = control_header + params + labels
+    if minor == 4:
+        controls += bytes(-len(controls) % 16)  # retain the native object alignment
+    total = 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
-    if (total > 65534 or len(params) > 8*16 or not ident or not version or
+    if (total > 65534 or len(spec["parameters"]) > (128 if minor == 4 else 8) or not ident or not version or
             not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec["name"], 20)
@@ -116,7 +138,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(spec["category"], 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//16, 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1
@@ -125,7 +147,7 @@ def build(module, source, output, defines, version):
         header = bytearray(header)
         header[35] = 2
         struct.pack_into("<BBH", header, 60, split["block_frames"], split["return_blocks"], len(extension))
-    payload = header + params + extension + code + constants
+    payload = header + controls + extension + code + constants
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))
 

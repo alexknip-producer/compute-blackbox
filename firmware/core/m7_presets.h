@@ -30,7 +30,10 @@ static void llp_capture(LlpPreset *p)
         mask |= fx_live.enabled & (1u<<i);
         s->id=fx_u32(inst->image+12);
         s->count=inst->image[32];
-        for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
+        if (inst->image[6]==4) {
+            s->reserved[0]='P'; s->reserved[1]='4';
+            memcpy(s->parameter,inst->value,sizeof s->parameter);
+        } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
     }
     p->enabled[p->scene]=mask;
 }
@@ -108,6 +111,10 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;
+        // Packed snapshots require their schema. An older installed module cannot decode them.
+        if (llp_packed(&p->slot[i]) && fx_transfer[6]!=4 &&
+            !(id==FX_RITMIK_ID && fx_transfer[6]==1 && fx_u32(fx_transfer+16)==1 &&
+              fx_transfer[32]==8 && p->slot[i].count==9)) return FX_ABI;
         rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
         if (rc) return rc;
     }
@@ -148,7 +155,7 @@ static unsigned llp_apply(unsigned slot)
     FxSetup next={.enabled=0};
     unsigned missing=0;
     rc=llp_stage(&p,&next,&missing);
-    uint8_t backup[FX_SLOTS][2*FX_PARAMS];
+    uint8_t backup[FX_SLOTS][FX_CONTROL_BYTES];
     if (!rc) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=next.slot[i];
@@ -156,7 +163,18 @@ static unsigned llp_apply(unsigned slot)
             memcpy(backup[i],inst->value,sizeof backup[i]);
             for (unsigned k=0;k<inst->image[32];++k) {
                 FxControl c=fx_control(inst->image,k);
-                unsigned v=k<p.slot[i].count ? p.slot[i].parameter[k] : c.initial;
+                const LlpInstance *saved=&p.slot[i];
+                unsigned v=c.initial;
+                if (llp_packed(saved)) {
+                    if (inst->image[6]==4 && k<saved->count)
+                        v=fx_packed_get(inst->image,(const uint8_t *)saved->parameter,k);
+                    else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
+                        const uint8_t *bytes=(const uint8_t *)saved->parameter;
+                        v=k ? bytes[k] : 2*bytes[0]+bytes[8];
+                    }
+                } else if (saved->id==FX_RITMIK_ID && inst->image[6]==4 && saved->count==8 && (k==0 || k==8))
+                    v=k==0 ? saved->parameter[0]>>1 : saved->parameter[0]&1;
+                else if (k<saved->count) v=saved->parameter[k];
                 fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
             }
         }
@@ -267,13 +285,14 @@ static void llp_midi(unsigned pkt)
             if (!m.used || m.cc!=key) continue;
             FxInstance *inst=fx_live.slot[m.slot];
             if (!inst) return;
-            if (m.control==FX_PARAMS) {
+            unsigned field=m.control-(m.control>LLP_BYPASS_CONTROL); // LLP1 reserves index 8 for bypass.
+            if (m.control==LLP_BYPASS_CONTROL) {
                 if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
-            } else if (m.control<inst->image[32]) {
-                FxControl c=fx_control(inst->image,m.control);
+            } else if (field<inst->image[32]) {
+                FxControl c=fx_control(inst->image,field);
                 unsigned steps=(c.max-c.min)/c.step;
                 fm1_irq_off();
-                fx_put(inst->image,inst->value,m.control,c.min+c.step*((steps*value+63)/127));
+                fx_put(inst->image,inst->value,field,c.min+c.step*((steps*value+63)/127));
                 fm1_irq_on();
             }
             break;

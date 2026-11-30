@@ -27,13 +27,13 @@ typedef struct {
     unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
     unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
     unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
-    uint8_t params[2*FX_PARAMS];
+    uint8_t params[FX_CONTROL_BYTES];
     LlfxTailJob job;
     volatile unsigned done, elapsed, finished;
 } SplitLane;
 static SplitLane spl __attribute__((section(".fx_states")));
 
-static const uint8_t *split_desc(const FxInstance *i) { return fx_param(i->image,i->image[32]); }
+static const uint8_t *split_desc(const FxInstance *i) { return fx_payload(i->image); }
 static int split_effect(const FxInstance *i) { return i && i->image[35]==2; }
 static const uint8_t *split_constants(const FxInstance *i)
 {
