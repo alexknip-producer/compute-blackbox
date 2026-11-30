@@ -41,6 +41,24 @@ int main(void)
             for (int i = 0; i < 350000; ++i) gate_process(&gate, quiet, raw, out, 1);
             assert(!gate.open && out[0] == 0 && out[1] == 0);
         }
+    for (unsigned frames=8; frames<=128; frames*=2) {
+        int32_t input[256], detector[256]={0}, output[256];
+        for (unsigned i=0; i<2*frames; ++i) input[i]=20000;
+        SmartGate g={.threshold=8, .attack=4, .release=4, .prime=1,
+                     .gain=1, .open=1, .hold=960, .envelope=4000000};
+        gate_process(&g, detector, input, output, frames);
+        assert(!g.prime && !g.open && !g.gain && !output[0]);
+        detector[2*frames-1]=-20000;
+        g.prime=1;
+        gate_process(&g, detector, input, output, frames);
+        assert(!g.prime && g.open && g.gain==1.f && output[0]==20000);
+        g.prime=1;
+        detector[2*frames-1]=0;
+        gate_process(&g, detector, input, output, frames);
+        detector[0]=20000;
+        gate_process(&g, detector, input, output, frames);
+        assert(g.open && output[0]>0 && output[0]<100); // subsequent notes use 30 ms attack
+    }
     test_manual_thresholds();
     puts("PASS: 25 manual opening thresholds, internal hysteresis, 25 independent attack/release combinations, zero-lookahead onset, sidechain, stereo rails and noise closure");
 }

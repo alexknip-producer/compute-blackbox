@@ -40,4 +40,14 @@ static unsigned alnk_banks(void)
     return ((con >> 13) & 1u) | (((con >> 12) & 1u) << 1);
 }
 
+#if COMPUTE_M7
+static void alnk_clear_pending_pair(void)
+{
+    // ALNK0 CON2: the SDK acknowledges each pending channel with its low
+    // write-one-to-clear bit. Discard both pre-recall events together.
+    *(volatile uint8_t *)0x12e08u = 3;
+    __asm__ volatile("csync" ::: "memory");
+}
+#endif
+
 static void dma_sync(void) { __asm__ volatile("csync" ::: "memory"); }

@@ -387,7 +387,7 @@ static void presets_view(void)
         unsigned r=2+i;
         int selected=i==1;
         const char *text="";
-        if (!llp_editing) text=llp_labels[wrapped(llp_field,i-1,LLP_FIELDS)];
+        if (!llp_editing) text=llp_labels[wrapped(llp_field,i-1,LLP_MENU_COUNT)];
         else if (bank) {
             unsigned slot=wrapped(llp_value,i-1,LLP_SLOTS);
             buf[0]='0'+(slot+1)/10; buf[1]='0'+(slot+1)%10; buf[2]=0;
@@ -408,8 +408,8 @@ static void presets_view(void)
                 *end=0;
             } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) {
                 memcpy(buf,"Scene A",8); buf[6]+=llp_value;
-            } else number(buf,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
-            text=llp_field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : buf;
+            } else number(buf,llp_value+1);
+            text=buf;
         }
         line(r,text,selected?NAME:MEDIUM,selected?BLK:UI_DIM,selected?YEL:BLK);
     }

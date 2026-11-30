@@ -19,15 +19,34 @@ static const float threshold_pcm[GATE_THRESHOLDS] = {
     529285.383f, 747635.475f, 1056063.178f, 1491728.889f, 2107123.061f
 };
 
+static inline float stereo_peak(const int32_t *detector)
+{
+    int32_t l = pcm24(detector[0]), r = pcm24(detector[1]);
+    float left = l < 0 ? -l : l;
+    float right = r < 0 ? -r : r;
+    return left > right ? left : right;
+}
+
 void gate_process(SmartGate *g, const int32_t *detector, const int32_t *input,
                   int32_t *output, unsigned frames)
 {
     const float manual = threshold_pcm[g->threshold];
+    // On preset recall the output is still faded down. Seed the detector from
+    // this input block, including a note crossing zero at the first sample.
+    if (g->prime && frames) {
+        float peak = 0.f;
+        for (unsigned i = 0; i < 2 * frames; i += 2) {
+            float sample = stereo_peak(detector+i);
+            if (sample > peak) peak = sample;
+        }
+        g->envelope = peak;
+        g->open = peak > (manual ? manual : 4096.f + 2.5f * g->floor);
+        g->gain = g->open ? 1.f : 0.f;
+        g->hold = g->open ? 960 : 0;
+        g->prime = 0;
+    }
     for (unsigned i = 0; i < 2 * frames; i += 2) {
-        int32_t l = pcm24(detector[i]), r = pcm24(detector[i+1]);
-        float peak = l < 0 ? -l : l;
-        float right = r < 0 ? -r : r;
-        if (right > peak) peak = right;
+        float peak = stereo_peak(detector+i);
         float previous = g->envelope;
         g->envelope = peak > previous ? peak : previous + .002f * (peak - previous);
         // Track quiet portions, limiting upward movement while notes ring out.

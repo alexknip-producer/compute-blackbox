@@ -380,13 +380,8 @@ static void run(void)
             stop_audio();
             configured = audible = 0;
         }
-        if (!audible && healthy && progressed && now - started >= 30 && filtered >= 0) {
-            fm1_irq_off();
-            master_ramp(&master, position); // restore gain even when the knob stayed put
-            gpio_direction_output(9, 1);
-            fm1_irq_on();
-            audible = 1;
-        }
+        if (!audible && healthy && progressed && filtered >= 0)
+            audible = restore_output(now, started, position);
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
         if (now-battery_at>=2000) {

@@ -35,7 +35,7 @@ static void split_service(void)
             return;
         }
         if (!spl.bound || spl.ir_slot!=slot || spl.ir_generation!=library.entries[i].generation) {
-            int mode=store_pause_audio();
+            int mode=park_preset_audio();
             if (mode==-2) { adaptive_notice("CAB IR busy"); return; }
             split_reap();
             unsigned rc=store_file(i,split_memory()->ir,0);

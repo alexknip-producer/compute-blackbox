@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-static const char *const llp_labels[]={"Load preset","Scene","Save preset","New from chain","Copy to","MIDI channel","Scene CC","Copy scene to","Name preset","Master BPM","MIDI BPM"};
+static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New from chain","Copy to","Copy scene to","Name preset"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
 static char name_draft[FX_SLOTS+1];
@@ -30,7 +30,7 @@ static void llp_panel_turn(int step, int shifted)
         llp_value=value<LLFX_MIN_BPM ? LLFX_MIN_BPM : value>LLFX_MAX_BPM ? LLFX_MAX_BPM : value;
         return;
     }
-    if (!llp_editing) llp_field=wrapped(llp_field,step,LLP_FIELDS);
+    if (!llp_editing) llp_field=wrapped(llp_field,step,LLP_MENU_COUNT);
     else {
         unsigned count=(llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? 4 : llp_field==LLP_CHANNEL ? 16 : llp_field==LLP_CC ? 128 : LLP_SLOTS;
         if (shifted && count >= 10) step *= 10;
@@ -497,7 +497,7 @@ static void shortcut_tap(unsigned key)
 static void shortcut_hold(unsigned key)
 {
     if ((page==PLAY || page==CHAIN_VIEW) && !key) {
-        panel_home(); in_setup=1; setup_group=PRESET_GROUP; setup_cursor=0;
+        panel_home(); in_setup=1; setup_group=PRESET_GROUP; setup_cursor=1; // Smart Gate in Preset Settings
         service=GATE_SERVICE; field=GATE_ON; page=SETTINGS;
         return;
     }

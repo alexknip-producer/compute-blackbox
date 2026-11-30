@@ -228,6 +228,8 @@ static unsigned llp_set_midi_bpm(unsigned on)
 
 static void llp_settings(const LlpPreset *p)
 {
+    if (!gate.enabled) gate.floor=0.f;
+    gate.prime=p->gate_on;
     gate.enabled=p->gate_on;
     gate.threshold=p->threshold;
     gate.attack=p->attack;
@@ -246,7 +248,7 @@ static void llp_settings(const LlpPreset *p)
 // histories. Restore their control bytes too if the new route cannot start.
 static unsigned llp_apply(unsigned slot)
 {
-    int old_mode=llp_pause();
+    int old_mode=store_supported ? park_preset_audio() : -2;
     if (old_mode==-2) return FX_IO;
     unsigned rc=llp_ready ? FX_OK : llp_mount();
     if (!rc && (slot>=LLP_SLOTS || !llp_exists(slot))) rc=FX_ORDER;
@@ -289,6 +291,7 @@ static unsigned llp_apply(unsigned slot)
         // one new audio epoch. A rejected route restores the previous cursor.
         unsigned old_slot=llp_selected, old_scene=llp_last_scene(old_slot);
         int changed=old_slot!=slot || llp_bank.preset[slot%LLP_PER_GROUP].scene!=p.scene;
+        SmartGate previous_gate=gate;
         rc=llp_write(slot,p.scene,0);
         if (!rc) {
             llp_settings(&p);
@@ -301,6 +304,7 @@ static unsigned llp_apply(unsigned slot)
         }
         if (rc) {
             llp_settings(&prior);
+            gate=previous_gate;
             for (unsigned i=0;i<FX_SLOTS;++i)
                 if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
         }

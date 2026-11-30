@@ -7,6 +7,14 @@ static DmaPair dma;
 static Master master;
 static AudioStats stats[MODE_COUNT];
 static int active_mode = -1;
+#if COMPUTE_M7
+// During an LLP read the peripheral repeats two silent TX banks from SRAM.
+// Its IRQ is masked and active_mode is offline until the new graph is ready.
+static int parked_mode = -1;
+#endif
+enum { AMP_OFF, AMP_WARMING, AMP_READY };
+static unsigned amp_state;
+static uint32_t amp_enabled_at;
 static const char *audio_stop_reason; // retained by the foreground after stop_audio tears down DMA
 static uint32_t arena_mismatch[2]; // observed / expected, only used after a failed open-time check
 static volatile unsigned fallback_count;
@@ -134,7 +142,25 @@ void fm1_alnk0_irq(void)
 static void mute_hardware(void)
 {
     gpio_direction_output(9, 0);
+    amp_state = AMP_OFF;
     fm1_irq_mask(FM1_IRQ_ALNK0);
+}
+
+// Called only after new DMA transfers and a valid Master reading.
+static int restore_output(uint32_t now, uint32_t started, unsigned position)
+{
+    if (amp_state == AMP_OFF) {
+        if (now - started < 10) return 0;
+        gpio_direction_output(9, 1);
+        amp_state = AMP_WARMING;
+        amp_enabled_at = now;
+    }
+    if (amp_state == AMP_WARMING && now - amp_enabled_at < 20) return 0;
+    amp_state = AMP_READY;
+    fm1_irq_off();
+    master_ramp(&master, position);
+    fm1_irq_on();
+    return 1;
 }
 
 #if COMPUTE_M7
@@ -143,7 +169,12 @@ static void split_epoch(void);
 static void stop_audio(void)
 {
     mute_hardware();
-    if (active_mode >= 0) {
+    int driver_open = active_mode >= 0;
+#if COMPUTE_M7
+    driver_open |= parked_mode >= 0;
+    parked_mode = -1;
+#endif
+    if (driver_open) {
         iis_channel_off(3, 0); // close refuses a running driver
         iis_close(0);
     }
@@ -178,6 +209,21 @@ static int wait_silent(void)
     return 0;
 }
 
+// Start a fresh ownership/timing epoch. The foreground has excluded ALNK.
+static void reset_audio_epoch(unsigned id)
+{
+    const AudioMode *mode = &modes[id];
+    dma = (DmaPair){ .mode = mode, .stats = &stats[id],
+                     .base = {jl_heap + 2 * mode->words, jl_heap} };
+    master.gain = master.target = master.increment = master.remaining = 0;
+#if COMPUTE_M5
+    dma_meter = (DmaMeter){.fault_base = stats[id].faults};
+#endif
+#if COMPUTE_ADAPTIVE
+    adaptive_reset_usb_epoch();
+#endif
+}
+
 static int start_audio(unsigned id)
 {
     static struct iis_platform_data pins = {
@@ -186,11 +232,25 @@ static int start_audio(unsigned id)
     };
     const AudioMode *mode = &modes[id];
     AudioStats *s = &stats[id];
+#if COMPUTE_M7
+    if (parked_mode >= 0) {
+        if (parked_mode == (int)id) {
+            unsigned faults = s->faults;
+            fm1_irq_off();
+            reset_audio_epoch(id);
+            active_mode = id;
+            parked_mode = -1;
+            alnk_clear_pending_pair();
+            fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
+            fm1_irq_on();
+            if (wait_silent() && s->faults == faults) return 1;
+        }
+        // A different DMA size or a failed warm resume needs a full reopen.
+        stop_audio();
+    }
+#endif
     const AudioStats before = *s;
     arena_mismatch[0] = arena_mismatch[1] = 0;
-#if COMPUTE_M5
-    dma_meter = (DmaMeter){.fault_base = s->faults};
-#endif
     ++s->starts;
     pins.sr_points = mode->words;
     requested_bytes = 4 * mode->half_bytes;
@@ -216,15 +276,10 @@ static int start_audio(unsigned id)
         goto failed;
     }
     fm1_irq_off();
-    dma = (DmaPair){ .mode = mode, .stats = s,
-                     .base = {jl_heap + 2 * mode->words, jl_heap} };
-    master.gain = master.target = master.increment = master.remaining = 0;
+    reset_audio_epoch(id);
     fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
-#if COMPUTE_ADAPTIVE
-    adaptive_reset_usb_epoch();
-#endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
     int silent = wait_silent();
@@ -254,17 +309,20 @@ failed:
     return 0;
 }
 
+static int fade_to_silence(void)
+{
+    fm1_irq_off();
+    master_ramp(&master, 0);
+    dma.silent_banks = 0;
+    fm1_irq_on();
+    if (wait_silent()) return 1;
+    ++dma.stats->drain_timeouts;
+    return 0;
+}
+
 static int drain_and_stop(void)
 {
-    int drained = 1;
-    if (active_mode >= 0) {
-        fm1_irq_off();
-        master_ramp(&master, 0);
-        dma.silent_banks = 0;
-        fm1_irq_on();
-        drained = wait_silent();
-        if (!drained) ++dma.stats->drain_timeouts;
-    }
+    int drained = active_mode < 0 || fade_to_silence();
     stop_audio();
     return drained;
 }
@@ -296,6 +354,28 @@ static void store_resume_audio(int mode)
 #endif
     store_audio_restarted = 1;
 }
+#if COMPUTE_M7
+static int park_preset_audio(void)
+{
+    int mode = active_mode;
+    if (mode >= 0) {
+        if (!fade_to_silence()) {
+            stop_audio();
+            store_resume_audio(mode);
+            return -2;
+        }
+        fm1_irq_off();
+        fm1_irq_mask(FM1_IRQ_ALNK0);
+        parked_mode = mode;
+        active_mode = -1;
+        split_epoch();
+        fm1_irq_on();
+    }
+    fm1_cpu1_wait();
+    return mode;
+}
+#endif
+
 static int store_pause_audio(void)
 {
     int mode = active_mode;

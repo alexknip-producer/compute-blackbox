@@ -8,7 +8,7 @@ enum { GATE_CHOICES = 5, GATE_MIN_DB = -84, GATE_MAX_DB = -12, GATE_STEP_DB = 3,
 typedef struct {
     unsigned enabled, threshold, attack, release;
     float gain, envelope, floor;
-    unsigned hold, open;
+    unsigned hold, open, prime;
 } SmartGate;
 
 extern const char *const gate_attack_label[GATE_CHOICES];

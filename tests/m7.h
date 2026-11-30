@@ -226,7 +226,7 @@ static int test_presets(unsigned k)
     assert(!llp_set_midi_bpm(1) && master_bpm==120);
     tempo_clock_idle(beat_start+750);
     assert(master_bpm==97 && llfx_master_bpm(delay->value)==97);
-    gate.threshold=4; gate.enabled=1;
+    gate.threshold=4; gate.attack=4; gate.enabled=1;
     assert(!set_latency(DMA48_16,77));
     page=PLAY; service=PRESET_SERVICE; panel_push();
     assert(page==LLP_VIEW);
@@ -269,8 +269,31 @@ static int test_presets(unsigned k)
     llp_panel_push();
     assert(llp_edit.scene==0 && llp_edit.enabled[1]==llp_edit.enabled[0]);
     assert(!fx_toggle(1) && !llp_save(1,0));
+    // Recall on a sounding input from a bypassed, stale, closed Gate.
+    gate.enabled=0;
+    assert(!set_latency(DMA48_16,77));
+    gate.gain=gate.envelope=0.f; gate.open=gate.hold=0; gate.floor=32000.f;
+    assert(!restore_output(10,0,50) && restore_output(30,0,50));
+    run_periods(16);
+    opened=opens; closed=closes;
+    unsigned resumed=warm_resumes, faults=dma.stats->faults;
     llp_midi(0x0000c20c);
     assert(llp_active==0 && fx_live.enabled==7 && preset_bpm==97 && midi_bpm_on);
+    assert(amp && opens==opened && closes==closed && warm_resumes==resumed+1);
+    assert(dma.stats->faults==faults && dma.silent_banks==3 && !master.gain);
+    assert(gate.enabled && gate.open && gate.gain==1.f && !gate.prime && gate.attack==4);
+    assert(restore_output(31,31,50) && master.remaining==RAMP_FRAMES);
+    // Cross-size recall must still reopen the driver. A failed read resumes
+    // the same muted stream and keeps the current preset and gate settings.
+    assert(!set_latency(DMA48_8,77));
+    opened=opens; closed=closes;
+    assert(!llp_apply(0) && active_mode==DMA48_16 && opens==opened+1 && closes==closed+1);
+    opened=opens; closed=closes;
+    fail_read=1;
+    assert(llp_apply(1)==FX_IO && llp_active==0 && active_mode==DMA48_16);
+    fail_read=0;
+    assert(opens==opened && closes==closed && gate.enabled && gate.attack==4);
+    puts("PASS preset recall: same DMA keeps I2S and amp on, changed DMA reopens, read failure resumes, sustained note opens Gate in the muted preroll");
     assert(!llp_scene(1));
     online=0;
     assert(llp_scene(2)==FX_MODE);

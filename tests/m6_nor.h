@@ -4,7 +4,18 @@
 #include "../firmware/core/m6_effects.h"
 static uint8_t nor[0x100000];
 static unsigned mutations, cut_at, fraction, fail_read;
-#if COMPUTE_ADAPTIVE
+#if COMPUTE_M7
+static int nor_audio_safe(void)
+{
+    if (active_mode >= 0 || !masked || worker_busy()) return 0;
+    if (!running) return !amp;
+    if (parked_mode < 0 || dma.silent_banks != 3 || master.gain || master.remaining) return 0;
+    for (unsigned i=0; i<2u*settings->sr_points; ++i)
+        if (jl_heap[i]) return 0;
+    return 1;
+}
+#define paused nor_audio_safe()
+#elif COMPUTE_ADAPTIVE
 #define paused (active_mode < 0 && !running && !amp)
 #else
 static unsigned paused;

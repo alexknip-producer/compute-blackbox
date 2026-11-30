@@ -44,16 +44,18 @@ static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_CHANNEL, LLP_CC, LLP_COPY_SCENE, LLP_NAME, LLP_BPM, LLP_MIDI_BPM, LLP_FIELDS };
+enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW, LLP_COPY, LLP_COPY_SCENE, LLP_NAME, LLP_MENU_COUNT,
+       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM };
 enum { PRESET_GROUP, GLOBAL_GROUP };
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
+    {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
     {GATE_SERVICE,0,"Smart Gate"},{BUTTON_SERVICE,0,"Panel buttons"},
     {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
-    {USB_SERVICE,OUTPUT,"USB output"},{LATENCY_SERVICE,LATENCY_MODE,"Latency"},
+    {USB_SERVICE,OUTPUT,"USB output"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
 static const SetupItem global_items[]={

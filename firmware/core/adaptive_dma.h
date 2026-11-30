@@ -273,7 +273,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
         adaptive_busy = 1;
         store_audio_restarted = 1; // foreground health check and Master fade-in
         fm1_irq_on();
-        if (!drain_and_stop()) goto rollback;
+        if (previous >= 0 && !drain_and_stop()) goto rollback;
         fm1_irq_off();
     }
 

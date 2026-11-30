@@ -285,10 +285,22 @@ static void test_display(void)
     assert(page==CHAIN_VIEW);
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
+    llp_panel_open();
+    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW,LLP_COPY,LLP_COPY_SCENE,LLP_NAME};
+    for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
+        assert(llp_field==actions[i]);
+        panel_turn(1);
+    }
+    assert(llp_field==LLP_LOAD);
+    panel_turn(-1); assert(llp_field==LLP_NAME);
+    panel_home();
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);
     assert(page==SETTINGS_HUB && !live_mode);
     panel_push(); assert(page==SETTINGS_GROUP && setup_group==PRESET_GROUP);
-    panel_turn(1); panel_turn(1); panel_push();
+    assert(setup_cursor==0 && setup_item(0)->field==LATENCY_MODE);
+    panel_push(); assert(page==EDIT_VALUE && service==LATENCY_SERVICE && field==LATENCY_MODE);
+    chain_panel_back(); assert(page==SETTINGS_GROUP);
+    panel_turn(1); panel_turn(1); panel_turn(1); panel_push();
     assert(page==SETTING_PICK && llp_editing && llp_field==LLP_CHANNEL);
     unsigned channel=llp_edit.channel;
     panel_turn(1); chain_panel_back();
@@ -388,7 +400,8 @@ static void test_display(void)
     frame(1000,51); assert(strstr(glass[3][0].text,"40"));
     panel_home(); service=SETUP_SERVICE; panel_push(); frame(1100,51);
     assert(ui_screen==5 && page==SETTINGS_HUB);
-    panel_push(); panel_turn(1); panel_push(); button_index=5; panel_push();
+    panel_push(); while (setup_item(setup_cursor)->service!=BUTTON_SERVICE) panel_turn(1);
+    panel_push(); button_index=5; panel_push();
     button_target=1; panel_push(); assert(assigned_slot(5)==0);
     assert(llp_active>=0 && !llp_save(llp_active,0));
     unsigned saved=llp_active;

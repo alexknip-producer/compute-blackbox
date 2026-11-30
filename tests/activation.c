@@ -27,6 +27,22 @@ static void fm1_irq_attach(unsigned n, void (*handler)(void), unsigned prio)
     masked = 0;
 }
 static int gpio_direction_output(uint32_t pin, int high) { assert(pin == 9); amp = high; return 0; }
+#if COMPUTE_M7
+static unsigned warm_resumes;
+static void alnk_clear_pending_pair(void)
+{
+    assert(masked && !irqs && running && open_driver);
+    ++warm_resumes;
+    // Hardware kept clocking while its IRQ was masked. The next callback
+    // belongs to the current bank and cannot replay a pre-recall event.
+    unsigned overdue = clock_ticks - next_event;
+    if ((int32_t)overdue >= 0) {
+        unsigned elapsed = 1 + overdue / period;
+        if (elapsed & 1) banks ^= 3;
+        next_event += elapsed * period;
+    }
+}
+#endif
 static unsigned alnk_banks(void) { return banks; }
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
 static uint32_t fm1_ticks(void);
@@ -205,8 +221,11 @@ int main(void)
         assert(activate_audio(id) && silence_checks > before);
         assert(master.position == 75 && master.clipped && dma.silent_banks == 3);
         // Start the old epoch with a hot gain and an unmatched callback.
-        master_ramp(&master, master.position);
-        amp = 1;
+        uint32_t start = UINT32_MAX - 15;
+        assert(!restore_output(start, start, master.position) && !amp);
+        assert(!restore_output(start+10, start, master.position) && amp && !master.remaining);
+        assert(!restore_output(start+29, start, master.position) && !master.remaining);
+        assert(restore_output(start+30, start, master.position) && master.remaining==RAMP_FRAMES);
         for (unsigned j = 0; j < 12 * period / 40; ++j) fm1_ticks();
         assert(master.gain > GAIN_ONE && jl_heap[0] > 200000 && jl_heap[modes[id].words] > 200000);
         dma.pending[RX] = dma.base[RX];
