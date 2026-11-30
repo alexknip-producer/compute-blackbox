@@ -55,3 +55,7 @@ CAB OPEN provides six OpenPocket speaker models plus DI, with Body, Bright, Mic 
 With the pinned JieLi toolchain installed, run `make pedal-effects-test`. Packages appear under `build/modules/pedal-effects/`. Each JSON manifest and its matching C entry can also be built individually with the SDK.
 
 The tests execute the packaged pi32v2 instructions and compare them with a host build under changing controls. They compare synchronous output and final state at DMA8 and DMA16, check both two-octave pitch extremes on a two-note input, verify that Reverse Delay plays pulses in reverse order, and exercise reverb tails and discontinuity resets. MINIMAL selects the DMA size for the complete graph. Sustained CPU headroom and listening checks require a physical pedal.
+
+### Orange Squeezer
+
+ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, AC coupling, 23× amplifier and asymmetric +3/−4.2 V swing. A positive half-wave detector drives the shunt conductance with nominal 6 ms charge and 200 ms discharge. Comp 50 sets unity detector sensitivity under the model assumption of 1 V peak at digital full scale. Original units vary with JFET bias and germanium leakage. Volume trims the mono wet return. Dry Level mixes each input channel independently. [DryBell circuit analysis](https://drybell.com/wp-content/uploads/2024/11/orange-squeezer-circuit-description-DM1044-written-by-drybell.pdf)

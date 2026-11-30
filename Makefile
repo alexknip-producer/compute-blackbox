@@ -319,3 +319,7 @@ build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcar
 
 ettorebox-test: ettorebox
 	python3 tests/ettorebox.py
+ORANGE_SRC := $(PEDAL_FX)/orange-squeezer
+pedal-effects: build/modules/pedal-effects/orange-squeezer.llfx
+build/modules/pedal-effects/orange-squeezer.llfx: $(ORANGE_SRC)/module.json $(ORANGE_SRC)/orange.c $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
