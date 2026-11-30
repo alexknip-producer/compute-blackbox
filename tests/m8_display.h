@@ -109,6 +109,74 @@ static void test_home_with_effects(void)
 #define fm1_adc_read(ch) (620)
 #include "../firmware/hardware/m8_screen.h"
 
+static void test_direct_access(void)
+{
+    unsigned saved=llp_active;
+    slot_set_buttons(&llp_edit.slot[0],1u<<2); // MOD explicitly assigned to a drive
+    if (!(fx_live.enabled&1)) assert(!fx_toggle(0));
+    if (fx_live.enabled&2) assert(!fx_toggle(1));
+    llp_missing|=1u<<3; // unresolved slot between the chain and the first free position
+    llp_edit.slot[3].id=42;
+    assert(!store_edit(fx_u32(mistress_file+12),mistress_file,mistress_size,0));
+    unsigned library_revision=library.revision;
+    keys_at(KEY_CAB,4000); keys_at(0,4040);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
+    frame(4100,50); assert(!strcmp(glass[3][0].text,"+ ADD LLFX"));
+    keys_at(KEY_PUSH,4100); keys_at(0,4150);
+    assert(direct_level==DIRECT_ADD);
+    while (library.entries[direct_choice].id!=slot_id(0)) panel_turn(1);
+    keys_at(KEY_PUSH,4200); keys_at(0,4240);
+    assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
+    uint16_t enabled=fx_live.enabled;
+    keys_at(KEY_MOD,4300); keys_at(0,4340);
+    assert(page==FX_VIEW && fx_selected==0);
+    keys_at(KEY_MOD,4400); keys_at(KEY_MOD,5120); keys_at(0,5140);
+    assert(fx_selected==4 && fx_live.enabled==enabled && assigned_slot(2)==0);
+    keys_at(KEY_MOD,5200); keys_at(KEY_MOD,5920); keys_at(0,5940);
+    assert(fx_selected==0 && fx_live.enabled==enabled);
+
+    keys_at(KEY_CAB,6000); keys_at(0,6040);
+    panel_turn(-1); // Bypass at end of control list
+    keys_at(KEY_PUSH,6100); keys_at(0,6140);
+    assert(!(fx_live.enabled&16));
+    keys_at(KEY_CAB,6200); keys_at(0,6240);
+    assert(page==FX_VIEW && fx_selected==4 && !(fx_live.enabled&16));
+    keys_at(KEY_PUSH,6300); keys_at(KEY_PUSH,7010); keys_at(0,7040);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && !direct_action);
+    frame(7100,50); assert(!strcmp(glass[2][0].text,"REPLACE FX"));
+    llp_edit.midi[6]=(LlpMapping){1,63,4,0};
+    llp_edit.midi[7]=(LlpMapping){1,67,4,LLP_BYPASS_CONTROL};
+    llp_edit.enabled[(llp_edit.scene+1)%4]|=16;
+    llp_capture(&llp_edit);
+    uint16_t scenes[4]; memcpy(scenes,llp_edit.enabled,sizeof scenes);
+    panel_push(); assert(direct_level==DIRECT_REPLACE);
+    while (library.entries[direct_choice].id!=fx_u32(mistress_file+12)) panel_turn(1);
+    panel_push();
+    assert(page==FX_VIEW && fx_selected==4 && slot_id(4)==fx_u32(mistress_file+12));
+    assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
+    assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
+    keys_at(KEY_PUSH,7200); keys_at(KEY_PUSH,7910); keys_at(0,7940);
+    panel_turn(1); panel_push();
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && !fx_live.slot[4] && assigned_slot(5)<0);
+    assert(!llp_edit.midi[7].used && library.revision==library_revision);
+    for (unsigned s=0;s<4;++s) assert(!(llp_edit.enabled[s]&16));
+    assert(!llp_apply(saved));
+    // Both choices use the real Settings screen and survive reading Flash at boot.
+    for (unsigned i=0;i<2;++i) {
+        panel_home(); service=SETUP_SERVICE; panel_push();
+        setup_cursor=SETUP_COUNT-1; panel_push(); panel_push(); panel_turn(1); panel_push();
+        unsigned live=i==0;
+        assert(live_mode==live && page==(live ? PLAY : CHAIN_VIEW));
+        live_mode=default_live=!live;
+        int mode=store_pause_audio();
+        prefs_load();
+        store_resume_audio(mode);
+        panel_default_page();
+        assert(live_mode==live && page==(live ? PLAY : CHAIN_VIEW) && logo_enabled);
+    }
+    puts("PASS direct FX add, bound/bypassed access, duplicate cycling, replace/remove, preserved library and default Chain/Live recall");
+}
+
 static void test_display(void)
 {
     panel_home();
@@ -125,6 +193,7 @@ static void test_display(void)
     keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,1200); keys_at(KEY_HOME,1910); keys_at(0,1940);
     assert(page==SETTINGS_HUB && !live_mode);
+    panel_home();
     keys_at(KEY_FX,2000); keys_at(KEY_FX,2710); keys_at(0,2740);
     assert(page==SETTINGS && service==GATE_SERVICE && field==GATE_ON);
     keys_at(FEET,2800); keys_at(FEET,3510); keys_at(0,3550);
@@ -199,7 +268,7 @@ static void test_display(void)
     panel_home(); panel_shortcut(5);
     assert(page==FX_VIEW && fx_selected==0);
     unsigned before=fx_live.enabled;
-    panel_shortcut(5); assert((before^fx_live.enabled)==1);
+    panel_shortcut(5); assert(before==fx_live.enabled && page==FX_VIEW);
     leds_init(); panel_lights(1190);
     assert(!!((uint8_t)~leds_byte & (1u<<6))==!!(fx_live.enabled&1));
     unsigned edges=led_edges;
@@ -227,6 +296,7 @@ static void test_display(void)
     FM1_PR(FM1_PH,FM1_IN)=idle_ph;
     panel_buttons(0,1000); panel_buttons(0,1000);
     assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
+    test_direct_access();
     // Render a full bank of tiles, including repeated module descriptors.
     FxSetup saved_setup=fx_live;
     for (unsigned i=0;i<FX_SLOTS;++i) fx_live.slot[i]=fx_live.slot[0];

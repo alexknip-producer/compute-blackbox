@@ -58,10 +58,9 @@ static int store_program(uint32_t a, const void *p, unsigned n)
 }
 
 #if COMPUTE_M7
-static int logo_read(uint32_t *word) {return store_read(PANEL_PREFS_LO,word,4);}
-static int logo_write(int enabled) {
-    uint32_t off=0x46464f4c;
-    return store_erase(PANEL_PREFS_LO) || (!enabled && store_program(PANEL_PREFS_LO,&off,4));
+static int prefs_read(uint32_t *word) {return store_read(PANEL_PREFS_LO,word,4);}
+static int prefs_write(uint32_t word) {
+    return store_erase(PANEL_PREFS_LO) || (word!=UINT32_MAX && store_program(PANEL_PREFS_LO,&word,4));
 }
 static int llp_read(unsigned a, void *p, unsigned n) { return store_read(a,p,n); }
 static int llp_program(unsigned a, const void *p, unsigned n) { return store_program(a,p,n); }

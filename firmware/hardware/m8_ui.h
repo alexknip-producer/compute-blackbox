@@ -209,11 +209,31 @@ static void chain_view(void)
     line(5,chain_message ? chain_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
+static void direct_view(void)
+{
+    int picker=direct_level==DIRECT_ADD || direct_level==DIRECT_REPLACE;
+    const char *heading=direct_level==DIRECT_EMPTY ? "EMPTY" :
+                        direct_level==DIRECT_MISSING ? "Missing LLFX" :
+                        picker ? "LLFX Library" : "Manage FX";
+    line(0,heading,NAME,WHT,BLK);
+    const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
+    line(1,origin,MEDIUM,UI_DIM,BLK);
+    if (direct_level==DIRECT_MANAGE) {
+        line(2,"REPLACE FX",MEDIUM,direct_action?WHT:BLK,direct_action?UI_CARD:YEL);
+        line(3,"REMOVE FX",MEDIUM,direct_action?BLK:WHT,direct_action?YEL:UI_CARD);
+    } else {
+        const char *label=picker ? (direct_candidate(direct_choice) ? (const char *)library.entries[direct_choice].name : "No modules available") :
+                          direct_level==DIRECT_EMPTY ? "+ ADD LLFX" : "Manage FX";
+        line(3,label,NAME,BLK,YEL);
+    }
+    line(5,direct_message ? direct_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+}
+
 static void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
-    if (fx_field>=total) fx_field=0;
+    if (fx_field>total) fx_field=0;
     char cat[21]={0},val[18];
     panel_category(inst,cat);
     uint16_t color=category_color(cat);
@@ -226,7 +246,13 @@ static void edit_view(void)
     unsigned first=fx_field/3*3;
     for (unsigned i=0;i<3;++i) {
         unsigned k=first+i;
-        if (k>=total) {line(2+i,!i?"No parameters":"",SMALL,UI_DIM,BLK);continue;}
+        if (k==total) {
+            uint16_t bg=k==fx_field ? UI_CARD : BLK;
+            cell(2+i,0,122,"Bypass",MEDIUM,k==fx_field?color:WHT,bg,FLAT);
+            cell(2+i,1,118,on?"OFF":"ON",NAME,WHT,bg,FLAT);
+            continue;
+        }
+        if (k>total) {line(2+i,"",SMALL,UI_DIM,BLK);continue;}
         unsigned v=fx_get(inst,k);
         FxControl range=fx_control(inst->image,k);
         const char *choice=fx_choice(inst->image,k,v);
@@ -240,8 +266,8 @@ static void edit_view(void)
         target[2+i][0].bar_color=accent;
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
-    char *end=number(val,total?fx_field+1:0); *end++='/'; number(end,total);
-    cell(5,0,165,page==FX_EDIT?"MOD + turn: coarse":"PARA edit   2xHOME",SMALL,UI_DIM,BLK,FLAT);
+    char *end=number(val,fx_field+1); *end++='/'; number(end,total+1);
+    cell(5,0,165,page==FX_EDIT?"MOD + turn: coarse":"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 
@@ -301,18 +327,20 @@ static void settings_view(void)
     if (hub) {
         for (int i=0;i<3;++i) line(2+i,setup_names[wrapped(setup_cursor,i-1,SETUP_COUNT)],
                                   i==1?NAME:MEDIUM,i==1?BLK:UI_DIM,i==1?YEL:BLK);
-    } else if (service==LOGO_SERVICE) {
-        line(2,"On next startup",MEDIUM,UI_DIM,BLK);
-        line(3,(page==EDIT_VALUE?logo_edit:logo_enabled)?"ON":"OFF",NAME,
+    } else if (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) {
+        int logo=service==LOGO_SERVICE;
+        unsigned v=page==EDIT_VALUE ? pref_edit : logo ? logo_enabled : default_live;
+        line(2,logo?"On next startup":"Startup page",MEDIUM,UI_DIM,BLK);
+        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Chain"),NAME,
              page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
-        line(4,logo_error?"Flash write failed":"",SMALL,YEL,BLK);
+        line(4,pref_error?"Flash write failed":"",SMALL,YEL,BLK);
     } else {
         line(2,buttons?button_names[button_index]:fields[field],MEDIUM,UI_DIM,BLK);
         const char *value;
         char buf[32];
         if (buttons) {
             int slot=page==EDIT_VALUE ? (int)button_target-1 : assigned_slot(button_index);
-            if (slot<0) value="Auto category";
+            if (slot<0) value="Unassigned";
             else {
                 char *end=number(buf,slot+1); *end++=' ';
                 const char *s=slot_title(slot);
@@ -332,7 +360,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     static uint32_t updated;
     unsigned screen=page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW ? 4 : page==SETTINGS || page==EDIT_VALUE || page==SETTINGS_HUB ? 5 : 0;
+        page==LLP_VIEW ? 4 : page==SETTINGS || page==EDIT_VALUE || page==SETTINGS_HUB ? 5 : page==DIRECT_VIEW ? 6 : 0;
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
@@ -346,6 +374,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==3) edit_view();
         if (screen==4) presets_view();
         if (screen==5) settings_view();
+        if (screen==6) direct_view();
         ui_screen=screen; panel_dirty=0; due=ROWS; updated=now;
     }
     while (due) {

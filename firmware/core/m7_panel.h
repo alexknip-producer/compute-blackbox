@@ -87,24 +87,28 @@ static void llp_panel_push(void)
     llp_panel_result(rc);
 }
 
-enum { LOGO_OFF_MARKER=0x46464f4c };
+enum { LOGO_OFF_MARKER=0x46464f4c, LIVE_LOGO_ON=0x4c495601, LIVE_LOGO_OFF=0x4c495600 };
 _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
-static int logo_read(uint32_t *word);
-static int logo_write(int enabled);
+static int prefs_read(uint32_t *word);
+static int prefs_write(uint32_t word);
 
-static void logo_load(void)
+static void prefs_load(void)
 {
     uint32_t word;
-    logo_enabled=!store_supported || logo_read(&word) || word!=LOGO_OFF_MARKER;
+    if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
+    logo_enabled=word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_OFF;
+    default_live=word==LIVE_LOGO_ON || word==LIVE_LOGO_OFF;
+    live_mode=default_live;
 }
 
-static int logo_save(unsigned enabled)
+static int prefs_save(unsigned logo, unsigned live)
 {
     int mode=llp_pause();
     if (mode==-2) return -1;
     uint32_t word;
-    int rc=logo_write(enabled) || logo_read(&word) || word!=(enabled ? UINT32_MAX : LOGO_OFF_MARKER);
-    if (!rc) logo_enabled=enabled;
+    uint32_t desired=live ? (logo ? LIVE_LOGO_ON : LIVE_LOGO_OFF) : (logo ? UINT32_MAX : LOGO_OFF_MARKER);
+    int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
+    if (!rc) {logo_enabled=logo; default_live=live;}
     store_resume_audio(mode);
     return rc;
 }
@@ -199,6 +203,14 @@ static void chain_panel_open(void)
     chain_message=0;
 }
 
+static void panel_default_page(void)
+{
+    panel_home();
+    live_mode=default_live;
+    service=CHAIN_SERVICE;
+    if (!live_mode) chain_panel_open();
+}
+
 static void chain_panel_turn(int step)
 {
     chain_message=0;
@@ -283,9 +295,12 @@ static void chain_panel_draw(void)
     panel_line(196,chain_message ? chain_message : "PARA select  HOME back");
 }
 
+static void direct_back(void);
+
 static void chain_panel_back(void)
 {
-    if (page==EDIT_VALUE) { page=SETTINGS; panel_dirty=1; }
+    if (page==DIRECT_VIEW) direct_back();
+    else if (page==EDIT_VALUE) { page=SETTINGS; panel_dirty=1; }
     else if (in_setup && (page==SETTINGS || page==CPU_VIEW || page==TUNER)) {
         panel_home(); in_setup=1; page=SETTINGS_HUB; service=SETUP_SERVICE;
     } else if (page==LLP_VIEW && llp_editing) { llp_editing=0; panel_dirty=1; }
@@ -319,33 +334,166 @@ static int assigned_slot(unsigned key)
         if (chain_present(i) && (slot_buttons(&llp_edit.slot[i]) & (1u<<key))) return i;
     return -1;
 }
-static int shortcut_slot(unsigned key)
+// Hardware shortcuts are LLP bindings. Browsing another copy is only a view.
+enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE };
+static unsigned direct_level, direct_slot, direct_choice, direct_action;
+static unsigned direct_id, direct_revision;
+static const char *direct_message;
+
+static unsigned slot_id(unsigned slot)
 {
-    int slot=assigned_slot(key);
-    if (slot>=0) return slot;
-    for (unsigned i=0;i<FX_SLOTS;++i) if (fx_live.slot[i]) {
-        char cat[21]={0};
-        panel_category(fx_live.slot[i],cat);
-        unsigned group=!memcmp(cat,"DEL",3) ? 3 : 0;
-        for (unsigned k=1;k<6;++k) if (!memcmp(cat,button_names[k],3)) group=k;
-        if (group==key) return i;
-    }
-    return -1;
+    return fx_live.slot[slot] ? fx_u32(fx_live.slot[slot]->image+12) : llp_edit.slot[slot].id;
+}
+
+static void direct_page(unsigned level)
+{
+    direct_level=level;
+    direct_message=0;
+    page=DIRECT_VIEW;
+    panel_dirty=1;
 }
 
 static void panel_shortcut(unsigned key)
 {
-    if (page==TUNER) { panel_home(); return; }
-    int slot=shortcut_slot(key);
-    if (slot<0) {
-        if (!key) panel_gate_toggle();
+    if (page==TUNER) panel_home();
+    direct_key=key;
+    fx_from_chain=in_setup=0;
+    int slot=assigned_slot(key);
+    if (slot<0) {direct_page(DIRECT_EMPTY); return;}
+    if (!fx_live.slot[slot]) {
+        direct_slot=slot;
+        direct_id=slot_id(slot);
+        direct_page(DIRECT_MISSING);
         return;
     }
-    if (!fx_live.slot[slot]) { chain_panel_open(); chain_cursor=slot; panel_dirty=1; return; }
-    if ((page==FX_VIEW || page==FX_EDIT) && fx_selected==(unsigned)slot) {
-        fx_toggle(slot);
-        panel_dirty=1;
-    } else panel_effect_open(slot);
+    panel_effect_open(slot);
+    direct_key=key;
+    fx_from_chain=0;
+}
+
+static void shortcut_hold(unsigned key)
+{
+    if ((page==PLAY || page==CHAIN_VIEW) && !key) {
+        panel_home(); in_setup=1; setup_cursor=0;
+        service=GATE_SERVICE; field=GATE_ON; page=SETTINGS;
+        return;
+    }
+    if ((page!=FX_VIEW && page!=FX_EDIT) || !fx_live.slot[fx_selected]) return;
+    int anchor=assigned_slot(key);
+    if (anchor<0 || !fx_live.slot[anchor] || slot_id(anchor)!=slot_id(fx_selected) ||
+        ((unsigned)anchor!=fx_selected && direct_key!=key)) return;
+    for (unsigned n=1;n<FX_SLOTS;++n) {
+        unsigned slot=(fx_selected+n)%FX_SLOTS;
+        if ((fx_live.enabled & (1u<<slot)) && fx_live.slot[slot] && slot_id(slot)==slot_id(anchor)) {
+            panel_effect_open(slot);
+            direct_key=key;
+            return;
+        }
+    }
+}
+
+static void direct_manage(void)
+{
+    if (!fx_live.slot[fx_selected]) {panel_home(); return;}
+    direct_slot=fx_selected;
+    direct_id=slot_id(direct_slot);
+    direct_action=0;
+    direct_page(DIRECT_MANAGE);
+}
+
+static int direct_candidate(unsigned i)
+{
+    return i<STORE_SLOTS && library_choice(i) &&
+        (direct_level==DIRECT_ADD || library.entries[i].id!=direct_id || !fx_live.slot[direct_slot]);
+}
+
+static void direct_library(unsigned level)
+{
+    direct_page(level);
+    direct_revision=library.revision;
+    direct_choice=0;
+    while (direct_choice<STORE_SLOTS && !direct_candidate(direct_choice)) ++direct_choice;
+    if (direct_choice==STORE_SLOTS) direct_message="No modules available";
+}
+
+static void direct_turn(int step)
+{
+    if (direct_level==DIRECT_MANAGE) direct_action^=1;
+    if ((direct_level!=DIRECT_ADD && direct_level!=DIRECT_REPLACE) || direct_choice>=STORE_SLOTS) return;
+    if (direct_revision!=library.revision) {direct_library(direct_level); return;}
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        direct_choice=wrapped(direct_choice,step,STORE_SLOTS);
+        if (direct_candidate(direct_choice)) break;
+    }
+    direct_message=0;
+}
+
+static void direct_back(void)
+{
+    if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
+    else if (direct_level==DIRECT_REPLACE) direct_page(DIRECT_MANAGE);
+    else if (direct_level==DIRECT_MANAGE && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
+        if (fx_live.slot[direct_slot]) {
+            unsigned chain=fx_from_chain,key=direct_key;
+            panel_effect_open(direct_slot);
+            fx_from_chain=chain; direct_key=key;
+        } else direct_page(DIRECT_MISSING);
+    } else panel_home();
+}
+
+static void direct_push(void)
+{
+    if (direct_level==DIRECT_EMPTY) {direct_library(DIRECT_ADD); return;}
+    if (direct_level!=DIRECT_ADD && (!chain_present(direct_slot) || slot_id(direct_slot)!=direct_id)) {
+        panel_home(); return;
+    }
+    if (direct_level==DIRECT_MISSING) {direct_action=0; direct_page(DIRECT_MANAGE); return;}
+    unsigned rc;
+    if (direct_level==DIRECT_MANAGE) {
+        if (!direct_action) {direct_library(DIRECT_REPLACE); return;}
+        rc=chain_remove(direct_slot);
+        if (!rc) {
+            if (fx_from_chain) chain_panel_open();
+            else if (direct_key<BUTTON_NONE) panel_shortcut(direct_key);
+            else panel_home();
+        }
+    } else {
+        if (direct_revision!=library.revision) {direct_library(direct_level); return;}
+        if (!direct_candidate(direct_choice)) return;
+        if (direct_level==DIRECT_ADD) {
+            if (assigned_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
+            unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
+            unsigned i=0;
+            while (i<end && chain_present(i)) ++i;
+            if (i==end) {direct_message="Chain full"; return;}
+            unsigned key=direct_key;
+            rc=chain_add(direct_choice,i);
+            if (!rc) {
+                direct_key=key;
+                slot_set_buttons(&llp_edit.slot[i],1u<<key);
+            }
+        } else {
+            // Stage before publishing. Retain the slot's four scene states and
+            // hardware bindings. Parameter mappings belong to the old module.
+            const StoreEntry *e=&library.entries[direct_choice];
+            int on=((fx_live.slot[direct_slot] ? fx_live.enabled : llp_edit.enabled[llp_edit.scene])>>direct_slot)&1;
+            unsigned chain=fx_from_chain,key=direct_key;
+            fx_upload.id=0;
+            rc=store_activate_enabled(e->id,e->generation,direct_slot,fx_live.parallel,on);
+            if (!rc) {
+                fx_from_chain=chain; direct_key=key;
+                llp_missing &= ~(1u<<direct_slot);
+                for (unsigned i=0;i<8;++i) {
+                    LlpMapping *m=&llp_edit.midi[i];
+                    if (m->slot==direct_slot && m->control!=LLP_BYPASS_CONTROL) m->used=0;
+                }
+                if (llp_learn_slot==direct_slot) llp_learning=0;
+                llp_capture(&llp_edit);
+            }
+        }
+    }
+    if (rc) direct_message=rc==FX_FULL ? "Insufficient RAM" : "Module unavailable";
+    panel_dirty=1;
 }
 
 static void button_assign_turn(int step)

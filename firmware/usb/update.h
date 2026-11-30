@@ -114,12 +114,12 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 }
 #if COMPUTE_M6
 #if COMPUTE_M7
-static int logo_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
-static int logo_write(int enabled)
+static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
+static int prefs_write(uint32_t marker)
 {
-    uint32_t ticks, marker=LOGO_OFF_MARKER;
+    uint32_t ticks;
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
-    return enabled ? 0 : fl_write(PANEL_PREFS_LO,&marker,sizeof marker);
+    return marker==UINT32_MAX ? 0 : fl_write(PANEL_PREFS_LO,&marker,sizeof marker);
 }
 static int llp_read(unsigned addr, void *p, unsigned n)
 {

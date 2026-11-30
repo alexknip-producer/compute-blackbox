@@ -72,7 +72,7 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
     return rc;
 }
 
-static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)
+static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel, unsigned enabled)
 {
     if (!store_ready) return FX_IO;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
@@ -83,9 +83,21 @@ static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, 
         unsigned rc = store_file(i, fx_transfer, NULL);
         store_resume_audio(mode);
         if (rc == FX_DAMAGED) store_damaged[i] = 1;
-        if (!rc) rc = fx_install(fx_transfer, e->size, slot, parallel);
+        if (!rc) {
+            FxSetup next=fx_live;
+            rc=fx_stage(&next,fx_transfer,e->size,slot,parallel);
+            if (!rc) {
+                if (!enabled) next.enabled &= ~(1u<<slot);
+                rc=fx_publish(&next);
+            }
+        }
         if (!rc) panel_effect_open(slot);
         return rc;
     }
     return FX_ORDER;
+}
+
+static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)
+{
+    return store_activate_enabled(id,generation,slot,parallel,1);
 }

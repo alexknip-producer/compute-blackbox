@@ -198,7 +198,7 @@ static void run(void)
     fm1_irq_enable_all();
 #if COMPUTE_M6
 #if COMPUTE_M7
-    logo_load();
+    prefs_load();
     splash=logo_enabled;
     if (splash) {
         wordmark_strip(0,LOGO_W,YEL);
@@ -232,8 +232,7 @@ static void run(void)
 #endif
     uint32_t started = usb_ms;
 #if COMPUTE_M7
-    panel_home();
-    if (service<FX_SERVICE) service=CHAIN_SERVICE;
+    panel_default_page();
     uint32_t splash_at=started;
     unsigned previous_phase=8;
     uint32_t sar_started=0;

@@ -50,6 +50,7 @@ static void llp_removing(unsigned id)
 static void llp_forget(unsigned i)
 {
     llp_missing &= ~(1u<<i);
+    if (llp_learn_slot==i) llp_learning=0;
     llp_edit.slot[i]=(LlpInstance){.name_char=llp_edit.slot[i].name_char};
     for (unsigned j=0;j<8;++j)
         if (llp_edit.midi[j].slot==i) llp_edit.midi[j].used=0;
@@ -205,6 +206,7 @@ static unsigned llp_apply(unsigned slot)
     llp_edit=p;
     llp_missing=missing;
     llp_learning=0;
+    if (page==DIRECT_VIEW) panel_home();
     if (page==FX_VIEW || page==FX_EDIT) {
         if (fx_live.slot[fx_selected]) panel_effect_open(fx_selected);
         else panel_select_remaining();
