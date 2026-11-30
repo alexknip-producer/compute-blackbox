@@ -14,14 +14,15 @@ Start with DMA16. Reset after each route change and compare empty, one active KE
 
 ### DMA16 pedal readings
 
-Two operator photos show the CPU usage screen on COMPUTE 0.2.2, build `m5-dma16-01`, at 48 kHz. The requested comparison was an empty route followed by one active KENTAUR. The screen identifies the second route only as “Effect route”. The photos do not establish elapsed time or whether the meter was reset between readings.
+Three operator photos show the CPU usage screen on COMPUTE 0.2.2, build `m5-dma16-01`, at 48 kHz. The requested setups below follow the test sequence. The LCD shows “Effect route” for both loaded runs and gives no slot count, routing topology, elapsed time or reset history.
 
-| Route on LCD | CPU0 | CPU1 | Peak | Gap est | Run faults |
-|---|---:|---:|---:|---:|---:|
-| RAW THRU | 12% | 0% | 70 µs | 263 µs | 0 |
-| Effect route | 24% | 0% | 70 µs | 263 µs | 0 |
+| Requested setup | Route on LCD | CPU0 | CPU1 | Peak | Gap est | Run faults |
+|---|---|---:|---:|---:|---:|---:|
+| Empty | RAW THRU | 12% | 0% | 70 µs | 263 µs | 0 |
+| One active KENTAUR | Effect route | 24% | 0% | 70 µs | 263 µs | 0 |
+| Two active KENTAURs in series | Effect route | 37% | 0% | 106 µs | 227 µs | 0 |
 
-The displayed one-second CPU0 load increased by 12 percentage points. Peak and Gap est retain their extrema until reset. The nominal DMA16 period is 333.33 µs, and the gap estimate is capped by the time left in the preceding block. Independent hardware timing for M2 qualification and the two-instance comparison remain open.
+The displayed one-second CPU0 load increased by 12 percentage points for the first comparison and 13 for the second. Peak and Gap est retain their extrema until reset. The third gap estimate is about 68% of the nominal 333.33 µs period. Independent hardware timing for M2 qualification and a two-instance parallel reading remain open.
 
 ## KENTAUR
 
