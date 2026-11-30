@@ -149,13 +149,15 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-tails-01
+	python3 tests/package.py build/m8-clock-01
 
 .PHONY: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
 m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx
+	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
+	build/host/preset-clock
 	build/host/wet --reverse-tails build/modules/pedal-effects/reverse-delay.llfx
 	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
 	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx

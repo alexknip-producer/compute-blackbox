@@ -54,7 +54,8 @@ static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
-       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR };
+       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK };
+static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP };
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
@@ -65,6 +66,7 @@ static const SetupItem preset_items[]={
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
     {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
     {USB_SERVICE,OUTPUT,"USB output"},
+    {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
     {LLP_SETTING,LLP_COLOR,"Color"},
     {LATENCY_SERVICE,DSP_LIMIT,"DSP limit"}
 };
@@ -815,6 +817,12 @@ static void panel_render(int diagnostics)
             else memcpy(back+11,"--",3);
             panel_line(25,back);
         }
+        if (changed_page || panel_dirty) {
+            char rate[20]="CPU ";
+            if (clock_actual_mhz) memcpy(number(rate+4,clock_actual_mhz)," MHz",5);
+            else memcpy(rate+4,"unverified",11);
+            panel_line(47,rate);
+        }
 #endif
         if (!diagnostics) {
             char gap[24] = "Gap est ";
@@ -922,6 +930,10 @@ static void panel_render(int diagnostics)
         panel_line(page == PLAY ? 218 : 96, load_line);
     }
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_M7
+    if (page==CPU_VIEW && clock_notice) panel_line(218,clock_notice);
+    else
+#endif
     if (adaptive_warning) panel_line(218, adaptive_reason);
     else if (page == CPU_VIEW) panel_line(218, "Push: reset peaks");
     else

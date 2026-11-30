@@ -71,6 +71,9 @@ static char *number(char *out, unsigned value);
 static volatile struct { uint32_t magic, pending, failed; } guard __attribute__((section(".noinit")));
 static volatile struct { uint32_t magic, starts; } boot_log __attribute__((section(".noinit")));
 #include "update.h"
+#if COMPUTE_M7
+#include "preset_clock.h"
+#endif
 
 static void fm1_fault(const fm1_crash_t *crash)
 {
@@ -199,6 +202,7 @@ static void run(void)
     fm1_irq_enable_all();
 #if COMPUTE_M6
 #if COMPUTE_M7
+    clock_inspect();
     prefs_load();
     splash=logo_enabled;
     if (splash) {
@@ -375,6 +379,9 @@ static void run(void)
             last_block = blocks;
         }
         int healthy = configured && seen_audio && now - last_progress < 40;
+#if COMPUTE_M7
+        if (healthy) clock_healthy();
+#endif
         if (configured && !healthy && now - started >= 40) {
             ++s->stalls;
             audio_stop_reason = "DMA stream stalled";

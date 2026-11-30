@@ -69,7 +69,9 @@ static void test_full_bank(const uint8_t *bytes)
     LlpFile file;
     memcpy(&file,bytes,sizeof file);
     test_old_scene_colors(&file.preset);
+    assert(preset_clock_mode(&file.preset)==OC_OFF);
     for (unsigned slot=0; slot<40; ++slot) {
+        set_preset_clock_mode(&file.preset,slot%3);
         set_preset_color(&file.preset,slot%8);
         file.preset.slot[0].parameter[0] = slot+1;
         file.preset.scene = slot%4;
@@ -91,6 +93,8 @@ static void test_full_bank(const uint8_t *bytes)
         assert(llp_active==(int)slot && llp_edit.scene==slot%4);
         assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%8);
         assert(llp_groups[slot/8].color[slot%8]==slot%8);
+        assert(preset_clock_mode(&llp_edit)==slot%3);
+        if (slot%3!=OC_AUTO) assert(clock_domain==(slot%3==OC_ON ? 396u : 360u));
         LlpBank raw;
         memcpy(&raw,nor+llp_address(slot/8,llp_groups[slot/8].side),sizeof raw);
         assert(!preset_color(&raw.preset[slot%8]) && raw.crc==llp_crc(&raw,sizeof raw));
@@ -498,6 +502,75 @@ static int test_presets(unsigned k)
         assert(!gate.enabled && fixed_mode==-1 && master_bpm==120 && dsp_limit==80);
     }
     assert(!llp_apply(0) && fx_live.slot[0]);
+    // Recall the empty preset at both frequencies during full-duplex USB.
+    assert(!llp_apply(2));
+    for (unsigned j=1;j<=2;++j) {
+        int mode=latency_modes[j];
+        unsigned rate=j==1 ? 44100 : 48000;
+        usb.up=usb.config=1; uac_defaults();
+        host_rate(0x84,rate); host_rate(4,rate);
+        assert(!set_latency(mode,80));
+        assert(set_interface(UAC_AS_IF,1)==0x48 && set_interface(UAC_ASO_IF,1)==0x48);
+        adaptive_service();
+        for (int on=1;on>=0;--on) {
+            set_preset_clock_mode(&llp_edit,on ? OC_ON : OC_OFF);
+            assert(!llp_save(2,0) && !llp_apply(2));
+            assert(clock_domain==(on ? 396u : 360u) && active_mode==mode);
+            assert(usb_audio.capture.enabled && usb_audio.playback.enabled);
+            assert(usb_audio.capture.rate==rate && usb_audio.playback.rate==rate);
+        }
+        assert(set_interface(UAC_AS_IF,0)==0x48 && set_interface(UAC_ASO_IF,0)==0x48);
+        adaptive_service();
+    }
+    assert(!llp_apply(0));
+    // Separate active and worst scenes. Feed matched tick costs at each rate
+    // so this deterministic comparison does not masquerade as pedal timing.
+    unsigned before_clock=clock_changes;
+    LlpPreset probe;
+    llp_empty_defaults(&probe);
+    set_preset_clock_mode(&probe,OC_AUTO);
+    FxInstance inst=*fx_live.slot[0];
+    inst.crc^=0x8142763bu;
+    FxSetup probe_graph={.slot={&inst}};
+    unsigned old_services=adaptive_usb_request;
+    adaptive_usb_request=0;
+    unsigned old_reamp=reamp; reamp=0;
+    for (unsigned j=1;j<=2;++j) {
+        probe.latency=j;
+        int mode=latency_modes[j];
+        unsigned deadline=modes[mode].period_ticks;
+        inst.ticks8=inst.ticks16=deadline/20;
+        probe.enabled[3]=1;
+        assert(recall_clock(&probe,&probe_graph)==360);
+        probe_graph.enabled=1;
+        unsigned light=plan_graph(&probe_graph,0,mode,100).headroom;
+        clock_domain=396;
+        unsigned light_oc=plan_graph(&probe_graph,0,mode,100).headroom;
+        clock_domain=360;
+        inst.ticks8=inst.ticks16=deadline*3/5;
+        assert(recall_clock(&probe,&probe_graph)==396);
+        unsigned heavy=plan_graph(&probe_graph,0,mode,100).headroom;
+        clock_domain=396;
+        unsigned heavy_oc=plan_graph(&probe_graph,0,mode,100).headroom;
+        clock_domain=360;
+        assert(heavy_oc>heavy && light_oc>=light);
+        printf("DMA%u model headroom 360/396 MHz: light %u/%u%%, heavy %u/%u%%\n",
+               modes[mode].frames,light,light_oc,heavy,heavy_oc);
+        probe.enabled[3]=0;
+        assert(recall_clock(&probe,&probe_graph)==360);
+    }
+    adaptive_usb_request=old_services; reamp=old_reamp;
+    uint8_t snapshot[136], state_request[7]={ED_STATE,9,0,0,0,2,0};
+    unsigned size=0;
+    assert(!editor_action(ED_OVERCLOCK,(uint8_t[]){OC_ON},1));
+    assert(!editor_exchange(state_request,7,snapshot,&size) && size==130 && snapshot[129]==OC_ON);
+    assert(editor_action(ED_OVERCLOCK,(uint8_t[]){3},1)!=FX_OK);
+    assert(!llp_save(0,0) && clock_changes==before_clock);
+    assert(!llp_apply(0) && clock_domain==396);
+    unsigned recall_changes=clock_changes;
+    assert(!llp_scene((llp_edit.scene+1)%4) && clock_changes==recall_changes);
+    assert(!editor_action(ED_OVERCLOCK,(uint8_t[]){OC_OFF},1));
+    assert(!llp_save(0,0) && !llp_apply(0) && clock_domain==360);
     test_full_bank(file);
     puts("PASS LLP2 export/import, LLP1 upgrade, CRC, stale write and retry");
     puts("PASS LLP boot, duplicate instances, four bypass masks, wet tail ownership, MIDI learn/PC, panel, copy, failed activation, missing/reinstalled LLFX and torn NOR commits");

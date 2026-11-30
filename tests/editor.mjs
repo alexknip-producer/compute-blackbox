@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
-import {moduleCatalog, downloadModule, checkModule, catalogURL, panelButton} from "../web/module-library.js";
+import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton} from "../web/module-library.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
@@ -66,6 +66,11 @@ for (const row of rows) {
   assert.throws(()=>checkModule(bytes),/CRC/);
   await assert.rejects(downloadModule({...row,sha256:"0".repeat(64)}),/SHA-256/);
 }
+const unordered=[
+  {id:4,name:"B",category:"SFX",version:1}, {id:3,name:"JCM2000",category:"AMP",version:1},
+  {id:2,name:"Glitsch",category:"SFX",version:1}, {id:1,name:"jcm900",category:"AMP",version:1}];
+assert.deepEqual(orderedModules(unordered,[{id:2,category:"Glitch"}]).map(row=>row.id),[1,3,2,4]);
+assert.deepEqual(unordered.map(row=>row.id),[4,3,2,1]);
 const fetchPackage=globalThis.fetch;
 // Publishing another manifest entry is sufficient for discovery.
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});
@@ -123,8 +128,9 @@ const presetLink={
     const d=unpack7(frame.slice(1,-1));
     let data=[];
     if (d[6]===35) {
-      data=new Uint8Array(d[11]===1 ? 129 : 128);
-      if (data.length===129) data[128]=5;
+      data=new Uint8Array(128+d[11]);
+      if (d[11]>=1) data[128]=5;
+      if (d[11]===2) data[129]=2;
     } else if (d[6]===37) {
       assert.equal(d[11],40);
       data=new Uint8Array(56);
@@ -143,6 +149,8 @@ const presetLink={
 };
 assert.equal((await editorState(presetLink)).color,undefined);
 assert.equal((await editorState(presetLink,true)).color,5);
+assert.equal((await editorState(presetLink,true)).overclock,undefined);
+assert.equal((await editorState(presetLink,true,true)).overclock,2);
 const bankColors=await editorColors(presetLink,17);
 assert.equal(bankColors.palette[1],"rgb(255,166,0)");
 assert.equal(bankColors.slots[39],7);

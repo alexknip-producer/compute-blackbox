@@ -3,7 +3,11 @@
 // foreground can replace a graph, drain the serializer or open a DMA epoch.
 typedef struct {
     uint32_t image[FX_SLOTS]; // validated file CRC of each active slot
+#if COMPUTE_M7
+    uint16_t enabled, mhz, split, services;
+#else
     unsigned enabled, split, services;
+#endif
 } GraphKey;
 
 typedef struct {
@@ -51,6 +55,9 @@ static unsigned requested_services(void)
 static GraphKey graph_key(const FxSetup *graph, unsigned services)
 {
     GraphKey key = {.services = services};
+#if COMPUTE_M7
+    key.mhz=clock_domain;
+#endif
     if (services & LOAD_REAMP) return key;
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
         const FxInstance *inst = graph->slot[i];
@@ -145,7 +152,11 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
             if (d.key.enabled & (1u << slot)) {
                 const FxInstance *inst = graph->slot[slot];
                 unsigned measured = frames > 16 ? inst->window_ticks[j-3] : 0;
-                demand += measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
+                unsigned cost=measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
+#if COMPUTE_M7
+                if (clock_domain==396) cost=(cost*10+10)/11;
+#endif
+                demand+=cost;
             }
 #if COMPUTE_WET
         for (uint32_t bits=ringing;bits;bits&=bits-1) {

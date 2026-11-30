@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![Main, Live, preset preview and confirmation above Chain, Move, FX Edit and Parallel. Each screen is rendered at 240 by 240 pixels.](pedal-ui.png)
 
-Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-tails-01/`.
+Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-clock-01/`.
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
@@ -84,3 +84,10 @@ Capability bit 6 in the FX_SLOT_COUNT flags identifies Copilot. Operations 40–
 A performance snapshot contains tag 0, preset epoch (4 bytes), current slot (255 for a live chain), scene, preset color (RGB565), four scene colors (RGB565), name (17 bytes), then five occupied-slot masks. A recall, save or import invalidates an older preview. Preview uses the RAM directory. Load uses the same recall path as the physical pedal.
 
 An active tuner snapshot contains tag 2, MIDI note (255 while listening), signed cents and the A4 frequency (2 bytes). Tag 1 alone means the tuner page is open but unavailable under the current mode or load. The host waits 60 ms between completed active tuner reads and 300 ms otherwise. The firmware sends one snapshot per request in the foreground. The first read after tuner exit returns a performance snapshot. The editor and Copilot share the selected ports and the installer’s Web Lock.
+
+
+**Per-preset overclock (experimental).** Preset Settings and the editor store OFF, AUTO or ON. Save the preset and recall it to apply the change. Old presets start at OFF. The bank keeps the clock modes in the last four padding bytes before its scene journal. The portable preset uses bits 6–7 of its USB flags byte. No LLFX ABI change is required.
+
+AUTO targets 20% nominal deadline headroom across all four scenes. It uses the fixed DMA deadline or the smallest candidate in MINIMAL, the streaming lock, LLFX probes, previous whole-IRQ measurements and worker estimates for wet and phased tails. CPU Usage shows the independently measured core frequency and any refusal. The experimental 396 MHz setting needs validation on individual Black Boxes. The SPL supplies both rails. Firmware reads their settings without raising them.
+
+The AC791N transaction follows the [TBBR Black Box PLL2 observations](https://github.com/mystery2312/tbbr/blob/main/fw_maison/fw6/clock.c). CPU0 runs the transition in SRAM after the soft mute and CPU1 drain. TIMER4 and the CPU0 total-cycle counter verify the resulting frequency before XIP resumes. A failed upclock restores the stock multiplier. A reset during the transition or initial playback temporarily inhibits boosting on the next boot.

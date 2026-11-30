@@ -3,6 +3,9 @@
 #include "llfx.h"
 #if COMPUTE_M7
 #include "split.h"
+static unsigned clock_actual_mhz, clock_domain=360;
+static const char *clock_notice;
+static void preset_clock_set(unsigned target);
 #endif
 
 #ifndef COMPUTE_M7
@@ -482,9 +485,13 @@ static int fx_profile_pitch(FxInstance *inst)
     }
 
     // Profile each installed binary once per boot, outside the audio IRQ.
-    static struct { uint32_t crc, peak[5]; } cache[3];
+    static struct { uint32_t crc, mhz, peak[5]; } cache[3];
     unsigned *peak = cache[kind].peak;
-    if (!peak[0] || cache[kind].crc != inst->crc) {
+    unsigned mhz=360;
+#if COMPUTE_M7
+    mhz=clock_domain;
+#endif
+    if (!peak[0] || cache[kind].crc != inst->crc || cache[kind].mhz!=mhz) {
         memset(peak, 0, sizeof cache[kind].peak);
         for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
             unsigned recent[8] = {0}, block = 0;
@@ -525,6 +532,7 @@ static int fx_profile_pitch(FxInstance *inst)
 #endif
             }
         }
+        cache[kind].mhz=mhz;
         cache[kind].crc = inst->crc;
     }
     inst->ticks8 = peak[0];
@@ -745,7 +753,17 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         fresh->ticks16 = 10*FM1_TICKS_PER_US;
     } else
 #endif
-    fx_profile_sync(fresh);
+    {
+        fx_profile_sync(fresh);
+#if COMPUTE_M7
+        // Keep all cached instance costs in nominal-clock TIMER4 ticks.
+        if (clock_domain==396) {
+            fresh->ticks8=(fresh->ticks8*11+9)/10;
+            fresh->ticks16=(fresh->ticks16*11+9)/10;
+            for (unsigned i=0;i<3;++i) fresh->window_ticks[i]=(fresh->window_ticks[i]*11+9)/10;
+        }
+#endif
+    }
     memset(fresh->state, 0, fx_state_bytes(image));
 #endif
     next->slot[slot] = fresh;

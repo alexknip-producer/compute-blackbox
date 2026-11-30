@@ -73,6 +73,7 @@ static void llp_panel_turn(int step, int shifted)
         return;
     }
     if (llp_field==LLP_SAVE_AS && llp_editing==AS_COLOR) {draft_color=wrapped(draft_color,step,8); return;}
+    if (llp_editing && llp_field==LLP_OVERCLOCK) {llp_value=wrapped(llp_value,step,3); return;}
     if (llp_editing && llp_field==LLP_COLOR) {llp_value=wrapped(llp_value,step,8); return;}
     if (llp_editing && llp_field==LLP_MIDI_BPM) {llp_value^=1; return;}
     if (llp_editing && llp_field==LLP_BPM) {
@@ -176,12 +177,13 @@ static unsigned llp_panel_push(void)
     else if (!llp_editing) {
         llp_editing=1;
         llp_message=0;
-        llp_value=llp_field==LLP_COLOR ? preset_color(&llp_edit) : (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
+        llp_value=llp_field==LLP_OVERCLOCK ? preset_clock_mode(&llp_edit) : llp_field==LLP_COLOR ? preset_color(&llp_edit) : (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) ? llp_edit.scene : llp_field==LLP_CHANNEL ? llp_edit.channel :
                   llp_field==LLP_MIDI_BPM ? midi_bpm_on : llp_field==LLP_BPM ? preset_bpm : llp_field==LLP_CC ? llp_edit.scene_cc : llp_active<0 ? 0 : (unsigned)llp_active;
         return rc;
     } else {
         llp_editing=0;
         if (llp_field==LLP_LOAD) return request_preset(llp_exists(llp_value) ? ASK_LOAD : ASK_CREATE,llp_value);
+        if (llp_field==LLP_OVERCLOCK) set_preset_clock_mode(&llp_edit,llp_value);
         if (llp_field==LLP_COLOR) set_preset_color(&llp_edit,llp_value);
         if (llp_field==LLP_SCENE) rc=llp_scene(llp_value);
         if (llp_field==LLP_MIDI_BPM) rc=llp_set_midi_bpm(llp_value);

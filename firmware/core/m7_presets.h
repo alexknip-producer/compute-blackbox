@@ -100,7 +100,7 @@ static void llp_capture(LlpPreset *p)
     p->threshold=gate.threshold;
     p->attack=gate.attack;
     p->release=gate.release;
-    p->usb_flags=(p->usb_flags&0x38) | send_gated | (reamp<<1) | (midi_bpm_on<<2);
+    p->usb_flags=(p->usb_flags&0xf8) | send_gated | (reamp<<1) | (midi_bpm_on<<2);
     p->bpm=preset_bpm;
     unsigned mask=p->enabled[p->scene] & llp_missing;
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -275,6 +275,55 @@ static void llp_empty_defaults(LlpPreset *p)
     memcpy(p->scene_color,default_scene_colors,sizeof p->scene_color);
 }
 
+// Compare each scene with the nominal-clock deadline at the preset's DMA.
+// Foreground only. A scene change never enters this path.
+static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
+{
+    unsigned policy=preset_clock_mode(p);
+    if (policy!=OC_AUTO) return policy==OC_ON ? 396 : 360;
+    unsigned services=requested_services();
+    int mode=latency_modes[p->latency];
+    if (mode<0) mode=(services&(LOAD_IN|LOAD_OUT)) && last_stream_mode>=0 ? last_stream_mode : DMA48_8;
+    FxSetup scene=*next;
+    for (unsigned s=0;s<LLP_SCENES;++s) {
+        scene.enabled=p->enabled[s];
+        DmaDecision d=plan_graph(&scene,services,mode,100);
+        unsigned used=(100-d.headroom)*clock_domain/360;
+        // Prefer prior nominal-clock evidence if this preset was last played
+        // while boosted. The measured window includes both interrupt halves.
+        GraphKey nominal=d.key;
+        nominal.mhz=360;
+        GraphTiming *history=find_timing(&nominal);
+        if (history && ((history->faults|history->budget)&(1u<<mode))) return 396;
+        if (history && history->window[mode] &&
+            history->demand[mode]>=history->window[mode]*80/100) return 396;
+        if (d.warning || used>=80) return 396;
+
+        // CPU1 is shared. Budget each asynchronous job against its own period,
+        // even when that period spans several dry DMA interrupts. For cold
+        // lanes use a provisional half-worker reservation until a peak exists.
+        unsigned worker=0;
+        FxInstance *w=(services&LOAD_REAMP) ? 0 : wet_requested(&scene);
+        // In the absence of a wet lane the ASRC can share CPU1 with CAB.
+        // Reserve a cold estimate per stream direction for the 2 kHz pump.
+        if (!w && !wet.owner && !scene.parallel)
+            worker=12*(!!(services&LOAD_IN)+!!(services&LOAD_OUT));
+        if (!w && wet.owner) w=wet.owner; // previous preset's surviving tail
+        if (w) {
+            unsigned deadline=w->image[60]*500u; // 24 MHz / 48 kHz
+            worker=(w==wet.owner && wet.peak_ticks) ? wet.peak_ticks*100/deadline : 50;
+        }
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *inst=scene.slot[i];
+            if ((services&LOAD_REAMP) || !(scene.enabled&(1u<<i)) || !split_effect(inst) ||
+                !fx_get(inst,split_desc(inst)[13])) continue;
+            worker+=inst==spl.owner && spl.peak && spl.due_ticks ? spl.peak*100/spl.due_ticks : 50;
+        }
+        if (worker*clock_domain>=80*360) return 396;
+    }
+    return 360;
+}
+
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
 static unsigned llp_load(unsigned slot, int create_empty)
@@ -329,7 +378,18 @@ static unsigned llp_load(unsigned slot, int create_empty)
         rc=llp_write(slot,p.scene,create_empty ? &p : NULL);
         if (!rc) {
             llp_settings(&p);
+            unsigned previous_clock=clock_domain;
+            preset_clock_set(recall_clock(&p,&next));
             rc=fx_publish(&next);
+            if (rc && clock_domain==396 && active_mode<0) {
+                preset_clock_set(360);
+                if (clock_domain==360) {
+                    rc=fx_publish(&next);
+                    if (!rc) clock_notice="Stock: route retry";
+                }
+            }
+            if (rc && clock_domain!=previous_clock && active_mode<0)
+                preset_clock_set(previous_clock);
             if (rc && changed && llp_exists(old_slot)) {
                 // Restore the target preset's remembered scene as well.
                 unsigned restored=create_empty ? FX_OK : llp_write(slot,old_slot==slot ? old_scene : target_scene,0);

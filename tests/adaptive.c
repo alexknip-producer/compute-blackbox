@@ -88,6 +88,16 @@ uint8_t _llfx_banks[FX_POOL_BYTES] __attribute__((aligned(16)));
 #define FX_BIND bind_native
 #define FX_CODE_SYNC() ((void)0)
 #include "../firmware/core/m5_runtime.h"
+#if COMPUTE_M7
+static unsigned clock_changes;
+static void preset_clock_set(unsigned target)
+{
+    assert(active_mode<0 && !worker_busy() && (target==360 || target==396));
+    clock_changes+=clock_domain!=target;
+    clock_domain=clock_actual_mhz=target;
+    clock_notice=0;
+}
+#endif
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
 #include "../firmware/hardware/bsp/usb.c"
 

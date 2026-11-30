@@ -689,6 +689,7 @@ static void confirmation_view(void)
 static const char *setting_summary(const SetupItem *item,char buf[32])
 {
     if (item->service==LLP_SETTING) {
+        if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
         if (item->field==LLP_COLOR) return preset_colors[preset_color(&llp_edit)];
         if (item->field==LLP_MIDI_BPM) return midi_bpm_on?"ON":"OFF";
         unsigned value=item->field==LLP_BPM?preset_bpm:item->field==LLP_CC?llp_edit.scene_cc:llp_edit.channel+1u;
@@ -735,7 +736,7 @@ static void settings_view(void)
         line(1,item->name,MEDIUM,WHT,BLK);
         char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
         const char *text=item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
-                         item->field==LLP_COLOR ? preset_colors[llp_value] : item->field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : value;
+                         item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : item->field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : value;
         if (item->service==LLP_SETTING && item->field==LLP_COLOR) line(3,text,NAME,preset_palette[llp_value],BLK);
         else line(3,text,NAME,BLK,YEL);
         if (llp_message) line(4,llp_message,SMALL,YEL,BLK);

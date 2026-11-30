@@ -24,8 +24,14 @@ enum { PANEL_AMBER=0xfe00, PANEL_ORANGE=0xfb20, PANEL_CYAN=0x47ff, PANEL_BLUE=0x
 static const uint16_t preset_palette[]={0xffe0,COMPUTE_ORANGE,COMPUTE_CYAN,PANEL_BLUE,
                                         PANEL_GREEN,PANEL_PURPLE,PANEL_PINK,PANEL_AMBER};
 static const char *const preset_colors[]={"Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"};
+enum { OC_OFF, OC_AUTO, OC_ON };
+static unsigned preset_clock_mode(const LlpPreset *p) { return p->usb_flags >> 6; }
+static void set_preset_clock_mode(LlpPreset *p,unsigned mode)
+{
+    p->usb_flags=(p->usb_flags & 63) | (mode<<6);
+}
 static unsigned preset_color(const LlpPreset *p) {return (p->usb_flags>>3)&7;}
-static void set_preset_color(LlpPreset *p,unsigned color) {p->usb_flags=(p->usb_flags&7)|(color<<3);}
+static void set_preset_color(LlpPreset *p,unsigned color) {p->usb_flags=(p->usb_flags&~0x38u)|(color<<3);}
 static const uint16_t default_scene_colors[]={PANEL_CYAN,PANEL_ORANGE,PANEL_GREEN,PANEL_PURPLE};
 enum { LLP1_PRESET_BYTES=436, LLP1_BANK_BYTES=20+LLP_PER_GROUP*LLP1_PRESET_BYTES };
 typedef struct {
@@ -102,7 +108,7 @@ static int llp_valid(const LlpPreset *p)
     if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
         p->release >= GATE_CHOICES || p->channel >= 16 || p->scene_cc > 127 ||
-        (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || p->usb_flags>63)) return 0;
+        (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
         if (!m->used) continue;
@@ -126,7 +132,7 @@ static int llp_valid(const LlpPreset *p)
 // writes to other groups can separate successive records in this journal.
 // LLP2 leaves 12 erased bytes between the snapshot CRC and the aligned
 // journal. Older firmware skips this space and can still load every sound.
-typedef struct {uint32_t colors, inverse;} LlpColors;
+typedef struct {uint32_t colors, inverse; uint16_t clocks, clocks_inverse;} LlpColors;
 _Static_assert(sizeof(LlpBank)+sizeof(LlpColors)<=LLP_LOG,"palette outside journal");
 
 static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigned *next)
@@ -156,6 +162,9 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
         if (meta.colors==~meta.inverse && (meta.colors>>24)==0x43)
             for (unsigned i=0;i<LLP_PER_GROUP;++i)
                 set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
+        if ((meta.clocks ^ meta.clocks_inverse)==0xffff)
+            for (unsigned i=0;i<LLP_PER_GROUP;++i)
+                set_preset_clock_mode(&b->preset[i],(meta.clocks>>(2*i))&3);
     }
     if (b->selected >= LLP_SLOTS ||
         !b->used || b->used >= (1u<<LLP_PER_GROUP)) return FX_FORMAT;
@@ -267,19 +276,24 @@ static unsigned llp_checkpoint(LlpBank *b)
     LlpColors meta={.colors=0x43000000};
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
         meta.colors|=preset_color(&b->preset[i])<<(3*i);
+        meta.clocks|=preset_clock_mode(&b->preset[i])<<(2*i);
         set_preset_color(&b->preset[i],0);
+        set_preset_clock_mode(&b->preset[i],OC_OFF);
     }
     meta.inverse=~meta.colors;
+    meta.clocks_inverse=~meta.clocks;
     b->crc=llp_crc(b,sizeof *b);
     int failed=llp_erase(addr);
-    if (!failed && meta.colors!=0x43000000) {
+    if (!failed && (meta.clocks || meta.colors!=0x43000000)) {
         LlpColors verify;
         failed=llp_program(addr+sizeof *b,&meta,sizeof meta) ||
                llp_read(addr+sizeof *b,&verify,sizeof verify) || memcmp(&verify,&meta,sizeof meta);
     }
     if (!failed) failed=llp_seal(addr,b,sizeof *b)!=FX_OK;
-    for (unsigned i=0;i<LLP_PER_GROUP;++i)
+    for (unsigned i=0;i<LLP_PER_GROUP;++i) {
         set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
+        set_preset_clock_mode(&b->preset[i],(meta.clocks>>(2*i))&3);
+    }
     if (failed) {llp_ready=0; return FX_IO;}
     llp_bank=*b;
     llp_remember(group, side, LLP_LOG);

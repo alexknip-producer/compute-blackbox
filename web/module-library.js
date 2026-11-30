@@ -8,6 +8,21 @@ export function panelButton(category="") {
   return ["AMP","MOD","DLY","REV","CAB"].includes(prefix) ? prefix : "FX";
 }
 
+const moduleNames=new Intl.Collator("en",{sensitivity:"base",numeric:true});
+const headerCategories={AMP:"Amp", CAB:"Cabinet", DLY:"Delay", DRV:"Drive", DRIVE:"Drive",
+  CMP:"Dynamics", COMP:"Dynamics", EQ:"EQ", MOD:"Modulation", PIT:"Pitch", PITCH:"Pitch",
+  REV:"Reverb", SFX:"SFX", SYN:"Synth"};
+
+// The pedal returns compact header tags in flash-directory order. Prefer the
+// published category when an ID is known (e.g. Glitch and SFX share a tag).
+export function orderedModules(entries,catalog=[]) {
+  const published=new Map(catalog.map(row=>[row.id,row.category]));
+  return entries.map(row=>({...row,category:published.get(row.id) ||
+    headerCategories[row.category?.toUpperCase()] || row.category || "Effect"}))
+    .sort((a,b)=>moduleNames.compare(a.category,b.category) || moduleNames.compare(a.name,b.name) ||
+      b.version-a.version || a.id-b.id);
+}
+
 export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
