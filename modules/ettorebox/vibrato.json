@@ -1,0 +1,13 @@
+{
+  "id": "0x4542080a",
+  "version": 1,
+  "name": "VIBRATO",
+  "category": "MOD",
+  "abi_minor": 4,
+  "state_bytes": 2076,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RATE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

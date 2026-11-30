@@ -1,0 +1,14 @@
+{
+  "id": "0x45420807",
+  "version": 1,
+  "name": "BIAS TREMOLO",
+  "category": "MOD",
+  "abi_minor": 4,
+  "state_bytes": 20,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RATE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "SHAPE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}
