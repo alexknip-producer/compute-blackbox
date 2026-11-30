@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
+// Matches the group selected from the installed LLFX header by llp_category_button.
+export function panelButton(category="") {
+  const prefix=category.toUpperCase().slice(0,3);
+  if (prefix==="DEL") return "DLY";
+  return ["AMP","MOD","DLY","REV","CAB"].includes(prefix) ? prefix : "FX";
+}
+
 export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/catalog.json";
 export async function moduleCatalog(url=catalogURL) {
   // GitHub raw caches branch URLs for five minutes even across page reloads.
@@ -16,7 +23,7 @@ export async function moduleCatalog(url=catalogURL) {
         !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
     const file=new URL(m.file,url);
     file.searchParams.set("sha256",m.sha256);
-    return {...m,url:file.href};
+    return {...m,panelButton:m.panelButton || panelButton(m.category),url:file.href};
   });
 }
 

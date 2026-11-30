@@ -2,7 +2,7 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=cab-ir-04";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
+import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=panel-groups-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -206,6 +206,8 @@ export function startEditor(session) {
       return;
     }
     const {i,name,params}=selected;
+    const category=online.find(row=>row.id===s.ids[i])?.category || selected.category;
+    const groupInfo=selected.missing && !category ? "" : " · "+(category || "Effect")+" · Panel "+panelButton(selected.category || category);
     block.style.setProperty("--c",categoryColor(selected.category));
     const widgets=params.map((p,k)=>{
       const cab=s.ids[i]===0x43414231;
@@ -261,7 +263,7 @@ export function startEditor(session) {
     });
     const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
-      h("span",{className:"pos",textContent:"Slot "+(i+1)}),
+      h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
       h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
       h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
@@ -288,7 +290,7 @@ export function startEditor(session) {
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
     paintChain(s,slots);
-    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · v"+e.version,e.id,e.category]),$("library-installed").value);
+    options($("library-installed"),installed.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · "+(e.category || "Effect")+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]),$("library-installed").value);
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
@@ -398,8 +400,8 @@ export function startEditor(session) {
     const local=source==="local";
     $("add-file").hidden=!local;
     $("add-module").hidden=local;
-    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · v"+e.version,e.id,e.category]) :
-      online.map((e,i)=>[[e.category,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]);
+    const rows=source==="installed" ? installed.filter(e=>!e.damaged).map(e=>[e.name+" · "+(e.category || "Effect")+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]) :
+      online.map((e,i)=>[[e.category,"Panel "+e.panelButton,e.name,"v"+e.version,e.variant].filter(Boolean).join(" · "),i,e.category]);
     options($("add-module"),rows,source==="installed" ? $("library-installed").value : 0);
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
@@ -449,7 +451,7 @@ export function startEditor(session) {
   $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   function packageRow(row) {
     const box=h("input",{type:"checkbox"});
-    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},[row.category,"v"+row.version,row.variant].filter(Boolean).join(" · "))));
+    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},[row.category,"Panel "+row.panelButton,"v"+row.version,row.variant].filter(Boolean).join(" · "))));
     const updateButton=h("button",{type:"button",hidden:true});
     box.onchange=()=>{
       const add=box.checked, saved=installed.find(item=>item.id===row.id), device=selectedDevice;
