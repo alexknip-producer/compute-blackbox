@@ -1,13 +1,13 @@
 {
   "id": "0x4e45424c",
-  "version": 1,
+  "version": 2,
   "name": "NEBELMASCHINE",
   "lcd_name": "NEBEL",
   "category": "SFX",
   "abi_minor": 4,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 66304,
+  "state_bytes": 66280,
   "latency_frames": 0,
   "parameters": [
     {

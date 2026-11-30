@@ -3,7 +3,7 @@
 // COMPUTE port, November 2026. See README.md for the source revision.
 #include "gx_engine.h"
 
-_Static_assert(sizeof(Nebel) == 66304, "manifest state size");
+_Static_assert(sizeof(Nebel) == 66280, "manifest state size");
 
 INLINE float random01(Nebel *e)
 {
@@ -112,19 +112,19 @@ INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
     unsigned assignment = foot + 4*latch_mode;
     unsigned which = foot == 1 ? LLFX_FOOT_DOWN : LLFX_FOOT_UP;
     uint8_t count = llfx_foot_presses(p,which);
-    if (first || assignment != e->assignment) e->latch = 0;
+    if (first) e->latch = foot && latch_mode && (count & 1);
+    else if (assignment != e->assignment) e->latch = 0;
     else if (foot && latch_mode) e->latch ^= (count ^ e->last_press) & 1;
     e->last_press = count;
     e->assignment = assignment;
     unsigned frozen = llfx_bits(p,68,1) || (foot && (latch_mode ? e->latch : llfx_foot_held(p,which)));
     if (frozen != e->frozen) {
-        // The write head changes speed. Retire old trajectories within the
-        // guard interval and let new grains use the new recording geometry.
-        for (unsigned i=0; i<GX_VOICES; ++i) {
-            if (e->grains[i].remaining && !e->grains[i].release) e->grains[i].release = 32;
-        }
         e->frozen = frozen;
-        if (!frozen) e->scan_offset = 0.f;
+        if (!frozen) {
+            e->scan_offset = 0.f;
+            e->resume_from = e->history[(e->write-1)&GX_MASK];
+            e->resume_left = 128;
+        }
     }
 }
 
@@ -181,7 +181,6 @@ INLINE void spawn(Nebel *e)
     g->increment = (uint32_t)(4294967296.f*inverse_len);
     g->multiplier = exp2_control(e->glide*inverse_len);
     g->phase = 0;
-    g->release = 0;
     float pan = .5f+(random01(e)-.5f)*e->width;
     g->left = root(1.f-pan);
     g->right = root(pan);
@@ -229,6 +228,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         (void)convert(e->dec,llfx_mono(pcm+2)*(1.f/256.f));
         if (!e->frozen) {
             float s = x*(1.f-.7f*e->feedback) + e->fb_last*e->feedback;
+            // Join the two recording segments locally. Repeated releases
+            // anchor to the last value actually written, even mid-ramp.
+            if (e->resume_left) {
+                float mix = (128-e->resume_left)*(1.f/128.f);
+                s = e->resume_from + mix*(s-e->resume_from);
+                --e->resume_left;
+            }
             e->history[e->write] = (int16_t)clamp(s,-32768.f,32767.f);
             e->write = (e->write+1)&GX_MASK;
         } else {
@@ -258,16 +264,21 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             unsigned point = g->phase >> 26;
             float frac = ((g->phase >> 10) & 65535)*(1.f/65536.f);
             float amp = e->window[point] + frac*(e->window[point+1]-e->window[point]);
-            if (g->release) amp *= g->release*(1.f/32.f);
+            // A change in recording speed can take an existing trajectory
+            // across the newest/oldest join. Dip just this voice on either
+            // side and silence the four-point interpolator across the join.
+            unsigned edge = ((g->pos >> 16) - e->write + 258u) & GX_MASK;
+            if (edge < 516) {
+                int distance = (int)edge-258;
+                if (distance < 0) distance = -distance;
+                amp *= (distance > 2 ? distance-2 : 0)*(1.f/256.f);
+            }
             float s = ring_at(e->history,g->pos)*amp;
             sum[0] += s*g->left; sum[1] += s*g->right;
             g->pos += (uint32_t)(int32_t)g->rate;
             g->rate *= g->multiplier;
             g->phase += g->increment;
-            if (!--g->remaining || (g->release && !--g->release)) {
-                g->remaining = 0;
-                --e->voices;
-            }
+            if (!--g->remaining) --e->voices;
         }
         if (e->gain_ramp && !--e->gain_ramp) {
             e->dry = e->dry_target;

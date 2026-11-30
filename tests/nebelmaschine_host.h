@@ -46,6 +46,42 @@ static int test_nebelmaschine_host(char **files)
     for (unsigned i=0; i<23; ++i) assert(fx_get(inst,i)==settings[i]);
     assert(llfx_master_bpm(inst->value)==73);
 
+    // A claimed tap cannot also load a preset/scene or toggle bypass.
+    live_mode=1;
+    unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
+    unsigned now=6000;
+    for (unsigned foot=0; foot<2; ++foot) {
+        unsigned key=foot==LLFX_FOOT_UP ? FOOT_UP : FOOT_DOWN;
+        fx_put(inst->image,inst->value,12,foot==LLFX_FOOT_UP ? 2 : 1);
+        for (unsigned mode=0; mode<2; ++mode) {
+            fx_put(inst->image,inst->value,11,mode);
+            uint8_t presses=llfx_foot_presses(inst->value,foot);
+            for (unsigned tap=0; tap<3; ++tap) {
+                live_mode=tap!=0; // exercise both preset and scene navigation
+                keys_at(key,now);
+                keys_at(key,now+=tap==2 ? 1200 : 30);
+                assert(llfx_foot_held(inst->value,foot));
+                keys_at(0,++now);
+                assert(!llfx_foot_held(inst->value,foot));
+                assert(llfx_foot_presses(inst->value,foot)==(uint8_t)(++presses));
+                assert(llp_edit.scene==scene && llp_active==(int)preset && fx_live.enabled==1);
+                assert(page!=TUNER && opens==start_count && closes==stop_count);
+                now+=30;
+            }
+        }
+    }
+    // Left remains assigned, right still navigates. A staggered chord
+    // withdraws the provisional left press and enters the tuner only once.
+    uint8_t left=llfx_foot_presses(inst->value,LLFX_FOOT_DOWN);
+    keys_at(FOOT_DOWN,++now); keys_at(FEET,now+=30); keys_at(FEET,now+=750);
+    assert(page==TUNER && llfx_foot_presses(inst->value,LLFX_FOOT_DOWN)==left);
+    keys_at(FOOT_UP,++now); keys_at(0,++now);
+    keys_at(FOOT_UP,++now); keys_at(0,now+=50);
+    assert(page!=TUNER && llp_edit.scene==scene);
+    live_mode=1;
+    keys_at(FOOT_UP,++now); keys_at(0,now+=50);
+    assert(llp_edit.scene==(scene+1)%4);
+    assert(!llp_scene(scene));
     pitch_bytes = read_file(files[2],pitch_image,sizeof pitch_image);
     assert(!fx_install(pitch_image,pitch_bytes,1,0));
     static uint8_t ir[LIR_MAX], cab[16000];

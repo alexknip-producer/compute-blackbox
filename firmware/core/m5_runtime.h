@@ -31,6 +31,10 @@ typedef struct {
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
     uint8_t value[LLFX_PROCESS_BYTES];
+#if COMPUTE_M7
+    uint8_t claimed_contacts;
+    uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
+#endif
 #else
     uint8_t value[FX_LEGACY_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
@@ -49,22 +53,6 @@ static void fx_graph_tempo(const FxSetup *g)
         if (g->slot[i]) g->slot[i]->value[LLFX_BPM]=master_bpm;
 }
 
-// Called in foreground. Worker mailboxes own their submitted snapshots.
-static void fx_foot(unsigned foot, int pressed)
-{
-    unsigned mask=1u<<foot;
-    fm1_irq_off();
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        FxInstance *inst=fx_live.slot[i];
-        if (!inst || inst->image[33]!=2) continue;
-        if (!pressed) inst->value[LLFX_FOOT_HELD]&=~mask;
-        else if (fx_live.enabled & (1u<<i)) {
-            inst->value[LLFX_FOOT_HELD]|=mask;
-            ++inst->value[LLFX_FOOT_PRESSES+foot];
-        }
-    }
-    fm1_irq_on();
-}
 #endif
 #if COMPUTE_ADAPTIVE
 static uint8_t fx_state_pool[FX_STATE] __attribute__((aligned(16), section(".fx_pool")));
@@ -139,6 +127,40 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
     if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value,field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
+
+#if COMPUTE_M7
+enum { FX_FOOT_RELEASE, FX_FOOT_PRESS, FX_FOOT_CANCEL };
+
+// Foreground only. Sample ownership at the press so edits during a hold
+// cannot turn its release into navigation. Existing listeners still get edges.
+static unsigned fx_foot(unsigned foot, unsigned event)
+{
+    unsigned mask=1u<<foot, claimed=0;
+    fm1_irq_off();
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if (!inst || inst->image[33]!=2) continue;
+        if (event==FX_FOOT_PRESS) {
+            if (!(fx_live.enabled & (1u<<i))) continue;
+            inst->value[LLFX_FOOT_HELD]|=mask;
+            ++inst->value[LLFX_FOOT_PRESSES+foot];
+            if (inst->freeze_foot_field &&
+                fx_get(inst,inst->freeze_foot_field-1)==(foot==LLFX_FOOT_DOWN ? 1u : 2u)) {
+                inst->claimed_contacts|=mask;
+                claimed=1;
+            } else inst->claimed_contacts&=~mask;
+        } else {
+            // Withdraw this contact's provisional press when a chord owns it.
+            if (event==FX_FOOT_CANCEL && (inst->claimed_contacts&mask) && (inst->value[LLFX_FOOT_HELD]&mask))
+                --inst->value[LLFX_FOOT_PRESSES+foot];
+            inst->value[LLFX_FOOT_HELD]&=~mask;
+            inst->claimed_contacts&=~mask;
+        }
+    }
+    fm1_irq_on();
+    return claimed;
+}
+#endif
 
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
@@ -619,6 +641,17 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
+    if (image[6]==4 && image[33]==2) {
+        for (unsigned i=0;i<image[32];++i) {
+            const uint8_t *d=fx_param(image,i);
+            if (!memcmp(d,"FREEZE FOOT",12) && !fx_u16(d+12) && fx_u16(d+14)==2 &&
+                d[18]==1 && fx_u16(d+22) && !memcmp(fx_choice(image,i,0),"OFF",4) &&
+                !memcmp(fx_choice(image,i,1),"LEFT",5) && !memcmp(fx_choice(image,i,2),"RIGHT",6)) {
+                fresh->freeze_foot_field=i+1;
+                break;
+            }
+        }
+    }
 #endif
 #if COMPUTE_M7
     if (image[35]==2) {

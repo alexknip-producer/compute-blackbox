@@ -2,7 +2,7 @@
 
 A stereo granular processor for COMPUTE. It records the input into a rolling history and plays up to eight overlapping grains, each with its own position, direction, glide and pan. The default patch plays 250 ms grains from about 300 ms behind the input. The pedal shows **NEBEL** in the **SFX** category.
 
-In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. Requires a 48 kHz COMPUTE build with LLFX 1.4 and host controls, such as `m8-tempo-01` or later. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
+In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-freeze-01` or later together with NEBELMASCHINE v2. The parameter layout and module ID are shared with v1. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)
 
 ## Controls
 
@@ -11,7 +11,7 @@ In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**
 | GRAIN SIZE, DENSITY, SHAPE | Set duration (10–1000 ms), free-running launch rate (0.5–80 grains/s, exponential), and envelope. Shape goes from a plucked attack through a smooth bell at 50 to a flat top with tapered edges at 100. A full voice bank skips a launch. |
 | PITCH, SPREAD, SCALE, REVERSE | Transpose by −24 to +24 semitones. Spread scatters each grain around that interval. Free spread reaches ±12 semitones. Octaves, fifths, major, minor and pentatonic choose intervals over up to two octaves each way. Reverse sets the percentage of grains that run backwards. |
 | POSITION, SPRAY, SCAN | Position chooses 20–1300 ms of lookback. Spray adds a random 0–1000 ms. The read path stays inside the recorded loop. Frozen Scan moves the read position backward or forward by up to one second per second. STILL parks it. |
-| FREEZE, FOOT MODE, FREEZE FOOT | Freeze stops writes to the history, including feedback. Set it directly, learn it to a MIDI CC, or assign a footswitch. LEFT is DOWN and RIGHT is UP. MOMENTARY freezes while held. LATCH toggles on each press. A manually selected FROZEN keeps the loop frozen after foot release. COMPUTE also handles its usual tap navigation and two-switch tuner gesture. |
+| FREEZE, FOOT MODE, FREEZE FOOT | Freeze stops writes to the history, including feedback. Set it directly, learn it to a MIDI CC, or assign a footswitch. LEFT is DOWN and RIGHT is UP. MOMENTARY freezes while held. LATCH toggles on each press. A manually selected FROZEN keeps the loop frozen after foot release. On m8-freeze-01 or later, the assigned switch operates Freeze exclusively. Short taps on a free switch navigate scenes or presets. Hold both switches for the tuner. |
 | MOTION RATE, MOTION DEP, GLIDE | A 0.02–5 Hz wave moves each new grain's position by up to ±200 ms and pitch by up to ±0.3 semitone. Glide sweeps each grain up or down by as much as an octave over its life. |
 | TONE, FEEDBACK, MIX, VOLUME | Tone sweeps from dark through open at 50 to a high-passed cloud. Feedback soft-limits the returning cloud and reaches a loop gain of 0.9. Mix runs from stereo dry to wet only. Volume trims the combined output from −20 to +20 dB. |
 | WIDTH | Each grain gets its own equal-power pan. Zero centers all grains. Maximum spreads launches across the stereo field. |
@@ -21,14 +21,14 @@ For a held pad, start with 450 ms grains, Width near 100%, Scale at FIFTHS and F
 
 ## Processing and resources
 
-The 48 kHz stereo dry path stays on the current sample. The recording is the average of the two input channels, converted to 24 kHz with NEBULA's fourth-order low-pass. Each grain reads 16-bit history with four-point Hermite interpolation. The engine interpolates a 65-point shape window, normalizes cloud gain by overlap, and filters the stereo wet return back to 48 kHz. The write-head guard accounts for reverse and the full glide range. At extreme combinations of duration and transposition the engine shortens the grain to keep its trajectory inside the history.
+The 48 kHz stereo dry path stays on the current sample. The recording is the average of the two input channels, converted to 24 kHz with NEBULA's fourth-order low-pass. Each grain reads 16-bit history with four-point Hermite interpolation. The engine interpolates a 65-point shape window, normalizes cloud gain by overlap, and filters the stereo wet return back to 48 kHz. Grains retain their phase and envelope when Freeze changes. If a trajectory crosses the moving recording boundary, that grain tapers locally across the join. Recording resumes with a 128-sample blend at 24 kHz. The write-head guard accounts for reverse and the full glide range. At extreme combinations of duration and transposition the engine shortens the grain to keep its trajectory inside the history.
 
-| Resource | v1 |
+| Resource | v2 |
 |---|---|
-| Private state | 66,304 bytes (64.75 KiB) per active instance, including 32,768 mono history samples (1.365 s). The host allocates state when it loads the slot. |
+| Private state | 66,280 bytes (64.73 KiB) per active instance, including 32,768 mono history samples (1.365 s). The host allocates state when it loads the slot. |
 | Dry and wet transport | Zero extra buffered frames. The down/up filter pair adds about 3.28 full-rate samples of group delay at 1 kHz (0.068 ms). Position, pitch geometry and the grain envelope determine the audible onset. |
 | Serial execution | CPU0 processes each DMA8 or DMA16 slice directly. The module submits zero CPU1 jobs. COMPUTE's single async wet lane adds returns to unity dry and can serve only one active or ringing effect. Using the synchronous entry preserves wet-only Mix and leaves the worker available for reverb and long CAB IR. |
-| Observed PI32 peaks | 5,781 instructions per 8-frame call and 10,896 per 16-frame call in the packaged-instruction stress test, including parameter edits. Physical IRQ peaks in microseconds and AC791N load percentages still require a pedal. |
+| Observed PI32 peaks | 5,734 instructions per 8-frame call and 10,509 per 16-frame call in the packaged-instruction stress test, including parameter edits. Physical IRQ peaks in microseconds and AC791N load percentages still require a pedal. |
 
 ## Rebuild and verification
 
@@ -45,4 +45,4 @@ The DSP test compares packaged PI32 samples against host C at DMA8/16. It checks
 
 ## Source and license
 
-Derived from NEBULA's granular core by the NEBULA and OpenPocket contributors, distributed under GPL-3.0-only. The November 2026 COMPUTE port changes the sample rates, memory layout, voice cap, window generation, routing and control interface. The amp and reverb are separate COMPUTE modules. The release tag includes the corresponding source, manifest, build scripts and LLFX SDK. [Upstream engine](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/firmware/apps/nebula) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [v1 source tree](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v1) · [GPL v3](../../../LICENSE)
+Derived from NEBULA's granular core by the NEBULA and OpenPocket contributors, distributed under GPL-3.0-only. The November 2026 COMPUTE port changes the sample rates, memory layout, voice cap, window generation, routing and control interface. The amp and reverb are separate COMPUTE modules. The release tag includes the corresponding source, manifest, build scripts and LLFX SDK. [Upstream engine](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/firmware/apps/nebula) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [v2 source tree](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2) · [GPL v3](../../../LICENSE)

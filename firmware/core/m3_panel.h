@@ -476,7 +476,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
-    static unsigned held, push_pending, single_foot, foot_long;
+    static unsigned held, push_pending, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
@@ -497,7 +497,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #if COMPUTE_M7
     // A chord takes ownership until both contacts are released.
     if ((keys & FEET)==FEET || (keys & ROM_KEYS)==ROM_KEYS || rom_chord) {
-        if (single_foot) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,0);
+        if (single_foot) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_CANCEL);
         single_foot=foot_long=0;
     }
 #endif
@@ -531,15 +531,15 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         unsigned foot=single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN;
         if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
         if (released & single_foot) {
-            fx_foot(foot,0);
-            if (!foot_long) up |= single_foot;
+            fx_foot(foot,FX_FOOT_RELEASE);
+            if (!foot_long && !foot_claimed) up |= single_foot;
             single_foot=foot_long=0;
         }
     }
     if (!foot_chord && (down & FEET)) {
         single_foot=down & FEET;
         foot_at=ticks;
-        if (page!=TUNER) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,1);
+        foot_claimed=page!=TUNER && fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_PRESS);
     }
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif
