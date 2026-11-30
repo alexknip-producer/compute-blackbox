@@ -76,6 +76,14 @@
       "sha256": "d1cb0f639f38a0ef6c38559a6e2d37ebfa76bfbcf4e42dbbaefc8ea4e40162e3"
     },
     {
+      "id": 1196181844,
+      "version": 2,
+      "name": "GLITSCHMASCHINE",
+      "category": "Glitch",
+      "file": "pedal-effects-v1/glitschmaschine.llfx",
+      "sha256": "4fbb48ea4810d0eded05163675ea04547a0f7dba8ad94c8f7dcde44a62bfb6c3"
+    },
+    {
       "id": 1128612680,
       "version": 1,
       "name": "CE CHORUS",
