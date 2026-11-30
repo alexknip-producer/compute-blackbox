@@ -1,5 +1,6 @@
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=preset-color-01";
-import { startEditor } from "./editor.js?v=preset-color-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=copilot-01";
+import {startCopilot} from "./copilot.js?v=copilot-01";
+import { startEditor } from "./editor.js?v=copilot-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f";
@@ -10,12 +11,13 @@ const chainModules = [
 const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "141f68a1be8112b926fcf1420fd6aeed124858d3bb4c6710eeed9446a34b5043"];
 const supportsTempoDelay=d=>d?.wet && d.extended && d.hostControls;
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js";
-let device, catalog, probing=false, writing=false;
+import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
+let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-const session=pedalSession(()=>{},()=>{
+const session=pedalSession(()=>{},port=>{
+  if (device && port.id && port.id!==device.inputId && port.id!==device.outputId) return;
   if (writing || probing) return;
-  device=null; $("state").textContent="Check USB connection"; render();
+  device=null; $("state").textContent=stage ? "USB disconnected · reconnect" : "Check USB connection"; render();
 });
 async function selectedLink(selected) {
   try { return await session.selectedLink(selected); }
@@ -24,11 +26,13 @@ async function selectedLink(selected) {
     throw error;
   }
 }
-const editor=startEditor(selectedLink);
+let editor;
 const hasStore=id=>["BlackBox_971","BlackBox_972"].includes(id?.text);
 const latencyBuild=()=>device?.slots>=3;
 function render(){
-  editor.update(device,writing || probing);
+  if (!stage && !editor) editor=startEditor(selectedLink);
+  editor?.update(stage ? null : device,writing || probing);
+  copilot?.update(stage,device,writing || probing,$("state").textContent);
   const id=device?.id;
   $("connect").disabled=writing || probing || !navigator.requestMIDIAccess;
   $("devinfo").hidden=!id;
@@ -84,10 +88,10 @@ async function connect() {
   showCatalog(null);
   $("effect-status").textContent = "";
   device = null;
-  render();
   $("state").textContent = "Searching…";
+  render();
   try {
-    await editor.idle();
+    await editor?.idle();
     const updater=await session.open();
     await usePedal(async()=>{
       device = await updater.identify();
@@ -96,7 +100,7 @@ async function connect() {
         const link = await selectedLink(device);
         try {
           if (device.id.text === "BlackBox_972") Object.assign(device, await effectCapabilities(link));
-          showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
+          if (!stage || !device.copilot) showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
         }
         catch (error) { $("effect-status").textContent = error.message; }
         finally { link.close(); }
@@ -123,7 +127,7 @@ async function effectAction(action) {
   writing = true;
   render();
   try {
-    await editor.idle();
+    await editor?.idle();
     await usePedal(async()=>{
       try {
         link = await selectedLink(selected);
@@ -216,6 +220,22 @@ for (const name of ["sound","library"]) $("tab-"+name).onclick=()=>{
   $("module-library").hidden=name!=="library";
   for (const tab of ["sound","library"]) $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
 };
-if (location.hash==="#library") $("tab-library").click();
+function route() {
+  const open=location.hash==="#copilot";
+  if (open!==stage) {
+    stage=open;
+    if (!copilot) copilot=startCopilot({connect,openLink:selected=>session.connectedLink(selected),
+      disconnect:message=>{device=null;$("state").textContent=message;render();}});
+    document.body.classList.toggle("cp-open",open);
+    $("editor-view").hidden=open;
+    $("copilot").hidden=!open;
+    document.title=open ? "COMPUTE — Copilot" : "COMPUTE — LLFX Preset Editor";
+    render();
+  }
+  if (location.hash==="#library") $("tab-library").click();
+  if (location.hash==="#sound") $("tab-sound").click();
+}
+window.addEventListener("hashchange",route);
+route();
 window.addEventListener("beforeunload",e=>{ if(writing){e.preventDefault();e.returnValue="";} });
 render();

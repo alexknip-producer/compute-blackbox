@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES };
+enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY };
 
@@ -72,6 +72,62 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     return FX_FORMAT;
 }
 
+enum { CP_PLAY_BYTES=34+LLP_GROUPS };
+// Copilot reads only foreground-owned panel/preset data. A request after
+// physical tuner exit immediately returns a normal snapshot without pitch.
+static unsigned copilot_state(uint8_t *out)
+{
+    if (page==TUNER) {
+        if (!tuning || !m3_available()) {out[0]=1; return 1;}
+        out[0]=2;
+        out[1]=tuner.note<0 ? 255 : tuner.note;
+        out[2]=(uint8_t)tuner.cents;
+        uint16_t hz=TUNE_A4_DEFAULT+tuner.reference_offset;
+        memcpy(out+3,&hz,2);
+        return 5;
+    }
+    out[0]=0;
+    memcpy(out+1,&preset_epoch,4);
+    out[5]=llp_active<0 ? 255 : llp_active;
+    out[6]=llp_edit.scene;
+    memcpy(out+7,&preset_palette[preset_color(&llp_edit)],2);
+    memcpy(out+9,llp_edit.scene_color,8);
+    preset_name(&llp_edit,(char *)out+17);
+    for (unsigned g=0;g<LLP_GROUPS;++g) out[34+g]=llp_groups[g].used;
+    return CP_PLAY_BYTES;
+}
+
+enum { CP_SCENE, CP_LOAD, CP_TUNER_ON, CP_TUNER_OFF };
+static unsigned copilot_exchange(const uint8_t *p,unsigned n,unsigned index,uint8_t *out,unsigned *size)
+{
+    if (p[0]==CP_PREVIEW) {
+        if (n!=11 || fx_u32(p+7)!=preset_epoch || !llp_exists(index) || page==TUNER) return FX_ORDER;
+        const LlpGroup *g=&llp_groups[index/LLP_PER_GROUP];
+        unsigned slot=index%LLP_PER_GROUP;
+        memcpy(out,&preset_palette[g->color[slot]],2);
+        memcpy(out+2,g->name[slot],FX_SLOTS+1);
+        *size=2+FX_SLOTS+1;
+        return FX_OK;
+    }
+    if (p[0]==CP_ACTION) {
+        if (index==CP_TUNER_ON && n==7) {
+            if (page!=TUNER) panel_open_tuner();
+        } else if (index==CP_TUNER_OFF && n==7) {
+            if (page==TUNER) panel_home();
+        } else {
+            if (n!=12 || page==TUNER || fx_u32(p+7)!=preset_epoch) return FX_ORDER;
+            unsigned rc;
+            if (index==CP_SCENE && p[11]<LLP_SCENES) rc=llp_scene(p[11]);
+            else if (index==CP_LOAD && llp_exists(p[11])) rc=llp_apply(p[11]);
+            else return FX_BOUNDS;
+            if (rc) return rc;
+            panel_dirty=1;
+        }
+    } else if (p[0]!=CP_STATE || n!=7 || index) return FX_FORMAT;
+    *size=copilot_state(out);
+    return FX_OK;
+}
+
 static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
     static uint8_t last_edit[13+FX_SLOTS] __attribute__((section(".noinit")));
@@ -79,6 +135,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     *size=0;
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned index=fx_u16(p+5);
+    if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
     if (p[0]==ED_EDIT && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
     if (p[0]==ED_STATE && n==7 && index<=1) {

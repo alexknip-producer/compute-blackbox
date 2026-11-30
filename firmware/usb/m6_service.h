@@ -18,7 +18,13 @@ static int store_service(const uint8_t *p, unsigned decoded)
         ota_send_msg(FX_REPLY,reply,n);
         return 1;
     }
-    if (p[0]>=ED_STATE && p[0]<=ED_CHOICES) {
+    if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {
+        // Reserve a complete worst-case ACK before executing a gesture. Only
+        // foreground enqueues here and the USB IRQ can only free more space.
+        enum { wire_bytes=2+((7+8+CP_PLAY_BYTES)*8+6)/7, packets=(wire_bytes+2)/3 };
+        if (!usb.config || so_w-so_r>SXQ-packets) return 1;
+    }
+    if (p[0]>=ED_STATE && p[0]<=CP_ACTION) {
         unsigned size=0;
         reply[7]=editor_exchange(p,decoded-7,reply+8,&size);
         ota_send_msg(FX_REPLY,reply,8+size);
@@ -36,7 +42,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
-        reply[n++] = COMPUTE_M7 ? 63 : 1; // wet, split head/tail with IR library, packed controls, host controls, IR removal
+        reply[n++] = COMPUTE_M7 ? 127 : 1; // wet, split IR, packed and host controls, IR removal, preset colors, Copilot
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
 #endif

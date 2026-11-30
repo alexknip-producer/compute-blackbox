@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=preset-color-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=copilot-01";
 import {moduleCatalog,checkModule,downloadModule,panelButton} from "./module-library.js?v=panel-groups-01";
-import {usePedal} from "./pedal-session.js";
+import {usePedal} from "./pedal-session.js?v=copilot-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);

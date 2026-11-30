@@ -69,3 +69,18 @@ Open [the editor](https://alexknip-producer.github.io/compute-blackbox/editor.ht
 Install or update from the GitHub catalog, or select a local LLFX file. Installing writes the library. **Add to chain** creates an instance. Existing running instances keep their loaded version until recalled or replaced. Removing a module from Flash preserves the preset's references and parameters. **Export saved .llp** reads the selected saved slot. Import writes that slot, and **Load** makes it active.
 
 To publish a module, place the built file in the [shared LLFX library](../web/modules/pedal-effects-v1/). Run `node tools/catalog-module.mjs web/modules/pedal-effects-v1/<name>.llfx <category> [variant]`. The optional variant label describes the processing mode, such as CPU1 wet. Remove superseded .llfx files for the same module ID from the published tree, update links and compatibility checks in the quick loader, update the library README and SHA256SUMS, then commit them with the binary and `web/modules/catalog.json` on `m3-development-48k`. The editor reads that branch directly when opened or when **Refresh catalog** is pressed. Downloads verify the catalog SHA-256 and LLFX CRC. The pedal validates the target, ABI, memory bounds and controls before installation.
+
+## Copilot USB MIDI
+
+Capability bit 6 in the FX_SLOT_COUNT flags identifies Copilot. Operations 40–42 use the editor's existing request token, index, checksum and reply envelope. All multibyte fields below are little-endian.
+
+| Operation | Index and data | Reply data |
+|---|---|---|
+| 40 State | Index 0, empty | Current performance or tuner snapshot |
+| 41 Preview | Saved slot 0–39, four-byte preset epoch | RGB565 color, then 17-byte NUL-terminated name |
+| 42 Action | 0 scene or 1 load, four-byte epoch and one-byte target | Snapshot after applying the command |
+| 42 Action | 2 enter tuner or 3 exit tuner, empty | Snapshot after applying the command |
+
+A performance snapshot contains tag 0, preset epoch (4 bytes), current slot (255 for a live chain), scene, preset color (RGB565), four scene colors (RGB565), name (17 bytes), then five occupied-slot masks. A recall, save or import invalidates an older preview. Preview uses the RAM directory. Load uses the same recall path as the physical pedal.
+
+An active tuner snapshot contains tag 2, MIDI note (255 while listening), signed cents and the A4 frequency (2 bytes). Tag 1 alone means the tuner page is open but unavailable under the current mode or load. The host waits 60 ms between completed active tuner reads and 300 ms otherwise. The firmware sends one snapshot per request in the foreground. The first read after tuner exit returns a performance snapshot. The editor and Copilot share the selected ports and the installer’s Web Lock.

@@ -189,6 +189,15 @@ export class Updater {
     return { id: dev.id, name: dev.name, inputId: dev.link.input.id, outputId: dev.link.output.id };
   }
 
+  // Borrow the verified, already open pair while holding the shared USB lock.
+  // No discovery handshake in front of a footswitch command or a tuner frame.
+  connectedLink(selected) {
+    const input=this.access.inputs.get(selected.inputId), output=this.access.outputs.get(selected.outputId);
+    if (input?.state!=="connected" || output?.state!=="connected" ||
+        input.connection==="closed" || output.connection==="closed") throw new Error("Reconnect the selected pedal.");
+    return new Link(input,output);
+  }
+
   seen() {
     const names = [...this.access.inputs.values()].filter((p) => p.state !== "disconnected").map((p) => p.name || "?");
     return names.length ? ` (MIDI: ${names.join(", ")})` : " (MIDI: -)";

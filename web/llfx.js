@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import { pack7, unpack7 } from "./pxota.js?v=m6-store-02";
+import { pack7, unpack7 } from "./pxota.js?v=copilot-01";
 
 const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "mode or load limit",
@@ -8,23 +8,27 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
   "could not stop audio for loading"];
 
-async function exchange(link, header, data) {
+async function exchange(link, header, data, attempts=3) {
   const body = [...header, ...data];
   const check = ~body.reduce((a, b) => a + b, 0) & 255;
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
-  for (let attempt = 0; attempt < 3; ++attempt) {
+  for (let attempt = 0; attempt < attempts; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,11,34,38].includes(header[0]) ? 20000 : [6,7].includes(header[0]) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
-      if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
+      if (d[13]) {
+        const error=new Error(errors[d[13]] || "unknown pedal error");
+        error.pedalStatus=d[13];
+        throw error;
+      }
       return Uint8Array.from(d.slice(14, -1));
     }
   }
@@ -41,7 +45,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -262,4 +266,33 @@ export async function editorColors(link,rev) {
 }
 export function editorEdit(link,rev,op,values) {
   return exchange(link,transaction()(38,op),[...le32(rev),...values]);
+}
+
+// Copilot never retries a performance gesture. The next read reconciles a
+// lost acknowledgement without replaying it over a later physical switch.
+function performanceState(bytes) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if (bytes[0]===1 && bytes.length===1) return {mode:"unavailable"};
+  if (bytes[0]===2 && bytes.length===5) return {mode:"tuner",
+    note:bytes[1]===255 ? null : bytes[1], cents:view.getInt8(2), a4:view.getUint16(3,true)};
+  if (bytes[0]!==0 || bytes.length!==39 || (bytes[5]>=40 && bytes[5]!==255) || bytes[6]>3)
+    throw new Error("Invalid Copilot state");
+  const slots=[];
+  for (let i=0;i<40;i++) if (bytes[34+(i>>3)] & (1<<(i%8))) slots.push(i);
+  return {mode:"play",epoch:view.getUint32(1,true),slot:bytes[5],scene:bytes[6],
+    color:view.getUint16(7,true),colors:[9,11,13,15].map(i=>view.getUint16(i,true)),
+    name:stringAt(bytes.slice(17,34)),slots};
+}
+export async function copilotState(link) {
+  return performanceState(await exchange(link,transaction()(40,0),[],1));
+}
+export async function copilotPreview(link,slot,epoch) {
+  const bytes=await exchange(link,transaction()(41,slot),le32(epoch),1);
+  if (bytes.length!==19) throw new Error("Invalid preset preview");
+  return {slot,epoch,color:bytes[0]+256*bytes[1],name:stringAt(bytes.slice(2))};
+}
+export const performanceAction=Object.freeze({scene:0, load:1, tunerOn:2, tunerOff:3});
+export async function copilotAction(link,action,epoch,slot) {
+  const args=action<=performanceAction.load ? [...le32(epoch),slot] : [];
+  return performanceState(await exchange(link,transaction()(42,action),args,1));
 }

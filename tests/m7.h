@@ -197,6 +197,25 @@ static void test_full_bank(const uint8_t *bytes)
     for (unsigned i=0;i<40;++i) assert(reply[16+i]==i%8);
     assert(opens==before_open && mutations==before_write);
 
+    request[0]=CP_STATE; request[5]=0;
+    assert(!editor_exchange(request,7,reply,&n) && n==39 && !reply[0]);
+    assert(fx_u32(reply+1)==preset_epoch && reply[5]==39 && fx_u16(reply+7)==preset_palette[7]);
+    assert(!strcmp((char *)reply+17,"Recalled") && reply[38]==255);
+    request[0]=CP_PREVIEW; request[5]=0;
+    memcpy(request+7,&preset_epoch,4);
+    assert(!editor_exchange(request,11,reply,&n) && n==19 && llp_active==39);
+    assert(!strcmp((char *)reply+2,llp_groups[0].name[0]));
+    assert(opens==before_open && mutations==before_write);
+    request[0]=CP_ACTION; request[5]=CP_SCENE; request[11]=1;
+    assert(!editor_exchange(request,12,reply,&n) && n==39 && reply[6]==1);
+    request[5]=CP_LOAD; request[11]=0;
+    request[7]^=1;
+    assert(editor_exchange(request,12,reply,&n)==FX_ORDER && llp_active==39);
+    request[7]^=1;
+    assert(!editor_exchange(request,12,reply,&n) && llp_active==0 && reply[5]==0);
+    assert(!llp_apply(39));
+    puts("PASS Copilot scene, read-only preview and guarded preset recall");
+
     puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
     puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
