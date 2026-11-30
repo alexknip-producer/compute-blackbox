@@ -27,14 +27,15 @@ The displayed one-second CPU0 load increased by 12 percentage points for the fir
 
 ### Parallel route across DMA sizes
 
-The DMA32 photo shows build `m5-dma32-01` at 48 kHz. Both photos show “Effect route”. The requested setup for each was two active KENTAURs in parallel. Run duration and reset timing are unconfirmed.
+The three photos show builds `m5-dma16-01`, `m5-dma32-01` and `m5-dma64-01` at 48 kHz. Each LCD shows “Effect route”. The requested setup for each was two active KENTAURs in parallel. Run duration and reset timing are unconfirmed.
 
 | DMA frames | Nominal period | CPU0 | CPU1 | Peak | Gap est | Gap / period | Run faults |
 |---:|---:|---:|---:|---:|---:|---:|---:|
 | 16 | 333.33 µs | 38% | 0% | 110 µs | 223 µs | 66.9% | 0 |
 | 32 | 666.67 µs | 37% | 0% | 215 µs | 451 µs | 67.7% | 0 |
+| 64 | 1333.33 µs | 37% | 0% | 424 µs | 907 µs | 68.0% | 0 |
 
-Doubling the block size increased the estimated gap by 228 µs. The gap occupied nearly the same fraction of the block period in both readings.
+Across all three sizes, the displayed CPU0 load was 37–38% and the estimated gap occupied 66.9–68.0% of the nominal period. DMA16 had the shortest period and recorded zero run faults in this comparison. Independent timing of the hardware ownership window remains open for adaptive mode selection.
 
 ## KENTAUR
 
