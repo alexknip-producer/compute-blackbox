@@ -132,8 +132,12 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         usb_push(&usb_audio.capture, packet, frames);
     }
     if (processed_load & LOAD_OUT)
+#if COMPUTE_WET
+        usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
+#else
         usb_convert(&usb_audio.playback, packet, frames,
                     usb_audio.playback.rate / usb_audio.clock.core_hz);
+#endif
     if (processed_load & LOAD_REAMP) {
         for (unsigned i = 0; i < frames; ++i) {
             uint32_t v = processed_load & LOAD_OUT ? packet[i] : 0;

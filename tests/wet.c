@@ -34,6 +34,8 @@ static uint32_t reference_state[192128/4];
 
 static void generic_job(uint32_t value) { assert(value == 42); }
 
+#include "usb_dma.h"
+
 int main(int argc, char **argv)
 {
     assert(argc == 4);
@@ -42,6 +44,13 @@ int main(int argc, char **argv)
     delay_size = read_file(argv[3], delay_file, sizeof delay_file);
     require_drained = 1;
     FxSetup empty = {0};
+    assert(!fx_publish(&empty));
+    assert(!fx_install(fx_transfer,k,0,0));
+    usb_filter_test();
+    usb_epoch_test();
+    usb_dma_trial(8,44100,LOAD_IN|LOAD_OUT,0);
+    usb_dma_trial(16,48000,LOAD_IN|LOAD_OUT,0);
+    usb_dma_trial(128,48000,LOAD_IN|LOAD_OUT,0);
     assert(!fx_publish(&empty));
     assert(!fx_install(delay_file, delay_size, 0, 0));
     assert(wet.owner && wet.frames == 64 && !foreground_waits);
@@ -141,5 +150,9 @@ int main(int argc, char **argv)
     mode_is(16);
     assert(!set_latency(DMA48_64,80));
     mode_is(64);
+    for (unsigned frames=8; frames<=16; frames*=2)
+        for (unsigned rate=44100; rate<=48000; rate+=3900)
+            for (unsigned io=LOAD_IN; io<=(LOAD_IN|LOAD_OUT); io+=LOAD_IN)
+                usb_dma_trial(frames,rate,io,1);
     printf("PASS dry DMA8, trio MINIMAL margin %u%%; 128-frame pipeline, compensated 20 ms tap at frame %d; tails, late jobs and reclaim\n",headroom,first);
 }

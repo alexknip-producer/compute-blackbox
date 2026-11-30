@@ -126,7 +126,7 @@ wet-delay:
 
 wet: wet-delay
 	sh tools/build.sh wet
-	python3 tests/package.py build/m6-wet-02
+	python3 tests/package.py build/m6-usb-01
 
 wet-test: wet-delay kentaur mistress
 	mkdir -p build/host

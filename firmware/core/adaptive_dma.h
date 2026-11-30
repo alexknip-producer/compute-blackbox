@@ -8,6 +8,9 @@ typedef struct {
 
 typedef struct {
     GraphKey key;
+#if COMPUTE_WET
+    uint8_t paired[MODE_COUNT];
+#endif
     unsigned used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
 
@@ -95,8 +98,16 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
     if (services & LOAD_GATE) service_ticks += 20 * FM1_TICKS_PER_US;
     if (services & LOAD_TUNER) service_ticks += 15 * FM1_TICKS_PER_US;
+#if COMPUTE_WET
+    // Only PCM packing and ready-ring reads share the I2S deadline. Use
+    // measured whole-IRQ peaks for this route as soon as they are available.
+    unsigned usb_copy_ticks = 0;
+    if (services & LOAD_IN) usb_copy_ticks += 6 * FM1_TICKS_PER_US;
+    if (services & LOAD_OUT) usb_copy_ticks += 4 * FM1_TICKS_PER_US;
+#else
     if (services & LOAD_IN) service_ticks += 25 * FM1_TICKS_PER_US;
     if (services & LOAD_OUT) service_ticks += 60 * FM1_TICKS_PER_US;
+#endif
     if (services & LOAD_REAMP) service_ticks += 8 * FM1_TICKS_PER_US;
 
     if (fixed < 0) limit = MINIMAL_DSP_LIMIT;
@@ -114,6 +125,12 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
 #endif
         unsigned calls = frames <= EFFECT_FRAMES ? 1 : frames / EFFECT_FRAMES;
         unsigned demand = 20 * FM1_TICKS_PER_US + service_ticks * frames / EFFECT_FRAMES;
+#if COMPUTE_WET
+        // Once the actual stream has run, its complete IRQ peak covers these
+        // copies. Preserve the DSP probe floor and the observed IRQ window.
+        if (!record || record->paired[i] < 32)
+            demand += usb_copy_ticks * frames / EFFECT_FRAMES;
+#endif
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
             if (d.key.enabled & (1u << slot))
                 demand += calls * (frames == 8 ? graph->slot[slot]->ticks8 : graph->slot[slot]->ticks16);
@@ -169,6 +186,11 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
     unsigned window = dma_meter.block_window;
     if (!window || window > dma.mode->period_ticks) window = dma.mode->period_ticks;
     if (paired) {
+#if COMPUTE_WET
+        unsigned io = observing->key.services & (LOAD_IN|LOAD_OUT);
+        if (io && (processed_load & io) == io && observing->paired[active_mode] < 32)
+            ++observing->paired[active_mode];
+#endif
         if (ticks > observing->demand[active_mode]) observing->demand[active_mode] = ticks;
         unsigned *shortest = &observing->window[active_mode];
         if (!*shortest || window < *shortest) *shortest = window;

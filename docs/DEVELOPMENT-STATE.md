@@ -1,5 +1,11 @@
 # COMPUTE development state
 
+## USB Audio on adaptive DMA · m6-usb-01
+
+The I2S interrupt packs the selected capture tap and takes converted playback frames from an independent queue. The 44.1/48 kHz endpoints retain their SOF clock estimator and 12-tap stereo ASRC. TIMER5 batches up to 49 frames per direction for the shared CPU1 worker. While a wet lane (including a tail) or parallel route owns DSP priority, or the worker is busy/offline, TIMER5 runs the same filter directly from the input ring. At DMA8/16 the converted queues prime at 64 frames and target 96. Larger playback bursts at DMA64/128 use a deeper USB return queue. This buffering applies to USB capture and return. Stream restarts invalidate outstanding results per direction. MINIMAL accounts for the I2S copy cost initially and uses the measured peak for the streaming graph after 32 paired callbacks. An open stream pins the automatic DMA size.
+
+Build with `make wet`. The `wet-test` register model exercises DMA8/16, both host rates, capture, playback, duplex, MIDI and reamp with KENTAUR, MISTRESS and the CPU1 Digital Delay. Board measurements of IRQ peaks, USB latency and sustained streaming remain open.
+
 ## Experimental latency policy · m6-wet-02
 
 MINIMAL tries the smallest compatible size that fits 90% of the shorter of the nominal and observed DMA periods. Repeated runtime pressure still triggers reassessment. USB Audio holds the automatic size while streaming. FIXED applies the requested size even when the estimated peak exceeds DSP LIMIT or the graph previously incurred faults at that size. The LCD shows the warning, and edits to the graph use the same policy. The driver must still start successfully. An active or ringing 64-frame wet lane supports DMA8 through DMA64.
