@@ -138,7 +138,12 @@ static void run(void)
     unsigned installed_size = store_boot_read();
 #endif
     unsigned request = BASELINE;
-#if COMPUTE_BENCH
+#if COMPUTE_ADAPTIVE
+    store_boot_play(installed_size);
+    if (active_mode < 0) fx_publish(&fx_live);
+    if (active_mode >= 0) request = active_mode;
+    unsigned shown_revision = ~0u;
+#elif COMPUTE_BENCH
     request = BOOT_MODE;
 #if !COMPUTE_M3
     unsigned home_down = 0;
@@ -149,7 +154,7 @@ static void run(void)
     if (activate_workload(&raw_work) < 0) activate_audio(BASELINE);
     if (active_mode >= 0) request = (unsigned)active_mode;
 #endif
-#if COMPUTE_M6
+#if COMPUTE_M6 && !COMPUTE_ADAPTIVE
     store_boot_play(installed_size);
 #endif
     uint32_t started = usb_ms;
@@ -187,15 +192,11 @@ static void run(void)
 #endif
         fm1_wdt_feed();
         update_service();
-        uint32_t now = usb_ms;
-#if COMPUTE_M6
-        if (store_audio_restarted) {
-            store_audio_restarted = 0;
-            started = now;
-            seen_audio = audible = 0;
-            last_block = 0;
-        }
+#if COMPUTE_ADAPTIVE
+        adaptive_service();
 #endif
+        uint32_t now = usb_ms;
+
 #if !COMPUTE_M3
         if (FM1_PR(FM1_PA, FM1_IN) & home) {
 #if COMPUTE_BENCH
@@ -238,6 +239,14 @@ static void run(void)
 #if COMPUTE_M3
         if (panel_poll()) recovery();
 #endif
+#if COMPUTE_M6
+        if (store_audio_restarted) {
+            store_audio_restarted = 0;
+            started = now = usb_ms;
+            seen_audio = audible = 0;
+            last_block = 0;
+        }
+#endif
         (void)fm1_adc_read(2);
         int sample = fm1_adc_read(2);
         if (sample >= 0) {
@@ -278,13 +287,27 @@ static void run(void)
             fm1_irq_on();
             audible = 1;
         }
+#if COMPUTE_ADAPTIVE
+        if (shown_revision != adaptive_revision) {
+            shown_mode = -2;
+            panel_dirty = 1;
+            shown_revision = adaptive_revision;
+        }
+#endif
         if (active_mode != shown_mode) {
             char line[32] = "DMA";
             lcd_rect(8, 154, 224, LCD_FONT_HEIGHT, BLK);
             if (configured) {
                 char *end = number(line + 3, dma.mode->frames);
+#if COMPUTE_ADAPTIVE
+                memcpy(end, " AUTO margin ", 13);
+                end = number(end + 13, adaptive_headroom);
+                *end++ = '%';
+                *end = 0;
+#else
                 *end++ = ' ';
                 number(end, dma.mode->rate);
+#endif
                 lcd_text(8, 154, line, WHT, BLK, 1);
             } else if (audio_stop_reason) {
                 lcd_text(8, 154, audio_stop_reason, WHT, BLK, 1);

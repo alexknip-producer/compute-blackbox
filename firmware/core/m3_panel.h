@@ -156,7 +156,12 @@ static void panel_turn(int step)
         fm1_irq_off();
         if (field == USB_SEND) send_gated = step > 0;
         else if (field == OUTPUT) {
+#if COMPUTE_ADAPTIVE
+            unsigned desired = step > 0 ? m3_load() | LOAD_REAMP : m3_load() & ~LOAD_REAMP;
+            if (m3_admit(desired)) reamp = step > 0;
+#else
             if (step < 0 || m3_admit(m3_load() | LOAD_REAMP)) reamp = step > 0;
+#endif
         } else {
             unsigned *value = field == THRESHOLD ? &gate.threshold :
                               field == ATTACK ? &gate.attack : &gate.release;
@@ -431,6 +436,10 @@ static void panel_render(int diagnostics)
         memcpy(end, "%  CPU1 0%", sizeof "%  CPU1 0%");
         panel_line(page == PLAY ? 218 : 96, load_line);
     }
+#if COMPUTE_ADAPTIVE
+    if (page == CPU_VIEW) panel_line(218, adaptive_reason);
+    else
+#endif
     if (page != PLAY)
 #endif
     if (changed_page)

@@ -1,5 +1,26 @@
 # COMPUTE development state
 
+## M6 experimental adaptive DMA
+
+Build `m6-adaptive-01` runs the M6 library and LLFX engine at 48 kHz. Select it explicitly with `?version=m6-adaptive-01` in the installer serving this checkout. Reproduce the package with `make adaptive` and the graph/driver acceptance run with `make adaptive-test`. [Black Box package](../web/firmware/m6-adaptive-01/COMPUTE-0.2.2-m6-adaptive-01-BlackBox.fwsc) · [Manifest and SHA-256](../web/firmware/m6-adaptive-01/manifest.json)
+
+Every graph publication budgets the active instances, parallel mix and core services. A new module runs two 16-frame slices on temporary state to estimate its cost. Admission uses the greater of this cost and a provisional per-module allowance. The core adds a per-interrupt allowance and charges the DSP work for every slice. The smallest size with at least 30% estimated margin wins. A cache retains measured demand, including short gaps, and rejected sizes for twelve recent configurations. The CPU page gives the reason for rejecting smaller sizes alongside the existing Peak, Gap and fault measurements.
+
+| Host driver model with native KENTAUR | Selected frames | Estimated margin |
+|---|---:|---:|
+| Empty | 16 | 79% |
+| One active KENTAUR | 16 | 67% |
+| Two serial | 16 | 55% |
+| Two parallel | 16 | 53% |
+| Two parallel with USB capture and playback at 44.1 kHz | 32 | 31% |
+| Same graph after injected DMA32 faults | 64 | 32% |
+| One active plus a parallel dry branch, USB duplex | 16 | 40% |
+| Module with an injected 176 µs cost per slice | 64 | 30% |
+
+The hardware evidence below comes from the earlier fixed-size builds. At DMA16, the reported CPU0 readings were 12%, 24%, 37% and 38% for empty, one, two serial and two parallel respectively. Peak/Gap ranged from 70/263 µs to 110/223 µs with zero reported run faults. The adaptive build's table reports admission estimates from the host scenarios. Its on-pedal probe and live observations can change those choices.
+
+The host exercised stored-module boot, graph edits, bypass, persistent faults, silent-bank drain, open failure and rollback, exhausted modes and recovery. PCM and private effect histories matched consecutive ABI-size calls. USB retained both alternate settings across a resize and its next 520 ms SOF window counted 24,960 core frames. Physical acceptance remains open for live mode changes, audible fade-out/in, sustained USB duplex, and worst-case timing on the Black Box.
+
 ## M6 persistent effects
 
 The experimental default is **m6-store-02**, 48 kHz / DMA16, application BlackBox_972 and RAM loader ota-OpenPocket_902. The application including its pedal UI occupies 45,240 bytes of its 239,424-byte executable slot. The installer is hosted separately. [Installer](https://alexknip-producer.github.io/compute-blackbox/) · [KENTAUR](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx) · [SOFT FOLD](https://alexknip-producer.github.io/compute-blackbox/modules/m6-store-02/SOFT-FOLD.llfx)

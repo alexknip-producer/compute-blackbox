@@ -31,7 +31,11 @@ static unsigned alnk_banks(void) { return banks; }
 static void dma_sync(void) { if (reclaim) banks ^= 2; }
 static uint32_t fm1_ticks(void);
 #if COMPUTE_M5
+#if COMPUTE_ADAPTIVE
+#include "../firmware/core/m5_cpu.h"
+#else
 static uint32_t cpu_audio_ticks;
+#endif
 static unsigned split_irq;
 #endif
 #define COMPUTE_BENCH 1
@@ -137,6 +141,7 @@ static uint32_t fm1_ticks(void)
     return clock_ticks;
 }
 
+#if !COMPUTE_ADAPTIVE
 static void test_selection(void)
 {
     assert(select_mode(&raw_work) == -1);
@@ -307,3 +312,4 @@ int main(void)
     assert(!heap_bytes && opens == closes && enable_checks >= 120);
     puts("PASS: qualification gate, 120 activations, silent rings, wrap, failures, bounded fallback and ownership diagnostics");
 }
+#endif

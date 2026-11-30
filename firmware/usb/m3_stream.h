@@ -5,7 +5,12 @@
 static void uac_service(void)
 {
     static unsigned online, waiting;
-    unsigned live = usb.up && usb.config && !usb.suspended && m3_available();
+    unsigned audio_online = m3_available();
+#if COMPUTE_ADAPTIVE
+    // Keep servicing the endpoint FIFOs while the core drains/restarts.
+    audio_online |= adaptive_busy;
+#endif
+    unsigned live = usb.up && usb.config && !usb.suspended && audio_online;
     if (live != online) {
         if (!live && usb.up && (uac.alt || uo.alt)) {
             uac_ep4_reset();

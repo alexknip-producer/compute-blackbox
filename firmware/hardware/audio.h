@@ -25,6 +25,11 @@ static volatile uint32_t trace_count;
 static void m3_record_response(unsigned ticks);
 #endif
 
+#if COMPUTE_ADAPTIVE
+static void adaptive_observe(unsigned ticks, int paired, int fault);
+static void adaptive_reset_usb_epoch(void);
+#endif
+
 static void callback(Direction dir, uint8_t *data, int len)
 {
     unsigned banks = alnk_banks();
@@ -114,6 +119,12 @@ void fm1_alnk0_irq(void)
         dma_meter.have_gap = 1;
         dma_meter.consecutive = dma_meter.split_valid = 0;
     }
+#if COMPUTE_ADAPTIVE
+    int paired = s->transfers != transfers && dma_meter.consecutive;
+    unsigned demand = paired ? dma_meter.last_service : elapsed;
+    if (paired && dma_meter.gap_pressure > demand) demand = dma_meter.gap_pressure;
+    adaptive_observe(demand, paired, s->faults != faults);
+#endif
     cpu_audio_ticks += fm1_ticks() - begin;
 #endif
 #if COMPUTE_TRACE
@@ -134,8 +145,10 @@ static void stop_audio(void)
         iis_channel_off(3, 0); // close refuses a running driver
         iis_close(0);
     }
+    fm1_irq_off();
     dma = (DmaPair){0};
     active_mode = -1;
+    fm1_irq_on();
 }
 
 // Both banks must have received a complete silent block, followed by another
@@ -195,11 +208,16 @@ static int start_audio(unsigned id)
         audio_stop_reason = "Rate setup failed";
         goto failed;
     }
+    fm1_irq_off();
     dma = (DmaPair){ .mode = mode, .stats = s,
                      .base = {jl_heap + 2 * mode->words, jl_heap} };
     master.gain = master.target = master.increment = master.remaining = 0;
+    fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
+#if COMPUTE_ADAPTIVE
+    adaptive_reset_usb_epoch();
+#endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
     int silent = wait_silent();
@@ -229,12 +247,8 @@ failed:
     return 0;
 }
 
-// Cold boot and explicit activations only. On failure revert to the original
-// RAW THRU workload at its baseline rate, leaving the requested workload rejected.
-static int activate_audio(unsigned requested)
+static int drain_and_stop(void)
 {
-    if (requested >= MODE_COUNT) return 0;
-    if (active_mode == (int)requested) return 1;
     int drained = 1;
     if (active_mode >= 0) {
         fm1_irq_off();
@@ -245,6 +259,16 @@ static int activate_audio(unsigned requested)
         if (!drained) ++dma.stats->drain_timeouts;
     }
     stop_audio();
+    return drained;
+}
+
+// Cold boot and explicit activations only. On failure revert to the original
+// RAW THRU workload at its baseline rate, leaving the requested workload rejected.
+static int activate_audio(unsigned requested)
+{
+    if (requested >= MODE_COUNT) return 0;
+    if (active_mode == (int)requested) return 1;
+    int drained = drain_and_stop();
     if (drained && start_audio(requested)) return 1;
     if (requested != BASELINE || !drained) {
         ++fallback_count;
@@ -258,21 +282,18 @@ static int store_audio_restarted;
 static void store_resume_audio(int mode)
 {
     if (mode < 0) return;
+#if COMPUTE_ADAPTIVE
+    start_audio((unsigned)mode);
+#else
     activate_audio((unsigned)mode);
+#endif
     store_audio_restarted = 1;
 }
 static int store_pause_audio(void)
 {
     int mode = active_mode;
     if (mode < 0) return mode;
-    fm1_irq_off();
-    master_ramp(&master, 0);
-    dma.silent_banks = 0;
-    fm1_irq_on();
-    int drained = wait_silent();
-    if (!drained) ++dma.stats->drain_timeouts;
-    stop_audio();
-    if (drained) return mode;
+    if (drain_and_stop()) return mode;
     store_resume_audio(mode);
     return -2;
 }

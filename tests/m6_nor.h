@@ -3,9 +3,14 @@
 // command, with none, some, or all of the requested bit transitions completed.
 #include "../firmware/core/m6_effects.h"
 static uint8_t nor[0x100000];
-static unsigned mutations, cut_at, fraction, fail_read, paused;
+static unsigned mutations, cut_at, fraction, fail_read;
+#if COMPUTE_ADAPTIVE
+#define paused (active_mode < 0 && !running && !amp)
+#else
+static unsigned paused;
 static int store_pause_audio(void) { assert(!paused); paused = 1; return BOOT_MODE; }
 static void store_resume_audio(int mode) { assert(paused && mode == BOOT_MODE); paused = 0; }
+#endif
 static void nor_range(unsigned a, unsigned n)
 {
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);

@@ -11,14 +11,16 @@ m3=0
 m4=0
 m5=0
 m6=0
+adaptive=0
 version=70
 slot=0x9D740
 package_flags=
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
-    m6)
+    adaptive|m6)
         test "$#" -eq 1
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
+        if [ "$1" = adaptive ]; then adaptive=1; id=m6-adaptive-01; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
@@ -42,7 +44,7 @@ case "${1:-default}" in
         test "$#" -eq 2
         id=bench-$1-$2; b=build/$id; bench=1; trace=0
         if [ "$1" = trace ]; then trace=1; fi ;;
-    *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5 or m6" >&2; exit 2 ;;
+    *) echo "Expected default, perf, trace, m3, m3-trace, m4, m5, m6 or adaptive" >&2; exit 2 ;;
 esac
 bsp=firmware/hardware/bsp
 sdk=firmware/hardware/sdk
@@ -51,6 +53,7 @@ cat > "$b/build_id.h" <<EOF
 #define BUILD_ID "$id"
 #define COMPUTE_BENCH $bench
 #define COMPUTE_TRACE $trace
+#define COMPUTE_ADAPTIVE $adaptive
 #define BOOT_MODE $boot
 EOF
 python3 tools/gains.py > "$b/gains.inc"

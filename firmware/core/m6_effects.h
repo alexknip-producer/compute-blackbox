@@ -5,8 +5,7 @@ static int store_supported;
 static int store_pause_audio(void);
 static void store_resume_audio(int mode);
 
-// Read with the amplifier and ALNK stopped. Bind the buffered copy only
-// after the DMA16 workload can pass normal M5 admission.
+// Read with the amplifier and ALNK stopped, then bind through LLFX admission.
 static unsigned store_boot_read(void)
 {
     if (!store_supported || store_mount()) return 0;

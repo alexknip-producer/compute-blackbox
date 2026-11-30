@@ -24,7 +24,24 @@ static int32_t tuner_scale(int32_t sample, int level)
 }
 
 enum { LOAD_GATE = 1, LOAD_TUNER = 2, LOAD_IN = 4, LOAD_OUT = 8, LOAD_REAMP = 16 };
+#if COMPUTE_ADAPTIVE
+// Only the foreground commits services. USB can request a new alternate
+// setting from TIMER5 while a graph transaction is draining the old route.
+static unsigned adaptive_services;
+static volatile unsigned adaptive_usb_request;
+static int adaptive_admit(unsigned services);
+static volatile int adaptive_busy;
+static void adaptive_reset_usb_epoch(void)
+{
+    usb_audio.clock.anchored = 0;
+    usb_audio.cadence = 0;
+    UsbStream *streams[] = {&usb_audio.capture, &usb_audio.playback};
+    for (unsigned i = 0; i < 2; ++i)
+        usb_stream_set(streams[i], streams[i]->rate, streams[i]->enabled);
+}
+#else
 static volatile unsigned m3_response[32 + LOAD_EFFECTS];
+#endif
 static unsigned processed_load;
 
 static unsigned m3_load(void)
@@ -39,7 +56,11 @@ static unsigned m3_load(void)
 }
 static int m3_available(void)
 {
-    return active_mode == BOOT_MODE && dma.mode && dma.mode->rate == 48000 &&
+    return
+#if !COMPUTE_ADAPTIVE
+           active_mode == BOOT_MODE &&
+#endif
+           active_mode >= 0 && dma.mode && dma.mode->rate == 48000 &&
 #if COMPUTE_M5
            (dma.mode->frames == 16 || dma.mode->frames == 32 || dma.mode->frames == 64);
 #else
@@ -51,19 +72,36 @@ static int m3_available(void)
 // physical boundary timing and qualification are tracked independently by M2.
 static int m3_admit(unsigned load)
 {
+#if COMPUTE_ADAPTIVE
+    return (m3_available() || adaptive_busy) && adaptive_admit(load);
+#else
     return m3_available() && m3_response[load] <= dma.mode->period_ticks * 7 / 10;
+#endif
 }
 
 static void m3_record_response(unsigned ticks)
 {
+#if COMPUTE_ADAPTIVE
+    (void)ticks; // The adaptive profile observes the complete paired IRQ below the SDK.
+#else
     if (ticks > m3_response[processed_load]) m3_response[processed_load] = ticks;
+#endif
 }
 
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;
     const int32_t *raw = rx;
+#if COMPUTE_ADAPTIVE
+    // Reamp off can make a previously skipped effect route expensive. Keep
+    // the committed output route until that request has been budgeted.
+    processed_load = adaptive_services;
+    if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
+    if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
+    if (guitar_route.count) processed_load |= LOAD_EFFECTS;
+#else
     processed_load = m3_available() ? m3_load() : 0;
+#endif
     int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
     int step = (target > tuner_level) - (target < tuner_level);
     if (processed_load & LOAD_TUNER) tuner_tap(&tuner, raw, frames);

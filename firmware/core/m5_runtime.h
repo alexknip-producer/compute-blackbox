@@ -12,6 +12,9 @@ enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
+#if COMPUTE_ADAPTIVE
+    uint32_t crc, slice_ticks;
+#endif
     uint8_t value[FX_PARAMS];
     uint32_t state[FX_STATE / 4] __attribute__((aligned(16)));
 } FxInstance;
@@ -87,6 +90,10 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     inst->process(inst->state, inst->value, stereo, frames);
 }
 
+#if COMPUTE_ADAPTIVE
+#include "adaptive_dma.h"
+#endif
+
 static unsigned fx_publish(const FxSetup *next)
 {
     EffectSlot slots[FX_SLOTS];
@@ -100,6 +107,11 @@ static unsigned fx_publish(const FxSetup *next)
     EffectRoute route;
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
+#if COMPUTE_ADAPTIVE
+    unsigned status = adaptive_commit(next, &route);
+    if (status) return status;
+    fx_route_bank ^= 1;
+#else
     fm1_irq_off();
     if (route.count && (next->enabled & ~fx_live.enabled ||
 #if COMPUTE_M6
@@ -117,6 +129,7 @@ static unsigned fx_publish(const FxSetup *next)
     fx_live = *next;
     fx_route_bank ^= 1;
     fm1_irq_on();
+#endif
     return FX_OK;
 }
 
@@ -126,7 +139,21 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
 {
     if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
     unsigned status = fx_validate(file, len);
-    if (status) return status;
+    if (status) {
+#if COMPUTE_ADAPTIVE
+        if (status == FX_ABI) adaptive_status("LLFX incompatible", adaptive_headroom);
+#endif
+        return status;
+    }
+#if COMPUTE_ADAPTIVE
+    FxInstance *current = fx_live.slot[slot];
+    if (current && fx_u32(current->image+8) == len && !memcmp(current->image, file, len)) {
+        FxSetup next = fx_live;
+        next.enabled |= 1u << slot;
+        next.parallel = parallel;
+        return fx_publish(&next);
+    }
+#endif
     const uint8_t *image = 0;
     uint8_t *free_bank = 0;
     FxInstance *fresh = 0;
@@ -188,6 +215,28 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
                 fresh->value[i] = v;
         }
     }
+#if COMPUTE_ADAPTIVE
+    // Measure an ABI slice on disposable history, excluding nested IRQ time.
+    // Saturate estimates once even a DMA64 half cannot fit.
+    uint32_t scratch[FX_STATE / 4] __attribute__((aligned(16))) = {0};
+    int32_t signal[EFFECT_FRAMES * SLOTS];
+    fresh->crc = fx_u32(image + len - 4);
+    fresh->slice_ticks = (fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 3 ?
+                          40u : 60u) * FM1_TICKS_PER_US;
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        for (unsigned i = 0; i < EFFECT_FRAMES * SLOTS; ++i)
+            signal[i] = ((int)i - EFFECT_FRAMES) * 450000;
+        CpuStamp begin = cpu_stamp();
+        fresh->process(scratch, fresh->value, signal, EFFECT_FRAMES);
+        CpuStamp end = cpu_stamp();
+        unsigned span = end.tick - begin.tick;
+        unsigned irq = end.interrupts - begin.interrupts;
+        unsigned ticks = span > irq ? span - irq : 0;
+        unsigned limit = modes[DMA48_64].period_ticks;
+        if (ticks > limit) ticks = limit;
+        if (ticks > fresh->slice_ticks) fresh->slice_ticks = ticks;
+    }
+#endif
     FxSetup next = fx_live;
     next.slot[slot] = fresh;
     next.enabled |= 1u << slot;

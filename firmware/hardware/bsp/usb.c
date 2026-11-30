@@ -617,6 +617,10 @@ static void uo_ep4_reset(void)                          /* EP4 OUT: isochronous,
 static void uo_stream(uint32_t alt)                     /* SET_INTERFACE, configuration, bus reset */
 {
     uo.alt = alt;
+#if COMPUTE_ADAPTIVE
+    if (alt && !usb.suspended) adaptive_usb_request |= LOAD_OUT;
+    else adaptive_usb_request &= ~LOAD_OUT;
+#endif
     usb_stream_set(&usb_audio.playback, usb_audio.playback.rate,
                    alt && !usb.suspended && m3_admit(m3_load() | LOAD_OUT));
 }
@@ -625,6 +629,10 @@ static void uo_stream(uint32_t alt)                     /* SET_INTERFACE, config
 static void uac_stream(uint32_t alt)
 {
     uac.alt = alt;
+#if COMPUTE_ADAPTIVE
+    if (alt && !usb.suspended) adaptive_usb_request |= LOAD_IN;
+    else adaptive_usb_request &= ~LOAD_IN;
+#endif
     usb_audio.cadence = 0;
     usb_stream_set(&usb_audio.capture, usb_audio.capture.rate,
                    alt && !usb.suspended && m3_admit(m3_load() | LOAD_IN));
@@ -1307,7 +1315,11 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 #endif
             if (f != usb.frame) {
 #if FELUCCA_UAC
-                if ((uac.alt || uo.alt) && m3_available())
+                if ((uac.alt || uo.alt) && m3_available()
+#if COMPUTE_ADAPTIVE
+                    && !adaptive_busy
+#endif
+                )
                     usb_clock_sample(&usb_audio.clock, f, dma.stats->events[RX] * dma.mode->frames);
                 else usb_audio.clock.anchored = 0;
 #endif

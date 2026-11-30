@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m6-adaptive-01", title: "Experimental M6 · Adaptive DMA16/32/64 · 48 kHz", digest: "14b3e064179ae397506f4dfecd2a37f873a1c9886172b061be4fe1ebbb81845f", linkOnly: true },
   { version: "m6-store-02", title: "Experimental M6 · 320 KiB effect library · 48 kHz / DMA16", digest: "81363936afc5398f0da63a1be7c85e87a56fe1f7304e210bebdd67459d11591c" },
   { version: "m6-store-01", title: "Experimental M6 · Installed effects · 48 kHz / DMA16", digest: "990e7062c5bc53752a28fcd5d3d4ddf633d18b9bec6fb740f10b3722afbe5229" },
   { version: "m5-dma16-01", title: "Experimental M5 · DMA timing · 48 kHz / DMA16", digest: "615b81c26afe714bdfe935f55b0ebea04081fe01f28ddc80dea552abd7d9b76f" },
