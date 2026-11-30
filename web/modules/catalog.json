@@ -2,6 +2,60 @@
   "format": 1,
   "modules": [
     {
+      "id": 1161954567,
+      "version": 1,
+      "name": "5150",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/5150.llfx",
+      "sha256": "3c310fbc5dad621182727fa959b75710c37e090c0a15d3f7e14723ac4ed7e9db"
+    },
+    {
+      "id": 1161954561,
+      "version": 1,
+      "name": "AC15 TB",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/ac15-tb.llfx",
+      "sha256": "a86204defabfba3bd3c91adc40fc90aa5f0e318af9581ba3fbdbae7cbfd9433d"
+    },
+    {
+      "id": 1161954563,
+      "version": 1,
+      "name": "JCM2000",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/jcm2000.llfx",
+      "sha256": "fa5d630b380d407d7d047b222b95fe66b3279a7cceba8c1c094e76576ec64310"
+    },
+    {
+      "id": 1161954562,
+      "version": 1,
+      "name": "JCM900",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/jcm900.llfx",
+      "sha256": "796d20986212e3958c61becf85ec1dd4770ed6bd3c4634ac2e74d596f9b6d9e2"
+    },
+    {
+      "id": 1161954564,
+      "version": 1,
+      "name": "MARK IV",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/mark-iv.llfx",
+      "sha256": "40dc9e261545914f60f7825b74a7511f2c13a587ed032c1e277e9573299e6497"
+    },
+    {
+      "id": 1161954566,
+      "version": 1,
+      "name": "PRO MOD",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/pro-mod.llfx",
+      "sha256": "2d760e525616d1139955fe8749f4081ed2392da46655ba4ccc020fec9358f0d6"
+    },
+    {
       "id": 1381253453,
       "version": 4,
       "name": "RITMIK AMP",
@@ -9,6 +63,24 @@
       "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
       "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
+    },
+    {
+      "id": 1161954565,
+      "version": 1,
+      "name": "SHIRLEY",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/shirley.llfx",
+      "sha256": "ec94d9bfeca4c9609e7f1e002bc88c43cf70372a17bb8c65e091b5b25d927cda"
+    },
+    {
+      "id": 1161954560,
+      "version": 1,
+      "name": "TWIN",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ettorebox/twin.llfx",
+      "sha256": "3b69a934a26a7d01e106bfa541952725bdecae6e7c546aa9e380238722fa23fa"
     },
     {
       "id": 1128350257,
@@ -111,6 +183,15 @@
       "sha256": "5e7a0c8d35d5ecf6a35d7f95e50354a36f97523b9292f2842409e5fe496d6d9f"
     },
     {
+      "id": 1161954306,
+      "version": 1,
+      "name": "M77 OD",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/m77-od.llfx",
+      "sha256": "549ae8fb73210fb4d96eb0ade174548e215bc343a871204cc67cc095b9b1c1f8"
+    },
+    {
       "id": 1297434192,
       "version": 2,
       "name": "MUFF PRO",
@@ -129,6 +210,24 @@
       "sha256": "6a5a1e2c31295ccf41f98d4c63278d872a8a31b9233c6f7fc52abbceb532cc70"
     },
     {
+      "id": 1161954307,
+      "version": 1,
+      "name": "SWEDE HM-2",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/swede-hm-2.llfx",
+      "sha256": "125b5d363fb40364e485e78b0ee8957a6df699cfcfbd0a70ef2ee9696c9cef04"
+    },
+    {
+      "id": 1161954308,
+      "version": 1,
+      "name": "TREBLE BOOST",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/treble-boost.llfx",
+      "sha256": "93992b869b85f2a8f8a0c9fceaf6396d168d5c300ef9ab8132edbec351a81e8d"
+    },
+    {
       "id": 1414679878,
       "version": 2,
       "name": "TRIANGLE MUFF",
@@ -136,6 +235,15 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/triangle-muff.llfx",
       "sha256": "bdbd597ad69aadd4ad8c84810d6f1a6c27b88421ff8c95957ead06746f7524fa"
+    },
+    {
+      "id": 1161954304,
+      "version": 1,
+      "name": "TS9",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ettorebox/ts9.llfx",
+      "sha256": "646e58c869d8553a6680b3b1aae8240730863edd75cd720bf365899e0caa2a22"
     },
     {
       "id": 1161953538,

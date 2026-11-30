@@ -1,0 +1,14 @@
+{
+  "id": "0x45420404",
+  "version": 1,
+  "name": "TREBLE BOOST",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 300,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "BOOST", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "RANGE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

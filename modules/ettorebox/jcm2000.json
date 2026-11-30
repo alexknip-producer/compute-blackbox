@@ -1,0 +1,16 @@
+{
+  "id": "0x45420503",
+  "version": 1,
+  "name": "JCM2000",
+  "category": "AMP",
+  "abi_minor": 4,
+  "state_bytes": 652,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "GAIN", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "BASS", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "MID", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "TREBLE", "min": 0, "max": 100, "default": 60, "step": 1, "bits": 8},
+    {"name": "PRESENCE", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}

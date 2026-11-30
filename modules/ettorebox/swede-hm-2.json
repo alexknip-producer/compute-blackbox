@@ -1,0 +1,15 @@
+{
+  "id": "0x45420403",
+  "version": 1,
+  "name": "SWEDE HM-2",
+  "category": "DRV",
+  "abi_minor": 4,
+  "state_bytes": 292,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "DIST", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LOW", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "HIGH", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1, "bits": 8}
+  ]
+}
