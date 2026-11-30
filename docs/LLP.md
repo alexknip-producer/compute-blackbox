@@ -30,7 +30,7 @@ Switching scenes publishes the bypass mask at the current DMA size while I2S kee
 
 With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
 
-A short footswitch press changes preset or live scene on release. Enabled LLFX with host controls receive each single-switch press and release immediately after debounce. Holds of 300 ms or more suppress navigation. The two-switch hold still opens the tuner.
+Hold LEFT for 300 ms to enter or leave **TAP MODE**. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. Holding both switches opens the tuner.
 
 ## MIDI
 
@@ -56,7 +56,7 @@ Preset Settings → Color sets the preset number color independently of all four
 
 USB flags use bits 0–2 for gated send, reamp and MIDI BPM. Older LLP1 records have a 0 or 1 in the BPM byte for reamp. They recall at 120 BPM with MIDI BPM off.
 
-An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
+A native clock instance uses `N4` (or N with a tagged button mask). On recall the loader translates older packed Sync and Hold values before applying the current schema. An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
 
 An explicit pedal button assignment sets the second format byte to `0x80 | mask`. A tagged zero keeps the instance unassigned. Bits 0–5 represent FX, AMP, MOD, DLY, REV and CAB. The first format byte still identifies packed parameters with `P`. The preset file size is unchanged.
 

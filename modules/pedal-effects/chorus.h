@@ -32,13 +32,13 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     Chorus *s = state;
 #if DIMENSION
     unsigned mode = control(p, 0);
-    float inc = (mode <= 2 ? .25f : .5f) / 48000.f;
+    float inc = llfx_sync_hz(p,mode <= 2 ? .25f : .5f) / 48000.f;
     float sweep = mode == 1 ? 24.f : mode == 2 ? 43.2f : mode == 3 ? 33.6f : 57.6f;
     float mix = p[2] * .005f;
     const Poles lp = {0.154455462f, -0.617821847f, 0.235643694f}; // 8 kHz, Q=.7
 #else
     float rate = p[0] * .01f;
-    float inc = (.1f + 6.f * rate * rate) / 48000.f;
+    float inc = llfx_sync_hz(p,.1f + 6.f * rate * rate) / 48000.f;
     float sweep = 24.f + 2.64f * p[2];
     float mix = p[4] * .005f;
     const Poles lp = {0.113583451f, -0.841718901f, 0.296052707f}; // 6.6 kHz, Q=.7

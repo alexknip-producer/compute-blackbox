@@ -20,6 +20,9 @@ static struct {
     uint8_t tail_params[LLFX_PROCESS_BYTES];
     uint8_t dry_field, wet_field; // one-based, zero for additive wet-only modules
     LlfxLevels levels;
+#if COMPUTE_M7
+    uint32_t first_frame, first_phase;
+#endif
     unsigned peak_ticks;
     uint8_t active, tail_gain, reset, cut;
     uint8_t discard;
@@ -101,6 +104,12 @@ static int32_t wet_add(int32_t dry, int32_t echo)
 static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
 {
     if (inst != wet.owner || !wet.active) return;
+#if COMPUTE_M7
+    if (!wet.offset && inst->image[33]==3) {
+        wet.first_frame=clock_frame;
+        wet.first_phase=clock_phase;
+    }
+#endif
     unsigned at = wet.offset*2;
     memcpy(wet_banks[wet.capture].pcm+at, pcm, n*2*sizeof *pcm);
     if (wet.dry_field) {
@@ -156,6 +165,10 @@ static void wet_boundary(void)
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, sizeof job->params);
         job->params[FX_CONTROL_BYTES] = wet.reset;
 #if COMPUTE_M7
+        if (wet.owner->image[33]==3) {
+            memcpy(job->params+LLFX_AUDIO_FRAME,&wet.first_frame,4);
+            memcpy(job->params+LLFX_BEAT_PHASE,&wet.first_phase,4);
+        }
         job->split=split_offer(wet.frames,1);
 #endif
         if (worker_submit(wet_render, wet.capture)) {
@@ -196,6 +209,12 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
         return dry;
     }
     if (!wet.sent) {
+#if COMPUTE_M7
+        if (!wet.offset && wet.owner->image[33]==3) {
+            wet.first_frame=clock_frame;
+            wet.first_phase=clock_phase;
+        }
+#endif
         unsigned at = wet.offset*2;
         memset(wet_banks[wet.capture].pcm+at, 0, n*2*sizeof *tx);
         if (wet.playable && !wet.active) {

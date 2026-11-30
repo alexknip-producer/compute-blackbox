@@ -45,7 +45,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[n++] = COMPUTE_M7 ? 255 : 1; // wet, split IR, packed and host controls, IR removal, preset colors, Copilot, dry/wet levels
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
-        reply[n++] = 7; // extension bits: spillover, per-preset overclock, signed semitones
+        reply[n++] = 15; // extension bits: spillover, per-preset overclock, signed semitones
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {

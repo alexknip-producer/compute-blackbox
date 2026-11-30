@@ -22,6 +22,10 @@ enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
 static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
+#if COMPUTE_M7
+static void tempo_tap(uint32_t ticks);
+static void tempo_mode_toggle(void);
+#endif
 static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
 enum { PH_PARA = (1u<<4) | (1u<<6), PH_MOD = (1u<<7) | (1u<<8) };
@@ -568,7 +572,10 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     up &= ~FEET;
     if (single_foot) {
         unsigned foot=single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN;
-        if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
+        if (!foot_long && ticks-foot_at>=FOOT_HOLD_TICKS) {
+            foot_long=1;
+            if (single_foot==FOOT_DOWN && page!=TUNER) tempo_mode_toggle();
+        }
         if (released & single_foot) {
             fx_foot(foot,FX_FOOT_RELEASE);
             if (!foot_long && !foot_claimed) up |= single_foot;
@@ -578,7 +585,11 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (!foot_chord && (down & FEET)) {
         single_foot=down & FEET;
         foot_at=ticks;
-        foot_claimed=page!=TUNER && fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_PRESS);
+        foot_claimed=tap_mode && page!=TUNER;
+        if (single_foot==FOOT_UP && page!=TUNER) {
+            if (tap_mode) tempo_tap(ticks);
+            else foot_claimed=fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
+        }
     }
     if (down & KEY_HOME) { second_tap=pending_tap; pending_tap=0; }
 #endif

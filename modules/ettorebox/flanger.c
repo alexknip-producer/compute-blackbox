@@ -11,6 +11,7 @@ typedef struct {
     float mod_fb;
     float mod_base;
     float mod_sweep;
+    float last_sync_hz;
     uint8_t initialized, last[5];
 } px_engine;
 
@@ -25,7 +26,7 @@ INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
     float r = f01(q[0]);
-    e->mod_inc = (0.05f + r * r * 4.95f) / sr;
+    e->mod_inc = llfx_sync_hz(q,0.05f + r * r * 4.95f) / sr;
     e->mod_sweep = f01(q[1]) * 0.008f * sr;
     e->mod_base = (0.0003f + f01(q[2]) * 0.0047f) * sr;
     e->mod_fb = f01(q[3]) * 0.92f;

@@ -9,6 +9,7 @@ typedef struct {
     float trem_g;
     float trem_att;
     float trem_rel;
+    float last_sync_hz;
     uint8_t initialized, last[2];
 } px_engine;
 
@@ -16,11 +17,11 @@ INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
     float r = f01(q[0]);
-    float hz = 1.0f + r * r * 9.0f;
+    float hz = llfx_sync_hz(q,1.f+r*r*9.f);
     e->mod_inc = hz / sr;
     e->mod_depth = f01(q[1]);
     e->trem_att = onepole_k(sr, 0.005f);
-    e->trem_rel = onepole_k(sr, 0.2f - (hz - 1.0f) * 0.0167f);
+    e->trem_rel = onepole_k(sr, 0.2f - ((hz > 10.f ? 10.f : hz) - 1.f) * 0.0167f);
 }
 
 INLINE float process_sample(px_engine *e, float x, float *side)

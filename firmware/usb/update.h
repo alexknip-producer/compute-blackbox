@@ -215,7 +215,7 @@ static void update_service(void)
         uint32_t received=midi_in_ms[at];
         RING_PUBLISH();
         ++mi_r;
-        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received);
+        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received,usb_ms);
         else llp_midi(pkt);
     }
     if (midi_in_overflow) {

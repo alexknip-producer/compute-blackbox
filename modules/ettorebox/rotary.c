@@ -16,6 +16,7 @@ typedef struct {
     float rot_hk;
     float rot_dk;
     float rot_bal;
+    float last_sync_hz;
     uint8_t initialized, last[3];
 } px_engine;
 
@@ -29,8 +30,8 @@ INLINE float mod_tap(const px_engine *e, float d)
 INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
-    e->rot_ht = (q[0] < 50) ? 0.83f : 6.7f;
-    e->rot_dt = (q[0] < 50) ? 0.67f : 5.7f;
+    e->rot_ht = llfx_sync_hz(q,(q[0] < 50) ? .83f : 6.7f);
+    e->rot_dt = e->rot_ht * ((q[0]<50) ? (.67f/.83f) : (5.7f/6.7f));
     if (e->rot_hs <= 0.0f) {
         e->rot_hs = e->rot_ht;
         e->rot_ds = e->rot_dt;

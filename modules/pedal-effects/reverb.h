@@ -268,6 +268,9 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
                             : (Poles){.990694457f, -1.98130403f, .981473792f};
     const float scale = 1.4f * 8388608.f; // CPU0 applies both output faders.
     float first = 0.f;
+#if GATED
+    unsigned hold_frames=(unsigned)llfx_sync_frames(p,7200u+216u*p[0]);
+#endif
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
         float x = (pcm[0] + pcm[1]) * (.5f / 8388608.f);
         float in = .25f * x;
@@ -315,7 +318,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 #if GATED
         float mag = __builtin_fabsf(x);
         s->gate_env = mag > s->gate_env ? mag : mag + (s->gate_env - mag) * .999f;
-        if (s->gate_env > .01f) s->hold = 7200u + 216u * p[0];
+        if (s->gate_env > .01f) s->hold = hold_frames;
         float target = s->hold ? 1.f : 0.f;
         if (s->hold) --s->hold;
         s->gate += (target - s->gate) * (target > s->gate ? .05f : .00104112f);

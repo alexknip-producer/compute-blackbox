@@ -14,7 +14,7 @@ static int test_glitschmaschine_host(char **paths)
     char category[21];
     panel_category(inst->image+40,category);
     assert(!strcmp(category,"SFX") && category_color(category)==0xfb1a);
-    const uint8_t fields[] = {1,2,1,23,0,72,36,24,15,92,54,1,35,112,1};
+    const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1};
     assert(inst->image[32] == sizeof fields);
     assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
     assert(!strcmp(fx_choice(inst->image,13,112),"+12 dB"));
@@ -54,6 +54,20 @@ static int test_glitschmaschine_host(char **paths)
     inst = fx_live.slot[0];
     assert(llp_packed(&llp_edit.slot[0]) && llfx_master_bpm(inst->value) == 73);
     for (unsigned i=0; i<sizeof fields; ++i) assert(fx_get(inst,i) == fields[i]);
+    // A snapshot encoded with the previously published P4 descriptor.
+    LlpPreset legacy=llp_edit;
+    static const uint8_t old_controls[]={0x00, 0x01, 0x01, 0x11, 0x07, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00, 0x64, 0x64, 0x00, 0x00};
+    static const uint16_t migrated[]={0, 1, 6, 17, 7, 0, 0, 40, 0, 0, 0, 0, 100, 100, 0};
+    memcpy(legacy.slot[0].parameter,old_controls,sizeof old_controls);
+    legacy.slot[0].reserved[0]='P';
+    int previous_mode=store_pause_audio();
+    assert(previous_mode>=0 && !llp_write(1,legacy.scene,&legacy) && store_resume_audio(previous_mode));
+    assert(!llp_apply(1));
+    inst=fx_live.slot[0];
+    for (unsigned k=0;k<inst->image[32];++k) assert(fx_get(inst,k)==migrated[k]);
+    assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
+    assert(!llp_apply(1) && !llp_apply(0));
+    inst=fx_live.slot[0];
     assert(fx_live.enabled == 1 && !llp_scene(1) && !fx_live.enabled);
     assert(!llp_scene(0) && fx_live.enabled == 1);
     amp_size=read_file(paths[2],amp_file,sizeof amp_file);

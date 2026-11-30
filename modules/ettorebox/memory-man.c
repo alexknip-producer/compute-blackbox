@@ -5,7 +5,7 @@
 
 INLINE void configure(px_engine *e, const uint8_t *q)
 {
-    float len = dly_ms(q[0]) * 0.001f * 24000.f;
+    float len = llfx_sync_frames(q,dly_ms(q[0])*48.f)*.5f;
     if (len > (float)(DELAY_TICKS - 500)) len = (float)(DELAY_TICKS - 500);
     if (!e->initialized) e->dly_len = len;
     e->dly_tgt = len;
