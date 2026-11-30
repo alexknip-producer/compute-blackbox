@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {copilotState,copilotPreview,copilotAction,performanceAction as act} from "./llfx.js?v=copilot-01";
+import {copilotState,copilotAction,performanceAction as act} from "./llfx.js?v=copilot-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 
 const $=id=>document.getElementById("cp-"+id);
@@ -15,7 +15,7 @@ function tileColor(rgb) {
 export function startCopilot({connect,disconnect,openLink}) {
   const root=document.getElementById("copilot");
   let visible=false, device=null, blocked=false, context=null, timer, wake=null, wakePending=false;
-  let state=null, preview=null, operating=false, pending=Promise.resolve();
+  let state=null, operating=false, pending=Promise.resolve();
   let connection="",notice="",noticeUntil=0,sceneWorking=false,queuedScene=null;
   const supported=!!navigator.requestMIDIAccess && !!navigator.locks;
   function report(message) {notice=message;noticeUntil=Date.now()+4000;}
@@ -30,12 +30,6 @@ export function startCopilot({connect,disconnect,openLink}) {
     $("tuner").disabled=!ready;
     $("tuner").textContent=tuner ? "Exit tuner" : "Tuner";
     $("prev").disabled=$("next").disabled=!ready || !play || !state.slots.some(i=>i!==state.slot);
-    $("preview").hidden=!preview;
-    if (preview) {
-      $("candidate").textContent=number(preview.slot)+" "+(preview.name || "Untitled");
-      $("candidate").style.color=tileColor(preview.color).css;
-      $("load").disabled=$("cancel").disabled=!ready;
-    }
     if (!tuner) {
       const slot=play && state.slot!==255;
       $("number").textContent=slot ? number(state.slot) : "––";
@@ -76,7 +70,6 @@ export function startCopilot({connect,disconnect,openLink}) {
     $("status").dataset.kind=problem || !supported || (device && !device.copilot && !blocked) ? "error" : state ? "ok" : "";
   }
   function accept(s) {
-    if (s.mode!=="play" || s.epoch!==state?.epoch || s.slot!==state?.slot) preview=null;
     state=s;
     draw();
   }
@@ -94,7 +87,7 @@ export function startCopilot({connect,disconnect,openLink}) {
     },true);
   }
   function busy() {
-    preview=state=null;
+    state=null;
     connection="USB busy · waiting";
     draw();
   }
@@ -123,11 +116,9 @@ export function startCopilot({connect,disconnect,openLink}) {
       const result=await borrow(ctx,fn);
       if (ctx!==context) return;
       if (!result) busy();
-      else if (result.mode) {preview=null;accept(result);}
-      else preview=result;
+      else state=result;
     } catch (error) {
       if (ctx!==context) return;
-      preview=null;
       if (!error.pedalStatus) {disconnect(error.message);return;}
       report(error.pedalStatus===5 ? "Pedal changed. Select again." : error.message);
       state=null;
@@ -135,21 +126,14 @@ export function startCopilot({connect,disconnect,openLink}) {
       if (ctx===context) {operating=false;draw();schedule(0);}
     }
   }
-  function browse(direction) {
+  function changePreset(direction) {
     if (state?.mode!=="play") return;
-    const slots=state.slots, from=preview?.slot ?? state.slot;
-    const next=direction>0 ? slots.find(i=>i>from) ?? slots[0] : slots.findLast(i=>i<from) ?? slots.at(-1);
-    if (next===undefined || next===state.slot) {preview=null;draw();return;}
-    const epoch=state.epoch;
-    perform(link=>copilotPreview(link,next,epoch));
+    const {slots,slot,epoch}=state;
+    const next=direction>0 ? slots.find(i=>i>slot) ?? slots[0] : slots.findLast(i=>i<slot) ?? slots.at(-1);
+    if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next));
   }
-  $("prev").onclick=()=>browse(-1);
-  $("next").onclick=()=>browse(1);
-  $("cancel").onclick=()=>{preview=null;draw();};
-  $("load").onclick=()=>{
-    const selected=preview;
-    if (selected) perform(link=>copilotAction(link,act.load,selected.epoch,selected.slot));
-  };
+  $("prev").onclick=()=>changePreset(-1);
+  $("next").onclick=()=>changePreset(1);
   async function selectScene(i) {
     if (state?.mode!=="play") return;
     if (sceneWorking) {queuedScene=i;return;}
@@ -192,7 +176,7 @@ export function startCopilot({connect,disconnect,openLink}) {
   }
   function refresh() {
     context=visible && !document.hidden && !blocked && supported && device?.copilot ? {device} : null;
-    state=preview=null;operating=sceneWorking=false;queuedScene=null;noticeUntil=0;
+    state=null;operating=sceneWorking=false;queuedScene=null;noticeUntil=0;
     if (!visible && document.fullscreenElement===root) document.exitFullscreen().catch(()=>{});
     clearTimeout(timer);
     if (visible && !document.hidden) keepAwake();

@@ -1,5 +1,5 @@
 import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=copilot-01";
-import {startCopilot} from "./copilot.js?v=copilot-02";
+import {startCopilot} from "./copilot.js?v=copilot-03";
 import { startEditor } from "./editor.js?v=copilot-01";
 import { sha256hex } from "./pxpkg.js";
 

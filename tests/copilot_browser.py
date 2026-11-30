@@ -41,6 +41,8 @@ class Pedal:
         self.scene, self.slot, self.epoch, self.tuner = 0, 0, 9, False
         self.ops = []
         self.caps = 127
+        self.names = ["", "W"*16]
+        self.change_before_load = False
 
     def wire(self, frame):
         if frame == [240, 0, 50, 69, 0, 0, 0, 64, 127, 247]:
@@ -52,14 +54,13 @@ class Pedal:
         op, index = head[0], int.from_bytes(head[5:7], "little")
         self.ops.append((op, index))
         args, status, result = data[13:-1], 0, b""
-        names = ["Glass", "NEON AFTERGLOW"]
         if op == 9:
             result = bytes([16, self.caps, 1])
-        elif op == 41:
-            assert index in (0, 3)
-            result = struct.pack("<H17s", 0xc31f, names[int(index == 3)].encode())
         elif op in (40, 42):
             if op == 42:
+                if index == 1 and self.change_before_load:
+                    self.epoch += 1
+                    self.change_before_load = False
                 if index <= 1 and int.from_bytes(args[:4], "little") != self.epoch:
                     status = 5
                 elif index == 0:
@@ -73,7 +74,7 @@ class Pedal:
             else:
                 result = struct.pack("<BIBB5H17s5B", 0, self.epoch, self.slot, self.scene,
                                      0xc31f, 0x47ff, 0xfb20, 0x8fe0, 0xc31f,
-                                     names[int(self.slot == 3)].encode(), 9, 0, 0, 0, 0)
+                                     self.names[int(self.slot == 3)].encode(), 9, 0, 0, 0, 0)
         else:
             # The Sound editor may start a transaction when revisited.
             status = 5
@@ -111,7 +112,11 @@ def run():
             expect(scene).to_have_css("background-color", "rgb(48, 48, 48)")
             expect(scene).to_have_css("border-top-color", "rgb(119, 119, 119)")
             expect(scene).to_have_css("color", "rgb(221, 221, 221)")
-        expect(cp("name")).to_have_text("Glass")
+        expect(cp("name")).to_have_text("Untitled")
+        page.evaluate("document.fonts.ready")
+        editor_font = page.locator("#editor-view h1").evaluate("el => getComputedStyle(el).fontFamily")
+        for name in ("name", "number", "next", "tuner", "status", "note"):
+            expect(cp(name)).to_have_css("font-family", editor_font)
         cp("scene-2").tap()
         expect(cp("scene-2")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-2")).to_have_css("background-color", "rgb(140, 255, 0)")
@@ -121,22 +126,30 @@ def run():
         expect(cp("scene-1")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-2")).to_have_css("background-color", "rgb(48, 48, 48)")
         cp("next").tap()
-        expect(cp("candidate")).to_contain_text("04 NEON AFTERGLOW")
-        assert model.slot == 0 and cp("number").inner_text() == "01"
-        cp("cancel").tap()
-        assert model.slot == 0
-        cp("next").tap()
-        cp("load").tap()
         expect(cp("number")).to_have_text("04")
+        expect(cp("name")).to_have_text(model.names[1])
+        assert model.slot == 3 and model.ops.count((42, 1)) == 1
+        cp("next").tap()
+        expect(cp("number")).to_have_text("01")
         cp("prev").tap()
-        expect(cp("candidate")).to_contain_text("01 Glass")
-        model.epoch += 1
-        cp("load").tap()
-        expect(cp("preview")).to_be_hidden()
+        expect(cp("number")).to_have_text("04")
+        assert model.slot == 3 and model.ops.count((42, 1)) == 3
+        model.change_before_load = True
+        cp("prev").tap()
+        expect(cp("status")).to_contain_text("Pedal changed")
         assert model.slot == 3
         expect(cp("scene-0")).to_be_enabled()
-        for width, height in ((360, 740), (740, 360), (568, 320), (320, 568)):
+        for width, height in ((320, 568), (568, 320), (360, 740), (740, 360), (390, 844)):
             page.set_viewport_size({"width": width, "height": height})
+            for expected in ("Untitled", model.names[1]):
+                cp("next").tap()
+                expect(cp("name")).to_have_text(expected)
+                assert cp("name").evaluate("""el => {
+                    const range = document.createRange();
+                    range.selectNodeContents(el);
+                    const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+                    return range.getClientRects().length === 1 && text.left >= box.left-1 && text.right <= box.right+1;
+                }"""), (width, height, expected)
             boxes = [cp("scene-"+str(i)).bounding_box() for i in range(4)]
             assert all(b["width"] >= 64 and b["height"] >= 64 for b in boxes), boxes
             assert (boxes[0]["y"] == boxes[3]["y"]) == (width > height)
@@ -167,7 +180,7 @@ def run():
         expect(cp("tuning")).to_be_visible()
         cp("tuner").tap()
         expect(cp("play")).to_be_visible()
-        assert not model.tuner and all(op in (9, 40, 41, 42) for op, _ in model.ops)
+        assert not model.tuner and all(op in (9, 40, 42) for op, _ in model.ops)
         assert page.evaluate("window.opens") == 1
         page.evaluate("window.unplug()")
         expect(cp("status")).to_contain_text("USB disconnected")
@@ -178,7 +191,7 @@ def run():
         assert page.evaluate("window.opens") == 1
         page.evaluate("""navigator.locks.request("compute-pedal-midi",()=>new Promise(r=>window.unlock=r));true""")
         expect(cp("status")).to_contain_text("USB busy")
-        expect(cp("load")).to_be_hidden()
+        expect(cp("next")).to_be_disabled()
         page.evaluate("window.unlock()")
         expect(cp("status")).to_have_text("USB connected")
         page.locator('#copilot a[href="#sound"]').tap()
@@ -196,7 +209,7 @@ def run():
         expect(cp("scene-0")).to_be_disabled()
         assert not errors, errors
         browser.close()
-    print("PASS touch layouts, preview/load, scenes, physical tuner sync, shared editor ports, busy USB and reconnect")
+    print("PASS editor font, fitted preset names, one-tap recall, touch layouts, scenes, physical tuner sync, shared editor ports, busy USB and reconnect")
 
 
 if __name__ == "__main__":
