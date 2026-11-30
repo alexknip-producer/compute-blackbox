@@ -3,7 +3,7 @@
 // draw_bar and the preset browser. Shared strips let HOME reuse the LCD image.
 #include "ettore/ui_text.h"
 
-enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_DIM=0xad55 };
+enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
 enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, CENT_METER };
@@ -36,24 +36,20 @@ static void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t b
     cell(row,0,240,s,face,fg,bg,FLAT);
 }
 
-// A tile fits one cached strip. Draw a separate focus frame around its category.
+// Keep the focus mark in the bottom gutter so the fill always shows the effect state.
 static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
 {
     unsigned w=c->width;
-    uint16_t edge=c->bar_color==WHT ? WHT : c->bg;
+    const op_font *font=ft_width(&FT_MD,c->text)<=w-8 ? &FT_MD : &FT_SM;
+    unsigned ty=y+(h-font->h)/2;
     lcd_rect(x,y,w,2,BLK);
-    lcd_rect(x,y+h-2,w,2,BLK);
     lcd_rect(x,y+2,2,h-4,BLK);
     lcd_rect(x+w-2,y+2,2,h-4,BLK);
-    lcd_rect(x+2,y+2,w-4,2,edge);
-    lcd_rect(x+2,y+h-4,w-4,2,edge);
-    lcd_rect(x+2,y+4,2,h-8,edge);
-    lcd_rect(x+w-4,y+4,2,h-8,edge);
-    const op_font *font=ft_width(&FT_MD,c->text)<=w-8 ? &FT_MD : &FT_SM;
-    unsigned gap=(h-8-font->h)/2;
-    if (gap) lcd_rect(x+4,y+4,w-8,gap,c->bg);
-    ft_box(x+4,y+4+gap,w-8,c->text,font,c->fg,c->bg,1);
-    lcd_rect(x+4,y+4+gap+font->h,w-8,h-8-gap-font->h,c->bg);
+    lcd_rect(x+2,y+2,w-4,ty-y-2,c->bg);
+    ft_box(x+2,ty,w-4,c->text,font,c->fg,c->bg,1);
+    lcd_rect(x+2,ty+font->h,w-4,y+h-2-ty-font->h,c->bg);
+    lcd_rect(x,y+h-2,w,2,BLK);
+    if (c->bar_color==WHT) lcd_rect(x+(w-16)/2,y+h-2,16,2,WHT);
 }
 static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
 {
@@ -160,8 +156,8 @@ static void path_colors(unsigned slot,uint16_t category,uint16_t *fg,uint16_t *b
         *fg=luma>108 ? BLK : WHT;
         *bg=category;
     } else {
-        *fg=category;
-        *bg=UI_CARD;
+        *fg=WHT;
+        *bg=UI_BYPASS;
     }
 }
 
