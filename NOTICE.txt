@@ -59,13 +59,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-NEBELMASCHINE v2 (NEBEL), November 2026. This COMPUTE LLFX adapts the
+NEBELMASCHINE (NEBEL). This COMPUTE LLFX adapts the
 granular engine by the NEBULA and OpenPocket contributors. GPL-3.0-only.
 License: LICENSE.txt
 Upstream: https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a
-Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2
-NEBEL D/W (v3) uses independent stereo dry and granular wet output controls.
-Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v3
+Corresponding source, build scripts and SDK: https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k
 
 POLYHARM adapts HARMONY from Pitschmaschine and OpenPocket, GPL-3.0-or-later.
 The bundled single-precision logarithm is from OpenPocket X, GPL-3.0-only.
