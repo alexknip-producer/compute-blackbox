@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=clock-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=clock-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=polyharm-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=polyharm-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -51,9 +51,15 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits);
   await upload(link,bytes,1,false,true);
 }
+export function pitchText(value) {
+  const cents=(value-50)*48;
+  const interval=(cents/100).toFixed(cents%100 ? 2 : 0);
+  return (cents>0 ? "+" : "")+interval+" ST";
+}
+
 export async function updateInstalled(link,catalog,device,status) {
   // Read under the MIDI lock: another editor may have updated the library since polling.
   const installed=await installedEffects(link);
@@ -236,13 +242,13 @@ export function startEditor(session) {
     block.style.setProperty("--c",categoryColor(selected.category));
     const widgets=params.map((p,k)=>{
       const cab=s.ids[i]===0x43414231;
-      if (p.level || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+      if (p.pitch || p.level || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});
         slider.oninput=()=>{
           const n=Number(slider.value);
-          const label=p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
+          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
@@ -503,7 +509,7 @@ export function startEditor(session) {
       if (source!=="installed") {
         if (source==="local" && (!file || file.size>65534)) throw new Error("Select a .llfx up to 65534 bytes");
         const bytes=source==="local" ? new Uint8Array(await file.arrayBuffer()) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -586,7 +592,7 @@ export function startEditor(session) {
     const file=$("library-file").files[0];
     if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails);
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits);
       await upload(link,bytes,1,false,true);
     });
   };
