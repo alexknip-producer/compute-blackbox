@@ -275,14 +275,19 @@ static void chain_view(void)
     cell(0,1,90,fx_live.parallel?"Parallel":"Serial",MEDIUM,YEL,BLK,FLAT);
     char desc[32]="Signal order";
     if (slot<FX_SLOTS) {memcpy(desc,"Slot ",5); number(desc+5,slot+1);}
-    line(1,desc,MEDIUM,UI_DIM,BLK);
+    int loaded=chain_level==CH_BLOCKS && slot<FX_SLOTS && fx_live.slot[slot];
+    if (loaded) {
+        int on=(fx_live.enabled>>slot)&1;
+        cell(1,0,140,desc,MEDIUM,UI_DIM,BLK,FLAT);
+        cell(1,1,100,on?"ON":"BYPASS",MEDIUM,on?YEL:UI_DIM,BLK,FLAT);
+    } else line(1,desc,MEDIUM,UI_DIM,BLK);
     chain_tiles(slot,1);
     const char *label=chain_action_label();
     if (chain_level==CH_LIBRARY && library_choice(chain_choice)) label=(const char *)library.entries[chain_choice].name;
     else if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
     else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(slot)?slot_title(slot):"+ ADD FX";
     line(4,label,NAME,BLK,YEL);
-    line(5,chain_message ? chain_message : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,chain_message ? chain_message : loaded ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static void direct_view(void)

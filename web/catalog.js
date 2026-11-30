@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-live-05", title: "Experimental M8 · m8-live-05 · One-tap chain bypass", digest: "90e75ace419e24fbfe8a8c9103873076091d5d5be28e80a3574fb267c92daa32" },
   { version: "m8-live-04", title: "Experimental M8 · m8-live-04 · Preset button assignments", digest: "7e6b888d77424aa56cc10f52455ff2121b43070a5342a38e25c8bb62e415be6f" },
   { version: "m8-live-03", title: "Experimental M8 · m8-live-03 · Live scenes / HOME pages / tuner calibration", digest: "74cf047f081bcfaee23c024ad0ccffad37dd39318e9ce9a03c03924a8cb50fa3" },
   { version: "m8-live-02", title: "Experimental M8 · m8-live-02 · Live scene grid / Preset and Global Settings", digest: "6e356d4669ed5c16be957b3063bf38a97428fa230071fd011a9833c97a122252" },

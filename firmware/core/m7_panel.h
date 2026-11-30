@@ -311,6 +311,37 @@ static void chain_panel_push(void)
     }
 }
 
+// A loaded tile owns the PARA gesture until release. Other tiles and menus
+// keep their immediate push action. Cancel if navigation changes the target.
+static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t ticks)
+{
+    static FxInstance *pressed;
+    static unsigned slot;
+    static int preset;
+    static uint32_t since;
+    int browsing=page==CHAIN_VIEW && chain_level==CH_BLOCKS;
+    if (down & KEY_PUSH) {
+        if (!browsing || chain_cursor>=FX_SLOTS || !fx_live.slot[chain_cursor]) return 0;
+        slot=chain_cursor;
+        pressed=fx_live.slot[slot];
+        preset=llp_active;
+        since=ticks;
+    }
+    if (!pressed) return 0;
+    if (!browsing || chain_cursor!=slot || fx_live.slot[slot]!=pressed || llp_active!=preset) {
+        pressed=0;
+    } else if ((keys & KEY_PUSH || up & KEY_PUSH) && ticks-since>=700000u*FM1_TICKS_PER_US) {
+        pressed=0;
+        chain_panel_push();
+        panel_dirty=1;
+    } else if (up & KEY_PUSH) {
+        pressed=0;
+        chain_message=fx_toggle(slot) ? "Toggle unavailable" : 0;
+        panel_dirty=1;
+    }
+    return 1;
+}
+
 static const char *chain_action_label(void)
 {
     if (chain_level==CH_LIBRARY) return "Add from library";

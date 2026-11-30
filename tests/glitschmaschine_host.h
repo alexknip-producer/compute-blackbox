@@ -18,7 +18,23 @@ static int test_glitschmaschine_host(const char *path)
         assert(!editor_action(ED_PARAM,(uint8_t[]){0,i,fields[i],0},4));
     assert(!llp_set_bpm(73));
     assert(!llp_save(0,1) && !llp_scene(1));
-    assert(!fx_toggle(0) && !llp_save(0,0));
+    slot_set_buttons(&llp_edit.slot[0],0); // no hardware shortcut
+    assert(assigned_slot(0)<0);
+    chain_panel_open();
+    keys_at(KEY_PUSH,100); keys_at(0,150);
+    frame(160,50);
+    assert(!fx_live.enabled && page==CHAIN_VIEW && !strcmp(glass[1][1].text,"BYPASS"));
+    keys_at(KEY_PUSH,300); keys_at(0,350);
+    frame(360,50);
+    assert(fx_live.enabled==1 && !strcmp(glass[1][1].text,"ON"));
+    keys_at(KEY_PUSH,500); keys_at(KEY_PUSH,1210); keys_at(0,1250);
+    assert(chain_level==CH_ACTION && fx_live.enabled==1);
+    chain_panel_back();
+    keys_at(KEY_PUSH,1400); panel_turn(1); keys_at(0,1450);
+    assert(fx_live.enabled==1 && chain_level==CH_BLOCKS);
+    panel_turn(-1);
+    keys_at(KEY_PUSH,1600); keys_at(0,1650);
+    assert(!fx_live.enabled && !llp_save(0,0));
     assert(!llp_scene(0) && fx_live.enabled == 1);
     assert(!llp_save(0,0));
     assert(store_pause_audio() >= 0 && llp_boot());

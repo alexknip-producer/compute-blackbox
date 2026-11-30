@@ -124,6 +124,7 @@ static void llp_panel_draw(void);
 static void chain_panel_open(void);
 static void chain_panel_turn(int step);
 static void chain_panel_push(void);
+static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t ticks);
 static void chain_panel_draw(void);
 #endif
 
@@ -526,7 +527,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #endif
     }
 #if COMPUTE_M7
-    if (down & KEY_PUSH) {
+    if (!chain_para_gesture(down,up,keys,ticks) && (down & KEY_PUSH)) {
         push_pending=0;
         if (page==FX_EDIT || page==FX_VIEW) {
             if ((keys & KEY_MOD) || ((FM1_PR(FM1_PH,FM1_IN)^idle_ph) & PH_MOD)) {
