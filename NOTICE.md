@@ -42,6 +42,8 @@ The Church Organ, modulation, Squash, Reverse Delay and eight reverb algorithms 
 
 Poly Pitch and Poly Octave use the pitchmaschine-v44 Whammy and POLY OCTAVE mappings and its SOLA shifter. Harmonizer uses the earlier Ettorebox beta 54 fixed intervals and dry/voice levels. These sources carry GPL-3.0-or-later. [Pitchmaschine DSP](https://github.com/alexknip-producer/pitchmaschine/blob/3440f7d1d48a10b82fb78ec883e34ae602848a10/engine/px_dsp.c) · [Ettorebox DSP](https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_dsp.c)
 
+The EQ modules adapt the EttoreBox RBJ peaking and shelving responses, Graphic EQ centers and Q mapping under GPL-3.0-or-later. COMPUTE uses a trapezoidal-integrator realization of the biquads with stereo histories and parameter crossfading. [EttoreBox DSP](https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_dsp.c#L321)
+
 RITMIK AMP uses a GPL-3.0-only embedded implementation with voicing references from 0xFX. [Model references](modules/pedal-effects/ritmik-amp/README.md#model-references) · [0xFX MIT notice](modules/pedal-effects/ritmik-amp/LICENSE-0xFX.txt)
 
 The graphical M8 pedal screens adapt the tile strip, block header, parameter bars, rounded boxes and incremental drawing from EttoreBox `firmware/ui.h`, `ui_colors.h` and `ui_text.h`. The web editor adapts its preset sidebar, signal strip, keyboard controls and block inspector from `docs/editor.html`, `editor.css` and `edsound.js` (GPL-3.0-only). [EttoreBox revision 510f765](https://github.com/steponme82/ettorebox/tree/510f765ccc87809f6457d7df11ffeaa6cb87b028)

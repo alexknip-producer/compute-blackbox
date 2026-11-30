@@ -32,7 +32,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
     arg = r'(?:r(?:1[0-5]|[0-9])|sp|-?(?:0x[0-9a-fA-F]+|[0-9]+))'
     memory = rf'([bh]?)\[({arg})(?:\+({arg})(?:<<(\d))?)?\]'
     def operand(expr):
-        if re.fullmatch(arg, expr):
+        if re.fullmatch(arg, expr) or re.fullmatch(r"~r\d+", expr):
             return expr
         m = re.fullmatch(memory, expr)
         if not m:
@@ -52,6 +52,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             dest, source, pos, width = insert.groups()
             mask = ((1 << int(width))-1) << int(pos)
             return f'{dest} = ({dest} & ~{mask}u) | (({source} << {pos}) & {mask}u);'
+        extract = re.fullmatch(r'(r\d+) = uextra\((r\d+), p:(\d+), l:(\d+)\)', ins)
+        if extract:
+            dest, source, pos, width = extract.groups()
+            return f'{dest} = ({source} >> {pos}) & {(1 << int(width))-1}u;'
         shift = re.fullmatch(r'(\[.+\]) >>>= (\d+)', ins)
         if shift:
             ptr, bits = shift.groups()
@@ -82,6 +86,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if multi:
             hi, lo, base = multi.groups()
             return f'{{ unsigned at = {base}/4; {lo} = mem[at]; {hi} = mem[at+1]; }}'
+        multi_store = re.fullmatch(r'\[(r\d+)\+\] = \{(r\d+), (r\d+)\}', ins)
+        if multi_store:
+            base, hi, lo = multi_store.groups()
+            return f'mem[{base}/4] = {lo}; mem[{base}/4+1] = {hi};'
         zero_pair = re.fullmatch(r'(r\d+)_(r\d+) = 0', ins)
         if zero_pair:
             return f'{zero_pair[1]} = {zero_pair[2]} = 0;'
@@ -120,7 +128,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
         ins = ins.split(' <module')[0].replace(' (u)', '').replace(' (s)', '')
-        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins).groups()
+        lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|\|=|=) (.+)', ins).groups()
         conv = re.fullmatch(r'(utof|itof|ftoi|ftou)\((r\d+)\)(?: \(trunc\))?',rhs)
         if conv:
             kind, a = conv.groups()
@@ -131,7 +139,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if fp:
             a, operator, b = fp.groups()
             return f'{lhs} = U(F({a}) {operator} F({b}));'
-        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\^) ({arg})', rhs)
+        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\||\^) ({arg})', rhs)
         limit = re.fullmatch(rf'([su])(max|min)\(({arg}), ({arg})\)', rhs)
         if calc:
             a, operator, b = calc.groups()
@@ -163,7 +171,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
             first = statement(ins[:-2].strip())
-            add = re.fullmatch(r'(r\d+) ([+&])= (.+);', first)
+            add = re.fullmatch(r'(r\d+) ([+&^|])= (.+);', first)
             if add: first = f'{add[1]} = {add[1]} {add[2]} {add[3]};'
             m = re.fullmatch(r'(r\d+) = (.+);', first)
             if not m: raise ValueError(first)

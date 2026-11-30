@@ -85,7 +85,7 @@ static uint16_t slot_color(FxInstance *inst)
     const uint8_t *cat=name+i+1;
     static const struct { char prefix[4]; uint16_t rgb; } colors[]={
         {"MOD",0x7d5f},{"DLY",0x47ff},{"REV",0x8fe0},{"CAB",0xcc4a},
-        {"AMP",0xfb20},{"PIT",0xc31f},{"CMP",0x5d9f},{"DRV",0xfe00},{"DRI",0xfe00}
+        {"EQ",0x6fe8},{"AMP",0xfb20},{"PIT",0xc31f},{"CMP",0x5d9f},{"DRV",0xfe00},{"DRI",0xfe00}
     };
     for (unsigned j=0;j<sizeof colors/sizeof colors[0];++j)
         if (!memcmp(cat,colors[j].prefix,3)) return colors[j].rgb;

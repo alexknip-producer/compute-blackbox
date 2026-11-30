@@ -9,6 +9,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Delay | [DIGITAL DELAY v2 (CPU1 wet)](DIGITAL-DELAY-WET.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx) |
 | Dynamics | [SQUASH](squash.llfx) |
+| EQ | [PARAMETRIC EQ](parametric-eq.llfx), [GRAPHIC 5](graphic-5.llfx), [GRAPHIC 10](graphic-10.llfx), [STUDIO EQ](studio-eq.llfx) · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
 | Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
