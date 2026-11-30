@@ -37,6 +37,8 @@ static int shown_note = -2, shown_cents;
 #if COMPUTE_M7
 enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<<9 };
 static volatile unsigned mod_used;
+static unsigned mod_replace_preview;
+enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
 enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
@@ -96,6 +98,9 @@ static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
 static void panel_shortcut(unsigned key);
+static void shortcut_contacts(unsigned down,uint32_t ticks);
+static void shortcut_cancel(void);
+static void shortcut_release(unsigned key,unsigned bit,uint32_t ticks);
 static void shortcut_hold(unsigned key);
 static void shortcut_tap(unsigned key);
 static void direct_manage(void);
@@ -509,7 +514,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static unsigned pending_tap, second_tap;
-    if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=270000u*FM1_TICKS_PER_US) {
+    if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
         int cycle=page==PLAY;
         unsigned was_live=live_mode;
@@ -523,6 +528,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
+    int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (keys & FEET)==FEET;
+    if (chord) {
+        shortcut_cancel();
+        mod_replace_preview=0;
+        if (keys & KEY_MOD) mod_used=1;
+    } else shortcut_contacts(down,ticks);
     // A chord takes ownership until both contacts are released.
     if ((keys & FEET)==FEET || (keys & ROM_KEYS)==ROM_KEYS || rom_chord) {
         if (single_foot) fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_CANCEL);
@@ -614,17 +625,23 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     for (unsigned i=0;i<6;++i) {
         unsigned bit=key_bits[i];
         if (down & bit) {key_since[i]=ticks; held &= ~bit;}
-        if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=700000u*FM1_TICKS_PER_US) {
+        if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=PANEL_HOLD_TICKS) {
             held |= bit;
-            // MOD remains available as Shift throughout the hold.
-            if (bit!=KEY_MOD) shortcut_hold(i);
+            shortcut_cancel();
+            // Keep the original controls live under the MOD prompt until release:
+            // a late shifted detent or PARA push still belongs to that screen.
+            if (bit==KEY_MOD) mod_replace_preview=!mod_used;
+            else shortcut_hold(i);
         }
         if (up & bit) {
-            if (bit==KEY_MOD && mod_used) continue;
-            if (!(held & bit)) shortcut_tap(i);
-            else if (bit==KEY_MOD) shortcut_hold(i);
+            if (bit==KEY_MOD && mod_used) {shortcut_cancel(); continue;}
+            if ((held & bit) || ticks-key_since[i]>=PANEL_HOLD_TICKS) {
+                if (!(held & bit) || bit==KEY_MOD) shortcut_hold(i);
+                shortcut_cancel();
+            } else shortcut_release(i,bit,ticks);
         }
     }
+    if (mod_used || !(keys & KEY_MOD)) mod_replace_preview=0;
     if (!(keys & KEY_MOD)) mod_used=0;
 #else
     if (down & KEY_PUSH) panel_push();

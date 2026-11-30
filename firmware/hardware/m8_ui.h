@@ -482,7 +482,7 @@ static void direct_view(void)
     int picker=direct_level==DIRECT_ADD || direct_level==DIRECT_REPLACE;
     const char *heading=direct_level==DIRECT_EMPTY ? "EMPTY" :
                         direct_level==DIRECT_MISSING ? "Missing LLFX" :
-                        picker ? (direct_level==DIRECT_ADD ? "Add from library":"Replace from library") : "Manage FX";
+                        picker ? (direct_level==DIRECT_ADD ? "Add from library":"REPLACE FX") : "Manage FX";
     line(0,heading,NAME,WHT,BLK);
     const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
     if (direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD) line(1,origin,MEDIUM,UI_DIM,BLK);
@@ -809,8 +809,9 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
 {
     static unsigned due;
     static uint32_t updated;
-    if (page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
-    unsigned screen=page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
+    int preview=mod_replace_preview && !mod_used;
+    if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
+    unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==TUNER ? 9 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
     if (!screen) { back_paint_pending=0; return 0; }
@@ -836,6 +837,12 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==9) tuner_view();
+        if (preview) {
+            int slot=shortcut_target(2);
+            line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
+            line(2,slot<0 ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
+            line(5,"Release MOD to open",SMALL,UI_DIM,BLK);
+        }
         // The serial path borrows space from the blank strip beneath it.
         unsigned split=PATH_SPLIT;
         if (target[2][0].shape==PATH_TILE) split+=PATH_DROP+MARK_GAP+MARK_HEIGHT-2;

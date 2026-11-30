@@ -26,11 +26,11 @@ static int test_glitschmaschine_host(char **paths)
     assert(assigned_slot(0)==0);
     panel_effect_open(0);
     panel_turn(1);
-    keys_at(KEY_FX,0); keys_at(0,20);
+    keys_at(KEY_FX,0); keys_at(0,20); keys_at(0,290);
     frame(20,50);
     assert(page==FX_VIEW && fx_field==1 && !fx_live.enabled && !strcmp(glass[1][2].text,"BYP"));
     panel_push();
-    keys_at(KEY_FX,40); keys_at(0,60);
+    keys_at(KEY_FX,300); keys_at(0,340); keys_at(0,610);
     frame(60,50);
     assert(page==FX_EDIT && fx_field==1 && fx_live.enabled==1 && !strcmp(glass[1][2].text,"ON"));
     chain_panel_open();

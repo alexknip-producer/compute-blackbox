@@ -42,9 +42,9 @@ static int test_pitch_chain(char **argv)
     shortcut_tap(0);
     panel_lights(200);
     assert(!(~leds_byte & 2));
-    shortcut_hold(0);
+    shortcut_cycle(0);
     assert(fx_selected==0);
-    shortcut_hold(0);
+    shortcut_cycle(0);
     assert(fx_selected==3);
     shortcut_tap(0);
     assert(!fx_toggle(0));

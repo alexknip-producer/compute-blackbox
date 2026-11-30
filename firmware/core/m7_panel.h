@@ -620,6 +620,7 @@ enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE }
 enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_BACK, MANAGE_COUNT };
 static unsigned direct_level, direct_slot, direct_choice, direct_action;
 static unsigned direct_id, direct_revision;
+static uint8_t quick_replace;
 static const char *direct_message;
 
 static void panel_slots_moved(unsigned from,unsigned to)
@@ -661,13 +662,19 @@ static void panel_shortcut(unsigned key)
     fx_from_chain=0;
 }
 
-// A key can also own the displayed copy reached by holding that key.
+// A key can also own the displayed copy reached by double-tapping that key.
 static int shortcut_targets_selected(unsigned key)
 {
     int anchor=assigned_slot(key);
     return (unsigned)anchor==fx_selected ||
         (direct_key==key && ((panel_slot_keys(fx_selected) & (1u<<key)) ||
          (anchor>=0 && fx_live.slot[anchor] && slot_id(anchor)==slot_id(fx_selected))));
+}
+
+static int shortcut_group_open(unsigned key)
+{
+    return (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
+        (shortcut_targets_selected(key) || (panel_slot_keys(fx_selected)&(1u<<key)));
 }
 
 static void shortcut_tap(unsigned key)
@@ -679,15 +686,36 @@ static void shortcut_tap(unsigned key)
     } else panel_shortcut(key);
 }
 
-static void shortcut_hold(unsigned key)
+// Open another group on the first release. Within the displayed group, wait
+// before bypassing or jumping to its assigned slot: a double starts from
+// the displayed instance and must leave the sound untouched.
+static struct {
+    uint32_t released, epoch;
+    FxInstance *instance;
+    uint16_t bit;
+    uint8_t key, slot, scene, enabled, deferred, second;
+} fx_click;
+
+static void shortcut_cancel(void) { fx_click.bit=0; }
+
+static void shortcut_contacts(unsigned down,uint32_t ticks)
 {
-    if ((page==PLAY || page==CHAIN_VIEW) && !key) {
-        panel_home(); in_setup=1; setup_group=PRESET_GROUP; setup_cursor=1; // Smart Gate in Preset Settings
-        service=GATE_SERVICE; field=GATE_ON; page=SETTINGS;
+    if (!fx_click.bit) return;
+    if (preset_epoch!=fx_click.epoch || llp_edit.scene!=fx_click.scene ||
+        (page!=FX_VIEW && page!=FX_EDIT) || fx_selected!=fx_click.slot ||
+        fx_live.slot[fx_selected]!=fx_click.instance) {
+        fx_click.bit=0;
         return;
     }
-    if ((page!=FX_VIEW && page!=FX_EDIT) || !fx_live.slot[fx_selected]) return;
-    if (!shortcut_targets_selected(key)) return;
+    if (!fx_click.second && (ticks-fx_click.released>=PANEL_DOUBLE_TICKS || (down && down!=fx_click.bit))) {
+        if (fx_click.deferred && fx_click.enabled==((fx_live.enabled>>fx_selected)&1))
+            shortcut_tap(fx_click.key);
+        fx_click.bit=0;
+    } else if (down==fx_click.bit) fx_click.second=1;
+}
+
+static void shortcut_cycle(unsigned key)
+{
     int anchor=assigned_slot(key);
     for (unsigned n=1;n<FX_SLOTS;++n) {
         unsigned slot=(fx_selected+n)%FX_SLOTS;
@@ -701,12 +729,36 @@ static void shortcut_hold(unsigned key)
     }
 }
 
+static void shortcut_release(unsigned key,unsigned bit,uint32_t ticks)
+{
+    if (fx_click.bit==bit && fx_click.second) {
+        fx_click.bit=0;
+        shortcut_cycle(key);
+        return;
+    }
+    int deferred=shortcut_group_open(key);
+    if (!deferred) panel_shortcut(key);
+    fx_click.bit=0;
+    if (page!=FX_VIEW && page!=FX_EDIT) return;
+    fx_click.released=ticks;
+    fx_click.epoch=preset_epoch;
+    fx_click.scene=llp_edit.scene;
+    fx_click.slot=fx_selected;
+    fx_click.instance=fx_live.slot[fx_selected];
+    fx_click.key=key;
+    fx_click.bit=bit;
+    fx_click.enabled=(fx_live.enabled>>fx_selected)&1;
+    fx_click.deferred=deferred;
+    fx_click.second=0;
+}
+
 static void direct_manage(void)
 {
     if (!fx_live.slot[fx_selected]) {panel_home(); return;}
     direct_slot=fx_selected;
     direct_id=slot_id(direct_slot);
     direct_action=MANAGE_REPLACE;
+    quick_replace=0;
     direct_page(DIRECT_MANAGE);
 }
 
@@ -723,6 +775,27 @@ static void direct_library(unsigned level)
     direct_choice=0;
     while (direct_choice<STORE_SLOTS && !direct_candidate(direct_choice)) ++direct_choice;
     if (direct_choice==STORE_SLOTS) direct_message="No modules available";
+}
+
+static int shortcut_target(unsigned key)
+{
+    if (shortcut_group_open(key)) return fx_selected;
+    return shortcut_slot(key);
+}
+
+static void shortcut_hold(unsigned key)
+{
+    int slot=shortcut_target(key);
+    if (slot<0) {panel_shortcut(key); return;}
+    if (page==TUNER) panel_home();
+    fx_from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
+    in_setup=0;
+    direct_key=key;
+    direct_slot=slot;
+    direct_id=slot_id(slot);
+    direct_action=MANAGE_REPLACE;
+    quick_replace=1;
+    direct_library(DIRECT_REPLACE);
 }
 
 static void direct_turn(int step)
@@ -743,8 +816,8 @@ static void direct_turn(int step)
 static void direct_back(void)
 {
     if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
-    else if (direct_level==DIRECT_REPLACE) direct_page(DIRECT_MANAGE);
-    else if (direct_level==DIRECT_MANAGE && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
+    else if (direct_level==DIRECT_REPLACE && !quick_replace) direct_page(DIRECT_MANAGE);
+    else if ((direct_level==DIRECT_MANAGE || direct_level==DIRECT_REPLACE) && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
         if (fx_live.slot[direct_slot]) {
             unsigned chain=fx_from_chain,key=direct_key;
             panel_effect_open(direct_slot);
@@ -763,7 +836,7 @@ static void direct_execute(void)
     unsigned rc;
     if (direct_level==DIRECT_MANAGE) {
         if (direct_action==MANAGE_BACK) {direct_back(); return;}
-        if (direct_action==MANAGE_REPLACE) {direct_library(DIRECT_REPLACE); return;}
+        if (direct_action==MANAGE_REPLACE) {quick_replace=0; direct_library(DIRECT_REPLACE); return;}
         rc=chain_remove(direct_slot);
         if (!rc) {
             if (fx_from_chain) chain_panel_open();
