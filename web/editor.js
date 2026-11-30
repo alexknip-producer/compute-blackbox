@@ -43,7 +43,7 @@ export function startEditor(session) {
   }
   let focusSlot=0, dragSlot=null;
   const colors={DRV:"#ffc300",DRI:"#ffc300",CAB:"#cc8952",DLY:"#42ffff",MOD:"#7baaff",
-    REV:"#8cff00",AMP:"#ff6500",PIT:"#c563ff",CMP:"#5ab2ff"};
+    REV:"#8cff00",EQ:"#6bff42",AMP:"#ff6500",PIT:"#c563ff",CMP:"#5ab2ff"};
   function withLink(device,action,skipBusy=false) {
     return usePedal(async()=>{
       if (device!==selectedDevice) return;
@@ -136,6 +136,22 @@ export function startEditor(session) {
     block.style.setProperty("--c",colors[selected.category?.slice(0,3)] || "var(--ink)");
     const widgets=params.map((p,k)=>{
       const cab=s.ids[i]===0x43414231;
+      if (p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
+        slider.setAttribute("aria-label",p.name);
+        const display=h("output",{});
+        slider.oninput=()=>{
+          const label=p.choices[(Number(slider.value)-p.min)/p.step];
+          display.value=label;
+          slider.setAttribute("aria-valuetext",label);
+        };
+        slider.oninput();
+        slider.onchange=()=>{
+          const n=Number(slider.value);
+          send(edit.param,[i,k,n&255,n>>8],s.rev);
+        };
+        return h("div",{className:"prm"},h("span",{},p.name),slider,display);
+      }
       if (p.choices) {
         const pick=h("select",{});
         options(pick,p.choices.map((label,j)=>[label,p.min+j*p.step]),p.value);

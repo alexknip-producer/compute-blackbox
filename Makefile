@@ -157,13 +157,24 @@ PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(PEDAL_FX)/*.json))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects ritmik-test
+pedal-effects-test: pedal-effects ritmik-test equalizers-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) ritmik-amp
+pedal-effects: $(PEDAL_LLFX) ritmik-amp equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+EQ_SRC := $(PEDAL_FX)/eq
+EQ_LLFX := $(patsubst $(EQ_SRC)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(EQ_SRC)/*.json))
+.PHONY: equalizers equalizers-test
+equalizers: $(EQ_LLFX)
+
+$(EQ_LLFX): build/modules/pedal-effects/%.llfx: $(EQ_SRC)/%.json $(EQ_SRC)/%.c $(EQ_SRC)/equalizer.h $(PEDAL_FX)/dsp.h sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+equalizers-test: equalizers
+	python3 tests/equalizers.py
 
 RITMIK_SRC := $(PEDAL_FX)/ritmik-amp
 .PHONY: ritmik-amp ritmik-test

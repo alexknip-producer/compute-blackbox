@@ -57,9 +57,9 @@ console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and
 // Exercise paging over actual SysEx frames, including choice names on the last page.
 const {editorSlot}=await import("../web/llfx.js");
 const {pack7,unpack7}=await import("../web/pxota.js");
-const amp=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
-assert.throws(()=>checkModule(amp,true,true,false),/profile/);
-const spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
+let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
+assert.throws(()=>checkModule(image,true,true,false),/profile/);
+let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));
 const encode=new TextEncoder();
 const pages=[];
 let answer;
@@ -71,7 +71,7 @@ const link={
     if (d[6]===36) {
       const part=spec.parameters.slice(field,field+4);
       data=new Uint8Array(21+22*part.length);
-      data.set(amp.slice(40,60)); data[20]=spec.parameters.length;
+      data.set(image.slice(40,60)); data[20]=spec.parameters.length;
       const view=new DataView(data.buffer);
       part.forEach((p,k)=>{
         const at=21+22*k;
@@ -98,3 +98,14 @@ assert.deepEqual(slot.params.map(p=>p.name),spec.parameters.map(p=>p.name));
 assert.deepEqual(slot.params[0].choices,["CLEAN","BREAKUP","CRUNCH","LEAD"]);
 assert.deepEqual(slot.params[8].choices,["OFF","ON"]);
 console.log("PASS named Web MIDI channel and Stomp controls across three pages");
+
+for (const slug of ["graphic-10","studio-eq"]) {
+  spec=JSON.parse(await readFile(new URL("pedal-effects/eq/"+slug+".json",sources)));
+  image=await readFile(new URL(rows.find(row=>row.id===Number(spec.id)).file,root));
+  const eq=await editorSlot(link,3,17);
+  assert.equal(eq.category,"EQ");
+  assert.deepEqual(eq.params.map(p=>[p.name,p.value,p.choices]),spec.parameters.map(p=>[p.name,p.default,p.choices]));
+  assert.equal(eq.params.at(-1).name,"VOLUME");
+  assert.equal(eq.params.at(-1).choices[24],"+12 dB");
+}
+console.log("PASS Graphic 10 and Studio EQ Web MIDI control pages, Q and signed gain labels");

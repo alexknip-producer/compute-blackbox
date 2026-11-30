@@ -1,10 +1,14 @@
 # LLFX pedal effects
 
-The collection includes RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+The collection includes four equalizers and RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), 20 ABI 1.2 effects and CAB (ABI 1.3) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. For the eight reverbs, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
 | [RITMIK AMP](ritmik-amp/README.md) | Four channels with stock or Stomp tone stacks, gain, bass, mid, treble, presence, volume and input low cut. |
+| Parametric EQ | Two peak bands, each with frequency, gain and Q, plus output volume. |
+| Graphic 5 | 80, 240, 750, 2200 and 6600 Hz bands, plus volume. |
+| Graphic 10 | 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000 and 16000 Hz bands, plus volume. |
+| Studio EQ | Low shelf, two peak bands and high shelf, plus volume. Both shelves have adjustable frequency and gain. |
 | CE Chorus | Rate, depth, mix |
 | Dimension | Four original modes, mix |
 | Phase 90 | Speed, depth |
@@ -26,6 +30,12 @@ The collection includes RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), 20
 The synchronous modules process the current 8 or 16 stereo frames and retain per-instance history. The grain shifters share stereo read positions and spread the donor's overlap search across samples. Wet grain delay varies with the read heads and alignment. Poly Pitch declares 765 frames for the fully wet default at unison. Poly Octave and Harmonizer have an immediate dry path.
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 passes stereo dry at unity and adds the stereo wet return two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. The firmware supports one active or ringing wet module at a time. A dropped job invalidates histories without clearing the audio rings in the callback.
+
+## Equalizers
+
+The four EQ modules use 48 kHz stereo and report zero frames of added latency. Gain and Volume run from −12 to +12 dB in 1 dB steps. Adjustable frequencies span 20 Hz–20 kHz in 10 Hz steps, and peak Q spans 0.4–6.0 in steps of 0.1. Both graphics use fixed Q 1.4. The panel shows the signed gain and Q values. The web editor presents each gain as a slider.
+
+The EttoreBox peaking and shelf responses use two integrators per channel for accuracy at low frequencies. A flat band drops out of the cascade. With every band flat and Volume at 0 dB, the module passes PCM through bit for bit. Editing a band crossfades its previous and new responses over 256 frames (5.33 ms). Further edits during a transition are coalesced to the latest setting. Volume uses a separate ramp of the same duration. Processing uses the caller's DMA buffer in place. Run `make equalizers-test` to build the four packages and verify the packaged code. [EQ sources and manifests](eq/)
 
 ## CAB · LLFX ABI 1.3
 
