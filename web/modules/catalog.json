@@ -472,12 +472,12 @@
     },
     {
       "id": 1398035796,
-      "version": 1,
+      "version": 2,
       "name": "STUTTER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/stutter.llfx",
-      "sha256": "085997911549f466177831bb889e1b6c9b93eae8bcfbe1289878d2c98306e880"
+      "sha256": "2a74dad7749bde22b1d77e19c86a86fd4f8f14b8ac9bec267f48c92ec4cac10e"
     },
     {
       "id": 1447641669,

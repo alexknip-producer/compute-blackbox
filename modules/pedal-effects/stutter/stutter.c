@@ -4,12 +4,12 @@
 
 typedef struct {
     uint32_t phase;
-    float fast, slow;
+    float fast, slow, envelope;
     unsigned cooldown;
     uint8_t sequence, armed;
     LlfxVolume volume;
 } Stutter;
-_Static_assert(sizeof(Stutter)==36,"state size");
+_Static_assert(sizeof(Stutter)==40,"state size");
 
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
@@ -23,7 +23,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if (mode==2 && s->sequence!=p[LLFX_RETRIG_SEQ]) tap=llfx_retrig_offset(p,frames);
     s->sequence=p[LLFX_RETRIG_SEQ];
     float depth=p[1]*(.01f/4294967296.f);
-    if (!s->volume.phase) s->armed=1;
+    if (!s->volume.phase) {
+        s->armed=1;
+        s->envelope=1.f;
+    }
     llfx_volume_set(&s->volume,p[3]);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         if (mode==1) {
@@ -40,7 +43,12 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             }
         }
         if (i==tap) s->phase=0;
-        float gain=(1.f-depth*s->phase)*llfx_volume_tick(&s->volume);
+        // Limit gain discontinuities on wrap, retrigger and Depth edits.
+        // The fastest supported descending ramp stays below this slope.
+        const float slew=1.f/96.f;
+        float delta=(1.f-depth*s->phase)-s->envelope;
+        s->envelope+=delta>slew ? slew : delta< -slew ? -slew : delta;
+        float gain=s->envelope*llfx_volume_tick(&s->volume);
         pcm[0]=pcm24(pcm[0]*gain);
         pcm[1]=pcm24(pcm[1]*gain);
         s->phase+=step;
