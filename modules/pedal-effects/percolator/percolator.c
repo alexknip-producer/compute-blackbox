@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reduced stock Interfax HP-1, schematic in Aion FX Particle documentation.
-#include "../dsp.h"
+#include "../input-rolloff.h"
 
 typedef struct {
     float input_lp, coupling, collector, output_dc, tone_lp;
     float low_k, tone_k;
     unsigned filter_key;
+    float roll_pole, rolled;
 } Percolator;
-_Static_assert(sizeof(Percolator)==32, "manifest state size");
+_Static_assert(sizeof(Percolator)==40, "manifest state size");
 
 // Smooth cutoff and saturation referred to the quiescent collector voltage.
 // The small-signal slope is one, with separate rail distances in volts.
@@ -20,13 +21,14 @@ INLINE float collector_swing(float drive,float up,float down)
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Percolator *s=state;
-    unsigned key=1u+p[1]+(p[4]<<8);
+    unsigned key=1u+p[1]+(p[4]<<8)+(p[7]<<16);
     if (s->filter_key!=key) {
         float low=20.f*exp2_control(p[1]*.05f);
         float dark=1.f-p[4]*.01f;
         float rc=(1500.f+100000.f*dark*dark)*3.3e-9f;
         s->low_k=1.f-exp2_control(-low*.00018884834f);
         s->tone_k=1.f-exp2_control(-1.442695f/(48000.f*rc));
+        s->roll_pole=input_rolloff_pole(p[7]);
         s->filter_key=key;
     }
     float gain=p[0]*.01f, bias=p[2]*.01f;
@@ -36,6 +38,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     float volume=p[5]*.006f, dry=p[6]*.01f;
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         float x=llfx_mono(pcm)*(1.f/8388608.f);
+        x+=s->roll_pole*(s->rolled-x);
+        s->rolled=x;
         s->input_lp+=s->low_k*(x-s->input_lp);
         if (p[1]) x-=s->input_lp;
         // Buffered harmonics pot drives the PNP base. Greater base voltage

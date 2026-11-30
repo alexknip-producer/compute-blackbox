@@ -4,7 +4,7 @@
   "name": "PERCOLATOR",
   "category": "DRIVE",
   "abi_minor": 4,
-  "state_bytes": 32,
+  "state_bytes": 40,
   "latency_frames": 0,
   "parameters": [
     {
@@ -63,6 +63,14 @@
     },
     {
       "name": "DRY LEVEL",
+      "bits": 8,
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1
+    },
+    {
+      "name": "IN ROLLOFF",
       "bits": 8,
       "min": 0,
       "max": 100,

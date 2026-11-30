@@ -7,8 +7,8 @@ from latency_modules import module, call
 
 with tempfile.TemporaryDirectory() as work:
     process, State = module("web/modules/pedal-effects-v1/ampere.llfx", Path(work)/"model", True)
-    def render(size=8, hz=440, amp=1500000, gain=60, bass=50, tone=50, volume=70, dry=0, bias=50):
-        knobs=(ct.c_uint8*16)(gain,bass,tone,volume,dry,bias)
+    def render(size=8, hz=440, amp=1500000, gain=60, bass=50, tone=50, volume=70, dry=0, bias=50, roll=0):
+        knobs=(ct.c_uint8*16)(gain,bass,tone,volume,dry,bias,roll)
         state=State()
         src=[]; out=[]; peak=0
         for at in range(0,8192,size):
@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory() as work:
     def level(**p):
         y=render(**p)[1][8192::2]
         return math.sqrt(sum(x*x for x in y)/len(y))
+    assert level(hz=6000,amp=1000,roll=100)<.25*level(hz=6000,amp=1000,roll=0)
+    assert render(roll=75)[1]==render(16,roll=75)[1]
+    assert render(volume=0,dry=100,roll=100)[1]==render()[0]
     def bass_ratio(gain):
         return level(amp=10000,hz=100,bass=100,gain=gain)/level(amp=10000,hz=100,bass=0,gain=gain)
     a,b=bass_ratio(0),bass_ratio(100)
