@@ -553,12 +553,12 @@
     },
     {
       "id": 1396918362,
-      "version": 1,
+      "version": 2,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "pedal-effects-v1/schwarzloch.llfx",
-      "sha256": "838c5b248d2426723268b09e537a7416e2fcc3a79ad1447b83365752080943bb",
+      "sha256": "273c5ab582f66ea5f123caf02950b6d887e99091679c236c5d4dc4739a7ce392",
       "variant": "CPU1 wet"
     },
     {

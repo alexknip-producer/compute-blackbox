@@ -13,7 +13,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 | Glitch | [GLITSCHMASCHINE v4](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
 | Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
 | Pitch | [HARMONIZER](harmonizer.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
-| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SCHWARZLOCH](schwarzloch.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
+| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SCHWARZLOCH v2](schwarzloch.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
 | SFX | [NEBELMASCHINE v2](nebelmaschine.llfx) · NEBULA granular processor · LCD name NEBEL · [Corresponding source, build and controls](https://github.com/alexknip-producer/compute-blackbox/tree/nebelmaschine-v2/modules/pedal-effects/nebelmaschine) · [GPL v3](../../LICENSE.txt) |
 | Synth | [CHURCH ORGAN](church-organ.llfx) |
 
