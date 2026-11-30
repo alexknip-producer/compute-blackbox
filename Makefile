@@ -147,15 +147,25 @@ m7: wet-delay
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
 
-# Standalone 48 kHz ABI 1.2 effects. Each manifest has a matching C entry.
+# Standalone 48 kHz pedal effects. Each manifest has a matching C entry.
 PEDAL_FX := modules/pedal-effects
 PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$(wildcard $(PEDAL_FX)/*.json))
 
 .PHONY: pedal-effects pedal-effects-test
-pedal-effects-test: pedal-effects
+pedal-effects-test: pedal-effects ritmik-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX)
+pedal-effects: $(PEDAL_LLFX) ritmik-amp
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+RITMIK_SRC := $(PEDAL_FX)/ritmik-amp
+.PHONY: ritmik-amp ritmik-test
+ritmik-amp: build/modules/pedal-effects/ritmik-amp.llfx
+
+build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_SRC)/amp.c $(wildcard $(RITMIK_SRC)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+ritmik-test: ritmik-amp
+	python3 tests/ritmik_amp.py

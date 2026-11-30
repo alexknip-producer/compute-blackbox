@@ -61,7 +61,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if loop:
             reg, addr = loop.groups()
             return f'if (--{reg}) goto pc_{addr};'
-        bit_if = re.fullmatch(r'if \(\((r\d+) & (0x[0-9a-f]+)\) != 0\) \{', ins)
+        bit_if = re.fullmatch(r'if \(\((r\d+) & (r\d+|0x[0-9a-f]+)\) != 0\) \{', ins)
         if bit_if:
             return f'if ({bit_if[1]} & {bit_if[2]}) {{'
         test = re.fullmatch(rf'if \(\(({arg}) & ({arg})\) != 0\) goto -?\d+ <.* : ([a-f0-9]+) >', ins)
@@ -75,7 +75,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         pair = re.fullmatch(r'(r\d+)_(r\d+) = d(\[.+\])', ins)
         if pair:
             hi, lo, addr = pair.groups()
-            return f'{lo} = {operand(addr)}; {hi} = *(&{operand(addr)}+1);'
+            return f'{{uint32_t high = *(&{operand(addr)}+1); {lo} = {operand(addr)}; {hi} = high;}}'
         # Multiple load walks memory in ascending register order. The single
         # + selects ascending addresses, ++ would also update the base.
         multi = re.fullmatch(r'\{(r\d+), (r\d+)\} = \[(r\d+)\+\]', ins)

@@ -2,7 +2,7 @@
 
 M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
 
-The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, reverse delay and eight CPU1 reverbs. Build all 19 packages with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
+The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, reverse delay and eight CPU1 reverbs. Build all 20 packages with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
 
 ## Asynchronous wet modules
 
@@ -21,6 +21,10 @@ Hold MOD while turning PARA to move ten steps per detent in numeric editors. Mil
 LLFX ABI 1.2 supports wide parameters and variable-sized private state. Set `abi_minor` to 2 in metadata. Each 16-byte parameter descriptor holds an eight-byte NUL-terminated label, little-endian u16 minimum, maximum and default, a u8 step and a u8 unit (0 plain, 1 milliseconds). Process receives consecutive little-endian u16 values. State length combines header offsets 26 (low u16) and 38 (high u16). The state arena is 248 KiB. ABI 1.1 modules keep byte controls.
 
 USB-MIDI operation 9 returns the number of supported serial slots after the status byte. A chain uses BEGIN and WRITE with concatenated complete LLFX files, followed by commit operation 8 with the total byte size. Admission and publication cover all files together. Operation 10 takes a zero-based slot number as the argument and clears that RAM slot.
+
+## RITMIK AMP
+
+Build the four-channel 48 kHz guitar amplifier with `make ritmik-amp` and exercise its packaged entry with `make ritmik-test`. [Package, controls and model references](../../modules/pedal-effects/ritmik-amp/README.md)
 
 ## Build and load KENTAUR
 

@@ -1,9 +1,10 @@
 # LLFX pedal effects
 
-19 independent version 1 modules for COMPUTE at 48 kHz, LLFX ABI 1.2. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the entire set, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+20 independent version 1 modules for COMPUTE at 48 kHz. RITMIK AMP uses LLFX ABI 1.1 and the other effects use ABI 1.2. In the installer, select a local `.llfx` and choose **Load effect to RAM** or **Install effect to pedal**. For the entire set, use a wet-capable build such as `m6-usb-01` or `m7-presets-02`. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
 
 | Effect | Controls |
 |---|---|
+| [RITMIK AMP](ritmik-amp/README.md) | Four channels with stock or Stomp tone stacks, gain, bass, mid, treble, presence, volume and input low cut. |
 | CE Chorus | Rate, depth, mix |
 | Dimension | Four original modes, mix |
 | Phase 90 | Speed, depth |
