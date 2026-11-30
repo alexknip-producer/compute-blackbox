@@ -34,3 +34,9 @@ Adapted from the `mistress_block` and control mappings in pitschmaschine, GPL-3.
 The delay ports the DIGITAL branch of Pitschmaschine’s `rc_delay` and `dly_loop` (GPL-3.0-or-later) to two independent 24 kHz delay lines with a 48 kHz stereo dry path. Its panel MOD input uses the Black Box wiring recorded in the same revision. [DSP source](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c#L4833) · [MOD wiring](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/firmware/openpocket.c#L393)
 
 The CPU1 mailbox, entry and stack setup in `firmware/hardware/bsp/fm1_cpu1.{h,S}` are from the Pitschmaschine copy of felucca-bsp (MPL-2.0, attribution retained in both files). COMPUTE adapts Pitschmaschine’s two-block wet return and separately compensated audible tap for its LLFX graph. [BSP and wet-lane source revision](https://github.com/alexknip-producer/pitschmaschine/tree/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8)
+
+## LLFX pedal effects
+
+The modulation, Squash, Reverse Delay and eight reverb algorithms in `modules/pedal-effects/` adapt OpenPocket and Pitschmaschine DSP under GPL-3.0-or-later. Muff Pro adapts the 54.3 Green Russian Muff with RAT filter, including the GPL-3.0-only Pocket-Onyx diode code credited to 28spawn. [Pitschmaschine DSP](https://github.com/alexknip-producer/pitschmaschine/blob/049b8bbcae5870d5dd74d0b66f0f1b72eda1bdb8/engine/px_dsp.c)
+
+Poly Pitch and Poly Octave use the pitchmaschine-v44 Whammy and POLY OCTAVE mappings and its SOLA shifter. Harmonizer uses the earlier Ettorebox beta 54 fixed intervals and dry/voice levels. These sources carry GPL-3.0-or-later. [Pitchmaschine DSP](https://github.com/alexknip-producer/pitchmaschine/blob/3440f7d1d48a10b82fb78ec883e34ae602848a10/engine/px_dsp.c) · [Ettorebox DSP](https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_dsp.c)

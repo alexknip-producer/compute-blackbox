@@ -1,0 +1,14 @@
+{
+  "id": "0x53544f4e",
+  "version": 1,
+  "name": "SMALL STONE",
+  "category": "MOD",
+  "abi_minor": 2,
+  "state_bytes": 44,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "RATE", "min": 0, "max": 100, "default": 30, "step": 1},
+    {"name": "COLOR", "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "DEPTH", "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}

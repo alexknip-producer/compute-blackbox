@@ -76,6 +76,24 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if pair:
             hi, lo, addr = pair.groups()
             return f'{lo} = {operand(addr)}; {hi} = *(&{operand(addr)}+1);'
+        # Multiple load walks memory in ascending register order. The single
+        # + selects ascending addresses, ++ would also update the base.
+        multi = re.fullmatch(r'\{(r\d+), (r\d+)\} = \[(r\d+)\+\]', ins)
+        if multi:
+            hi, lo, base = multi.groups()
+            return f'{{ unsigned at = {base}/4; {lo} = mem[at]; {hi} = mem[at+1]; }}'
+        zero_pair = re.fullmatch(r'(r\d+)_(r\d+) = 0', ins)
+        if zero_pair:
+            return f'{zero_pair[1]} = {zero_pair[2]} = 0;'
+        pre_store = re.fullmatch(r'\[\+\+(r\d+)=(-?\d+)\] = (r\d+)', ins)
+        if pre_store:
+            base, step, src = pre_store.groups()
+            return f'{base} += {step}; mem[{base}/4] = {src};'
+        post_load = re.fullmatch(r'(r\d+) = (b?)\[(r\d+)\+\+=(\d+)\](?: \(u\))?', ins)
+        if post_load:
+            dest, width, base, step = post_load.groups()
+            location = operand(f'{width}[{base}]')
+            return f'{dest} = {location}; {base} += {step};'
         pre = re.fullmatch(r'(r\d+) = \[\+\+(r\d+)=(r\d+|\d+)\]', ins)
         if pre:
             dst, base, step = pre.groups()
@@ -101,37 +119,39 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
                 if unordered: cond += f' || __builtin_isunordered(F({a}),F({b}))'
                 return f'if ({cond}) {action}'
             return f'if ({cast}{a} {op} {cast}{b}) {action}'
-        ins = ins.split(' <module+')[0].replace(' (u)', '').replace(' (s)', '')
+        ins = ins.split(' <module')[0].replace(' (u)', '').replace(' (s)', '')
         lhs, op, rhs = re.fullmatch(r'(.+?) (\+=|\*=|\^=|&=|=) (.+)', ins).groups()
-        conv = re.fullmatch(r'(utof|itof|ftoi)\((r\d+)\)(?: \(trunc\))?',rhs)
+        conv = re.fullmatch(r'(utof|itof|ftoi|ftou)\((r\d+)\)(?: \(trunc\))?',rhs)
         if conv:
             kind, a = conv.groups()
             rhs = {'utof': f'U((float){a})', 'itof': f'U((float)(int32_t){a})',
-                   'ftoi': f'(uint32_t)(int32_t)F({a})'}[kind]
+                   'ftoi': f'(uint32_t)(int32_t)F({a})', 'ftou': f'(uint32_t)F({a})'}[kind]
             return f'{lhs} = {rhs};'
         fp = re.fullmatch(rf'({arg}) ([-+*/]) ({arg}) \(f\)', rhs)
         if fp:
             a, operator, b = fp.groups()
             return f'{lhs} = U(F({a}) {operator} F({b}));'
-        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&) ({arg})', rhs)
-        limit = re.fullmatch(rf's(max|min)\(({arg}), ({arg})\)', rhs)
+        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\^) ({arg})', rhs)
+        limit = re.fullmatch(rf'([su])(max|min)\(({arg}), ({arg})\)', rhs)
         if calc:
             a, operator, b = calc.groups()
             if operator == '>>>': rhs = f'(int32_t){a} >> {b}'
             elif operator == '/': rhs = f'(int32_t){a} / (int32_t){b}'
             else: rhs = f'{a} {operator} {b}'
         elif limit:
-            kind, a, b = limit.groups()
+            sign, kind, a, b = limit.groups()
+            cast = "(int32_t)" if sign == "s" else "(uint32_t)"
             cmp = '>' if kind == 'max' else '<'
-            rhs = f'(int32_t){a} {cmp} (int32_t){b} ? {a} : {b}'
+            rhs = f'{cast}{a} {cmp} {cast}{b} ? {a} : {b}'
         else:
             rhs = operand(rhs)
         return f'{operand(lhs)} {op} {rhs};'
     decoded = bytearray()
     parallel = None
     for line in dis.splitlines():
-        if line.strip() == '}':
-            output.append('}')
+        boundary = line.strip().split(' <module')[0]
+        if boundary in ('}', '} else {'):
+            output.append(boundary)
             continue
         m = re.fullmatch(r'\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s+(.+)', line)
         if not m:
@@ -143,8 +163,8 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
         if ins.endswith(' #'):
             # Both issue slots read their operands before either writes back.
             first = statement(ins[:-2].strip())
-            add = re.fullmatch(r'(r\d+) \+= (.+);', first)
-            if add: first = f'{add[1]} = {add[1]} + {add[2]};'
+            add = re.fullmatch(r'(r\d+) ([+&])= (.+);', first)
+            if add: first = f'{add[1]} = {add[1]} {add[2]} {add[3]};'
             m = re.fullmatch(r'(r\d+) = (.+);', first)
             if not m: raise ValueError(first)
             parallel, rhs = m.groups()

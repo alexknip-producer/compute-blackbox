@@ -1,0 +1,13 @@
+{
+  "id": "0x44494d4e",
+  "version": 1,
+  "name": "DIMENSION",
+  "category": "MOD",
+  "abi_minor": 2,
+  "state_bytes": 2808,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "MODE", "min": 1, "max": 4, "default": 2, "step": 1},
+    {"name": "MIX", "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}

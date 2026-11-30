@@ -1,0 +1,14 @@
+{
+  "id": "0x53515348",
+  "version": 1,
+  "name": "SQUASH",
+  "category": "COMP",
+  "abi_minor": 2,
+  "state_bytes": 16,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "SUSTAIN", "min": 0, "max": 100, "default": 50, "step": 1},
+    {"name": "ATTACK", "min": 0, "max": 100, "default": 30, "step": 1},
+    {"name": "LEVEL", "min": 0, "max": 100, "default": 50, "step": 1}
+  ]
+}
