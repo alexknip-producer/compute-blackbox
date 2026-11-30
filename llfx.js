@@ -17,7 +17,7 @@ async function exchange(link, header, data) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (header[0] !== 5 && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
@@ -32,13 +32,37 @@ function transaction() {
   return (op, n) => [op, ...token, n & 255, n >> 8];
 }
 
-export async function upload(link, file, slot = 1, parallel = false, persistent = false) {
-  if (file.length < 68 || file.length > 65534 || ![1, 2].includes(slot)) throw new Error("Invalid file size or slot");
+export async function serialSlotCount(link) {
+  try {
+    const data = await exchange(link, transaction()(9, 0), []);
+    return data.length === 1 && data[0] >= 3 && data[0] <= 16 ? data[0] : 2;
+  } catch { return 2; } // Earlier BlackBox_972 firmware has two slots.
+}
+
+async function transfer(link, file, slot, parallel, commit) {
+  if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
   const header = transaction();
   await exchange(link, header(1, file.length), [slot-1, Number(parallel)]);
   for (let pos = 0; pos < file.length; pos += 256)
     await exchange(link, header(2, pos), file.subarray(pos, pos+256));
-  await exchange(link, header(persistent ? 4 : 3, file.length), []);
+  await exchange(link, header(commit, file.length), []);
+}
+
+export function upload(link, file, slot = 1, parallel = false, persistent = false) {
+  return transfer(link, file, slot, parallel, persistent ? 4 : 3);
+}
+
+export function uploadSerial(link, files) {
+  const size = files.reduce((sum, f) => sum + f.length, 0);
+  if (!files.length || files.length > 16 || size > 65534) throw new Error("Chain exceeds transfer limits");
+  const bundle = new Uint8Array(size);
+  let offset = 0;
+  for (const file of files) { bundle.set(file, offset); offset += file.length; }
+  return transfer(link, bundle, 1, false, 8);
+}
+
+export function clearSlot(link, slot) {
+  return exchange(link, transaction()(10, slot-1), []);
 }
 
 export async function installedEffects(link, paged = true) {
