@@ -18,9 +18,10 @@ const dest=resolve(root,"catalog.json");
 const catalog=JSON.parse(await readFile(dest,"utf8"));
 const row={id,version,name,category,file,sha256};
 if (variant) row.variant=variant;
-const index=catalog.modules.findIndex(m=>m.id===id && m.version===version);
-if (index<0) catalog.modules.push(row);
-else catalog.modules[index]=row;
+if (catalog.modules.some(m=>m.id===id && m.version>version))
+  throw new Error("A newer version of this module is already published.");
+catalog.modules=catalog.modules.filter(m=>m.id!==id);
+catalog.modules.push(row);
 catalog.modules.sort((a,b)=>a.category.localeCompare(b.category) || a.name.localeCompare(b.name) || b.version-a.version);
 const tmp=dest+"."+process.pid;
 await writeFile(tmp,JSON.stringify(catalog,null,2)+"\n");

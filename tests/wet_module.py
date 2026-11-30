@@ -7,13 +7,13 @@ import sys
 from latency_modules import call, module
 from pi32_model import translate
 
-blob = Path(sys.argv[1] if len(sys.argv)>1 else "build/modules/DIGITAL-DELAY-WET.llfx").read_bytes()
+blob = Path(sys.argv[1] if len(sys.argv)>1 else "build/host/fixtures/delay-wet.llfx").read_bytes()
 frames, blocks = blob[60:62]
 assert (blob[35], frames, blocks) == (1, 64, 2)
 capacity = int.from_bytes(blob[26:28],"little") | int.from_bytes(blob[38:40],"little") << 16
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
-    sync, Ref = module("web/modules/m6-chain-01/DIGITAL-DELAY.llfx", work/"sync")
+    sync, Ref = module("build/host/fixtures/delay-sync.llfx", work/"sync")
     host=blob[33]==2
     payload=((68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15) if blob[6]==4 else 64+16*blob[32]
     width=21 if host else 17

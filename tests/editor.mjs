@@ -23,23 +23,23 @@ assert.equal(rows.length,current.modules.length);
 assert.equal((await moduleCatalog()).length,current.modules.length);
 assert.equal(lookedUp.size,2);
 const packages=new Set(rows.map(row=>row.file));
-const byVersion=new Map(rows.map(row=>[row.id+"@"+row.version,row]));
-assert.equal(byVersion.size,rows.length,"Duplicate module ID and version");
-for (const file of await readdir(new URL("pedal-effects-v1/",root))) {
-  if (file.endsWith(".llfx")) assert(packages.has("pedal-effects-v1/"+file),file+" missing from catalog");
+const byId=new Map(rows.map(row=>[row.id,row]));
+assert.equal(byId.size,rows.length,"Publish one version per module ID");
+for (const file of await readdir(root,{recursive:true})) {
+  if (!file.endsWith(".llfx")) continue;
+  const content=await readFile(new URL(file,root));
+  const {id,version}=checkModule(content);
+  assert.equal(byId.get(id)?.version,version,file+" superseded or missing from catalog");
+  if (file.startsWith("pedal-effects-v1/")) assert(packages.has(file),file+" missing from catalog");
 }
 const sources=new URL("../modules/",import.meta.url);
 for (const file of await readdir(sources,{recursive:true})) {
   if (!file.endsWith(".json")) continue;
   const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
   if (!spec.id || !spec.parameters) continue;
-  const id=Number(spec.id);
-  const v2=byVersion.get(id+"@2");
-  if (spec.version===1 && v2) {
-    assert(!byVersion.has(id+"@1"),file+" v1 superseded by v2");
-    continue;
-  }
-  assert.equal(byVersion.get(id+"@"+spec.version)?.name,spec.name,file+" missing from catalog");
+  const row=byId.get(Number(spec.id));
+  assert.equal(row?.name,spec.name,file+" missing from catalog");
+  assert.equal(row.version,spec.version,file+" has a different published version");
 }
 for (const row of rows) {
   const bytes=await downloadModule(row);

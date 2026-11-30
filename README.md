@@ -19,7 +19,7 @@ To reproduce the archived 0.2.0 matrix, check out the M2 handoff revision in doc
 
 Circuit-modelled germanium overdrive inspired by the original Klon Centaur.
 
-The experimental default is `m6-store-02` at 48 kHz / DMA16. With the supported M5 pedal connected, install M6, reconnect and click **Install effect to pedal**. When **Installed on this pedal** shows KENTAUR, disconnect USB and power, then start the pedal on its power supply. Slot 1 opens with GAIN 45, TREBLE 50, LEVEL 50 and MIX 100. Select the installed module and click **Remove** to return an empty pedal to RAW THRU on restart. For a temporary effect use **Load effect to RAM** or the CLI below. Both browser actions accept the bundled module or a local `.llfx`. [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-02) · [KENTAUR.llfx](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
+Install KENTAUR v4 from **LLFX library → Drive** in the editor on current M8 firmware. Choose **Install / update**, add it to the chain and save the preset for power-on recall. The default controls are GAIN 45, TREBLE 50, LEVEL 50 and MIX 100. For a temporary load, use the CLI below on compatible firmware. [Editor](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [KENTAUR.llfx](web/modules/pedal-effects-v1/KENTAUR.llfx)
 
 ```sh
 npm ci --prefix tools

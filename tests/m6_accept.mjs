@@ -27,7 +27,7 @@ const link = {
   read() { return response; }
 };
 try {
-  const file = readFileSync("web/modules/m5-kentaur-01/KENTAUR.llfx");
+  const file = readFileSync("web/modules/pedal-effects-v1/KENTAUR.llfx");
   assert.deepEqual(await installedEffects(link), []);
   const probe = readFileSync("build/modules/probe.llfx");
   await upload(link,probe,1,false,true);

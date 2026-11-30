@@ -103,32 +103,36 @@ m6-accept: m6-dev m5-accept softfold
 mistress:
 	python3 sdk/llfx/build.py modules/mistress/module.json modules/mistress/mistress.c build/modules/MISTRESS.llfx
 
-digital-delay:
-	python3 sdk/llfx/build.py modules/digital-delay/module.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY.llfx
+digital-delay wet-delay: tempo-delay
+
+# Older firmware register-model tests exercise the original ABI and CPU profiles.
+SYNC_FIXTURE := build/host/fixtures/delay-sync.llfx
+WET_FIXTURE := build/host/fixtures/delay-wet.llfx
+$(SYNC_FIXTURE): tests/fixtures/digital-delay/synchronous.json modules/digital-delay/delay.c sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+$(WET_FIXTURE): tests/fixtures/digital-delay/wet.json modules/digital-delay/delay.c sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 adaptive: kentaur mistress digital-delay softfold
 	sh tools/build.sh adaptive
 	python3 tests/package.py build/m6-chain-01
 
-adaptive-test: kentaur mistress digital-delay
+adaptive-test: kentaur mistress $(SYNC_FIXTURE)
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=mistress_process -c modules/mistress/mistress.c -o build/host/mistress.o
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=digital_delay_process -c modules/digital-delay/delay.c -o build/host/delay.o
 	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 build/host/delay.o build/host/mistress.o $(M6_AUDIO) -DLLFX_SAMPLE_RATE=48000 modules/kentaur/kentaur.c tests/adaptive.c -lm -o build/host/adaptive
-	build/host/adaptive build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY.llfx
+	build/host/adaptive build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(SYNC_FIXTURE)
 	python3 tests/latency_modules.py
 
 .PHONY: wet wet-delay wet-test
-wet-delay:
-	python3 sdk/llfx/build.py modules/digital-delay/wet.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-WET.llfx
-
 wet: wet-delay
 	sh tools/build.sh wet
 	python3 tests/package.py build/m6-usb-01
 
-wet-test: wet-delay kentaur mistress ritmik-amp
+wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
@@ -137,12 +141,12 @@ wet-test: wet-delay kentaur mistress ritmik-amp
 	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
 	$(CC) $(M6_MODEL) -Dllfx_process=ritmik_process -DLLFX_SAMPLE_RATE=48000 -c modules/pedal-effects/ritmik-amp/amp.c -o build/host/ritmik.o
 	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx build/modules/pedal-effects/ritmik-amp.llfx
+	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE)
+	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
 	python3 tests/wet_module.py
 
 .PHONY: m8 m8-test m7-test
-m8: wet-delay tempo-delay
+m8: tempo-delay
 	sh tools/build.sh m8
 	python3 tests/package.py build/m8-dma-02
 
@@ -156,7 +160,7 @@ m8-test: m7-test tempo-delay
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx build/modules/DIGITAL-DELAY-WET.llfx build/modules/pedal-effects/ritmik-amp.llfx home
+	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
 
 # Standalone 48 kHz pedal effects. Each manifest has a matching C entry.
 PEDAL_FX := modules/pedal-effects
@@ -211,9 +215,9 @@ cab-test: cab
 cab-host-test: m8-test cab
 	python3 -c 'import sys; sys.path.insert(0,"sdk/llfx"); from ir import encode; t=[0.]*8192; t[0],t[511],t[512],t[-1]=1,.25,.5,.125; open("build/host/edges.llir","wb").write(encode(t,0,"Edges"))'
 	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c modules/pedal-effects/cab/head.c modules/pedal-effects/cab/tail.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/cab-host
-	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 0
-	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 1
-	build/host/cab-host build/modules/cab/CAB.llfx build/modules/DIGITAL-DELAY-WET.llfx build/host/edges.llir 0 build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx
+	build/host/cab-host build/modules/cab/CAB.llfx $(WET_FIXTURE) build/host/edges.llir 0
+	build/host/cab-host build/modules/cab/CAB.llfx $(WET_FIXTURE) build/host/edges.llir 1
+	build/host/cab-host build/modules/cab/CAB.llfx $(WET_FIXTURE) build/host/edges.llir 0 build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx
 
 .PHONY: abi14-test
 abi14-test: m8-test ritmik-test

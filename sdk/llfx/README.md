@@ -37,7 +37,7 @@ The generic CPU1 mailbox accepts a function and a scalar job argument. A single 
 
 ## Serial-chain build
 
-Select `?version=m6-chain-01` in the installer. Connect the updated pedal and click **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM**. It verifies the three packages and replaces the live route as one operation. Loading a chain is temporary. Individual modules can also be installed in Flash. The serial engine supports 16 slot addresses, with actual capacity set by state memory, executable SRAM and deadline admission. Parallel uses slots 1 and 2. Clear higher occupied RAM slots before selecting Parallel.
+Select `?version=m6-chain-01` in the installer. Connect the updated pedal and click **Load KENTAUR → MISTRESS to RAM**. On tempo-capable firmware the loader also includes DIGITAL DELAY v3. It verifies the selected packages and replaces the live route as one operation. Loading a chain is temporary. Individual modules can also be installed in Flash. The serial engine supports 16 slot addresses, with actual capacity set by state memory, executable SRAM and deadline admission. Parallel uses slots 1 and 2. Clear higher occupied RAM slots before selecting Parallel.
 
 Hold MOD while turning PARA to move ten steps per detent in numeric editors. Millisecond parameters move 50 steps. DIGITAL DELAY’s TIME is 20–2000 ms, default 363 ms. The other parameters are FDBK, MIX and TONE. Feedback reaches 0.95 and MIX adds wet to the unity dry signal.
 

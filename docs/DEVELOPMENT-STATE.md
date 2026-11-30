@@ -20,7 +20,7 @@ One wet instance may be active or ringing. A removed instance retains its SRAM a
 
 ## Experimental serial-chain build m6-chain-01
 
-Open the installer with `?version=m6-chain-01` and connect the updated Black Box. **Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM** activates all three in order. MOD shifts numerical PARA edits across the firmware. TIME moves by 1 ms or by 50 ms with MOD. The other numeric controls move by one or ten steps. Individual modules retain their existing Flash installation path.
+Open the installer with `?version=m6-chain-01` and connect the updated Black Box. The original bench loaded KENTAUR, MISTRESS and synchronous DIGITAL DELAY. The current quick loader offers the first two on this firmware. MOD shifts numerical PARA edits across the firmware. TIME moves by 1 ms or by 50 ms with MOD. The other numeric controls move by one or ten steps. Individual modules retain their existing Flash installation path.
 
 The native register model selected DMA8 for DIGITAL DELAY and DMA16 for the trio, with estimated deadline margins of 55% and 31% respectively. Both produced identical PCM and state in DMA8 and DMA16. Four serial KENTAUR instances passed admission in FIXED 64 / 90%. A second 2-second stereo delay exceeded the 248 KiB state pool and the prior graph stayed live. Chromium exercised one-click load, clearing slot 3 and reloading through Web MIDI against the firmware model. The individual delay restored from Flash with its 363 ms default. Three parallel slots were refused. A rejected serial bundle left the previous routing intact, and retrying a successful commit preserved it.
 
@@ -68,7 +68,7 @@ The host exercised stored-module boot, graph edits, bypass, persistent faults, s
 
 ## M6 persistent effects
 
-The experimental default is **m6-store-02**, 48 kHz / DMA16, application BlackBox_972 and RAM loader ota-OpenPocket_902. The application including its pedal UI occupies 45,240 bytes of its 239,424-byte executable slot. The installer is hosted separately. [Installer](https://alexknip-producer.github.io/compute-blackbox/) · [KENTAUR](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx) · [SOFT FOLD](https://alexknip-producer.github.io/compute-blackbox/modules/m6-store-02/SOFT-FOLD.llfx)
+The experimental default is **m6-store-02**, 48 kHz / DMA16, application BlackBox_972 and RAM loader ota-OpenPocket_902. The application including its pedal UI occupies 45,240 bytes of its 239,424-byte executable slot. The installer is hosted separately. [Installer](https://alexknip-producer.github.io/compute-blackbox/)
 
 The FWSC flash image ends at physical offset 0x40000. Both the packager and the loader enforce this boundary. The installed JLFS app and config descriptors must fit below it before the application enables writes. The 80 sectors in [0x40000,0x90000) belong to the module library. All protected ranges above and below it are as documented in the table for the previous release below.
 
@@ -86,7 +86,7 @@ The existing USB transfer uses 16-bit lengths and offsets. The SDK and firmware 
 
 ## Earlier M6 build m6-store-01
 
-The previous build `m6-store-01` targets the 1 MiB Black Box with its application directory at `0x4000`, at 48 kHz / DMA16. The running app reports `BlackBox_971`, and the M6 RAM update loader reports `ota-OpenPocket_901`. The development base was `8303434ddd7b0037393151b5ba692b7637582f7b`. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-01) · [KENTAUR v3](https://alexknip-producer.github.io/compute-blackbox/modules/m5-kentaur-01/KENTAUR.llfx)
+The previous build `m6-store-01` targets the 1 MiB Black Box with its application directory at `0x4000`, at 48 kHz / DMA16. The running app reports `BlackBox_971`, and the M6 RAM update loader reports `ota-OpenPocket_901`. The development base was `8303434ddd7b0037393151b5ba692b7637582f7b`. [Installer](https://alexknip-producer.github.io/compute-blackbox/?version=m6-store-01)
 
 ### Flash ownership and supported updates
 

@@ -1,5 +1,6 @@
 """Exercise the actual packaged pi32v2 entries at the two LLFX call lengths."""
 import ctypes as ct
+import hashlib
 import math
 from pathlib import Path
 import random
@@ -33,8 +34,9 @@ def call(process, state, controls, pcm):
     return list(samples)
 
 
-def compare(old, new):
-    base, revised = old[1](), new[1]()
+def compare(new):
+    revised = new[1]()
+    stream = hashlib.sha256()
     params = Params(45, 50, 50, 100)
     rng = random.Random(728)
     for block in range(1200):
@@ -42,9 +44,10 @@ def compare(old, new):
             for i in range(4):
                 params[i] = rng.randrange(101)
         pcm = [rng.randrange(-8388608, 8388608) for _ in range(32)]
-        reference = call(old[0], base, params, pcm)
         result = call(new[0], revised, params, pcm[:16]) + call(new[0], revised, params, pcm[16:])
-        assert result == reference, (block, max(abs(a-b) for a,b in zip(result, reference)))
+        stream.update(struct.pack("<32i", *result))
+    # Reference PCM rendered by the released v3 at DMA16 using the seed above.
+    assert stream.hexdigest() == "9d89422db1a54f8e34ccd16196a22594801f0257249675c5d7a0b947296cfa85"
     print("KENTAUR v4 DMA8 equals shipped v3 DMA16: 19,200 stereo frames, four controls moving")
 
 
@@ -123,11 +126,10 @@ def mixed_route(kentaur, mistress, parallel):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        old = module("web/modules/m5-kentaur-01/KENTAUR.llfx", root/"v3")
         kentaur = module("build/modules/KENTAUR.llfx", root/"v4")
         mistress = module("build/modules/MISTRESS.llfx", root/"mistress")
-        compare(old, kentaur)
+        compare(kentaur)
         test_mistress(mistress)
-        test_delay(module("build/modules/DIGITAL-DELAY.llfx", root/"delay"))
+        test_delay(module("build/host/fixtures/delay-sync.llfx", root/"delay"))
         for parallel in (False, True):
             mixed_route(kentaur, mistress, parallel)

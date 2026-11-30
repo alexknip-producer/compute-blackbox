@@ -93,7 +93,7 @@ try {
         const previousDir = resolve("web/firmware/m6-store-01");
         const legacy = Buffer.from(original);
         legacy.set(flashBytes(previousDir, JSON.parse(readFileSync(join(previousDir,"manifest.json"))).packages[0].file));
-        const kentaur = readFileSync("web/modules/m5-kentaur-01/KENTAUR.llfx");
+        const kentaur = readFileSync("web/modules/pedal-effects-v1/KENTAUR.llfx");
         const old = legacy.subarray(0x80000,0x80020);
         [0x3646584c,1,0xfffffffe,kentaur.readUInt32LE(12),kentaur.readUInt32LE(16),kentaur.length,
             kentaur.readUInt32LE(kentaur.length-4)].forEach((v,i) => old.writeUInt32LE(v,i*4));
