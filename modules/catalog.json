@@ -11,11 +11,11 @@
     },
     {
       "id": 1128350257,
-      "version": 3,
+      "version": 4,
       "name": "CAB IR",
       "category": "Cabinet",
       "file": "pedal-effects-v1/CAB-IR.llfx",
-      "sha256": "48231246328baceee5cba53f489046d55ad4860680646f217e66f28e83113c8f"
+      "sha256": "45402f66a1391ddccac2ccfae5c46465b463376ecb0f58bf17ff2318b15e0e55"
     },
     {
       "id": 1128353616,

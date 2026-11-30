@@ -68,10 +68,11 @@ export async function uploadImpulse(link, file) {
   const small = Math.floor((Math.min(taps, 512) - 1) / 32);
   const large = Math.max(0, Math.ceil((taps - 512) / 128));
   if (view.getUint32(0) !== 0x4c495231 || view.getUint16(4, true) !== 1 ||
-      view.getUint16(6, true) >= 32 || view.getUint32(8, true) !== file.length ||
+      view.getUint32(8, true) !== file.length ||
       view.getUint32(12, true) !== 48000 || taps < 1 || taps > 8192 ||
       file.length !== 172 + small * 132 + large * 516)
     throw new Error("Invalid LIR1 header or partition lengths");
+  if (view.getUint16(6, true) >= 8) throw new Error("CAB IR supports slots 0–7. Choose one of these slots when converting the WAV.");
   const name=file.subarray(20,40), end=name.indexOf(0);
   if (end<1 || !name.subarray(0,end).every(x=>x>=32 && x<=126)) throw new Error("Invalid LIR1 name");
   for (let off=40;off<168;off+=4)

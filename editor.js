@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=library-checks-01";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=cab-ir-04";
 import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-tempo-01";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
@@ -239,7 +239,8 @@ export function startEditor(session) {
       }
       if (cab && (p.name==="Cabinet" || p.name==="Long")) {
         const pick=h("select",{});
-        const rows=p.name==="Long" ? [["Off",0],["On",1]] : impulses.map(e=>[e.name+" · "+e.id,e.id]);
+        const rows=p.name==="Long" ? [["Off",0],["On",1]]
+          : impulses.filter(e=>e.id>=p.min && e.id<=p.max).map(e=>[e.name+" · "+e.id,e.id]);
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
         pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
