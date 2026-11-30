@@ -25,7 +25,9 @@ export function startCopilot({connect,disconnect,openLink}) {
     $("play").hidden=tuner;
     $("tuning").hidden=!tuner;
     $("connect").hidden=!!device?.copilot;
-    $("connect").disabled=blocked || !supported;
+    $("connect-pedal").hidden=$("connect").hidden;
+    $("name").hidden=!$("connect-pedal").hidden;
+    $("connect-pedal").disabled=$("connect").disabled=blocked || !supported;
     $("update").hidden=!device || !!device.copilot;
     $("tuner").disabled=!ready;
     $("tuner").textContent=tuner ? "Exit tuner" : "Tuner";
@@ -34,7 +36,7 @@ export function startCopilot({connect,disconnect,openLink}) {
       const slot=play && state.slot!==255;
       $("number").textContent=slot ? number(state.slot) : "––";
       $("number").style.color=play ? tileColor(state.color).css : "";
-      const name=play ? state.name || (slot ? "Untitled" : "Live chain") : device ? "Copilot" : "Connect pedal";
+      const name=play ? state.name || (slot ? "Untitled" : "Live chain") : "Copilot";
       $("name").textContent=name;
       $("name").style.setProperty("--chars",name.length);
       for (const [i,button] of scenes.entries()) {
@@ -152,7 +154,7 @@ export function startCopilot({connect,disconnect,openLink}) {
     const cmd=state?.mode==="play" ? act.tunerOn : act.tunerOff;
     perform(link=>copilotAction(link,cmd));
   };
-  $("connect").onclick=connect;
+  $("connect-pedal").onclick=$("connect").onclick=connect;
   $("full").hidden=!document.fullscreenEnabled;
   $("full").onclick=async()=>{
     try {

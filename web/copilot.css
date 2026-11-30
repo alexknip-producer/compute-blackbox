@@ -29,7 +29,8 @@ body.cp-open {padding:0;background:#000}
 #cp-next {grid-area:next}
 #cp-number {grid-area:number;font-size:clamp(3.5rem,21vmin,12rem);line-height:1;color:var(--compute-yellow)}
 .cp-name-box {grid-area:name;container-type:inline-size;min-width:0}
-#cp-name {display:block;font-size:min(17vmin,calc(110cqi / var(--chars,13)),7.5rem);line-height:1.1;white-space:nowrap}
+#cp-name,#copilot #cp-connect-pedal {display:block;font-size:min(17vmin,calc(110cqi / var(--chars,13)),7.5rem);line-height:1.1;white-space:nowrap}
+#copilot #cp-connect-pedal {width:100%;padding:0;border:0;background:transparent;text-align:inherit}
 .cp-scenes {flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:var(--gap)}
 #copilot .cp-scene {
   position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;

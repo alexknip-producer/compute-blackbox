@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
 <link rel="stylesheet" href="editor.css?v=preset-color-01">
-<link rel="stylesheet" href="copilot.css?v=copilot-03">
+<link rel="stylesheet" href="copilot.css?v=copilot-04">
 </head>
 <body><main class="wrap" id="editor-view">
   <header class="appbar"><div><h1>COMPUTE</h1><span>Editor</span></div>
@@ -151,7 +151,10 @@
     <div class="cp-preset">
       <button id="cp-prev" aria-label="Load previous preset" disabled>‹</button>
       <span id="cp-number">––</span>
-      <div class="cp-name-box"><span id="cp-name">Connect pedal</span></div>
+      <div class="cp-name-box">
+        <button id="cp-connect-pedal" type="button">Connect pedal</button>
+        <span id="cp-name" hidden></span>
+      </div>
       <button id="cp-next" aria-label="Load next preset" disabled>›</button>
     </div>
     <div class="cp-scenes" role="group" aria-label="Scenes">
@@ -176,4 +179,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=copilot-03"></script></body></html>
+</main><script type="module" src="editor-page.js?v=copilot-04"></script></body></html>
