@@ -20,6 +20,10 @@ LLFX ABI 1.2 supports wide parameters and variable-sized private state. Set `abi
 
 USB-MIDI operation 9 returns the number of supported serial slots after the status byte. A chain uses BEGIN and WRITE with concatenated complete LLFX files, followed by commit operation 8 with the total byte size. Admission and publication cover all files together. Operation 10 takes a zero-based slot number as the argument and clears that RAM slot.
 
+## RITMIK AMP
+
+Build the four-channel 48 kHz guitar amplifier with `make ritmik-amp` and exercise its packaged entry with `make ritmik-test`. [Package, controls and model references](../../modules/ritmik-amp/README.md)
+
 ## Build and load KENTAUR
 
 The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress digital-delay softfold`.

@@ -62,6 +62,13 @@ m5-dma-bench: m5-dev
 kentaur:
 	python3 sdk/llfx/build.py modules/kentaur/module.json modules/kentaur/kentaur.c "build/modules/KENTAUR.llfx"
 
+.PHONY: ritmik-amp ritmik-test
+ritmik-amp:
+	python3 sdk/llfx/build.py modules/ritmik-amp/module.json modules/ritmik-amp/amp.c build/modules/RITMIK-AMP.llfx
+
+ritmik-test: ritmik-amp
+	python3 tests/ritmik_amp.py
+
 .PHONY: m5-accept
 m5-accept: m5-dma-bench kentaur
 	python3 -c 'import json; s=json.load(open("modules/kentaur/module.json")); s.update(name="Probe", parameters=s["parameters"][:3], state_bytes=0, version=1); print(json.dumps(s))' > build/modules/probe.json
