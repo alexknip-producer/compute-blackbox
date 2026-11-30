@@ -9,7 +9,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 3. **Save preset** writes the shared settings and all four edited masks. **Copy to** saves the working preset in the chosen destination and selects it. The destination shows **used** or **free** before the confirming push. Hold MOD while turning PARA to move ten preset slots per detent. **Load preset** recalls the saved version and discards unsaved edits.
 4. Install the referenced LLFX in the module library for standalone recall. A RAM-only or missing module retains its ID, slot, parameters and scene assignments. After installation, load the preset again to resolve it.
 
-Preset selection and the last scene of each saved preset are remembered independently of Save. The NOR writer soft-mutes and pauses I2S for a selection change. Scene recall retains the instances, filter histories and the existing asynchronous wet tail. Continuous audio across that Flash pause has not been qualified on hardware. The current CPU1 wet-lane and DSP memory limits still apply.
+Switching scenes publishes the bypass mask at the current DMA size while I2S keeps running. The same module instances retain their filter history and the asynchronous Delay continues its tail. The last scene is journaled after three seconds of quiet input and output, once any bypassed wet tail has drained and USB Audio is idle. Save writes immediately. Power loss before the write restores the previously stored scene. Loading another preset or saving a copy also commits the outgoing scene during the existing Flash pause.
 
 ## MIDI
 

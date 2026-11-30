@@ -45,7 +45,7 @@ static void llp_panel_push(void)
         return;
     } else {
         llp_editing=0;
-        if (llp_field==LLP_LOAD) rc=llp_apply(llp_value,4,0);
+        if (llp_field==LLP_LOAD) rc=llp_apply(llp_value);
         if (llp_field==LLP_COPY) rc=llp_active<0 ? FX_ORDER : llp_save(llp_value,0);
         if (llp_field==LLP_SCENE) rc=llp_scene(llp_value);
         if (llp_field==LLP_CHANNEL) llp_edit.channel=llp_value;

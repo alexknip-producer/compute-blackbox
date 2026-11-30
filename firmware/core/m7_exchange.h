@@ -27,6 +27,7 @@ static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
         b.used |= 1u<<(slot%LLP_PER_GROUP);
         b.preset[slot%LLP_PER_GROUP]=file->preset;
         rc=llp_checkpoint(&b);
+        if (!rc && (int)slot==llp_active) llp_quiet_frames=-1;
     }
     store_resume_audio(mode);
     return rc;

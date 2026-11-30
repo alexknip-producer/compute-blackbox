@@ -236,6 +236,9 @@ static void run(void)
 #if COMPUTE_ADAPTIVE
         adaptive_service();
 #endif
+#if COMPUTE_M7
+        llp_idle_service();
+#endif
         uint32_t now = usb_ms;
 
 #if !COMPUTE_M3

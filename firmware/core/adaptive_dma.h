@@ -222,11 +222,17 @@ static void adaptive_status(const DmaDecision *d)
 
 // Atomic publication even for a future whole-preset replacement. Route storage
 // and all referenced instances are prepared by the caller before entering.
-static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit)
+static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int hold_dma)
 {
     fm1_irq_off();
     unsigned services = requested_services();
-    DmaDecision d = plan_graph(next, services, fixed, limit);
+    if (hold_dma && active_mode < 0) {
+        fm1_irq_on();
+        return FX_MODE;
+    }
+    DmaDecision d = hold_dma ? plan_graph(next, services, active_mode, fixed < 0 ? MINIMAL_DSP_LIMIT : limit)
+                             : plan_graph(next, services, fixed, limit);
+    if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
     if (d.mode < 0) {
         fm1_irq_on();
         adaptive_notice(d.reason);
@@ -323,7 +329,7 @@ rollback:
 
 static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
 {
-    return commit_latency(next, route, fixed_mode, dsp_limit);
+    return commit_latency(next, route, fixed_mode, dsp_limit, 0);
 }
 
 // The candidate setting becomes visible to USB and ALNK only on success.
@@ -331,7 +337,7 @@ static unsigned set_latency(int mode, unsigned limit)
 {
     if ((mode != -1 && (mode < DMA48_64 || mode >= MODE_COUNT)) || limit < 50 || limit > 90)
         return FX_MODE;
-    return commit_latency(&fx_live, &guitar_route, mode, limit);
+    return commit_latency(&fx_live, &guitar_route, mode, limit, 0);
 }
 
 static void adaptive_service(void)

@@ -95,6 +95,25 @@ static unsigned wet_slice_room(void);
 static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned frames, int guitar);
 #endif
 
+#if COMPUTE_M7
+// CPU0 only. A negative count disables the detector until a scene needs saving.
+enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
+static volatile int llp_quiet_frames = -1;
+
+static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned words)
+{
+    if (llp_quiet_frames < 0) return;
+    for (unsigned i=0; i<words; ++i) {
+        int a=pcm24(input[i]), b=pcm24(mix[i]);
+        if (a < -512 || a > 512 || b < -512 || b > 512) {
+            llp_quiet_frames=0;
+            return;
+        }
+    }
+    if (llp_quiet_frames < LLP_MAX_QUIET) llp_quiet_frames += words/2;
+}
+#endif
+
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;
@@ -154,6 +173,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
 #if COMPUTE_WET
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
+#endif
+#if COMPUTE_M7
+    llp_observe_audio(raw, rx, words);
 #endif
     // Fade after route selection so the physical outputs also mute during reamp.
     // Master still tracks knob movements and detects clipping on the audible signal.

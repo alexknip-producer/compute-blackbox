@@ -126,6 +126,7 @@ static int test_presets(unsigned k)
     assert(!llp_save(0,0));
     uint16_t masks[]={7,2,5,4};
     assert(!memcmp(llp_bank.preset[0].enabled,masks,sizeof masks));
+    unsigned opened=opens, closed=closes, waited=foreground_waits, written=mutations;
     llp_midi(0x0050b20b);
     assert(llp_edit.scene==0 && fx_live.enabled==7 && wet.owner==delay);
     for (unsigned j=0;j<4;++j) {
@@ -133,6 +134,8 @@ static int test_presets(unsigned k)
         assert(fx_live.enabled==masks[llp_edit.scene]);
         assert(fx_live.slot[0]==a && fx_live.slot[1]==b && fx_live.slot[2]==delay);
     }
+    assert(opens==opened && closes==closed && foreground_waits==waited && mutations==written);
+    assert(active_mode==DMA48_16 && fixed_mode==DMA48_16);
     assert(!llp_save(1,0) && llp_bank.selected==1 && llp_bank.used==3);
     llp_field=LLP_COPY_SCENE;
     llp_panel_push();
@@ -143,9 +146,10 @@ static int test_presets(unsigned k)
     llp_midi(0x0000c20c);
     assert(llp_active==0 && fx_live.enabled==7);
     assert(!llp_scene(1));
-    fail_open=1;
+    online=0;
     assert(llp_scene(2)==FX_MODE);
-    assert(llp_edit.scene==1 && llp_bank.preset[0].scene==1 && running);
+    online=1;
+    assert(llp_edit.scene==1 && fx_live.enabled==2 && llp_last_scene(0)==0 && running);
     assert(store_pause_audio()>=0);
     llp_power_cuts();
     unsigned index=0;
@@ -165,10 +169,10 @@ static int test_presets(unsigned k)
     int mode=store_pause_audio();
     assert(!store_change(fx_u32(delay_file+12),delay_file,delay_size,0));
     store_resume_audio(mode);
-    assert(!llp_apply(0,4,0) && !llp_missing && fx_live.enabled==4);
+    assert(!llp_apply(0) && !llp_missing && fx_live.enabled==4);
     assert(fx_get(fx_live.slot[2],0)==777);
     // Capture a transient and switch to an all-bypassed scene before its echo.
-    // Foreground mute/start and the scene route both operate on the real lane.
+    // The same CPU1 lane must return the echo across the scene boundary.
     delay=fx_live.slot[2];
     fx_put(delay->image,delay->value,0,20);
     fx_put(delay->image,delay->value,2,100);
@@ -188,6 +192,52 @@ static int test_presets(unsigned k)
         run_job();
     }
     assert(heard);
+    // Switch at MINIMAL/DMA8 even when the planner predicts a larger size.
+    gate.enabled=0;
+    assert(!set_latency(-1,77) && active_mode==DMA48_8);
+    unsigned old_ticks=delay->ticks8;
+    delay->ticks8=modes[DMA48_8].period_ticks;
+    assert(plan_graph(&(FxSetup){.slot={[2]=delay},.enabled=4},requested_services(),-1,77).mode!=DMA48_8);
+    opened=opens; closed=closes; waited=foreground_waits; written=mutations;
+    assert(!llp_scene(3) && active_mode==DMA48_8 && fixed_mode==-1 && adaptive_warning);
+    delay->ticks8=old_ticks;
+    assert(!llp_scene(2));
+    assert(llp_edit.scene==2 && llp_last_scene(0)==3);
+    // With no new echo, every dry sample across a switch must pass at unity.
+    no_events=1;
+    for (unsigned block=0; block<LLP_QUIET_FRAMES/8+16; ++block) {
+        for (unsigned j=0; j<16; ++j) signal[j]=block&1 ? 30000+(int)j : -30000-(int)j;
+        if (block==LLP_QUIET_FRAMES/8) assert(!llp_scene(3));
+        if (block==LLP_QUIET_FRAMES/8+1) assert(!llp_scene(2));
+        m3_transfer(&unity,signal,output,16);
+        run_job();
+        if (block>=LLP_QUIET_FRAMES/8) assert(!memcmp(signal,output,sizeof signal));
+        llp_idle_service();
+    }
+    assert(llp_quiet_frames==0);
+    memset(signal,0,sizeof signal);
+    while (llp_quiet_frames<LLP_QUIET_FRAMES-8) {
+        m3_transfer(&unity,signal,output,16);
+        run_job();
+        llp_idle_service();
+    }
+    assert(opens==opened && closes==closed && foreground_waits==waited && mutations==written);
+    m3_transfer(&unity,signal,output,16);
+    run_job();
+    assert(llp_quiet_frames>=LLP_QUIET_FRAMES);
+    adaptive_usb_request=LOAD_IN;
+    llp_idle_service();
+    assert(mutations==written && opens==opened);
+    adaptive_usb_request=0;
+    no_events=0; next_event=clock_ticks+period;
+    llp_idle_service();
+    assert(llp_quiet_frames<0 && llp_last_scene(0)==2 && mutations>written && running);
+    written=mutations;
+    llp_idle_service();
+    assert(written==mutations);
+    assert(store_pause_audio()>=0);
+    assert(llp_boot() && llp_active==0 && llp_edit.scene==2);
+    puts("PASS live scenes at DMA16 and MINIMAL/DMA8: zero driver restarts, Flash writes or worker waits during playback; dry samples unchanged, delay tail audible, one deferred cursor commit");
     uint8_t request[11+sizeof(LlpFile)]={LLP_INFO,1}, file[sizeof(LlpFile)], out[128];
     unsigned n=0, base=llp_bank.generation;
     assert(!llp_exchange(request,7,out,&n) && n==12 && out[4]==40 && out[5]==3);

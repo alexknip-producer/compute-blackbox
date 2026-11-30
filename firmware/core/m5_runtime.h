@@ -148,7 +148,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #include "adaptive_dma.h"
 #endif
 
-static unsigned fx_publish(const FxSetup *next)
+static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
     unsigned count = 0;
@@ -175,10 +175,11 @@ static unsigned fx_publish(const FxSetup *next)
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
 #if COMPUTE_ADAPTIVE
-    unsigned status = adaptive_commit(next, &route);
+    unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, hold_dma);
     if (status) return status;
     fx_route_bank ^= 1;
 #else
+    (void)hold_dma;
     fm1_irq_off();
     if (route.count && (next->enabled & ~fx_live.enabled ||
 #if COMPUTE_M6
@@ -198,6 +199,11 @@ static unsigned fx_publish(const FxSetup *next)
     fm1_irq_on();
 #endif
     return FX_OK;
+}
+
+static unsigned fx_publish(const FxSetup *next)
+{
+    return fx_publish_route(next, 0);
 }
 
 // Deduplicate immutable images. The extra code bank and instance are never
