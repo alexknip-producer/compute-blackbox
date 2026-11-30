@@ -148,7 +148,7 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8
-	python3 tests/package.py build/m8-preset-01
+	python3 tests/package.py build/m8-pitch-01
 
 .PHONY: tempo-delay
 tempo-delay:
@@ -235,6 +235,14 @@ cab-open-test: cab-open ritmik-amp build/modules/pedal-effects/poly-pitch.llfx
 cab-test: cab-ir-fixture cab-open-test
 	python3 tests/cab.py
 	node tests/cab_transport.mjs
+
+.PHONY: pitch-test
+pitch-test: m7-test cab-open $(addprefix build/modules/pedal-effects/,poly-pitch.llfx harmonizer.llfx poly-octave.llfx)
+	$(CC) $(M6_MODEL) -Dllfx_process=pitch_process -DLLFX_SAMPLE_RATE=48000 -c $(PEDAL_FX)/poly-pitch.c -o build/host/pitch.o
+	$(CC) $(M6_MODEL) -Dllfx_process=cab_open_process -DLLFX_SAMPLE_RATE=48000 -c $(CAB_OPEN_SRC)/cab.c -o build/host/cab-open.o
+	$(CC) $(M6_MODEL) -DTEST_PITCH_CHAIN -DTEST_AMP_CHAIN -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/pitch.o build/host/cab-open.o build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitch-chain
+	build/host/pitch-chain build/modules/KENTAUR.llfx build/modules/pedal-effects/ritmik-amp.llfx build/modules/cab/CAB-OPEN.llfx build/modules/pedal-effects/poly-pitch.llfx
+	python3 tests/pitch_performance.py
 
 .PHONY: cab-host-test
 cab-host-test: m8-test cab-ir-fixture

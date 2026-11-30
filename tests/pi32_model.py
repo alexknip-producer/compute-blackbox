@@ -10,7 +10,7 @@ import re
 import subprocess
 
 
-def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
+def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, count_instructions=False):
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home()/".jieli/toolchain"))
     (work/"text.bin").write_bytes(code)
     (work/"text.S").write_text('.text\n.globl module\n.type module,@function\nmodule:\n'
@@ -227,6 +227,10 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16):
             output.extend(parallel)
             parallel = None
     assert decoded == code and parallel is None
+    if count_instructions:
+        output.insert(2, 'unsigned instruction_count;')
+        output = [re.sub(r'^(pc_[0-9a-f]+: )', r'\1++instruction_count; ', line)
+                  for line in output]
     (work/"model.c").write_text('\n'.join(output + ['}']))
     library = work/"model.so"
     subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-ffp-contract=off", "-fno-strict-aliasing", "-O2", "-fPIC", "-shared",

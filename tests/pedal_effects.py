@@ -173,6 +173,8 @@ def check(path, work):
         if path.stem == "muff-pro" and k < 60:
             data[1::2] = data[::2]
         y = call(native, actual, p, data)
+        if path.stem in ("poly-pitch", "harmonizer", "poly-octave"):
+            assert y[::2] == y[1::2], (path.stem, "dual mono")
         expected = call(reference, ref, p, data)
         assert all(-8388608 <= n <= 8388607 for n in y)
         diff = max(abs(a-b) for a, b in zip(y, expected))

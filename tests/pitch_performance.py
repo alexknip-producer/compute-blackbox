@@ -1,0 +1,73 @@
+"""Warm PI32 instruction peaks per hardware period, including real serial DSP calls."""
+import ctypes as ct
+import hashlib
+import math
+from pathlib import Path
+import struct
+import tempfile
+
+from latency_modules import module, call
+
+Params = ct.c_uint8 * 16
+library = Path("build/modules/pedal-effects")
+files = {
+    "KENTAUR": ("build/modules/KENTAUR.llfx", Params(45, 50, 50, 100)),
+    "RITMIK": ("build/modules/pedal-effects/ritmik-amp.llfx", Params(3,60,50,50,50,50,70,35,0)),
+    "CAB": ("build/modules/cab/CAB-OPEN.llfx", Params(0,50,50,50,100)),
+    "poly-pitch": (library/"poly-pitch.llfx", Params(50,0,100,0,0)),
+    "harmonizer": (library/"harmonizer.llfx", Params(85,0,70)),
+    "poly-octave": (library/"poly-octave.llfx", Params(70,0,50,0,50)),
+}
+signal = [round(72000*math.sin(t*.031)+48000*math.sin(t*.057)) for t in range(32768)]
+# Matching controls always land on the same frame regardless of DMA / LLFX slice.
+changes = [(50,0), (56,0), (100,0), (0,0), (75,45), (100,100), (0,100), (50,0)]
+
+
+# PCM digests and worst instruction counts on precisely this input with the
+# released mono v2 packages. Counts include both PI32 issue slots.
+baseline = {
+    "poly-pitch": ("7d04bef414308e20e3983d3043c87fbf4f67f5361cea33e2e54e90b6a8781ff1",
+                   (4681, 9127, 15080, 26994, 39815)),
+    "harmonizer": ("d084afbc3dc3868a2f8823c7f102983a7926cd188284ad6fd4a53c1bbc4d684a",
+                   (4554, 8862, 14154, 25066, 37992)),
+    "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
+                    (8914, 16898, 27968, 50064, 71377)),
+    "KENTAUR": ("6796ddbce2a5843eee00e470a7d629d5aef11e7477416cd273a10c0f84bbd3ed",
+                (12141, 23347, 43584, 83911, 154409)),
+}
+
+
+def exercise(entries, names, size):
+    chain = [(name, entries[name][0], entries[name][1](), files[name][1]) for name in names]
+    counts = []
+    digest = hashlib.sha256()
+    for t in range(0, len(signal), size):
+        pcm = [x for v in signal[t:t+size] for x in (v,v)]
+        shift, glide = changes[t//4096]
+        total = 0
+        for name, process, state, knobs in chain:
+            if name == "poly-pitch":
+                knobs[0], knobs[4] = shift, glide
+            elif name == "harmonizer":
+                knobs[0] = shift
+            process.instructions.value = 0
+            pcm = call(process, state, knobs, pcm)
+            total += process.instructions.value
+        counts.append(total)
+        digest.update(struct.pack(f"<{2*size}i", *pcm))
+    return counts, digest.hexdigest()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        entries = {k: module(path, Path(tmp)/k, True) for k,(path,_) in files.items()}
+        for names in [["poly-pitch"], ["harmonizer"], ["poly-octave"], ["KENTAUR","RITMIK","CAB","poly-pitch"]]:
+            eight, digest = exercise(entries,names,8)
+            sixteen, other = exercise(entries,names,16)
+            expected, old_peaks = baseline[names[0]]
+            assert digest == other == expected, names
+            # The IRQ executes consecutive 16-frame LLFX slices at the three larger sizes.
+            peaks = [max(eight)] + [max(sum(sixteen[i:i+n]) for i in range(0,len(sixteen),n))
+                                    for n in (1,2,4,8)]
+            assert all(peak < old for peak, old in zip(peaks, old_peaks)), (names, peaks)
+            print(" -> ".join(names), "peak instructions DMA8/16/32/64/128", *peaks, flush=True)

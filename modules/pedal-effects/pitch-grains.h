@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pitschmaschine SOLA runs. A head advances from the current DMA slice;
+// neither the input history nor a correlation scan queues output frames.
+#include "dsp.h"
+
+enum { RING = 4096, MASK = RING - 1, WINDOW = 64, OFFSET = 512, RUN = 16 };
+typedef struct {
+    float ring[RING + WINDOW];
+    unsigned write;
+} History;
+typedef struct {
+    float phase, width, inc, offset[2], best_score;
+    unsigned ref, candidate, step, best, limit, scan, pending, half;
+    float dot, energy;
+} Grain;
+
+INLINE const float *window_end(const History *h, unsigned at)
+{
+    at &= MASK;
+    return h->ring + (at < WINDOW ? RING + at : at);
+}
+
+// The reference stays in history for the entire search. Mirroring the wrap
+// makes it contiguous for both strides without copying the reference again.
+typedef struct { float dot, energy; } Correlation;
+
+INLINE Correlation correlate(const Grain *s, const History *h, int stride,
+                             unsigned first, unsigned count, Correlation c)
+{
+    const float *ref = h->ring + s->ref - first;
+    const float *q = window_end(h, s->candidate - s->scan) - first;
+#define TERM(j) do { float b = q[-(j)*stride]; c.dot += ref[-(j)*stride] * b; c.energy += b*b; } while (0)
+#define FOUR(i) do { TERM(i); TERM(i+1); TERM(i+2); TERM(i+3); } while (0)
+    FOUR(0); FOUR(4);
+    if (count == 16) { FOUR(8); FOUR(12); }
+#undef FOUR
+#undef TERM
+    return c;
+}
+
+INLINE void finish_candidate(Grain *s, Correlation c)
+{
+    float score = c.dot * __builtin_fabsf(c.dot) / c.energy;
+    if (score > s->best_score) {
+        s->best_score = score;
+        s->best = s->scan;
+    }
+    s->scan += s->step;
+    if (s->scan <= s->limit) return;
+    if (s->step == 1) {
+        s->step = 0;
+        return;
+    }
+    s->step = 1;
+    s->scan = s->best > 7 ? s->best - 7 : 0;
+    s->limit = s->best + 7 < OFFSET ? s->best + 7 : OFFSET;
+    s->best_score = -1.e30f;
+}
+
+// 65 coarse offsets take 44 frames (alternating the two halves of every
+// third candidate). Up to 15 fine offsets take 30 more. Keep the same
+// 84-frame lookahead and anchors, with at most 24 products per audio frame.
+INLINE void align_work(Grain *s, const History *h)
+{
+    const Correlation empty = {0.f, 1.e-9f};
+    if (s->step == 8) {
+        if (s->half) {
+            Correlation c = {s->dot, s->energy};
+            finish_candidate(s, correlate(s, h, 4, 32, 8, c));
+            s->half = 0;
+            if (s->step == 8) finish_candidate(s, correlate(s, h, 4, 0, 16, empty));
+        } else {
+            finish_candidate(s, correlate(s, h, 4, 0, 16, empty));
+            if (s->step == 8) {
+                Correlation c = correlate(s, h, 4, 0, 8, empty);
+                s->dot = c.dot;
+                s->energy = c.energy;
+                s->half = 1;
+            }
+        }
+    } else if (s->half) {
+        Correlation c = {s->dot, s->energy};
+        finish_candidate(s, correlate(s, h, 2, 32, 16, c));
+        s->half = 0;
+    } else {
+        Correlation c = correlate(s, h, 2, 0, 16, empty);
+        s->dot = c.dot;
+        s->energy = c.energy;
+        s->half = 1;
+    }
+}
+
+INLINE float pitch_read(const History *h, unsigned w, float delay)
+{
+    unsigned n = (unsigned)delay, pos = (w - n) & MASK;
+    float a = h->ring[pos], b = h->ring[(pos - 1) & MASK];
+    return a + (delay - n) * (b - a);
+}
+
+// One pass per voice, like ps_voice_run. Keep phase, offsets and the glide
+// in registers between samples.
+INLINE void voice_run(Grain *s, const History *h, float *out, unsigned n,
+                      float ratio, float target, float glide, float *end_ratio)
+{
+    unsigned w = h->write;
+    float phase = s->phase, o0 = s->offset[0], o1 = s->offset[1];
+    float width = s->width, inc = s->inc;
+    for (unsigned k = 0; k < n; ++k, w = (w + 1) & MASK) {
+        if (end_ratio) {
+            ratio += (target - ratio) * glide;
+            inc = (1.f - ratio) * (44100.f / (48000.f * 1400.f));
+        }
+        float a = wrap1(phase + inc);
+        if ((phase < .5f) != (a < .5f)) {
+            if (s->pending && !s->step) {
+                if (__builtin_fabsf(phase - a) > .5f) o0 = s->best;
+                else o1 = s->best;
+            }
+            s->step = s->pending = 0;
+        }
+        phase = a;
+        if (!s->pending && inc != 0.f) {
+            float half = a >= .5f ? a - .5f : a;
+            float left = inc > 0.f ? .5f - half : half;
+            if (left <= (OFFSET / 8 + 20) * __builtin_fabsf(inc)) {
+                unsigned next = inc > 0.f ? a < .5f : a >= .5f;
+                unsigned ref = w - (unsigned)(3.f + .5f * width + (next ? o0 : o1));
+                s->ref = window_end(h, ref) - h->ring;
+                s->candidate = w - (unsigned)(3.f + (inc < 0.f ? width : 0.f));
+                s->half = 0;
+                s->step = 8;
+                s->pending = 1;
+                s->best = s->scan = 0;
+                s->limit = OFFSET;
+                s->best_score = -1.e30f;
+            }
+        }
+        if (s->step) align_work(s, h);
+        float b = wrap1(a + .5f);
+        float g = 16.f * (.5f * a) * (.5f - .5f * a);
+        g *= g;
+        out[k] = pitch_read(h, w, 3.f + a * width + o0) * g +
+                 pitch_read(h, w, 3.f + b * width + o1) * (1.f - g);
+    }
+    s->phase = phase;
+    s->offset[0] = o0;
+    s->offset[1] = o1;
+    if (end_ratio) *end_ratio = ratio;
+}

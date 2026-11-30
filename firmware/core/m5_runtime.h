@@ -28,7 +28,7 @@ typedef struct {
     LlfxTailProcess *tail;
 #endif
 #if COMPUTE_ADAPTIVE
-    uint32_t crc, ticks8, ticks16;
+    uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
     uint8_t value[LLFX_PROCESS_BYTES];
 #else
@@ -402,6 +402,114 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
     return 0;
 }
 #endif
+#if COMPUTE_ADAPTIVE
+static unsigned fx_time_call(FxInstance *inst, const uint8_t *params, int32_t *signal, unsigned frames)
+{
+    CpuStamp begin = cpu_stamp();
+    inst->process(inst->state, params, signal, frames);
+    CpuStamp end = cpu_stamp();
+    unsigned span = end.tick - begin.tick, irq = end.interrupts - begin.interrupts;
+    return span > irq ? span - irq : 0;
+}
+
+static int fx_profile_pitch(FxInstance *inst)
+{
+    enum { PITCH, HARMONIZER, OCTAVE };
+    unsigned id = fx_u32(inst->image + 12);
+    int kind;
+    if (id == 0x504f4c50) kind = PITCH;
+    else if (id == 0x4841524d) kind = HARMONIZER;
+    else if (id == 0x504f4354) kind = OCTAVE;
+    else return 0;
+    if (inst->image[6] != 2 || inst->image[32] != (kind == HARMONIZER ? 2 : 3)) return 0;
+
+    for (unsigned i = 0; i < inst->image[32]; ++i) {
+        FxControl c = fx_control(inst->image, i);
+        if (c.min || c.max != 100 || c.step != 1) return 0;
+    }
+
+    // Profile each installed binary once per boot, outside the audio IRQ.
+    static struct { uint32_t crc, peak[5]; } cache[3];
+    unsigned *peak = cache[kind].peak;
+    if (!peak[0] || cache[kind].crc != inst->crc) {
+        memset(peak, 0, sizeof cache[kind].peak);
+        for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
+            unsigned recent[8] = {0}, block = 0;
+            uint8_t params[sizeof inst->value];
+            memcpy(params, inst->value, sizeof params);
+            memset(inst->state, 0, fx_state_bytes(inst->image));
+            unsigned phase = 0;
+            for (unsigned at = 0; at < 12288; at += frames, ++block) {
+                // Fill the history at unison, then cross the reported SHIFT
+                // threshold, run at full upward rate, and slew back down.
+                if (kind != OCTAVE && !(at % 2048)) {
+                    const uint8_t shift[] = {50, 56, 100, 100, 0, 25};
+                    fx_put(inst->image, params, 0, shift[at / 2048]);
+                    if (kind == PITCH) fx_put(inst->image, params, 2, at >= 8192 ? 55 : 0);
+                }
+                int32_t signal[EFFECT_FRAMES * SLOTS];
+                for (unsigned i = 0; i < frames; ++i) {
+                    phase += 9973;
+                    signal[2*i] = signal[2*i+1] = ((int)(phase & 65535) - 32768) * 64;
+                }
+                unsigned ticks = fx_time_call(inst, params, signal, frames);
+                unsigned single = frames == 8 ? 0 : 1;
+                if (ticks > peak[single]) peak[single] = ticks;
+                if (frames == 16) {
+                    // All alignments of consecutive 16-frame LLFX calls are
+                    // possible inside a larger DMA period.
+                    recent[block & 7] = ticks;
+                    unsigned sum = ticks;
+                    for (unsigned j = 1; j < 8; ++j) {
+                        sum += recent[(block-j) & 7];
+                        if (j == 1 && sum > peak[2]) peak[2] = sum;
+                        if (j == 3 && sum > peak[3]) peak[3] = sum;
+                        if (j == 7 && sum > peak[4]) peak[4] = sum;
+                    }
+                }
+#ifdef FX_PROFILE_FEED
+                if (!(at % 1024)) FX_PROFILE_FEED();
+#endif
+            }
+        }
+        cache[kind].crc = inst->crc;
+    }
+    inst->ticks8 = peak[0];
+    inst->ticks16 = peak[1];
+    memcpy(inst->window_ticks, peak + 2, sizeof inst->window_ticks);
+    return 1;
+}
+
+static void fx_profile_sync(FxInstance *fresh)
+{
+    if (fx_profile_pitch(fresh)) return;
+    const uint8_t *image = fresh->image;
+    unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
+    for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
+        // This prepared instance is unpublished until admission succeeds.
+        memset(fresh->state, 0, fx_state_bytes(image));
+        uint8_t params[sizeof fresh->value];
+        memcpy(params, fresh->value, sizeof params);
+        unsigned peak = (known ? 40u : 60u) * FM1_TICKS_PER_US * frames / 16;
+        for (unsigned pass = 0; pass < 3; ++pass) {
+            int32_t signal[EFFECT_FRAMES * SLOTS];
+            for (unsigned i = 0; i < frames*SLOTS; ++i)
+                signal[i] = ((int)i - (int)frames) * 450000;
+            if (pass == 1)
+                for (unsigned i = 0; i < image[32]; ++i) {
+                    FxControl c = fx_control(image, i);
+                    fx_put(image, params, i, fx_get(fresh,i) == c.max ? c.min : c.max);
+                }
+            unsigned ticks = fx_time_call(fresh, params, signal, frames);
+            if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
+            if (ticks > peak) peak = ticks;
+        }
+        if (frames == 8) fresh->ticks8 = peak;
+        else fresh->ticks16 = peak;
+    }
+}
+#endif
+
 static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
 {
     if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
@@ -550,7 +658,6 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     // Time the actual entry at each call size, first with cold state and
     // again while all controls slew. The published instance stays pristine.
     fresh->crc = fx_u32(image + len - 4);
-    unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
 #if COMPUTE_WET
 #if COMPUTE_M7
     if (split_effect(fresh)) {
@@ -564,33 +671,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         fresh->ticks16 = 10*FM1_TICKS_PER_US;
     } else
 #endif
-    for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
-        // This prepared instance is unpublished until admission succeeds.
-        memset(fresh->state, 0, fx_state_bytes(image));
-        uint8_t params[sizeof fresh->value];
-        memcpy(params, fresh->value, sizeof params);
-        unsigned peak = (known ? 40u : 60u) * FM1_TICKS_PER_US * frames / 16;
-        for (unsigned pass = 0; pass < 3; ++pass) {
-            int32_t signal[EFFECT_FRAMES * SLOTS];
-            for (unsigned i = 0; i < frames*SLOTS; ++i)
-                signal[i] = ((int)i - (int)frames) * 450000;
-            if (pass == 1)
-                for (unsigned i = 0; i < image[32]; ++i) {
-                    FxControl c = fx_control(image, i);
-                    fx_put(image, params, i, fx_get(fresh,i) == c.max ? c.min : c.max);
-                }
-            CpuStamp begin = cpu_stamp();
-            fresh->process(fresh->state, params, signal, frames);
-            CpuStamp end = cpu_stamp();
-            unsigned span = end.tick - begin.tick;
-            unsigned irq = end.interrupts - begin.interrupts;
-            unsigned ticks = span > irq ? span - irq : 0;
-            if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
-            if (ticks > peak) peak = ticks;
-        }
-        if (frames == 8) fresh->ticks8 = peak;
-        else fresh->ticks16 = peak;
-    }
+    fx_profile_sync(fresh);
     memset(fresh->state, 0, fx_state_bytes(image));
 #endif
     next->slot[slot] = fresh;

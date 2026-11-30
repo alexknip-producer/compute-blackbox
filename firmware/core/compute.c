@@ -47,6 +47,7 @@ static void worker_health(void)
 #include "m3_audio.h"
 static char *number(char *out, unsigned value);
 #if COMPUTE_M5
+#define FX_PROFILE_FEED() fm1_wdt_feed()
 #define FX_CODE_SYNC() __asm__ volatile("csync" ::: "memory")
 #define FX_BIND(code, size, offset) ((LlfxProcess *)((code) + (offset)))
 #include "m5_runtime.h"

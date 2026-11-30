@@ -91,7 +91,7 @@ typedef struct {
     const char *reason;
 } DmaDecision;
 
-static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed, unsigned limit)
+static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
     GraphTiming *record = find_timing(&d.key);
@@ -124,7 +124,7 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
         pinned = active_mode >= 0 ? active_mode : last_stream_mode;
     Workload work = {0};
-    int trial_mode = -1;
+    int trial_mode = -1, larger_trial = -1;
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
@@ -141,8 +141,11 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
             demand += usb_copy_ticks * frames / EFFECT_FRAMES;
 #endif
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
-            if (d.key.enabled & (1u << slot))
-                demand += calls * (frames == 8 ? graph->slot[slot]->ticks8 : graph->slot[slot]->ticks16);
+            if (d.key.enabled & (1u << slot)) {
+                const FxInstance *inst = graph->slot[slot];
+                unsigned measured = frames > 16 ? inst->window_ticks[j-3] : 0;
+                demand += measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
+            }
         unsigned window = modes[i].period_ticks;
         if (record && fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
         // In size order. Separate cold probes can peak at different times.
@@ -158,6 +161,8 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
+        if (pressure_from >= 0 && pinned < 0 && larger_trial < 0 && frames > modes[pressure_from].frames)
+            larger_trial = i;
     }
     if (fixed >= 0 && (work.compatible & (1u << fixed))) {
         d.mode = fixed;
@@ -173,7 +178,13 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
         d.mode = trial_mode >= 0 ? trial_mode : select_mode_limit(&work, limit);
         if (fixed >= 0) d.reason = "Wet block limit";
         else if (pinned >= 0) d.reason = "USB DMA locked";
-        else if (d.mode < 0) d.reason = "No DMA budget";
+        else if (d.mode < 0 && larger_trial >= 0) {
+            // Repeated live pressure, but all larger sizes fail the estimate.
+            // Try the next compatible size that has no veto from actual playback.
+            d.mode = larger_trial;
+            d.reason = "DMA load trial";
+            d.warning = 1;
+        } else if (d.mode < 0) d.reason = "No DMA budget";
         else if (d.mode != DMA48_8)
             d.reason = record && record->faults ? "Smaller DMA faults" : "Smaller DMA budget";
     }
@@ -182,6 +193,11 @@ static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed
         if (demand < window) d.headroom = 100 * (window - demand) / window;
     }
     return d;
+}
+
+static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed, unsigned limit)
+{
+    return plan_graph_for(graph, services, fixed, limit, -1);
 }
 
 static int adaptive_admit(unsigned load)
@@ -220,7 +236,7 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
             }
         } else observing->clean[active_mode] = 0;
     }
-    if (observing->faults & bit) return;
+    if ((observing->faults & bit) || (!fault && fixed_mode < 0 && (observing->budget & bit))) return;
     unsigned limit = fixed_mode < 0 ? MINIMAL_DSP_LIMIT : dsp_limit;
     unsigned timed = paired && dma_meter.previous_service > ticks ? dma_meter.previous_service : ticks;
     if (trial_size(active_mode) && fixed_mode < 0 && !(observing->key.services & (LOAD_IN | LOAD_OUT))) {
@@ -250,18 +266,22 @@ static void adaptive_status(const DmaDecision *d)
     ++adaptive_revision;
 }
 
-// Atomic publication even for a future whole-preset replacement. Route storage
-// and all referenced instances are prepared by the caller before entering.
-static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int hold_dma)
+enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE };
+
+// Route storage and all referenced instances are prepared before publication.
+
+static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition)
 {
     fm1_irq_off();
     unsigned services = requested_services();
+    int hold_dma = transition == DMA_HOLD;
     if (hold_dma && active_mode < 0) {
         fm1_irq_on();
         return FX_MODE;
     }
-    DmaDecision d = hold_dma ? plan_graph(next, services, active_mode, fixed < 0 ? MINIMAL_DSP_LIMIT : limit)
-                             : plan_graph(next, services, fixed, limit);
+    int pressure_from = transition == DMA_PRESSURE ? active_mode : -1;
+    DmaDecision d = plan_graph_for(next, services, hold_dma ? active_mode : fixed,
+                                   hold_dma && fixed < 0 ? MINIMAL_DSP_LIMIT : limit, pressure_from);
     if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
     if (d.mode < 0) {
         fm1_irq_on();
@@ -311,6 +331,13 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
                 if (window && (!record->window[d.mode] || window < record->window[d.mode]))
                     record->window[d.mode] = window;
                 d = plan_graph(next, services, fixed, limit);
+                if (transition == DMA_PRESSURE && d.mode < 0) {
+                    // Both banks passed startup. Resume this measured trial
+                    // and let actual callbacks decide whether to step again.
+                    d.mode = active_mode;
+                    d.warning = 1;
+                    d.reason = "DMA load trial";
+                }
                 if (d.mode == active_mode) break;
                 fm1_irq_on();
                 stop_audio();
@@ -325,7 +352,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
                     fm1_irq_on();
                     goto rollback;
                 }
-                d = plan_graph(next, services, fixed, limit);
+                d = plan_graph_for(next, services, fixed, limit, pressure_from);
                 fm1_irq_on();
             }
             fm1_irq_off();
@@ -387,7 +414,7 @@ rollback:
 
 static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
 {
-    return commit_latency(next, route, fixed_mode, dsp_limit, 0);
+    return commit_latency(next, route, fixed_mode, dsp_limit, DMA_EDIT);
 }
 
 // The candidate setting becomes visible to USB and ALNK only on success.
@@ -395,7 +422,7 @@ static unsigned set_latency(int mode, unsigned limit)
 {
     if ((mode != -1 && (mode < DMA48_64 || mode >= MODE_COUNT)) || limit < 50 || limit > 90)
         return FX_MODE;
-    return commit_latency(&fx_live, &guitar_route, mode, limit, 0);
+    return commit_latency(&fx_live, &guitar_route, mode, limit, DMA_EDIT);
 }
 
 static void adaptive_service(void)
@@ -413,14 +440,10 @@ static void adaptive_service(void)
                         "DMA faults" : "Peak exceeds limit");
         return;
     }
-    if (adaptive_commit(&fx_live, &guitar_route) && pressure &&
-        fixed_mode < 0 && !(services & (LOAD_IN | LOAD_OUT))) {
-        // No viable larger mode or the larger driver failed to start. Quiesce
-        // once. A later graph/service edit can start a fresh eligible epoch.
-        adaptive_busy = 1;
-        drain_and_stop();
-        adaptive_busy = 0;
-        audio_stop_reason = "DMA deadline";
-        observing = 0;
-    }
+    // A rejected estimate leaves the active graph and DMA epoch usable.
+    // Keep rendering and reporting pressure. The transfer watchdog still
+    // handles a stalled driver and callbacks still validate bank ownership.
+    if (pressure && fixed_mode < 0 && services == adaptive_services && !(services & (LOAD_IN | LOAD_OUT)))
+        commit_latency(&fx_live, &guitar_route, -1, dsp_limit, DMA_PRESSURE);
+    else adaptive_commit(&fx_live, &guitar_route);
 }

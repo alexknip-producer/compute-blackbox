@@ -32,6 +32,21 @@ static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, un
     clock_ticks += simulated_ticks;
     llfx_process(state, values, pcm, n);
 }
+#ifdef TEST_PITCH_CHAIN
+extern LlfxProcess pitch_process, cab_open_process;
+static uint8_t pitch_image[8192], cab_image[16384];
+static unsigned pitch_bytes, cab_bytes, probe_frames, probe_on;
+static void timed_pitch(void *state, const uint8_t *p, int32_t *pcm, unsigned n)
+{
+    if (probe_on) {
+        // Simulated late search, deliberately absent from the cold probe.
+        probe_frames += n;
+        if (p[0] == 100 && (probe_frames & 127) < 16) clock_ticks += 600;
+        fm1_ticks(); // allow modeled ALNK preemption during the foreground probe
+    }
+    pitch_process(state, p, pcm, n);
+}
+#endif
 static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
 {
     unsigned offset = 64 + mistress_file[32]*16;
@@ -45,6 +60,12 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
     if (amp_size && size+4 == (unsigned)(amp_file+amp_size-fx_payload(amp_file)) &&
         !memcmp(code,fx_payload(amp_file),size))
         return ritmik_process;
+#endif
+#ifdef TEST_PITCH_CHAIN
+    if (pitch_bytes && size+4 == (unsigned)(pitch_image+pitch_bytes-fx_payload(pitch_image)) &&
+        !memcmp(code,fx_payload(pitch_image),size)) return timed_pitch;
+    if (cab_bytes && size+4 == (unsigned)(cab_image+cab_bytes-fx_payload(cab_image)) &&
+        !memcmp(code,fx_payload(cab_image),size)) return cab_open_process;
 #endif
     return counted_kentaur;
 }

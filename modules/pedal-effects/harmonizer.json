@@ -1,10 +1,10 @@
 {
   "id": "0x4841524d",
-  "version": 2,
+  "version": 3,
   "name": "HARMONIZER",
   "category": "PITCH",
   "abi_minor": 2,
-  "state_bytes": 16448,
+  "state_bytes": 16712,
   "latency_frames": 0,
   "parameters": [
     {"name": "INTVL", "min": 0, "max": 100, "default": 85, "step": 1},

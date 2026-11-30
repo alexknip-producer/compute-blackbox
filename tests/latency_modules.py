@@ -12,7 +12,7 @@ from pi32_model import translate
 Params = ct.c_uint8 * 8
 
 
-def module(path, work):
+def module(path, work, count_instructions=False):
     blob = Path(path).read_bytes()
     size, _, entry = struct.unpack_from("<HHH", blob, 26)
     size |= int.from_bytes(blob[38:40], "little") << 16
@@ -24,7 +24,11 @@ def module(path, work):
     offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
     if packed:
         offset = (offset+15) & ~15
-    process = translate(blob[offset:-4], entry, work, capacity, 16 if packed else 8).process
+    model = translate(blob[offset:-4], entry, work, capacity, 16 if packed else 8,
+                      count_instructions=count_instructions)
+    process = model.process
+    if count_instructions:
+        process.instructions = ct.c_uint.in_dll(model, "instruction_count")
     return process, (ct.c_uint8 * capacity)
 
 
