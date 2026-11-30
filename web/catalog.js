@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-live-07", title: "Experimental M8 · m8-live-07 · Immediate LLFX footswitch", digest: "15c32c7f88d2aaeaeda2cc01c157d53b23149a6ae0bfa43143e9d3358795036a" },
   { version: "m8-live-06", title: "Experimental M8 · m8-live-06 · Manage FX Back", digest: "215b0a3cc4673bd6c5ac59d8c6dbf13d2cfbd6380ad61aa89f445f02d7f4c41d" },
   { version: "m8-live-05", title: "Experimental M8 · m8-live-05 · One-tap chain bypass", digest: "90e75ace419e24fbfe8a8c9103873076091d5d5be28e80a3574fb267c92daa32" },
   { version: "m8-live-04", title: "Experimental M8 · m8-live-04 · Preset button assignments", digest: "7e6b888d77424aa56cc10f52455ff2121b43070a5342a38e25c8bb62e415be6f" },

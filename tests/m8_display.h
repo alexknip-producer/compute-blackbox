@@ -233,16 +233,18 @@ static void test_foot_holds(void)
     for (unsigned i=0;i<2;++i) {
         unsigned key=i ? FOOT_DOWN : FOOT_UP, start=1000*i;
         live_mode=i;
-        keys_at(key,start); keys_at(key,start+490);
-        assert(!llfx_foot_held(listener.value,i) && !llfx_foot_presses(listener.value,i));
-        keys_at(key,start+510); keys_at(key,start+580);
+        keys_at(key,start);
+        assert(llfx_foot_held(listener.value,i) && llfx_foot_presses(listener.value,i)==1);
+        keys_at(key,start+490);
         assert(llfx_foot_held(listener.value,i) && llfx_foot_presses(listener.value,i)==1);
         assert(!llfx_foot_held(bypassed.value,i));
-        keys_at(0,start+620);
+        keys_at(0,start+(i ? 620 : 500));
         assert(!llfx_foot_held(listener.value,i) && llp_active==(int)preset && llp_edit.scene==scene);
     }
     keys_at(FOOT_UP,2100); keys_at(FEET,2200); keys_at(FOOT_DOWN,2300); keys_at(0,2400);
-    assert(llfx_foot_presses(listener.value,0)==1 && llfx_foot_presses(listener.value,1)==1);
+    keys_at(FEET,2500); keys_at(0,2550);
+    assert(!listener.value[LLFX_FOOT_HELD]);
+    assert(llfx_foot_presses(listener.value,0)==2 && llfx_foot_presses(listener.value,1)==1);
     assert(llp_active==(int)preset && llp_edit.scene==scene);
     fx_live=saved; live_mode=0;
 }
@@ -263,7 +265,7 @@ static void test_display(void)
     }
     check_frame(360,50);
     ui_pixels=0; frame(370,70); assert(!ui_pixels);
-    keys_at(FOOT_UP,400); keys_at(0,450);
+    keys_at(FOOT_UP,400); keys_at(0,899);
     assert(llp_edit.scene==(current_scene+1)%4 && llp_active==(int)preset);
     ui_pixels=0; peak=frame(460,70);
     assert(ui_pixels==2*LIVE_TILE_W*LIVE_TILE_H && peak==LIVE_TILE_W*LIVE_TILE_H);

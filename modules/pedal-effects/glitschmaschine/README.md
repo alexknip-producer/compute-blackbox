@@ -8,7 +8,7 @@ A stereo glitch, stutter and freeze effect for COMPUTE. Load the local package i
 | Left or Right | Momentary | Hold the assigned switch to repeat the last Grain of input. Release to return to live audio. |
 | Left or Right | Latch | The first hold freezes the input. The next hold releases it. With Latch Mute on, Dry cuts and returns on the first sample of the corresponding LLFX block. Mix still controls the wet level, so Mix at zero gives silence during the latch. |
 
-COMPUTE sends the hold event after 500 ms. A short tap retains the pedal's preset or scene navigation. Left maps to DOWN and Right to UP. Both switches together retain the tuner gesture. Auto ignores Latch Mute. [Host controls](../../../sdk/llfx/README.md#preset-tempo-and-footswitch-input)
+COMPUTE sends the press immediately after debounce and clears the held state on release. A short tap retains the pedal's preset or scene navigation. Left maps to DOWN and Right to UP. Both switches together retain the tuner gesture. Auto ignores Latch Mute. [Host controls](../../../sdk/llfx/README.md#preset-tempo-and-footswitch-input)
 
 ## Timing and sound
 

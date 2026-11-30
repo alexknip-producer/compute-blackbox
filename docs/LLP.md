@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![PLAY, CHAIN, EDIT, PRESETS and SETTINGS rendered at the Black Box display's native resolution](pedal-ui.png)
 
-The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-live-06/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-live-06/)
+The experimental panel build is available with its manifest. From the repository root, use `node tools/flash.mjs --manifest web/firmware/m8-live-07/manifest.json --confirm-flash` with the Black Box connected. [Firmware package and manifest](../web/firmware/m8-live-07/)
 
 1. Double-tap HOME on PLAY to open **Presets**, or select it with PARA. Turn to **New from chain** and push to capture the current chain in the first empty preset. All four scenes initially use the current bypass mask.
 2. In PRESETS mode, the footswitches cycle through saved presets and skip empty slots. Tap HOME to enter SCENES. The HOME light stays on, the footswitches cycle through the four scenes, and turning PARA on the live screen selects a preset. Tap HOME again for the effect chain, then once more for Main. In the chain, PARA selects blocks and the footswitches select presets. Open an effect and use its normal bypass control to edit the current scene. The other scenes retain their masks. **Copy scene to** copies the current mask to another scene in the working preset.
@@ -28,7 +28,7 @@ Switching scenes publishes the bypass mask at the current DMA size while I2S kee
 
 With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
 
-A short footswitch press changes preset or live scene on release. Holding a single switch for 500 ms passes a hold and release to enabled LLFX with host controls. The two-switch hold still opens the tuner.
+A short footswitch press changes preset or live scene on release. Enabled LLFX with host controls receive each single-switch press and release immediately after debounce. Holds of 500 ms or more suppress navigation. The two-switch hold still opens the tuner.
 
 ## MIDI
 
