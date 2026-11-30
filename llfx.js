@@ -17,7 +17,7 @@ async function exchange(link, header, data) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]) throw new Error(errors[d[13]] || "unknown pedal error");
       return Uint8Array.from(d.slice(14, -1));
@@ -36,7 +36,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), extended: !!(data[1] & 4), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -203,14 +203,23 @@ export async function editorSlot(link,slot,rev) {
   let name, category, count;
   for (let first=0; first===0 || first<count; first+=4) {
     const b=await exchange(link,transaction()(36,slot),[...le32(rev),first]);
+    if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
-    if (count>8 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
+    if (count>128 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
     const labels=new TextDecoder().decode(b.slice(0,20)).split("\0");
     [name,category=""]=labels;
     const v=new DataView(b.buffer);
-    for (let i=21; i<b.length; i+=22) params.push({name:stringAt(b.slice(i,i+12)),
+    for (let i=21; i<b.length; i+=22) {
+      const choices=[];
+      for (let start=0; start<b[i+21]; start+=8) {
+        const page=await exchange(link,transaction()(39,slot),[...le32(rev),params.length,start]);
+        if (page.length!==12*Math.min(8,b[i+21]-start)) throw new Error("Invalid LLFX choices");
+        for (let j=0;j<page.length;j+=12) choices.push(stringAt(page.slice(j,j+12)));
+      }
+      params.push({name:stringAt(b.slice(i,i+12)),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
-      value:v.getUint16(i+18,true),ms:!!b[i+20]});
+      value:v.getUint16(i+18,true),ms:!!b[i+20],...(choices.length ? {choices} : {})});
+    }
   }
   return {name,category,params};
 }

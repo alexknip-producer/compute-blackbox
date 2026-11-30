@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-ui-03";
-import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=llfx-library-02";
+import {edit,editorState,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,upload,uploadImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-llfx-04";
+import {moduleCatalog,checkModule,downloadModule} from "./module-library.js?v=m8-llfx-04";
 import {usePedal} from "./pedal-session.js";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
@@ -136,6 +136,15 @@ export function startEditor(session) {
     block.style.setProperty("--c",colors[selected.category?.slice(0,3)] || "var(--ink)");
     const widgets=params.map((p,k)=>{
       const cab=s.ids[i]===0x43414231;
+      if (p.choices) {
+        const pick=h("select",{});
+        options(pick,p.choices.map((label,j)=>[label,p.min+j*p.step]),p.value);
+        pick.onchange=()=>{
+          const n=Number(pick.value);
+          send(edit.param,[i,k,n&255,n>>8],s.rev);
+        };
+        return h("label",{},p.name,pick);
+      }
       if (cab && (p.name==="Cabinet" || p.name==="Long")) {
         const pick=h("select",{});
         const rows=p.name==="Long" ? [["Off",0],["On",1]] : impulses.map(e=>[e.name+" · "+e.id,e.id]);
@@ -296,7 +305,7 @@ export function startEditor(session) {
   $("library-install").onclick=()=>{
     const e=chosen(); if (e) transact(async link=>{
       const bytes=await downloadModule(e);
-      checkModule(bytes,selectedDevice.wet,selectedDevice.split);
+      checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended);
       await upload(link,bytes,1,false,true);
     });
   };
@@ -304,7 +313,7 @@ export function startEditor(session) {
     const file=$("library-file").files[0];
     if (!file || file.size>65534) {status("Select a .llfx file up to 65534 bytes.");return;}
     transact(async link=>{
-      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split);
+      const bytes=new Uint8Array(await file.arrayBuffer()); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended);
       await upload(link,bytes,1,false,true);
     });
   };
