@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-keys-01", title: "Experimental M8 · m8-keys-01 · Effect button hold and double tap", digest: "edddec3f4a6f03ad60b84249a36db678560c2345a7a3660b8a10e3ef0f5d08cb" },
   { version: "m8-polyharm-01", title: "Experimental M8 · m8-polyharm-01 · POLYHARM and pitch interval display", digest: "2a82e69a957a61f0c3aade7cf0f79706034360ca25d366c5a55e4e785601cb70" },
   { version: "m8-clock-01", title: "Experimental M8 · m8-clock-01 · Per-preset CPU clock", digest: "c680655469ad1215e7aac7c533ef4968249ce6aa0e4da39310699a28a5d913a2" },
   { version: "m8-tails-01", title: "Experimental M8 · m8-tails-01 · Switchable tails and output volume", digest: "04cf36f2d5de70c17e7bb60c5e65e6f13155c145e7da308a9bdeca0167b2f818" },
