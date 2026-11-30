@@ -216,6 +216,17 @@ def suite(dll, amp):
         taps[k] = rng.uniform(-.35,.35)
     asset = ir.encode(taps,7,"Test")
     sparse = [(k,v) for k,v in enumerate(taps) if v]
+    # Reuse of the oldest spectrum must also work with zero or one early
+    # partition and with calls straddling the frame-24 and frame-32 updates.
+    short_input = stereo[:2*960]
+    for length in (1, 32, 33, 64, 65, 512):
+        kernel = [0.]*length
+        kernel[0], kernel[-1] = .25, -.125
+        resource = ir.encode(kernel,7,"Boundary")
+        ref = oracle(short_input,[(k,v) for k,v in enumerate(kernel) if v])
+        aligned,_ = run(dll,resource,short_input,0,dma=8)
+        fragmented,_ = run(dll,resource,short_input,0,dma=5)
+        assert fragmented == aligned and max(abs(x-y) for x,y in zip(aligned,ref)) < 100
     expected = oracle(stereo,sparse,145,110)
     a,wet = run(dll,asset,stereo,1,volume=145,lowcut=110,delay=True)
     b,_ = run(dll,asset,stereo,1,dma=16,volume=145,lowcut=110)
