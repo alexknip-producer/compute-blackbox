@@ -367,11 +367,13 @@ int main(int argc, char **argv)
         assert(calls16-n16 == (i == 1 ? 0 : dma.mode->frames / 16));
         assert(fx_live.slot[0] == first && fx_live.slot[1] == second && first->value[0] == 62);
     }
-    // Policy boundary: 58.5% at DMA8 for the mixed parallel route.
+    // Current KENTAUR and MISTRESS have 30 us floors at DMA8. With
+    // 47.5 us of route/IRQ overhead the modeled boundary is 64.5%.
     assert(!set_latency(DMA48_8, 50));
     mode_is(8);
     assert(fixed_mode == DMA48_8 && dsp_limit == 50 && adaptive_warning);
-    assert(!set_latency(DMA48_8, 60) && !adaptive_warning);
+    assert(!set_latency(DMA48_8, 64) && adaptive_warning);
+    assert(!set_latency(DMA48_8, 65) && !adaptive_warning);
     mode_is(8);
     assert(!fx_toggle(1));
     assert(!set_latency(DMA48_8, 50));
