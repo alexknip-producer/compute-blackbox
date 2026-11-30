@@ -163,9 +163,9 @@ build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcar
 # Standalone ABI 1.3 LLFX and shared 48 kHz impulse library.
 .PHONY: cab cab-test
 cab:
-	python3 sdk/llfx/build.py modules/cab/module.json modules/cab/head.c build/modules/cab/CAB.llfx
+	python3 sdk/llfx/build.py modules/pedal-effects/cab/module.json modules/pedal-effects/cab/head.c build/modules/cab/CAB.llfx
 	set -e; slot=0; for ir in Atlanta 212modern 1960A 1960V Recto SVT; do \
-	    python3 sdk/llfx/ir.py --slot $$slot modules/cab/irs/$$ir.wav build/modules/cab/$$ir.llir; \
+	    python3 sdk/llfx/ir.py --slot $$slot modules/pedal-effects/cab/irs/$$ir.wav build/modules/cab/$$ir.llir; \
 	    slot=$$((slot + 1)); \
 	done
 

@@ -6,7 +6,7 @@ The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, rev
 
 ## Split modules and shared impulse responses
 
-ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/cab/README.md)
+ABI 1.3 adds a CPU0 head, an optional CPU1 tail and separately installable 48 kHz impulse resources. The CAB module and SDK target this profile. Pedal runtime integration is pending. [Wire format and scheduling](SPL1.md) · [CAB build and controls](../../modules/pedal-effects/cab/README.md)
 
 ## Asynchronous wet modules
 

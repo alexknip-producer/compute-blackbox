@@ -41,7 +41,7 @@ head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
 magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
 assert magic == b"SPL1" and control == [0,3,4,1] and 0 <= head_entry < tail_entry < text_bytes
 assert not (head_entry | tail_entry) & 1 and 144+text_bytes+const_bytes+4 == len(pkg)
-assert pkg[144+text_bytes:-4] == (ROOT/"modules/cab/fft.f32").read_bytes()
+assert pkg[144+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab/fft.f32").read_bytes()
 assert struct.unpack_from("<H",pkg,64+3*16+12)[0] == 0
 assert head_bytes + tail_bytes + 192128 <= 0x3e000
 constants = C.create_string_buffer(pkg[144+text_bytes:-4])
@@ -51,7 +51,7 @@ def build_host(tmp):
     cc = os.environ.get("CC","cc")
     lib = Path(tmp)/"cab.so"
     subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
-                    "-Isdk/llfx","modules/cab/head.c","modules/cab/tail.c",
+                    "-Isdk/llfx","modules/pedal-effects/cab/head.c","modules/pedal-effects/cab/tail.c",
                     "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
     dll = C.CDLL(str(lib))
     dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
@@ -134,7 +134,7 @@ def suite(dll):
         asset = checked(file.read_bytes())
         magic, version, slot, size, rate, n = struct.unpack_from("<4sHHIII",asset)
         assert magic==b"LIR1" and version==1 and size==len(asset) and rate==48000 and slot<6
-        taps = ir.samples(ROOT/"modules/cab/irs"/(file.stem+".wav"))
+        taps = ir.samples(ROOT/"modules/pedal-effects/cab/irs"/(file.stem+".wav"))
         assert n==len(taps) and asset==ir.encode(taps,slot,file.stem)
         stereo = [0]*(2*((n+255)//16*16))
         stereo[0],stereo[15] = 1048576,-524288

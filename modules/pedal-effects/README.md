@@ -25,6 +25,10 @@ The synchronous modules process the current 8 or 16 stereo frames and retain per
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 passes stereo dry at unity and adds the stereo wet return two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. The firmware supports one active or ringing wet module at a time. A dropped job invalidates histories without clearing the audio rings in the callback.
 
+## CAB · LLFX ABI 1.3
+
+CAB provides Cabinet, Volume, Low Cut and Long controls. Long defaults to Off. It requires a host with SPL1 and LIR1 support. Run `make cab-test` to build and test the module with all six IRs. [CAB.llfx](../../web/modules/pedal-effects-v1/CAB.llfx) · [Impulse library](../../web/modules/pedal-effects-v1/ir/) · [Firmware handoff](cab/FIRMWARE-HANDOFF.md)
+
 ## Build and verify
 
 With the pinned JieLi toolchain installed, run `make pedal-effects-test`. Packages appear under `build/modules/pedal-effects/`. Each JSON manifest and its matching C entry can also be built individually with the SDK.
