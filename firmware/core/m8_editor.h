@@ -240,6 +240,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
                 if (!fx_writable(inst,i)) d[20]|=64;
                 if (ps_signed(i)) d[20]|=128;
             }
+            if (n==13 && fx_stimm_auto(inst) && i==STIMM_AUTO_RATE && fx_get(inst,STIMM_TALK)!=STIMM_TALK_AUTO) d[20]|=32;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
         }

@@ -5,7 +5,7 @@
 #include "attack.h"
 #include "phones.h"
 
-enum { RANDOM_PHONE=14, PERIOD=48 };
+enum { RANDOM_PHONE=14, PERIOD=48, TALK_AUTO=201 };
 typedef struct {
     float last, previous, feed, feed_step, radius2, damping_step;
     float target_feed, target_radius2, last_hz, last_width;
@@ -13,13 +13,13 @@ typedef struct {
 typedef struct {
     Resonator pole[5];
     float hz[5], radiation;
-    float phase, held, progress, fast, slow, gain, mix;
+    float phase, auto_phase, held, progress, fast, slow, gain, mix;
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
-    uint8_t armed, moving, a, b, selector_a, selector_b, held_valid, hold;
+    uint8_t armed, moving, a, b, selector_a, selector_b, auto_phone, hold, held_valid;
     int32_t held_wet;
 } Stimm;
-_Static_assert(sizeof(Stimm)==288,"module state size");
+_Static_assert(sizeof(Stimm)==296,"module state size");
 
 INLINE unsigned draw(uint32_t *state)
 {
@@ -71,20 +71,28 @@ INLINE float resonate(Resonator *p,float x)
     return y;
 }
 
-INLINE void targets(Stimm *s,const uint8_t *p,int cold)
+INLINE float rate_hz(const uint8_t *p, unsigned rate)
+{
+    if (rate<18) {
+        float hz=llfx_master_bpm(p)*(1u<<(rate%6))*(1.f/240.f);
+        if (rate>=12) return hz*(2.f/3.f);
+        if (rate>=6) return hz*1.5f;
+        return hz;
+    }
+    float knob=(rate-18)*.01f;
+    return .05f+9.95f*knob*knob;
+}
+
+INLINE unsigned next_phone(unsigned phone)
+{
+    return phone+1==RANDOM_PHONE ? 0 : phone+1;
+}
+
+INLINE void targets(Stimm *s,const uint8_t *p)
 {
     float semitones=(int)p[4]-12;
     if (p[6]) {
-        unsigned rate=p[5];
-        float hz;
-        if (rate<18) {
-            hz=llfx_master_bpm(p)*(1u<<(rate%6))*(1.f/240.f);
-            if (rate>=12) hz*=2.f/3.f;
-            else if (rate>=6) hz*=1.5f;
-        } else {
-            float knob=(rate-18)*.01f;
-            hz=.05f+9.95f*knob*knob;
-        }
+        float hz=rate_hz(p,p[5]);
         float phase=s->phase;
         if (p[7]==2 && !s->held_valid)
             s->held=(draw(&s->lfo_rng)>>8)*(2.f/16777216.f)-1.f;
@@ -97,13 +105,23 @@ INLINE void targets(Stimm *s,const uint8_t *p,int cold)
     float scale=exp2_control(semitones/12.f);
     unsigned a=s->grid_a, b=s->grid_b;
     float t=p[2] ? s->progress : 0.f;
+    if (p[2]==TALK_AUTO) {
+        a=locus(s->auto_phone);
+        b=locus(next_phone(s->auto_phone));
+        t=s->auto_phase;
+        s->auto_phase+=rate_hz(p,p[12])*.001f;
+        if (s->auto_phase>=1.f) {
+            s->auto_phase-=1.f;
+            s->auto_phone=next_phone(s->auto_phone);
+        }
+    }
     s->hz[0]=(264.f+38.4f*blend(a&31,b&31,t))*scale;
     s->hz[1]=(650.f+112.f*blend((a>>5)&31,(b>>5)&31,t))*scale;
     s->hz[2]=(1967.f+66.25f*blend(a>>10,b>>10,t))*scale;
     s->hz[3]=3400.f*scale;
     s->hz[4]=4250.f*scale;
 
-    if (s->moving && p[2]) {
+    if (s->moving && p[2] && p[2]!=TALK_AUTO) {
         s->progress+=.1f/p[2]; // one millisecond per tick; TALK uses 10 ms units
         if (s->progress>=1.f) { s->progress=1.f; s->moving=0; }
     }
@@ -138,7 +156,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if (cold || p[0]!=s->selector_a) select_phone(&s->a,&s->grid_a,p[0],&s->rng);
     if (cold || p[1]!=s->selector_b) select_phone(&s->b,&s->grid_b,p[1],&s->rng);
     s->selector_a=p[0]; s->selector_b=p[1];
-    if (!p[2]) { s->progress=0; s->moving=0; }
+    int automatic=p[2]==TALK_AUTO;
+    if (!automatic) { s->auto_phase=0; s->auto_phone=0; }
+    if (!p[2] || automatic) { s->progress=0; s->moving=0; }
     float sens=(100-p[3])*.02f;
     float threshold=64.f+2200.f*sens*sens*sens;
     unsigned degrade=p[10];
@@ -148,7 +168,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     const int32_t *peaks;
     __builtin_memcpy(&peaks,p+24,sizeof peaks);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
-        if (p[2] || p[0]==RANDOM_PHONE) {
+        if (!automatic && (p[2] || p[0]==RANDOM_PHONE)) {
             int32_t side[2]={peaks ? peaks[i] : 0,peaks ? peaks[i] : 0};
             if (llfx_attack_threshold(side,&s->fast,&s->slow,&s->cooldown,&s->armed,threshold)) {
                 s->armed=0; s->cooldown=LLFX_ATTACK_COOLDOWN;
@@ -158,7 +178,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             }
         }
         if (!s->tick) {
-            targets(s,p,cold);
+            targets(s,p);
             s->gain=exp2_control(((int)p[11]-24)*.166096405f);
             s->mix=p[9]*.01f;
         }

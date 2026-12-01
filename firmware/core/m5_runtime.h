@@ -207,9 +207,14 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
 #include "pitsch_controls.h"
 // Profile 2 STIMMASCHINE v2 reads a synchronous peak sidechain at byte 24.
 static int32_t stimm_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states")));
+enum { STIMM_TALK=2, STIMM_AUTO_RATE=12, STIMM_TALK_AUTO=201 };
+static int fx_stimm_auto(const FxInstance *inst)
+{
+    return fx_u32(inst->image+12)==0x53544d56 && fx_u32(inst->image+16)==3;
+}
 static int fx_stimm_sidechain(const FxInstance *inst)
 {
-    return inst->image[33]==2 && fx_u32(inst->image+12)==0x53544d56 && fx_u32(inst->image+16)==2;
+    return inst->image[33]==2 && fx_u32(inst->image+12)==0x53544d56 && (fx_u32(inst->image+16)==2 || fx_stimm_auto(inst));
 }
 // Inspect the published route before gate or in-place processing can touch RX.
 static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners)
@@ -222,7 +227,7 @@ static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigne
         unsigned i=__builtin_ctz(listeners);
         listeners &= listeners-1;
         FxInstance *inst=guitar_route.active[i].state;
-        if (fx_stimm_sidechain(inst)) capture=1;
+        if (fx_stimm_sidechain(inst)) capture |= !fx_stimm_auto(inst) || fx_get(inst,STIMM_TALK)!=STIMM_TALK_AUTO;
         else if (inst->retrig_field && fx_get(inst,inst->retrig_field-1)==1) {
             listen=1;
         }
@@ -1110,6 +1115,14 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     // A revision that appends controls keeps compatible positional values.
     // New controls retain their declared defaults (KENTAUR MIX starts at 100).
     FxInstance *old = fx_live.slot[slot];
+#if COMPUTE_M7
+    if (old && fx_stimm_auto(fresh) && fx_stimm_sidechain(old) && !fx_stimm_auto(old)) {
+        for (unsigned i=0;i<STIMM_AUTO_RATE;++i) {
+            if (i==10 && old->image[32]==11) continue;
+            fx_put(image,fresh->value,i,fx_get(old,i==11 && old->image[32]==11 ? 10 : i));
+        }
+    } else
+#endif
     if (old && fx_u32(old->image+12) == fx_u32(image+12) &&
         fx_u32(old->image+16) < fx_u32(image+16) && (old->image[32] < image[32] || (old->image[33]<3 && image[33]==3 && old->image[32]==image[32]))) {
         for (unsigned i = 0; i < old->image[32]; ++i) {

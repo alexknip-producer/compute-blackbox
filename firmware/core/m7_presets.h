@@ -537,6 +537,8 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
                     v=saved->parameter[0]*10u/101u;
                 else if (k<saved->count) v=saved->parameter[k];
+                if (fx_stimm_auto(inst) && saved->count==11 && (k==10 || k==11))
+                    v=k==10 ? c.initial : packed[10]; // Before DEGRADE, byte 10 was Volume.
                 if (inst->image[33]==3 && saved->reserved[0]!='N' && k<saved->count)
                     v=fx_migrate_clock(saved->id,k,v);
                 fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);

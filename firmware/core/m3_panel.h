@@ -318,13 +318,15 @@ static void panel_effect_turn(int step, int shifted)
     unsigned count = inst->image[32];
 #if COMPUTE_M7
     if (page==FX_VIEW) {
-        if (fx_pitsch(inst)) {
+        if (fx_pitsch(inst) || fx_stimm_auto(inst)) {
+            int pitsch=fx_pitsch(inst);
             int dir=step<0 ? -1 : 1;
             unsigned pos=0;
-            while (pos<count && ps_order(inst,pos)!=fx_field) ++pos;
+            while (pitsch && pos<count && ps_order(inst,pos)!=fx_field) ++pos;
+            if (!pitsch) pos=fx_field;
             for (;step;step-=dir) {
-                do {pos=wrapped(pos,dir,count+1); fx_field=ps_order(inst,pos);}
-                while (!ps_visible(inst,fx_field));
+                do {pos=wrapped(pos,dir,count+1); fx_field=pitsch ? ps_order(inst,pos) : pos;}
+                while (pitsch ? !ps_visible(inst,fx_field) : fx_field==STIMM_AUTO_RATE && fx_get(inst,STIMM_TALK)!=STIMM_TALK_AUTO);
             }
         } else fx_field=wrapped(fx_field,step,count+1);
         return;
@@ -337,6 +339,9 @@ static void panel_effect_turn(int step, int shifted)
 #if COMPUTE_M7
         FxControl c=fx_view_control(inst,fx_field);
         int current=fx_display_value(inst,fx_field);
+        int stimm_talk=fx_field==STIMM_TALK && fx_stimm_auto(inst);
+        // Present AUTO directly after OFF while retaining the saved millisecond values.
+        if (stimm_talk && current) current=current==STIMM_TALK_AUTO ? 1 : current+1;
 #else
         FxControl c=fx_control(inst->image,fx_field);
         int current=fx_get(inst,fx_field);
@@ -344,6 +349,9 @@ static void panel_effect_turn(int step, int shifted)
         int value = current + step*(int)c.step*(shifted ? (c.unit==LLFX_UNIT_MS ? 50 : 10) : 1);
         if (value < (int)c.min) value = c.min;
         if (value > (int)c.max) value = c.max;
+#if COMPUTE_M7
+        if (stimm_talk && value) value=value==1 ? STIMM_TALK_AUTO : value-1;
+#endif
         fm1_irq_off();
         fx_put(inst->image, inst->value, fx_field, value);
         fm1_irq_on();

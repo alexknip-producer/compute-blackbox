@@ -114,12 +114,20 @@ static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
     return micro_resource(inst,r);
 }
 
+// Published ABI 1.4 STIMMASCHINE schemas before AUTO TALK.
+static int micro_stimm_legacy(const FxInstance *inst,const MicroRecord *r)
+{
+    return fx_stimm_auto(inst) && ((r->count==12 && r->schema==0xf9ad4caf) ||
+                                  (r->count==11 && r->schema==0x1c1196c0));
+}
+
 static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
 {
     const uint8_t *p=inst->image;
-    if (r->id!=fx_u32(p+12) || r->count>p[32] || r->schema!=micro_schema(p,r->count)) return FX_ABI;
+    int legacy=micro_stimm_legacy(inst,r);
+    if (r->id!=fx_u32(p+12) || r->count>p[32] || (!legacy && r->schema!=micro_schema(p,r->count))) return FX_ABI;
     for (unsigned i=0;i<r->count;++i) {
-        FxControl c=fx_control(p,i);
+        FxControl c=fx_control(p,legacy && r->count==11 && i==10 ? 11 : i);
         unsigned v=micro_value(p,r->values,i);
         if (v<c.min || v>c.max || (v-c.min)%c.step) return FX_BOUNDS;
     }
@@ -139,6 +147,9 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     for (unsigned i=0;i<p[32];++i) {
         FxControl c=fx_control(p,i);
         unsigned v=i<r->count ? micro_value(p,r->values,i) : c.initial;
+        if (micro_stimm_legacy(inst,r)) {
+            if (r->count==11 && (i==10 || i==11)) v=i==10 ? c.initial : r->values[10];
+        }
         if (c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
             (fx_pitsch(inst) && (i==PS_MOM_RETRIG || i==PS_MOMENTARY))) v=fx_get(inst,i);
         fx_put(p,port,i,v);
