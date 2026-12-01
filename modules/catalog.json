@@ -126,7 +126,7 @@
       "panelButton": "DLY",
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
-      "variant": "CPU1 wet · tempo sync"
+      "variant": "CPU1 wet \u00b7 tempo sync"
     },
     {
       "id": 1161955591,
@@ -514,16 +514,6 @@
       "panelButton": "FX",
       "file": "ettorebox/octaver.llfx",
       "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb"
-    },
-    {
-      "id": 1330336845,
-      "version": 1,
-      "name": "OKTAMAT",
-      "category": "Pitch",
-      "panelButton": "FX",
-      "file": "ettorebox/oktamat.llfx",
-      "sha256": "c30bbf3d4b5a52fac30492241ef39ba9526d9615c2e745d912ca21f06ca7a5fc",
-      "variant": "Adaptive monophonic octave divider"
     },
     {
       "id": 1347703629,
