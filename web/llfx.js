@@ -14,13 +14,13 @@ async function exchange(link, header, data, attempts=3) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < attempts; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,11,34,38].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38,47].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -50,13 +50,17 @@ export async function effectCapabilities(link) {
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
-async function transfer(link, file, slot, parallel, commit) {
+async function transfer(link, file, slot, parallel, commit, snapshots=[]) {
   if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
   const header = transaction();
   await exchange(link, header(1, file.length), [slot-1, Number(parallel)]);
   for (let pos = 0; pos < file.length; pos += 256)
     await exchange(link, header(2, pos), file.subarray(pos, pos+256));
-  await exchange(link, header(commit, file.length), []);
+  if (!snapshots.length) return exchange(link,header(commit,file.length),[]);
+  // Sixteen LLP3 instance records fit inside a single SysEx frame.
+  for (let i=0;i<snapshots.length;i+=16)
+    await exchange(link,header(commit,i),snapshots.slice(i,i+16).flatMap(slot=>[...slot]));
+
 }
 
 export function upload(link, file, slot = 1, parallel = false, persistent = false) {
@@ -174,11 +178,11 @@ function presetBase(slot, generation) {
   return bytes;
 }
 
-export async function readPreset(link, slot, generation) {
+export async function readPreset(link, slot, generation, op=33) {
   const base = presetBase(slot, generation);
   let file;
   for (let offset = 0; !file || offset < file.length; offset += 128) {
-    const bytes = await exchange(link, transaction()(33, slot-1), [...base, offset & 255, offset >> 8]);
+    const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
       if (size!==448 && size!==456 && size!==584) throw new Error("Invalid LLP size");
@@ -295,4 +299,20 @@ export const performanceAction=Object.freeze({scene:0, load:1, tunerOn:2, tunerO
 export async function copilotAction(link,action,epoch,slot) {
   const args=action<=performanceAction.load ? [...le32(epoch),slot] : [];
   return performanceState(await exchange(link,transaction()(42,action),args,1));
+}
+
+export function storageRequest(link,op,index=0,data=[]) {
+  return exchange(link,transaction()(op,index),data);
+}
+export function validateResource(link,file,ir,snapshots) {
+  return transfer(link,file,ir ? 2 : 1,false,48,snapshots);
+}
+export function restoreImpulse(link,file) {
+  return transfer(link,file,1,false,11);
+}
+
+export function resourceReader(link,entry) {
+  const header=transaction(), ir=entry.kind==="ir";
+  const key=[Number(ir),...le32(entry.id+Number(ir)),...le32(entry.generation)];
+  return offset=>exchange(link,header(44,offset),key);
 }

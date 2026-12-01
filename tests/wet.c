@@ -46,6 +46,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #if COMPUTE_M7
 #include "m7.h"
 #include "m8_display.h"
+#include "storage_model.h"
 #endif
 
 #ifdef COMPUTE_CAB_TEST
@@ -115,6 +116,7 @@ static void test_nam_lane(const char *file)
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--nam-lane")) { test_nam_lane(argv[2]); return 0; }
     if (argc==4 && !strcmp(argv[1],"--clock-upgrade")) {
         uint8_t old[4096];

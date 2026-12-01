@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Only logical library entries, saved LLPs and the public preferences word
+// cross this interface. The host cannot supply physical Flash addresses.
+#include "../core/version.h"
+static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
+{
+    if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
+    if (!store_supported) return FX_IO;
+    unsigned offset=fx_u16(p+5);
+    if (p[0]==STORAGE_INFO && n==7 && !offset) {
+        static const char build[]=COMPUTE_VERSION " " BUILD_ID;
+        uint32_t prefs;
+        int mode=llp_pause();
+        if (mode==-2) return FX_AUDIO_BUSY;
+        int failed=(!store_ready && store_mount()) || (!llp_ready && llp_mount()) || prefs_read(&prefs);
+        if (!store_resume_audio(mode)) return FX_MODE;
+        if (failed) return FX_IO;
+        memcpy(out,&prefs,4);
+        memcpy(out+4,&library.revision,4);
+        out[8]=STORE_SLOTS;
+        memcpy(out+9,build,sizeof build);
+        *size=9+sizeof build;
+        return FX_OK;
+    }
+    if (!store_ready || !llp_ready) return FX_IO;
+    if (p[0]==STORAGE_READ && n==16) {
+        for (unsigned i=0;i<STORE_SLOTS;++i) {
+            const StoreEntry *e=&library.entries[i];
+            if (!e->id || e->kind!=p[7] || e->id!=fx_u32(p+8) || e->generation!=fx_u32(p+12)) continue;
+            if (offset>=e->size || offset%128 || store_damaged[i]) return FX_DAMAGED;
+            uint32_t token=fx_u32(p+1);
+            if (!offset) {
+                int mode=llp_pause();
+                if (mode==-2) return FX_AUDIO_BUSY;
+                fx_upload.id=0;
+                unsigned rc=store_file(i,fx_transfer,NULL);
+                if (!store_resume_audio(mode)) return FX_MODE;
+                if (rc) return rc;
+                fx_upload.id=token;
+                fx_upload.slot=i;
+                fx_upload.size=e->size;
+                fx_upload.received=e->generation;
+                fx_upload.committed=STORAGE_READ;
+            }
+            if (fx_upload.id!=token || fx_upload.slot!=i || fx_upload.committed!=STORAGE_READ ||
+                fx_upload.size!=e->size || fx_upload.received!=e->generation) return FX_ORDER;
+            unsigned count=e->size-offset;
+            if (count>128) count=128;
+            memcpy(out,&e->size,2);
+            memcpy(out+2,fx_transfer+offset,count);
+            *size=count+2;
+            return FX_OK;
+        }
+        return FX_ORDER;
+    }
+    if (p[0]==STORAGE_CHECK_PRESET && n==7+sizeof(LlpFile)) {
+        LlpFile f;
+        memcpy(&f,p+7,sizeof f);
+        return f.magic==LLP3_MAGIC && f.size==sizeof f && f.crc==llp_crc(&f,sizeof f) &&
+               llp_valid(&f.preset) ? FX_OK : FX_FORMAT;
+    }
+    if (p[0]==STORAGE_CLEAR && n==7 && !offset) {
+        FxSetup empty={.enabled=0};
+        unsigned rc=fx_publish(&empty);
+        if (rc) return rc;
+        int mode=llp_pause();
+        if (mode==-2) return FX_AUDIO_BUSY;
+        for (unsigned addr=LLP_LO;addr<LLP_HI && !rc;addr+=M6_SECTOR)
+            if (llp_erase(addr)) rc=FX_IO;
+        for (unsigned addr=LLP_EXT_LO;addr<LLP_EXT_HI && !rc;addr+=M6_SECTOR)
+            if (llp_erase(addr)) rc=FX_IO;
+        if (!rc && prefs_write(UINT32_MAX)) rc=FX_IO;
+        if (rc) {
+            llp_mount();
+            return store_resume_audio(mode) ? rc : FX_MODE;
+        }
+        llp_boot();
+        if (!llp_ready) rc=FX_IO;
+        if (!rc) {
+            llp_settings(&llp_edit);
+            panel_home();
+            prefs_load();
+            ++preset_epoch;
+        }
+        return store_resume_audio(mode) ? rc : FX_MODE;
+    }
+    if (p[0]==STORAGE_PREFS && n==11 && !offset) {
+        uint32_t word=fx_u32(p+7);
+        if (word!=UINT32_MAX && word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_ON && word!=LIVE_LOGO_OFF &&
+            ((word&0xffffff00u)!=PANEL_PREFS_TAG || ((word&255)>>2)>TUNE_A4_MAX-TUNE_A4_MIN)) return FX_FORMAT;
+        int mode=llp_pause();
+        if (mode==-2) return FX_AUDIO_BUSY;
+        unsigned rc=prefs_write(word) ? FX_IO : FX_OK;
+        if (!rc) prefs_load();
+        return store_resume_audio(mode) ? rc : FX_MODE;
+    }
+    return FX_FORMAT;
+}

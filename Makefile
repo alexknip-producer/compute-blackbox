@@ -170,6 +170,7 @@ m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/mod
 	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
 	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx
 	node tests/editor.mjs
+	node tests/storage.mjs
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test

@@ -70,7 +70,7 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
         *size=7+LLP_GROUPS;
         return FX_OK;
     }
-    if (p[0]!=LLP_READ || n!=13 || slot>=LLP_SLOTS || !llp_exists(slot) ||
+    if ((p[0]!=LLP_READ && p[0]!=STORAGE_PRESET) || n!=13 || slot>=LLP_SLOTS || !llp_exists(slot) ||
         fx_u32(p+7)!=llp_generation) return FX_ORDER;
     unsigned offset=fx_u16(p+11);
     if (offset>=sizeof(LlpFile)) return FX_BOUNDS;
@@ -82,7 +82,8 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
         if (rc) return rc;
     }
     LlpFile f={.preset=llp_bank.preset[slot%LLP_PER_GROUP]};
-    unsigned wide=llp_extended(&f.preset);
+    if (p[0]==STORAGE_PRESET) f.preset.scene=(int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
+    unsigned wide=p[0]==STORAGE_PRESET || llp_extended(&f.preset);
     f.magic=wide ? LLP3_MAGIC : LLP_MAGIC;
     f.size=wide ? sizeof f : 456;
     if (offset>=f.size) return FX_BOUNDS;

@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import {storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-storage-01";
+import {downloadModule,checkModule} from "./module-library.js";
+import {sha256hex} from "./pxpkg.js";
+
+const encode=new TextEncoder(), decode=new TextDecoder();
+const word=(bytes,offset)=>new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(offset,true);
+const digest=value=>sha256hex(encode.encode(JSON.stringify(value)));
+const userNam=e=>e.name.startsWith("NAM ") && ((e.id>>>28)===3 || (e.id>>>31)===1);
+async function info(link) {
+  let b;
+  try { b=await request(link,43); }
+  catch (error) {
+    if ([1,5].includes(error.pedalStatus)) throw Error("Storage management requires firmware m8-storage-01 or later.");
+    throw error;
+  }
+  if (b.length<11 || b[8]!==78) throw Error("Install firmware with COMPUTE storage management first.");
+  return {prefs:word(b,0),revision:word(b,4),capacity:b[8],build:decode.decode(b.slice(9,-1))};
+}
+async function directory(link) {
+  const effects=await installedEffects(link);
+  const irs=await installedEffects(link,true,12);
+  return [...effects.map(e=>({...e,kind:"fx"})),...irs.map(e=>({...e,kind:"ir"}))];
+}
+async function resource(link,e) {
+  const read=resourceReader(link,e);
+  let file;
+  for (let offset=0;!file || offset<file.length;offset+=128) {
+    const b=await read(offset), size=b[0]+256*b[1];
+    if (!file) file=new Uint8Array(size);
+    if (!size || size!==file.length || b.length!==2+Math.min(128,size-offset)) throw Error("Incomplete resource: "+e.name);
+    file.set(b.subarray(2),offset);
+  }
+  return file;
+}
+function base64(bytes) {
+  let s="";
+  for (const byte of bytes) s+=String.fromCharCode(byte);
+  return btoa(s);
+}
+async function entry(kind,id,version,bytes) {
+  return {kind,id,version,sha256:await sha256hex(bytes),data:base64(bytes)};
+}
+export async function makeBackup(link,status) {
+  const device=await info(link), bank=await presetBank(link), files=[];
+  for (const e of await directory(link)) {
+    status("Reading "+e.name);
+    const bytes=await resource(link,e);
+    if (e.kind==="fx") {
+      const module=checkModule(bytes);
+      if (module.id!==e.id || module.version!==e.version) throw Error("Module directory changed: "+e.name);
+    }
+    files.push(await entry(e.kind,e.id,e.version,bytes));
+  }
+  for (const slot of bank.occupied) {
+    status("Reading preset "+slot);
+    const bytes=await readPreset(link,slot,bank.generation,45);
+    await request(link,46,0,bytes);
+    files.push(await entry("preset",slot,3,bytes));
+  }
+  const end=await info(link), last=await presetBank(link);
+  if (end.revision!==device.revision || end.prefs!==device.prefs || JSON.stringify(bank)!==JSON.stringify(last))
+    throw Error("Pedal changed during backup. Retry.");
+  const content={format:1,compute:device.build,llfx:"1.4",created:new Date().toISOString(),
+    prefs:device.prefs,active:bank.active,files};
+  return new Blob([JSON.stringify({content,sha256:await digest(content)})],{type:"application/json"});
+}
+export async function parseBackup(file) {
+  if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
+  const {content:b,sha256}=JSON.parse(await file.text());
+  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>118 ||
+      typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
+    throw Error("Incompatible or damaged COMPUTE backup.");
+  const prefs=b.prefs;
+  if (!Number.isInteger(prefs) || prefs<0 || prefs>0xffffffff ||
+      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>8)!==0x435400 || ((prefs&255)>>2)>51)))
+    throw Error("Unsupported panel settings.");
+  const keys=new Set();
+  for (const f of b.files) {
+    const key=f.kind+"/"+f.id;
+    if (keys.has(key) || !Number.isInteger(f.id) || typeof f.data!=="string") throw Error("Invalid backup entry.");
+    keys.add(key);
+    f.bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
+    if (await sha256hex(f.bytes)!==f.sha256) throw Error("Checksum mismatch: "+key);
+    if (f.kind==="fx") {
+      const m=checkModule(f.bytes);
+      if (m.id!==f.id || m.version!==f.version) throw Error("Module identity mismatch.");
+    } else if (f.kind==="ir") {
+      if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
+    } else if (f.kind!=="preset" || f.version!==3 || f.id<1 || f.id>40 || f.bytes.length!==584)
+      throw Error("Invalid preset record.");
+  }
+  if (b.active!==null && (!Number.isInteger(b.active) || !keys.has("preset/"+b.active))) throw Error("Missing active preset.");
+  return b;
+}
+const sectors=n=>Math.ceil(n/3840);
+async function preflight(link,files,available,status,instances=new Map()) {
+  if (files.reduce((n,f)=>n+sectors(f.bytes.length),0)>available) throw Error("Not enough pedal storage.");
+  for (const f of files) {
+    status("Checking "+(f.name || f.kind+" "+f.id));
+    await validateResource(link,f.bytes,f.kind==="ir",f.kind==="fx" ? instances.get(f.id) : undefined);
+  }
+}
+export async function prepareRestore(link,b,status) {
+  const d=await info(link);
+  const instances=new Map();
+  for (const f of b.files.filter(f=>f.kind==="preset")) {
+    await request(link,46,0,f.bytes);
+    // LLP3 file header (8), MIDI assignments (32), then 16 instance records.
+    for (let i=0;i<16;++i) {
+      const slot=f.bytes.subarray(40+i*24,40+(i+1)*24), id=word(slot,0);
+      if (!id) continue;
+      if (!instances.has(id)) instances.set(id,[]);
+      instances.get(id).push(slot);
+    }
+  }
+  await preflight(link,b.files.filter(f=>f.kind!=="preset"),d.capacity,status,instances);
+}
+async function remove(link,entries,status) {
+  for (const e of entries) {
+    status("Removing "+e.name);
+    await (e.kind==="ir" ? removeImpulse : removeEffect)(link,e);
+  }
+}
+export async function clear(link,status,all=false) {
+  await info(link);
+  const entries=await directory(link);
+  status("Clearing presets and settings");
+  await request(link,47);
+  await remove(link,entries.filter(e=>all || e.kind==="ir" || userNam(e)),status);
+}
+export async function restore(link,b,status) {
+  await clear(link,status,true);
+  for (const f of b.files) {
+    status("Restoring "+f.kind+" "+f.id);
+    if (f.kind==="fx") await upload(link,f.bytes,1,false,true);
+    if (f.kind==="ir") await restoreImpulse(link,f.bytes);
+    if (f.kind==="preset") await writePreset(link,f.id,(await presetBank(link)).generation,f.bytes);
+  }
+  await request(link,49,0,le32(b.prefs));
+  if (b.active!==null) {
+    try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
+    catch (error) { throw Error("Storage restored, but preset "+b.active+" could not be recalled. "+error.message); }
+  }
+}
+export async function basicFiles(build,expectedDigest) {
+  const dir=new URL("./firmware/"+build+"/basic/",import.meta.url);
+  const response=await fetch(new URL("manifest.json",dir));
+  if (!response.ok) throw Error("Basic module manifest unavailable.");
+  const bytes=new Uint8Array(await response.arrayBuffer());
+  if (await sha256hex(bytes)!==expectedDigest) throw Error("Basic module manifest SHA-256 mismatch.");
+  const m=JSON.parse(decode.decode(bytes));
+  if (m.format!==1 || m.modules.length!==15 || new Set(m.modules.map(e=>e.id)).size!==15) throw Error("Invalid basic module manifest.");
+  return Promise.all(m.modules.map(async e=>({...e,kind:"fx",bytes:await downloadModule({...e,url:new URL(e.file,dir)})})));
+}
+export async function replaceBasic(link,files,status,build) {
+  const d=await info(link), entries=await directory(link);
+  if (!d.build.endsWith(" "+build)) throw Error("Unexpected firmware build after restart.");
+  let available=d.capacity;
+  for (const e of entries.filter(e=>e.kind==="ir" || userNam(e))) {
+    const b=await resourceReader(link,e)(0); available-=sectors(b[0]+256*b[1]);
+  }
+  await preflight(link,files,available,status);
+  const bank=await presetBank(link);
+  await remove(link,entries.filter(e=>e.kind==="fx" && !userNam(e)),status);
+  for (const f of files) {
+    status("Installing "+f.name);
+    await upload(link,f.bytes,1,false,true);
+  }
+  // Persistent installs leave the running graph alone. Rebind the saved preset
+  // once the complete kit is present, including its missing-module placeholders.
+  const current=await presetBank(link);
+  if (bank.active!==null && current.active===bank.active && current.generation===bank.generation) {
+    try { await editorEdit(link,(await editorState(link)).rev,edit.load,[bank.active-1]); }
+    catch (error) { throw Error("All basic modules installed. Could not recall preset "+bank.active+". "+error.message); }
+  }
+}

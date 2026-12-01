@@ -69,3 +69,9 @@ footer { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
 .load-command { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 header nav a { color:var(--ink); }
+
+button.danger { color:var(--err); border-color:currentColor; }
+dialog { background:var(--panel); color:var(--ink); max-width:min(32rem,90vw); border:2px solid var(--line); }
+dialog::backdrop { background:#000b; }
+label.chk { font-size:1rem; margin-block:1rem; }
+#download-backup { color:var(--ink); }

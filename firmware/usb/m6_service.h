@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#if COMPUTE_M7
+#include "storage_management.h"
+#endif
 static int store_service(const uint8_t *p, unsigned decoded)
 {
     static uint8_t last_activation[17];
@@ -7,6 +10,13 @@ static int store_service(const uint8_t *p, unsigned decoded)
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
+    if (p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) {
+        unsigned size=0;
+        reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,decoded-7,reply+8,&size) :
+                             storage_exchange(p,decoded-7,reply+8,&size);
+        ota_send_msg(FX_REPLY,reply,8+size);
+        return 1;
+    }
     if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
         fm1_irq_off();
         unsigned stats[]={spl.peak/FM1_TICKS_PER_US,spl.overruns,spl.misses,spl.drops,

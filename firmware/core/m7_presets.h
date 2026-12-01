@@ -298,6 +298,32 @@ static unsigned llp_clock_value(const FxInstance *inst,const LlpInstance *s,unsi
     return bit+width<=FX_CONTROL_BITS ? llfx_bits(v,bit,width) : fx_control(inst->image,k).initial;
 }
 
+static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
+{
+    uint32_t id=slot->id;
+    // Packed snapshots require their schema. An older installed module cannot decode them.
+    if ((slot->reserved[0]=='W') != fx_sequence(image)) return FX_ABI;
+    if (id==0x5054534d && slot->count==PS_NEW_COUNT && image[33]==4) return FX_ABI;
+    if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
+    if (llp_packed(slot) && image[6]!=4 &&
+        !(id==FX_RITMIK_ID && image[6]==1 && fx_u32(image+16)==1 &&
+          image[32]==8 && slot->count==9)) return FX_ABI;
+    return FX_OK;
+}
+
+static unsigned llp_check_snapshots(const uint8_t *image,const uint8_t *data,unsigned n)
+{
+    if (n%sizeof(LlpInstance)) return FX_FORMAT;
+    while (n) {
+        LlpInstance slot;
+        memcpy(&slot,data,sizeof slot);
+        if (slot.id!=fx_u32(image+12) || llp_slot_schema(&slot,image)) return FX_ABI;
+        n-=sizeof slot;
+        data+=sizeof slot;
+    }
+    return FX_OK;
+}
+
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
 {
     if (!store_ready && store_mount()) return FX_IO;
@@ -310,13 +336,8 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;
-        // Packed snapshots require their schema. An older installed module cannot decode them.
-        if ((p->slot[i].reserved[0]=='W') != fx_sequence(fx_transfer)) return FX_ABI;
-        if (id==0x5054534d && p->slot[i].count==PS_NEW_COUNT && fx_transfer[33]==4) return FX_ABI;
-        if (p->slot[i].reserved[0]=='N' && fx_transfer[33]!=3) return FX_ABI;
-        if (llp_packed(&p->slot[i]) && fx_transfer[6]!=4 &&
-            !(id==FX_RITMIK_ID && fx_transfer[6]==1 && fx_u32(fx_transfer+16)==1 &&
-              fx_transfer[32]==8 && p->slot[i].count==9)) return FX_ABI;
+        rc=llp_slot_schema(&p->slot[i],fx_transfer);
+        if (rc) return rc;
         rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
         if (rc) return rc;
     }

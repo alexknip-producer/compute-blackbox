@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
 enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT, IR_PERSIST, IR_LIST, SPL_STATS, IR_REMOVE };
+enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS };
 static struct {
     uint32_t id;
     unsigned size, received, slot, parallel, committed;
@@ -8,6 +9,7 @@ static struct {
 
 #if COMPUTE_M7
 static void llp_forget(unsigned slot);
+static unsigned llp_check_snapshots(const uint8_t *image,const uint8_t *data,unsigned n);
 #endif
 static unsigned fx_request(const uint8_t *p, unsigned n)
 {
@@ -29,7 +31,7 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
         fx_upload.received = fx_upload.committed = 0;
         return FX_OK;
     }
-    if (id != fx_upload.id) return FX_ORDER;
+    if (id != fx_upload.id || fx_upload.committed==STORAGE_READ) return FX_ORDER;
     if (p[0] == FX_WRITE) {
         unsigned len = n-7;
         if (!len || len > 256 || offset > fx_upload.size || len > fx_upload.size-offset)
@@ -43,6 +45,12 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
     }
 #if COMPUTE_M6
 #if COMPUTE_M7
+    if (p[0]==STORAGE_CHECK_FILE) {
+        if (fx_upload.size!=fx_upload.received) return FX_ORDER;
+        if (fx_upload.slot) return n==7 ? lir_validate(fx_transfer,fx_upload.size) : FX_FORMAT;
+        unsigned rc=fx_validate(fx_transfer,fx_upload.size);
+        return rc ? rc : llp_check_snapshots(fx_transfer,p+7,n-7);
+    }
     if (p[0]==IR_PERSIST) {
         if (n!=7 || offset!=fx_upload.size || offset!=fx_upload.received ||
             fx_upload.slot || fx_upload.parallel) return FX_ORDER;
