@@ -12,13 +12,15 @@ The idea is simple: keep the fundamental audio path as short as practical, load 
 
 > **Development preview · pre-alpha.** The current firmware reports 0.2.2; individual M8 build IDs identify experimental packages. The installer currently defaults to `m8-nam-diag-01`, a diagnostic build. This is not a stable release. Read the [hardware compatibility and limitations](#hardware-compatibility-and-limitations) before flashing.
 
+> **Important — not yet release-ready:** Reliable NAM playback, USB MIDI, BLE MIDI and USB Audio are still under development and have not completed end-to-end testing and stabilization on physical hardware. Some of these features are already implemented and usable in development builds, but their presence does not imply stable support. Do not rely on them for critical live or recording work yet.
+
 ## Designed for playing
 
 - **Build your own pedal.** Install individual LLFX effects, combine them in a serial chain of up to 16 slot addresses or a two-slot parallel route, and edit them on the hardware. Available DSP and memory determine actual chain capacity.
 - **Play without a computer.** Save 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings but independently enable or bypass effects. Recall them with the footswitches, MIDI or Copilot.
 - **Make effects part of the performance.** Use preset BPM, tap tempo, attack-based Auto Tap, external USB MIDI Clock, rhythmic divisions, attack/retrigger behavior and momentary footswitch gestures supported by individual modules.
 - **Find a sound and reuse it.** LLFX micro presets recall module settings inside any compatible instance; LLP presets save the complete rig independently.
-- **Use it as a connected instrument.** The browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view. USB Audio and reamping are experimental; USB MIDI, Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
+- **Use it as a connected instrument.** The browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view. USB Audio, reamping and MIDI connectivity remain experimental; Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
 
 [Player's guide: controls, presets, scenes and MIDI](docs/LLP.md)
 
@@ -84,7 +86,9 @@ TONE3000 downloads require its account/authorization flow. Imported resources an
 
 - **NAM CPU1:** some captures report **NAM needs CPU1** even in an empty preset. The current diagnostic build investigates this issue; emulator success is not proof of physical compatibility.
 - One active NAM reserves CPU1. Long CAB, wet workers/tails and USB streaming can compete with it. Other effects are limited by executable SRAM, state RAM and callback deadlines. The engine can reject a graph rather than admit an unsafe workload.
-- Absolute calibrated analog latency and sustained worst-case workloads remain to be qualified. Physical USB Audio, clock drift, overclock behavior, recovery and BLE coexistence require the specific validation recorded in the [roadmap](docs/ROADMAP.md) and [bench records](docs/BENCH.md).
+- **USB MIDI and BLE MIDI:** end-to-end control, timing, reconnection and coexistence under DSP load are not fully tested or stabilized. USB MIDI is used by the browser tools, but this does not establish full MIDI reliability.
+- **USB Audio:** capture, playback, full-duplex streaming and reamping at supported host rates remain experimental and require sustained hardware validation, including recovery and coexistence with MIDI.
+- Absolute calibrated analog latency, sustained worst-case workloads, clock drift and overclock behavior remain to be qualified. See the [roadmap](docs/ROADMAP.md) and [bench records](docs/BENCH.md).
 - Back up before experiments. Pre-M6 rollback changes the storage layout and erases installed effects. Interrupted updates may need the matching package's Resume procedure; a device in mask-ROM UBOOT needs its board-specific recovery procedure.
 
 ## Develop for COMPUTE

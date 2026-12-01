@@ -14,15 +14,26 @@ As of 2026-12-01, the firmware version string is 0.2.2 and the installer default
 | Live performance | 40 presets, A–D bypass scenes, preset colors, tempo, tap/Auto Tap, MIDI clock, PC/CC, momentary/retrigger | Extended live sessions, persistence and regression checks |
 | Browser | Firmware installer, shared basic module kit, backups/restore/clear, editor, Copilot, LLP exchange, online catalog | Verify update/rollback/restore on supported hardware and browser combinations |
 | Effects | Algorithmic amp/drive/cab, modulation, dynamics, EQ, pitch and sequencing, granular/glitch, reverb, synth/formant effects; imported A2-Lite NAM and IR | Sound, gain and peak load validation; NAM CPU1 activation issue |
-| Connectivity | USB MIDI and experimental USB Audio / ASRC / reamp, 44.1/48 kHz host paths | Sustained physical duplex and reamp testing, BLE-MIDI coexistence, recovery under load |
+| Connectivity | USB MIDI and experimental USB Audio / ASRC / reamp, 44.1/48 kHz host paths | Full USB MIDI and BLE MIDI qualification; sustained USB Audio duplex and reamp testing; recovery and coexistence under load |
 | Developer tools | LLFX SDK, host tests, COMPUMULATOR | Maintain reproducible examples and distinguish emulator timing from measured pedal timing |
+
+## Outstanding stability and validation
+
+The following four areas are explicitly **not yet release-ready**. Implementation or successful host/emulator tests do not constitute complete physical hardware validation.
+
+| Subsystem | Open release gate |
+| --- | --- |
+| NAM | Stabilize capture activation and playback, CPU1 admission, repeatable preset recall and sustained operation. |
+| USB MIDI | Complete end-to-end control, clock, timing, reconnect and under-load reliability testing. |
+| BLE MIDI | Complete implementation/qualification as needed, pairing, reconnect, timing and coexistence with DSP and USB. |
+| USB Audio | Stabilize and qualify capture, playback, full-duplex streaming and reamping at supported host rates, including recovery and MIDI coexistence. |
 
 ## Current work
 
 1. **Diagnose NAM CPU1 admission and runtime failures.** The current diagnostic build exposes boot handshake, route attempt, worker/mailbox and exception information. Some captures are rejected even in empty presets. Keep hard admission failures intact while investigating. Follow the [NAM diagnostic procedure](../modules/nam/README.md#cpu1-diagnostic-build).
 2. **Qualify the normal playing workflow.** Test saved presets and all scenes, module replacement and micro presets, tap/Auto Tap, PITSCHMASCHINE momentary operation and STIMMASCHINE input attacks, with realistic chains.
 3. **Establish supportable latency and resource limits.** Measure direct analog path and selected loaded graphs, not just DMA period. Record IRQ peaks, faults, worker misses, clock and sample-rate conditions. Test MINIMAL, fixed sizes and experimental overclock separately.
-4. **Validate installation and connectivity.** Back up, restore, update and recover on the supported layout. Run sustained USB capture/playback/reamp with MIDI and the LCD active; qualify BLE coexistence separately.
+4. **Validate installation and connectivity.** Back up, restore, update and recover on the supported layout. Complete end-to-end USB MIDI and BLE MIDI validation, including clock, reconnection and coexistence. Run sustained USB capture/playback/reamp with MIDI and the LCD active.
 5. **Prepare a public release.** Publish an identified package and compatibility/known-issues guide only after evidence supports the stated claims. Keep experimental packages available for development, clearly labeled.
 
 ## Historical milestone map
