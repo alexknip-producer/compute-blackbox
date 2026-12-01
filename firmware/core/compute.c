@@ -403,7 +403,7 @@ static void run(void)
         }
         status_bar(battery,active_mode,clipped,position,now);
         if (splash) {
-            if (now-splash_at<1250 && configured) {
+            if (now-splash_at<1250 && configured && !tap_mode) {
                 previous_phase=startup_step(now-splash_at,previous_phase);
                 continue;
             }
@@ -415,7 +415,7 @@ static void run(void)
             panel_dirty=1;
             panel_lights(now);
         }
-        if (configured && ui_graphic(position,clipped,faults,now)) {
+        if ((configured || tap_mode) && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }

@@ -248,22 +248,21 @@ static unsigned llp_set_bpm(unsigned bpm)
 // Keep recent raw intervals so a sustained change of pace can replace
 // the old tempo, while an isolated missed beat has little influence.
 static struct {
-    uint32_t last, beat;
+    uint32_t last;
     unsigned started, count, next;
     unsigned interval[5];
 } tap __attribute__((section(".noinit")));
 
-static void tap_reset(uint32_t ms)
+static void tap_reset(void)
 {
     memset(&tap,0,sizeof tap);
-    tap.beat=ms;
 }
 
 static void tap_press(uint32_t ms)
 {
     unsigned elapsed=ms-tap.last;
     if (!tap.started || elapsed>60000u/LLFX_MIN_BPM) {
-        tap_reset(ms);
+        tap_reset();
         tap.started=1;
     } else {
         if (elapsed<60000u/LLFX_MAX_BPM) return;
@@ -284,7 +283,7 @@ static void tap_press(uint32_t ms)
         }
         llp_set_bpm((60000u*used+sum/2)/sum);
     }
-    tap.last=tap.beat=ms;
+    tap.last=ms;
     panel_dirty=1;
 }
 
@@ -298,7 +297,7 @@ static unsigned llp_set_midi_bpm(unsigned on)
 
 static void llp_settings(const LlpPreset *p)
 {
-    tap_reset(usb_ms);
+    tap_reset();
     if (!gate.enabled) gate.floor=0.f;
     gate.prime=p->gate_on;
     gate.enabled=p->gate_on;

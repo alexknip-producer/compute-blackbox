@@ -485,14 +485,31 @@ static void test_foot_holds(void)
     keys_at(0,730);
     keys_at(FOOT_UP,800); keys_at(0,810);
     keys_at(FOOT_UP,1400); keys_at(0,1450);
-    frame(1460,50);
-    assert(!strcmp(glass[0][0].text,"100") && glass[3][0].bg==YEL);
+    // Double the reference font bitmap and compare every pixel, including
+    // the status bar and all the space previously occupied by the menu.
+    memset(framebuffer,0,sizeof framebuffer);
+    ft_box(0,0,120,"100",&FT_XL,WHT,BLK,1);
+    memset(reference_frame,0,sizeof reference_frame);
+    unsigned width=ft_width(&FT_XL,"100");
+    for (unsigned y=0;y<2u*FT_XL.h;++y)
+        for (unsigned x=0;x<2*width;++x)
+            reference_frame[120-FT_XL.h+y][120-width+x]=framebuffer[y/2][(120-width)/2+x/2];
+    memset(framebuffer,0xa5,sizeof framebuffer);
+    status_bar(78,DMA48_8,1,50,1460);
+    assert(frame(1460,50)<=12000);
+    assert(!memcmp(framebuffer,reference_frame,sizeof framebuffer));
+    ui_pixels=0;
+    status_bar(77,DMA48_8,0,60,1650);
     frame(1650,50);
-    assert(glass[3][0].bg==UI_CARD);
+    assert(!ui_pixels);
     assert(master_bpm==100 && llfx_foot_presses(listener.value,0)==1);
     keys_at(FOOT_UP,1690); keys_at(FEET,1700); keys_at(FEET,2000);
     keys_at(FOOT_UP,2020); keys_at(0,2050);
     assert(!tap_mode && page==SETTINGS_HUB && !llp_set_bpm(bpm));
+    status_bar(77,DMA48_8,0,60,2050);
+    assert(ui_pixels);
+    frame(2050,50);
+    check_frame(2050,50);
     panel_home();
     keys_at(FOOT_UP,2100); keys_at(FEET,2200); keys_at(FOOT_DOWN,2300); keys_at(0,2400);
     keys_at(FEET,2500); keys_at(0,2550);

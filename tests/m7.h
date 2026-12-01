@@ -292,7 +292,7 @@ static int test_presets(unsigned k)
     assert(master_bpm==120 && llfx_master_bpm(delay->value)==120 && preset_bpm==97);
     // A missed beat, a bounce and millisecond wrap during a tap series.
     uint32_t ms=UINT32_MAX-400;
-    tap_reset(ms);
+    tap_reset();
     tap_press(ms);
     tap_press(ms+=620); tap_press(ms+50); tap_press(ms+=618);
     tap_press(ms+=1240); tap_press(ms+=618);

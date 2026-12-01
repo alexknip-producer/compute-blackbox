@@ -41,7 +41,7 @@ static unsigned mod_replace_preview;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
 static unsigned tap_mode;
 static volatile uint32_t usb_ms;
-static void tap_reset(uint32_t ms);
+static void tap_reset(void);
 static void tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
@@ -562,7 +562,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         tap_mode=!tap_mode;
         panel_dirty=1;
         if (tap_mode) {
-            tap_reset(usb_ms);
+            tap_reset();
             pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
             shortcut_cancel();
         } else {

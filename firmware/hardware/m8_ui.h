@@ -810,30 +810,68 @@ static void tuner_view(void)
     line(5,"Turn: A4   Foot: exit",SMALL,UI_DIM,BLK);
 }
 
+enum { TAP_SCREEN=11 };
+
+// Draw the XL digit glyphs at double size, one LCD strip per foreground pass.
+static void tap_view(void)
+{
+    static struct { unsigned bpm, strip, cleared; } paint __attribute__((section(".noinit")));
+    if (ui_screen!=TAP_SCREEN) {
+        memset(&paint,0,sizeof paint);
+        ui_screen=TAP_SCREEN;
+    }
+    if (paint.bpm!=master_bpm) {
+        paint.bpm=master_bpm;
+        paint.strip=0;
+    }
+    unsigned top=120-FT_XL.h;
+    if (paint.strip<2) {
+        char label[4];
+        number(label,paint.bpm);
+        unsigned padding=120-ft_width(&FT_XL,label);
+        unsigned first=paint.strip++*FT_XL.h;
+        lcd_win(0,top+first,240,FT_XL.h);
+        for (unsigned y=first;y<first+FT_XL.h;++y) {
+            for (unsigned x=0;x<padding;++x) lcd_px(BLK);
+            for (const char *s=label;*s;++s) {
+                unsigned digit=*s-'0', width=FT_XL.adv[digit];
+                const uint8_t *bits=FT_XL.bits+FT_XL.off[digit];
+                for (unsigned x=0;x<width;++x) {
+                    unsigned bit=(y/2)*width+x;
+                    uint16_t color=bits[bit/8] & (128u>>(bit%8)) ? WHT : BLK;
+                    lcd_px(color);
+                    lcd_px(color);
+                }
+            }
+            for (unsigned x=0;x<padding;++x) lcd_px(BLK);
+        }
+        lcd_end();
+    } else if (paint.cleared<4) {
+        unsigned part=paint.cleared++;
+        unsigned start=part<2 ? 24 : 240-top;
+        unsigned height=part<2 ? top-24 : top;
+        unsigned half=height/2;
+        lcd_rect(0,start+(part%2)*half,240,part%2 ? height-half : half,BLK);
+    }
+    panel_dirty=0;
+}
+
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
     static uint32_t updated;
+    if (tap_mode) { tap_view(); return 1; }
     int preview=mod_replace_preview && !mod_used;
-    if (!tap_mode && !preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
-    unsigned screen=tap_mode ? 11 : preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
+    if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
+    unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==TUNER ? 9 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
-    unsigned external=0;
-    uint16_t beat_color=UI_CARD;
-    if (tap_mode) {
-        external=midi_bpm_on && tempo_clock.bpm;
-        uint32_t beat=external ? tempo_clock.start : tap.beat;
-        unsigned period=(60000u+master_bpm/2)/master_bpm;
-        if ((now-beat)%period<period/4) beat_color=YEL;
-    }
-    if (screen!=ui_screen || panel_dirty || now-updated>=100 ||
-        (tap_mode && target[3][0].bg!=beat_color)) {
-        if (!ui_screen || ui_screen==LIVE_SCREEN) memset(glass,0,sizeof glass);
+    if (screen!=ui_screen || panel_dirty || now-updated>=100) {
+        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {
@@ -851,15 +889,6 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==9) tuner_view();
-        if (screen==11) {
-            char bpm[5];
-            number(bpm,master_bpm);
-            line(0,bpm,DIGITS,WHT,BLK);
-            line(1,external?"BPM   MIDI CLOCK":"BPM",MEDIUM,UI_DIM,BLK);
-            cell(3,0,36,"",SMALL,WHT,beat_color,FLAT);
-            cell(3,1,204,"",SMALL,WHT,BLK,FLAT);
-            line(5,"Right: tap   Hold left: exit",SMALL,UI_DIM,BLK);
-        }
         if (screen==10) {
             int slot=shortcut_target(2);
             line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
