@@ -18,8 +18,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert len(levels) == 1, spec["name"]
         source = path.with_suffix(".c")
         if path.stem == "module":
-            source = {"SOFT FOLD": Path("build/modules/softfold.c"),
-                      "KENTAUR": path.parent/"kentaur.c", "RITMIK AMP": path.parent/"amp.c"}[spec["name"]]
+            source = {"KENTAUR": path.parent/"kentaur.c", "RITMIK AMP": path.parent/"amp.c"}.get(spec["name"], path.parent/(path.parent.name+".c"))
         lib = Path(temp)/(spec["name"]+".so")
         subprocess.run([os.environ.get("CC","cc"), "-O2", "-shared", "-fPIC", "-Isdk/llfx",
                         "-DLLFX_SAMPLE_RATE=48000", str(source), "-o", str(lib)], check=True)

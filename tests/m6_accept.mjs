@@ -68,20 +68,20 @@ try {
   assert.deepEqual(await installedEffects(link), []);
   assert.equal(await command("cold"), 0);
   assert(await command("raw"));
-  const fold = readFileSync("build/modules/SOFT-FOLD.llfx");
-  assert(fold.length > 4096);
+  const muff = readFileSync("web/modules/pedal-effects-v1/muff-pro.llfx");
+  assert(muff.length > 4096);
   await upload(link, file, 1, false, true);
-  await upload(link, fold, 1, false, true);
+  await upload(link, muff, 1, false, true);
   assert.equal(await command("cold"), 1);
   assert(await command("coldplay"));
   const pair = await installedEffects(link);
-  assert.deepEqual(pair.map(e => e.name), ["KENTAUR","SOFT FOLD"]);
+  assert.deepEqual(pair.map(e => e.name), ["KENTAUR","MUFF PRO"]);
   lost.add(7);
   await activateEffect(link, pair[1]);
-  assert(await command("fold"));
+  assert(await command("muff"));
   await removeEffect(link, pair[0]);
   assert.equal(await command("cold"), 1);
-  assert(await command("fold"));
+  assert(await command("muff"));
   await removeEffect(link, pair[1]);
   for (let i = 1; i <= 6; ++i) {
     const copy = Buffer.from(probe);

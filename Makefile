@@ -83,17 +83,11 @@ m6-dev:
 
 M6_MODEL = -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -DCOMPUTE_M3=1 -DCOMPUTE_M4=1 -DCOMPUTE_M5=1 -DCOMPUTE_M6=1 -Isdk/llfx -Itests/usb-model -Ifirmware/audio -Ifirmware/usb -Ibuild/host
 M6_AUDIO = firmware/audio/mode.c firmware/audio/raw.c firmware/audio/gate.c firmware/audio/tuner.c firmware/audio/effect_route.c firmware/usb/asrc.c
-.PHONY: softfold
-softfold:
-	mkdir -p build/modules
-	python3 modules/softfold/curve.py > build/modules/softfold.c
-	python3 sdk/llfx/build.py modules/softfold/module.json build/modules/softfold.c build/modules/SOFT-FOLD.llfx
-
-m6-accept: m6-dev m5-accept softfold
+m6-accept: m6-dev m5-accept
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/activation.c -o build/host/m6-activation
 	build/host/m6-activation
 	$(CC) $(M6_MODEL) $(M6_AUDIO) tests/m6_store.c -lz -lm -o build/host/m6-store
-	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin build/modules/SOFT-FOLD.llfx
+	build/host/m6-store build/modules/KENTAUR.llfx build/host/m6-installed.bin web/modules/pedal-effects-v1/muff-pro.llfx
 	$(CC) $(M6_MODEL) -shared -fPIC $(M6_AUDIO) tests/m5_pedal.c -lm -o build/host/m6-pedal.so
 	PEDAL_MODEL=build/host/m6-pedal.so node tests/m6_accept.mjs
 	node tests/recovery.mjs --working-baseline build/m6-store-02
@@ -113,7 +107,7 @@ $(SYNC_FIXTURE): tests/fixtures/digital-delay/synchronous.json modules/digital-d
 $(WET_FIXTURE): tests/fixtures/digital-delay/wet.json modules/digital-delay/delay.c modules/digital-delay/side.h sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
-adaptive: kentaur mistress digital-delay softfold
+adaptive: kentaur mistress digital-delay
 	sh tools/build.sh adaptive
 	python3 tests/package.py build/m6-chain-01
 
@@ -331,7 +325,7 @@ abi14-test: m8-test ritmik-test
 ETTORE_SRC := modules/ettorebox
 ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(wildcard $(ETTORE_SRC)/*.json))
 .PHONY: output-volume-test
-output-volume-test: softfold
+output-volume-test:
 	python3 tests/output_volume.py
 
 .PHONY: ettorebox ettorebox-test

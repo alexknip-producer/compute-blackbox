@@ -67,16 +67,16 @@ int main(int argc, char **argv)
 
     f = fopen(argv[3], "rb");
     assert(f);
-    unsigned fold_size = fread(second,1,sizeof second,f);
-    assert(!fclose(f) && fold_size > 4096 && !fx_validate(second,fold_size));
-    unsigned fold_id = fx_u32(second+12);
-    assert(!store_change(fold_id, second, fold_size, 0));
+    unsigned muff_size = fread(second,1,sizeof second,f);
+    assert(!fclose(f) && muff_size > 4096 && !fx_validate(second,muff_size));
+    unsigned muff_id = fx_u32(second+12);
+    assert(!store_change(muff_id, second, muff_size, 0));
     // This NOR fixture is consumed by the actual two-step FWSC update test.
     f = fopen(argv[2], "wb");
     assert(f && fwrite(nor+M6_STORE_LO,1,M6_STORE_HI-M6_STORE_LO,f) == M6_STORE_HI-M6_STORE_LO);
     assert(!fclose(f));
 
-    assert(!store_change(fold_id,NULL,0,library.entries[1].generation));
+    assert(!store_change(muff_id,NULL,0,library.entries[1].generation));
     memcpy(second,first,first_size);
     ota_wr32(second+8,FX_CAPACITY);
     ota_wr16(second+28,FX_CAPACITY - FX_HEADER - second[32]*FX_PARAM_SIZE - 4);

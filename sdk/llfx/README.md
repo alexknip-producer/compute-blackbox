@@ -87,7 +87,7 @@ Build the four-channel 48 kHz guitar amplifier with `make ritmik-amp` and exerci
 
 ## Build and load KENTAUR
 
-The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress digital-delay softfold`.
+The metadata sample rate sets both the package header and the compiler constant LLFX_SAMPLE_RATE. The latency build uses 48 kHz and ABI 1.1. Every module processes 8 or 16 stereo frames immediately in place and preserves history across calls. DMA32/64/128 use consecutive 16-frame calls. Build the current effects with `make kentaur mistress digital-delay`.
 
 Use x86-64 Linux, Python 3 and the project's pinned JieLi toolchain. From the repository root, run the following commands to build the file independently of the firmware.
 

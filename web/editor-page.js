@@ -48,7 +48,7 @@ function render(){
   $("quick-loader").hidden=!device || !!device.editor;
   const latency=latencyBuild();
   const canLoad=latency || !!$("effect-file").files?.length;
-  $("bundled-effect").hidden=$("bundled-fold").hidden=$("mistress-file").hidden=!latency;
+  $("bundled-effect").hidden=$("mistress-file").hidden=!latency;
   $("legacy-file-note").hidden=latency;
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
