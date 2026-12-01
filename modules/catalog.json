@@ -516,6 +516,16 @@
       "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb"
     },
     {
+      "id": 1330336845,
+      "version": 1,
+      "name": "OKTAMAT",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "ettorebox/oktamat.llfx",
+      "sha256": "c30bbf3d4b5a52fac30492241ef39ba9526d9615c2e745d912ca21f06ca7a5fc",
+      "variant": "Adaptive monophonic octave divider"
+    },
+    {
       "id": 1347703629,
       "version": 6,
       "name": "PITSCHMASCHINE",
