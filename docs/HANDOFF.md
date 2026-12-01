@@ -1,6 +1,14 @@
-# COMPUTE Task 03 handoff
+# COMPUTE — development handoff
 
-## Current development handoff
+## Current M8 handoff · 2026-12-01
+
+The active source branch is `main`. Firmware reports 0.2.2 and the installer default is `m8-nam-diag-01` (source baseline `c0529a9017b91902413e12114f1820344a229192`). Current development includes native 48 kHz routing, the LLFX library and SDK, 40 presets with four scenes, editor/Copilot, micro presets, storage backup/restore and the newest creative modules. The published default is a diagnostic build, not a release candidate.
+
+The immediate unresolved failure is physical NAM activation: captures can report NAM needs CPU1 even on a freshly started pedal with an empty preset. Emulator results do not close this hardware issue. Preserve resource-admission checks and gather BOOT, AFTER and SRAM diagnostic records; for runtime failures collect RUN FAULT, EXCEPTION, RETIRE and FAULT TIMING. See the [NAM procedure](../modules/nam/README.md#cpu1-diagnostic-build).
+
+Use [ROADMAP.md](ROADMAP.md) for the current priorities and remaining physical validation, [LLP.md](LLP.md) for player controls, and the [installer catalog](../web/catalog.js) for available package IDs. The historical records below remain valid for their stated revisions only.
+
+## Historical M3–M6 development handoff
 
 M3 software integration is available on `m3-development-48k`. Formal M2 and M3 physical exit are **OPEN**. The owner authorized experimental development at 48 kHz/DMA16. Five clean starts with Faults 0 apply to the 44.1 kHz/DMA64 public baseline. Listening on 48 kHz DMA64/32/16 and the existing source-relative WAV results are recorded in DEVELOPMENT-STATE.
 

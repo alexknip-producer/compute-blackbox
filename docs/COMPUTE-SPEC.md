@@ -5,10 +5,10 @@
 **Default branch:** `main`  
 **Initial version:** `0.1.0`  
 **Hardware:** M-VAVE Black Box / JieLi AC791N  
-**Architecture:** Low Latency Modular Graph Engine  
+**Architecture:** LL Modular Engine — synchronous low-latency DSP graph with dedicated worker profiles  
 **Hardware and firmware reference:** [Pitschmaschine / Ettorebox at fc2443d](https://github.com/alexknip-producer/pitschmaschine/tree/fc2443d3aec6a6c734499fff5af0f26485000a82)
 
-**Product specification.** This document defines what the pedal must do. The [roadmap](ROADMAP.md) identifies the feature currently in development and the evidence needed to deliver it.
+**Architecture and original development specification.** This is a design and acceptance document, not a feature availability list. The current M8 implementation already includes the 48 kHz modular graph, persistent LLFX library, scenes, editor/Copilot, micro presets and experimental NAM/IR support. Refer to the [current roadmap](ROADMAP.md), [player controls](LLP.md) and [SDK](../sdk/llfx/README.md) for implemented behavior. Historical milestone dependencies and physical release gates below are intentionally retained.
 
 ---
 
@@ -16,7 +16,7 @@
 
 COMPUTE turns a supported M-VAVE Black Box into a modular guitar pedal and USB recording interface. A guitarist can install it from the browser, plug into an amp, tune silently, set the gate and play. From a computer they can record a dry take, play it back through the pedal, install a new effect, dial in a sound and recall it after power-up.
 
-The first independently built effect is KENTAUR. In M5 a guitarist can play through it, change GAIN, TREBLE, LEVEL and MIX on the pedal, and switch the effect in and out by foot. The complete modular workflow adds installation in flash (M6), preset recall after restart (M7) and installation and editing from the browser (M8). The same firmware must accept the next compatible effect. MIDI processors, analyzers and generators use the same LLFX distribution model.
+KENTAUR was the first independently built effect in M5. M6 introduced persistent module installation, M7 added preset recall and M8 developed the browser editor and live performance controls. The architecture is intended to accept compatible new effects without rebuilding the firmware. Current LLFX profiles also cover tempo-aware, pitch, formant, granular and multicore processing. MIDI processors, analyzers and generators are part of the wider design scope; refer to the current roadmap rather than inferring their availability from this specification.
 
 The architecture must prioritize:
 
@@ -458,7 +458,7 @@ The pedal itself does not need network access.
 
 Do not require a firmware rebuild when publishing a new effect.
 
-# 14. Future NAM and IR
+# 14. NAM and IR — original design requirements
 
 NAM and cabinet convolution are external LLFX functionality, not permanent Core features.
 

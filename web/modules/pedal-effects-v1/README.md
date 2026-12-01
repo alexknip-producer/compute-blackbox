@@ -1,24 +1,32 @@
 # COMPUTE LLFX library
 
-Open **LLFX library** in the editor to download any package. With the pedal connected, **Install / update** writes the selected module to Flash. Select it under **Installed on pedal** and choose **Add to chain**. [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html#library)
+LLFX is the native installable effects format for COMPUTE. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), connect a supported pedal, and check a compatible module to install/update it. Uncheck an installed module to uninstall. Add installed modules to the chain from the editor or pedal.
 
-| Category | Modules |
+The repository-wide catalog contains 93 packages at this snapshot; both the COMPUTE and adapted EttoreBox collections are listed below. The [machine-readable catalog](../catalog.json) is authoritative for versions, filenames and SHA-256 digests. The [basic kit](../../basic/manifest.json) is a curated set of 18 modules, not the entire library.
+
+| Category | Available module packages |
 | --- | --- |
-| Amp | [NAM Layer Split](NAM-DUAL.llfx) (m8-nam-01+) · [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
-| Cabinet | [CAB IR](CAB-IR.llfx) · [IR files](ir/), [CAB OPEN](CAB-OPEN.llfx) |
-| Delay | [DIGITAL DELAY v6 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
-| Drive | [Tommy Overdrive](tommy.llfx), [Ampere Distiortion](ampere.llfx), [PERCOLATOR](percolator.llfx), [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |
-| Dynamics | [ORANGE SQUEEZER](orange-squeezer.llfx), [SQUASH](squash.llfx) |
-| EQ | [PARAMETRIC EQ](parametric-eq.llfx), [GRAPHIC 5](graphic-5.llfx), [GRAPHIC 10](graphic-10.llfx), [STUDIO EQ](studio-eq.llfx) · LLFX 1.4 · requires `m8-llfx-04` or later |
-| Glitch | [GLITSCHMASCHINE v4](glitschmaschine.llfx) · LLFX 1.4 · requires host controls in `m8-tempo-01` or later |
-| Modulation | [CE CHORUS](ce-chorus.llfx), [DIMENSION](dimension.llfx), [MISTRESS](MISTRESS.llfx), [PHASE 90](phase-90.llfx), [SMALL STONE](small-stone.llfx), [UNI-VIBE](uni-vibe.llfx) |
-| Pitch | [POLYHARM](polyharm.llfx), [POLY OCTAVE](poly-octave.llfx), [POLY PITCH](poly-pitch.llfx) |
-| Reverb | [AMBIENT](ambient.llfx), [CATHEDRAL](cathedral.llfx), [GATED](gated.llfx), [HALL](hall.llfx), [PLATE](plate.llfx), [ROOM](room.llfx), [SCHWARZLOCH v4](schwarzloch.llfx), [SHIMMER](shimmer.llfx), [SPRING](spring.llfx) |
-| SFX | [NEBELMASCHINE](nebelmaschine.llfx) · independent Dry and Wet · [Source and controls](https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k/modules/pedal-effects/nebelmaschine) · [GPL v3](../../LICENSE.txt) |
-| Synth | [STIMMASCHINE](stimmaschine.llfx), [CHURCH ORGAN](church-organ.llfx) |
+| Amp | [5150](../ettorebox/5150.llfx) · [AC15 TB](../ettorebox/ac15-tb.llfx) · [JCM2000](../ettorebox/jcm2000.llfx) · [JCM900](../ettorebox/jcm900.llfx) · [MARK IV](../ettorebox/mark-iv.llfx) · [NAM](../pedal-effects-v1/NAM-DUAL.llfx) · [PRO MOD](../ettorebox/pro-mod.llfx) · [RITMIK AMP](../pedal-effects-v1/ritmik-amp.llfx) · [SHIRLEY](../ettorebox/shirley.llfx) · [TWIN](../ettorebox/twin.llfx) |
+| Cabinet | [CAB IR](../pedal-effects-v1/CAB-IR.llfx) · [CAB OPEN](../pedal-effects-v1/CAB-OPEN.llfx) |
+| Delay | [ANALOG BBD](../ettorebox/analog-bbd.llfx) · [DIGITAL DELAY](../pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx) · [DUAL TAP](../ettorebox/dual-tap.llfx) · [LO-FI](../ettorebox/lo-fi.llfx) · [MEMORY MAN](../ettorebox/memory-man.llfx) · [REVERSE DELAY](../pedal-effects-v1/reverse-delay.llfx) · [SPACE ECHO](../ettorebox/space-echo.llfx) · [TAPE EP-3](../ettorebox/tape-ep-3.llfx) |
+| Drive | [AMPERE DISTORTION](../pedal-effects-v1/ampere.llfx) · [KENTAUR](../pedal-effects-v1/KENTAUR.llfx) · [M77 OD](../ettorebox/m77-od.llfx) · [MUFF PRO](../pedal-effects-v1/muff-pro.llfx) · [PERCOLATOR](../pedal-effects-v1/percolator.llfx) · [SWEDE HM-2](../ettorebox/swede-hm-2.llfx) · [Tommy Overdrive](../pedal-effects-v1/tommy.llfx) · [TREBLE BOOST](../ettorebox/treble-boost.llfx) · [TRIANGLE MUFF](../pedal-effects-v1/triangle-muff.llfx) · [TS9](../ettorebox/ts9.llfx) |
+| Dynamics | [OPTO LA-2](../ettorebox/opto-la-2.llfx) · [ORANGE SQUEEZER](../pedal-effects-v1/orange-squeezer.llfx) · [SLOW SWELL](../ettorebox/slow-swell.llfx) · [SQUASH](../pedal-effects-v1/squash.llfx) · [STUDIO](../ettorebox/studio.llfx) |
+| EQ | [5 BAND](../ettorebox/5-band.llfx) · [GRAPHIC 10](../pedal-effects-v1/graphic-10.llfx) · [GRAPHIC 5](../pedal-effects-v1/graphic-5.llfx) · [PARAMETRIC EQ](../pedal-effects-v1/parametric-eq.llfx) · [STUDIO EQ](../pedal-effects-v1/studio-eq.llfx) |
+| Glitch | [GLITSCHMASCHINE](../pedal-effects-v1/glitschmaschine.llfx) |
+| Modulation | [BIAS TREMOLO](../ettorebox/bias-tremolo.llfx) · [CE CHORUS](../pedal-effects-v1/ce-chorus.llfx) · [DIMENSION](../pedal-effects-v1/dimension.llfx) · [FLANGER](../ettorebox/flanger.llfx) · [HARMONIC TREM](../ettorebox/harmonic-trem.llfx) · [MISTRESS](../pedal-effects-v1/MISTRESS.llfx) · [OPTO TREMOLO](../ettorebox/opto-tremolo.llfx) · [PHASE 90](../pedal-effects-v1/phase-90.llfx) · [ROTARY](../ettorebox/rotary.llfx) · [SMALL STONE](../pedal-effects-v1/small-stone.llfx) · [STUTTER](../pedal-effects-v1/stutter.llfx) · [UNI-VIBE](../pedal-effects-v1/uni-vibe.llfx) · [VIBRATO](../ettorebox/vibrato.llfx) |
+| Pitch | [DETUNE](../ettorebox/detune.llfx) · [LOW OCTAVE](../ettorebox/low-octave.llfx) · [OCTAVER](../ettorebox/octaver.llfx) · [PITSCHMASCHINE](../pedal-effects-v1/pitschmaschine.llfx) · [POLY OCTAVE](../pedal-effects-v1/poly-octave.llfx) · [POLY PITCH](../pedal-effects-v1/poly-pitch.llfx) · [POLYHARM](../pedal-effects-v1/polyharm.llfx) |
+| Reverb | [AMBIENT](../pedal-effects-v1/ambient.llfx) · [CATHEDRAL](../pedal-effects-v1/cathedral.llfx) · [GATED](../pedal-effects-v1/gated.llfx) · [HALL](../pedal-effects-v1/hall.llfx) · [PLATE](../pedal-effects-v1/plate.llfx) · [ROOM](../pedal-effects-v1/room.llfx) · [SCHWARZLOCH](../pedal-effects-v1/schwarzloch.llfx) · [SHIMMER](../pedal-effects-v1/shimmer.llfx) · [SPRING](../pedal-effects-v1/spring.llfx) |
+| SFX | [AUTO WAH](../ettorebox/auto-wah.llfx) · [BITCRUSHER](../ettorebox/bitcrusher.llfx) · [ENVELOPE WAH](../ettorebox/envelope-wah.llfx) · [LO-FI RADIO](../ettorebox/lo-fi-radio.llfx) · [NEBELMASCHINE](../pedal-effects-v1/nebelmaschine.llfx) · [RING MOD](../ettorebox/ring-mod.llfx) · [SLICER](../ettorebox/slicer.llfx) · [SQUARE SYNTH](../ettorebox/square-synth.llfx) · [WAH](../ettorebox/wah.llfx) |
+| Synth | [12-STRING](../ettorebox/12-string.llfx) · [ACOUSTIC](../ettorebox/acoustic.llfx) · [BARITONE](../ettorebox/baritone.llfx) · [BASS SYNTH](../ettorebox/bass-synth.llfx) · [CHOIR](../ettorebox/choir.llfx) · [CHURCH ORGAN](../pedal-effects-v1/church-organ.llfx) · [MONO SYNTH](../ettorebox/mono-synth.llfx) · [ORGAN](../ettorebox/organ.llfx) · [PAD](../ettorebox/pad.llfx) · [PWM SYNTH](../ettorebox/pwm-synth.llfx) · [SITAR](../ettorebox/sitar.llfx) · [STIMMASCHINE](../pedal-effects-v1/stimmaschine.llfx) · [STRINGS](../ettorebox/strings.llfx) · [TAPE FLUTE](../ettorebox/tape-flute.llfx) |
 
-All current delays and reverbs require `m8-tails-01` or later. Dry and Wet each range from mute to +6 dB. Mute Dry for a fully wet output. Tails defaults to On and lets the existing repeats or reverb decay after bypass. Off cuts the return and starts fresh on reactivation. Digital Delay and the nine reverbs in this collection use the CPU1 wet worker.
+## Compatibility and resources
 
-CAB OPEN runs six OpenPocket speaker models on CPU0 and includes a DI setting. [Model controls](../../../modules/pedal-effects/cab-open/)
+- Use the module's required LLFX ABI and firmware host capabilities. The latest experimental builds are not stable releases.
+- NAM supports the 48 kHz A2-Lite architecture only. Its dual-core worker is undergoing hardware diagnosis; a compatible capture can still fail CPU1 admission.
+- CAB IR uses installed 48 kHz impulse resources ([IR files](ir/)); Long uses a CPU1 tail. CAB OPEN uses algorithmic speaker models on CPU0.
+- Current delays/reverbs support separate dry/wet and tails where declared. CPU1 modules compete for worker time, memory and admission; not every combination fits.
+- Micro presets require compatible firmware and module data. Loading an effect's micro preset modifies that instance; saving the LLP stores the complete sound.
 
-The editor reads the GitHub catalog on startup and on **Refresh catalog**. To verify the packages locally, run `sha256sum -c SHA256SUMS` in this directory. [Catalog](../catalog.json) · [Module sources](../../../modules/) · [Publishing](../../../docs/LLP.md) · [Credits](../../../NOTICE.md) · [KENTAUR license](KENTAUR-LICENSE.txt)
+[Source and effect guides](https://github.com/alexknip-producer/compute-blackbox/tree/main/modules) · [LLFX SDK](https://github.com/alexknip-producer/compute-blackbox/tree/main/sdk/llfx) · [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/) · [Credits and licenses](https://github.com/alexknip-producer/compute-blackbox/blob/main/NOTICE.md)
+
+To verify the files in this directory locally, run `sha256sum -c SHA256SUMS`. Preserve the applicable module licenses, including [KENTAUR's license](KENTAUR-LICENSE.txt).

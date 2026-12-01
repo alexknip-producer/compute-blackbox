@@ -1,10 +1,13 @@
-# LLFX pedal effects
+# COMPUTE LLFX — pedal effects
 
-The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMIK AMP (ABI 1.4, firmware `m8-llfx-04` or later), standalone EQs, pitch, time and drive effects, and CAB OPEN (ABI 1.4) for COMPUTE at 48 kHz. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), select an effect and choose **Install / update**. The current delays and reverbs require firmware `m8-tails-01` or later. [Ready-to-load files and SHA-256 checksums](../../web/modules/pedal-effects-v1/) · [SDK and loader](../../sdk/llfx/README.md)
+This source collection contains native 48 kHz effects, including circuit-inspired amplifiers, drives, dynamics and modulation, pitch and sequencing, glitch/granular processing, reverbs and formant synthesis. Install compatible packages through the [editor's LLFX library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library). Check a module to install or update it, then add it to the desired chain. See the [complete current catalog](../../web/modules/catalog.json), [compiled packages](../../web/modules/pedal-effects-v1/) and [LLFX SDK](../../sdk/llfx/README.md). Additional adapted effects live in [EttoreBox](../ettorebox/). The current delays and reverbs require firmware supporting tails; newer modules require their respective host features.
 
 | Effect | Controls |
 |---|---|
 | [RITMIK AMP](ritmik-amp/README.md) | Four channels with stock or Stomp tone stacks, gain, bass, mid, treble, presence, volume and input low cut. |
+| [PITSCHMASCHINE](pitschmaschine/) | Poly/classic pitch shifting, Static/Sequence/Alternate, editable 16-step micro presets, retrigger and momentary gliss. |
+| STUTTER | Tempo/free-rate amplitude stutter with attack and tap retrigger. |
+| STIMMASCHINE | External-input VS-6-inspired formant tract with TALK and shift modulation. |
 | [GLITSCHMASCHINE](glitschmaschine/README.md) | Momentary, latched or automatic stereo stutter with independent Grain and Frame, preset tempo, destructive repeats and live bitcrushing. |
 | CE Chorus | Rate, depth, mix |
 | Dimension | Four original modes, mix |
@@ -20,7 +23,7 @@ The collection includes GLITSCHMASCHINE (firmware `m8-tempo-01` or later), RITMI
 | [Church Organ](../../web/modules/pedal-effects-v1/church-organ.llfx) | Pipe organ with independent 16′, 8′, 4′ and 2′ stops and DRY. The stops sound at −12, 0, +12 and +24 semitones. The wet path retains the 60 ms attack, 450 ms release and 0.4 Hz celeste. |
 | [POLYHARM](polyharm/README.md) | Pitschmaschine HARMONY. Two interval voices and dry, fixed SOLA for chords, or YIN tracking in eight scales. |
 | [NEBELMASCHINE](nebelmaschine/) | Eight independently panned grains, scale and pitch spread, frozen scan, motion, glide and straight, triplet or dotted tempo divisions. LCD name NEBEL. |
-| [SCHWARZLOCH v4](schwarzloch/) | Stereo Plate, Hall and Blackhole with detuned input voices and modulated tank diffusers. Size, decay, damping, modulation depth and rate, pre-delay, dry and wet. |
+| [SCHWARZLOCH](schwarzloch/) | Stereo Plate, Hall and Blackhole with detuned input voices and modulated tank diffusers. Size, decay, damping, modulation depth and rate, pre-delay, dry and wet. |
 | Room, Hall, Cathedral, Ambient | Each has its own eight-line feedback network tuning, modulation and decay. Controls are decay, tone, dry and wet. |
 | Plate | Dattorro cross-coupled plate. Decay, tone, dry and wet. |
 | Spring | Dispersive spring tank. Decay, tone, drip, dry and wet. |
@@ -36,7 +39,7 @@ The fixed SOLA pitch shifters run one pass per voice over the available frames. 
 
 KENTAUR, RITMIK AMP, both Muffs, MISTRESS, SQUASH, the three pitch modules, Church Organ and CAB OPEN feed their mono circuit with (L+R)/2. A fully wet mono circuit sends its result to both outputs. The three pitch modules mix the dry signal in mono and send the result to both outputs. The other modules with a separate dry or Mix control retain the input channels in the dry portion. CE Chorus, Dimension, Phase 90, Small Stone and Uni-Vibe retain the donor's stereo modulation. GLITSCHMASCHINE captures stereo material. Digital and Reverse Delay use one feedback line and the Pitschmaschine stereo return, with a 273-frame side tap at 48 kHz. The stereo side cancels when summed to mono.
 
-Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 applies Dry immediately and adds the stereo return at the Wet level two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. The firmware supports one active or ringing wet module at a time. A dropped job invalidates histories without clearing the audio rings in the callback.
+Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 applies Dry immediately and adds the stereo return at the Wet level two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. CPU1 wet work is subject to the firmware's worker-admission limits; active or ringing effects compete with other CPU1 clients. See the build-specific scheduler evidence. A dropped job invalidates histories without clearing the audio rings in the callback.
 
 ## Equalizers
 
@@ -64,7 +67,7 @@ ORANGE SQUEEZER (panel name ORANGE SQZR) models the 82 kΩ/JFET input divider, A
 
 The buffered HARMONICS control feeds a reduced model of the stock HP-1 complementary 2N404A/2N3565 pair. BIAS changes the collector headroom. The germanium clipper includes the unequal shunt resistance. SI and LED use progressively higher symmetric knees, and OFF leaves the transistor stages active. LOW CUT bypasses at zero and rises to 640 Hz. TONE reduces the series resistance of the RAT-style 3.3 nF low-pass as it turns clockwise. VOLUME trims only the wet path. DRY LEVEL retains the two original input channels. [Stock schematic, page 6](https://aionfx.com/app/files/docs/particle_documentation.pdf)
 
-### Ampere Distiortion
+### AMPERE DISTORTION
 
 AMPERE follows the supplied Ampere Distortion v4 schematic at 9 V. The first 2N5089 uses the nominal 7.2 kΩ emitter resistor and 2.2 MΩ collector-to-base feedback. The Bass rheostat bypasses the 2.2 nF capacitor and the upper Gain segment. The model solves that parallel network, the lower Gain segment and its 10 kΩ foot resistor against the varying input load of the Darlington. The 22 nF C8 integrates the signed base-port current. The asymmetric T1 transfer includes forward conduction through the collector-to-base 1N914 and positive-drive saturation. The passive Tone network includes C1, C5 and the input load of the final emitter-degenerated 2N5089.
 

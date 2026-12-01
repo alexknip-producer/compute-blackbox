@@ -1,8 +1,10 @@
-# LLFX SDK
+# LLFX SDK — native DSP modules for COMPUTE
 
-M5 loads a native CPU0 stereo block processor into the Black Box's executable SRAM. The firmware boots with the M4 guitar route empty. A successful upload inserts an active instance after Smart Gate and before tuner mute and Master. Reset clears temporary instances. M6 can restore an installed image into slot 1.
+LLFX is COMPUTE's native, independently installable effect format for the supported AC791N Black Box. The current 48 kHz runtime loads compatible pi32v2 executable modules into SRAM, with metadata-driven controls, per-instance state and resource/deadline admission. Modules can be installed in Flash and used by saved LLP presets; compatible firmware also supports temporary RAM loads.
 
-The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, Church Organ, reverse delay and eight CPU1 reverbs. Build the amplifier and the 20 ABI 1.2 effects with `make pedal-effects`. [Effects, controls and downloads](../../modules/pedal-effects/README.md)
+The SDK describes ABI versions and execution profiles, synchronous processing, asynchronous CPU1 wet work, split convolution and host clock/footswitch services. LLFX 1.4 supports extended control descriptors and newer execution profiles; micro presets extend the container independently. Use the capability requirements of the module rather than assuming every historical firmware accepts it. The following sections preserve build-specific protocol details and older examples for compatibility.
+
+Start with [the module catalog](../../web/modules/catalog.json), [effect sources](../../modules/) and [controls reference](CONTROLS.md). For current player workflows, see [LLP presets and scenes](../../docs/LLP.md). The [NAM module](../../modules/nam/) documents the experimental layer-split profile and its CPU1 reservation.
 
 ## Extended controls
 

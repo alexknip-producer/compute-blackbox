@@ -1,22 +1,35 @@
-# COMPUTE roadmap
+# COMPUTE — current state and roadmap
 
-COMPUTE is ready to use as a modular pedal when a guitarist can install an effect, change the sound, save it and recall it after power-up. The first independently distributed effect is KENTAUR in M5. A working USB recording interface, familiar foot controls and the browser installer are part of that product. [Product specification](COMPUTE-SPEC.md)
+COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular pedal platform. This status distinguishes functionality present in the current M8 source and published packages from software acceptance, physical qualification and release readiness. The milestone numbers below are development history, not a statement that every earlier physical exit criterion has passed.
+
+## Current development snapshot
+
+As of 2026-12-01, the firmware version string is 0.2.2 and the installer defaults to `m8-nam-diag-01`. This is a pre-alpha development build, not a stable release. See [the catalog](../web/catalog.js) for the changing list of exact build IDs and [handoff](HANDOFF.md) for diagnostic context.
+
+| Area | Present in current source / packages | Remaining work |
+| --- | --- | --- |
+| Audio core | Native 48 kHz route, Master, CLIP, Smart Gate, tuner, fixed DMA8/16/32/64/128 and MINIMAL policy | Calibrated analog latency; sustained worst-case deadline and fault measurements on hardware |
+| Graph and LLFX | Native executable loader, flash library, independent instances, serial slots and two-slot parallel, extended controls, micro presets | More resource/admission and interruption testing; document supported combinations |
+| Multicore | CPU1 wet workers, SPL1 cabinet tail and experimental NAM layer split | Physical worker stability, resource contention, tail and recovery cases |
+| Live performance | 40 presets, A–D bypass scenes, preset colors, tempo, tap/Auto Tap, MIDI clock, PC/CC, momentary/retrigger | Extended live sessions, persistence and regression checks |
+| Browser | Firmware installer, shared basic module kit, backups/restore/clear, editor, Copilot, LLP exchange, online catalog | Verify update/rollback/restore on supported hardware and browser combinations |
+| Effects | Algorithmic amp/drive/cab, modulation, dynamics, EQ, pitch and sequencing, granular/glitch, reverb, synth/formant effects; imported A2-Lite NAM and IR | Sound, gain and peak load validation; NAM CPU1 activation issue |
+| Connectivity | USB MIDI and experimental USB Audio / ASRC / reamp, 44.1/48 kHz host paths | Sustained physical duplex and reamp testing, BLE-MIDI coexistence, recovery under load |
+| Developer tools | LLFX SDK, host tests, COMPUMULATOR | Maintain reproducible examples and distinguish emulator timing from measured pedal timing |
 
 ## Current work
 
-M6 storage has passed software acceptance at 48 kHz / DMA16. The next pedal trial is a USB-free cold start with installed KENTAUR, followed by removal and a second cold start into RAW THRU. [M6 results](DEVELOPMENT-STATE.md#m6-persistent-effects)
+1. **Diagnose NAM CPU1 admission and runtime failures.** The current diagnostic build exposes boot handshake, route attempt, worker/mailbox and exception information. Some captures are rejected even in empty presets. Keep hard admission failures intact while investigating. Follow the [NAM diagnostic procedure](../modules/nam/README.md#cpu1-diagnostic-build).
+2. **Qualify the normal playing workflow.** Test saved presets and all scenes, module replacement and micro presets, tap/Auto Tap, PITSCHMASCHINE momentary operation and STIMMASCHINE input attacks, with realistic chains.
+3. **Establish supportable latency and resource limits.** Measure direct analog path and selected loaded graphs, not just DMA period. Record IRQ peaks, faults, worker misses, clock and sample-rate conditions. Test MINIMAL, fixed sizes and experimental overclock separately.
+4. **Validate installation and connectivity.** Back up, restore, update and recover on the supported layout. Run sustained USB capture/playback/reamp with MIDI and the LCD active; qualify BLE coexistence separately.
+5. **Prepare a public release.** Publish an identified package and compatibility/known-issues guide only after evidence supports the stated claims. Keep experimental packages available for development, clearly labeled.
 
-M5 used 48 kHz / DMA16 as its default. Matched DMA32 and DMA64 bench builds run the same LLFX module for physical timing comparisons. [DMA diagnostics](DEVELOPMENT-STATE.md#m5-dma-diagnostics) The owner heard clean RAW THRU, checked the gate/bypass comparison and confirmed the tuner works (A2, Faults 0). Carry those results forward. Windows listed the pedal as both an input and an output after the reported m3-core-03 install. The first name shown was Hortator. Removing that entry exposed the COMPUTE BlackBox name. The owner wants the factory Black Box identity for Windows tools.
+## Historical milestone map
 
-**M4 serial and parallel routing passed host checks in `m4-route-02`.** Two branches can process the same post-gate block and mix before tuner mute and Master. The firmware sizes the execution list for its active instances. Tests exercised 16 in series and 16 split across both branches. The public build boots with an empty route. Listening and DMA headroom measurements remain open for the combined pedal session. [M4 build and results](DEVELOPMENT-STATE.md#m4-parallel-guitar-routing)
+The original development path and acceptance requirements are retained below. Later implementation does not retroactively close an unmeasured physical gate.
 
-**M5 software acceptance passed in `m5-kentaur-01`.** KENTAUR now replaces the first drive and adds an external MIX control. Software checks cover the native module, three-control migration and complex frequency response. The pedal has metadata-driven PARA controls, per-slot foot bypass and a CPU meter. The combined hardware session covers sound, controls, silent tuning and worst-case DMA16 timing. M6 adds module persistence. [M5 build and results](DEVELOPMENT-STATE.md#kentaur) · [SDK and controls](../sdk/llfx/README.md)
-
-The owner has deferred hands-on testing to a later combined session. Continue with software checks between builds and record pending physical observations as **NOT RUN**.
-
-**Return to USB** when adding USB RETURN as a graph source, or sooner to diagnose an actual USB regression. Physical 48 kHz capture and playback and factory flasher detection on m3-core-04 remain open. Windows discovery of both directions on m3-core-03 is already recorded. The analog graph can proceed independently. Formal M3 exit and its handoff still require owner confirmation. [M3 state](DEVELOPMENT-STATE.md#task-03-core-services) · [USB bench](BENCH.md#windows-audio-discovery)
-
-## Milestone exit criteria
+### Original milestone exit criteria
 
 | Milestone | Deliverable |
 |---|---|

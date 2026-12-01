@@ -1,4 +1,6 @@
-# NAM
+# NAM — experimental A2-Lite layer split
+
+> **Hardware diagnostic status:** `m8-nam-diag-01` is the current diagnostic package. A physical pedal can reject some captures with **NAM needs CPU1**, including in an empty preset after a cold start. The results below are software/emulator evidence, not proof that every compatible capture runs on hardware. Use the [CPU1 diagnostic procedure](#cpu1-diagnostic-build) to collect the failure rather than bypassing admission checks.
 
 NAM runs mono A2-Lite captures at 48 kHz on COMPUTE firmware m8-nam-01 and later. Install the supplied module through the Amp library, or choose **Add FX → Local LLFX / NAM** and select one to seven `.nam` or `.namb` files together. The library's local install button accepts the same files. In a combined JSON capture the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz, directly or through its container. [Installable NAM with reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx)
 
