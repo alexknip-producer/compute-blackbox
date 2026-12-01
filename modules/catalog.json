@@ -228,15 +228,6 @@
       "sha256": "e75d651176dd5a563d51426ac8391759e8c5b7817efcfdf1daf6063fa3d903f8"
     },
     {
-      "id": 1397116748,
-      "version": 4,
-      "name": "SOFT FOLD",
-      "category": "Drive",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/SOFT-FOLD.llfx",
-      "sha256": "a46a52427e8b87d095007bf1e38fb75a7bf9e1a899bf1fb732ec065f2754660f"
-    },
-    {
       "id": 1161954307,
       "version": 1,
       "name": "SWEDE HM-2",
@@ -469,15 +460,6 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/small-stone.llfx",
       "sha256": "8996c6d63fa7cb6a9bbbd940c385bc2ab6efba70dd950d3a577882e67a246440"
-    },
-    {
-      "id": 1398033750,
-      "version": 1,
-      "name": "STIMMASCHINE",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "pedal-effects-v1/stimmaschine.llfx",
-      "sha256": "b2d9985c543cc44e85478d468726d4af17c0f8fb8605dbbdafd2be9252b9f5f1"
     },
     {
       "id": 1398035796,
@@ -830,6 +812,15 @@
       "panelButton": "FX",
       "file": "ettorebox/sitar.llfx",
       "sha256": "fa2669c9796917b883369bdc1c4dea27c871aad0c9f2b00b0ad913c635457eb3"
+    },
+    {
+      "id": 1398033750,
+      "version": 1,
+      "name": "STIMMASCHINE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/stimmaschine.llfx",
+      "sha256": "a40c39db740ab7e84e57e277b13bafbebb0ba0e62ee5f603f40bf66cf51ab79d"
     },
     {
       "id": 1161956098,
