@@ -1,5 +1,7 @@
 # COMPUMULATOR
 
+**Firmware and DSP emulator for COMPUTE.** A headless two-core pi32v2 test environment that runs actual firmware and LLFX packages, processes WAV input or USB reamping, and reports modeled timing and faults. The commands below include historical build-specific examples; see the [current roadmap](ROADMAP.md) for physical validation status. The detailed guide is maintained in Russian.
+
 Headless-стенд для COMPUTE на M-VAVE Black Box. Прошивка и LLFX исполняются на двух эмулируемых pi32v2. Файл WAV поступает на вход кодека, после обработки стенд записывает слова TX из DMA с учётом сигнала включения усилителя PA9. Для reamping источником служит изохронный USB OUT.
 
 [Сравнение CPU, SRAM и задержки на гитарном DI](DSP-PROFILE.md)

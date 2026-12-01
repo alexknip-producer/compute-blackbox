@@ -1,4 +1,6 @@
-# COMPUTE development state
+# COMPUTE development state — engineering record
+
+This is a build-specific historical engineering log, not the current feature list or a hardware support matrix. For the present M8 platform, start with the [project overview](../README.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md). Preserve earlier findings with their original firmware IDs; passing a software or emulator test does not qualify the physical pedal.
 
 ## USB Audio on adaptive DMA · m6-usb-01
 

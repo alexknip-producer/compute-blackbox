@@ -1,6 +1,8 @@
 # Pedal observations and bench qualification
 
-The current M3 bench covers Windows USB identity and audio streaming. The M2 procedures below are available for qualification of a supported configuration. The operator works on the assembled pedal.
+**Historical physical test record.** This document preserves observations and procedures for specific firmware builds, including the early M2/M3 trials. The current platform is M8 (0.2.2); see [current status](ROADMAP.md) and [current handoff](HANDOFF.md) before choosing a build or running a procedure. Earlier failures and passes describe the tested revisions only, not the current default firmware. Physical qualification gates remain open where no corresponding evidence exists.
+
+The M3 bench covers Windows USB identity and audio streaming. The M2 procedures below are available for qualification of a supported configuration. The operator works on the assembled pedal.
 
 **M2 physical exit OPEN.** The operator reports that the Master percentage changes on 0.2.0 baseline while audio stays stopped at every tested setting. The analog smoke test also failed on 0.2.1. The operator photo shows TX DMA address and 00000000/01C08028. No rate/size/workload row has passed. Full matrix measurements and tagged-baseline qualification are **NOT RUN**.
 

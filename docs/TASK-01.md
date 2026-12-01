@@ -1,6 +1,8 @@
 # COMPUTE 0.1.0 — Development Task 01
 ## M0 + M1: Repository Foundation & Minimal Audio Core
 
+> **Archived initial development brief.** This task describes the original project foundation, not work to execute on the current repository. COMPUTE has progressed to M8. See the [current roadmap](ROADMAP.md) and [project overview](../README.md) for the active architecture and development priorities. The original task is retained below for historical context.
+
 **Recommended model:** GPT-6.2 Astra  
 **Reasoning effort:** High  
 **Repository to create:** `alexknip-producer/compute-blackbox`  
