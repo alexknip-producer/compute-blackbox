@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
 enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT, IR_PERSIST, IR_LIST, SPL_STATS, IR_REMOVE };
-enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS };
+enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS, STORAGE_MICRO_PUT=51 };
 static struct {
     uint32_t id;
     unsigned size, received, slot, parallel, committed;
@@ -45,6 +45,17 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
     }
 #if COMPUTE_M6
 #if COMPUTE_M7
+    if (p[0]==STORAGE_MICRO_PUT || (p[0]==STORAGE_CHECK_FILE && fx_upload.slot==2)) {
+        if (n!=7 || fx_upload.slot!=2 || offset!=fx_upload.size || offset!=fx_upload.received) return FX_ORDER;
+        if (fx_upload.committed) return fx_upload.committed==p[0] ? FX_OK : FX_ORDER;
+        unsigned rc=micro_validate_bank(fx_transfer,offset);
+        if (rc || p[0]==STORAGE_CHECK_FILE) return rc;
+        int mode=store_pause_audio();
+        if (mode==-2) return FX_AUDIO_BUSY;
+        rc=store_change_kind(1,fx_transfer,offset,0,STORE_MICRO);
+        if (!rc) fx_upload.committed=p[0];
+        return store_resume_audio(mode) ? rc : FX_MODE;
+    }
     if (p[0]==STORAGE_CHECK_FILE) {
         if (fx_upload.size!=fx_upload.received) return FX_ORDER;
         if (fx_upload.slot) return n==7 ? lir_validate(fx_transfer,fx_upload.size) : FX_FORMAT;

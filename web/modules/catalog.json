@@ -373,12 +373,12 @@
     },
     {
       "id": 1196181844,
-      "version": 5,
+      "version": 6,
       "name": "GLITSCHMASCHINE",
       "category": "Glitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/glitschmaschine.llfx",
-      "sha256": "9968b9bd007b3f8dd8b21c12fa28247e4b2fa6241e487750950ee3b28dd94315"
+      "sha256": "79c53077ba255724978d76f79d829bab5c02bce7aa7ee06dd70bb4e313d922e4"
     },
     {
       "id": 1161955335,
@@ -526,12 +526,12 @@
     },
     {
       "id": 1347703629,
-      "version": 4,
+      "version": 5,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "4f0693526349fd6045c116e117fa1bbe107cc1969ddc283c8ea8e240bef28f7a"
+      "sha256": "ab47f41143b84bf5f468814c1d941a5d9406da88da8789c2a31fb2d5874954fc"
     },
     {
       "id": 1347371860,
@@ -680,12 +680,12 @@
     },
     {
       "id": 1313161804,
-      "version": 4,
+      "version": 5,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "7e39641030f11f1848453ae13b138626027d3a603a5244001e3c1d07d9d60b2c"
+      "sha256": "c205543e5133b4f9abd00c93095a8a9db0a836b46b7a5e69de00c0044d7851a6"
     },
     {
       "id": 1161954050,

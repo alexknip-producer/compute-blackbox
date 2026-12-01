@@ -233,7 +233,7 @@ static void test_direct_access(void)
     frame(8100,50); assert(!strcmp(glass[2][0].text,"REPLACE FX"));
     panel_turn(-1);
     frame(8130,50);
-    assert(!strcmp(glass[4][0].text,"BACK") && glass[4][0].bg==YEL);
+    assert(!strcmp(glass[4][0].text,"PRESET") && !strcmp(glass[5][0].text,"BACK") && glass[5][0].bg==YEL);
     FxInstance *managed=fx_live.slot[4];
     unsigned mask_before_back=fx_live.enabled;
     keys_at(KEY_PUSH,8140); keys_at(0,8170);

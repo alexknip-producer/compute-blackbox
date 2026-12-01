@@ -72,6 +72,35 @@ def native_text(elf, symbol="llfx_process"):
     raise ValueError(f"missing public {symbol} entry")
 
 
+def micro_bank(spec):
+    rows = spec.get("micro_presets", [])
+    if not isinstance(rows, list) or len(rows) > 32:
+        raise ValueError("expected up to 32 micro presets")
+    if not rows:
+        return b""
+    params = spec["parameters"]
+    minor = spec.get("abi_minor", 1)
+    size = 24 if spec.get("factory_patterns") else 8 if minor == 1 else 16
+    bank = bytearray(struct.pack("<4s4B", b"MPR1", 1, len(rows), size, len(params)))
+    names = set()
+    for row in rows:
+        name = label(row["name"], 16)
+        values = row["values"]
+        if name in names or not isinstance(values, list) or len(values) != len(params):
+            raise ValueError("duplicate name or incorrect micro preset parameter count")
+        names.add(name)
+        packed = bit = 0
+        for param, value in zip(params, values):
+            if (type(value) is not int or not param["min"] <= value <= param["max"]
+                    or (value-param["min"]) % param["step"]):
+                raise ValueError(f"invalid micro preset value for {param['name']}")
+            packed |= value << bit
+            bit += (param.get("bits", max(1, param["max"].bit_length())) if minor == 4
+                    else 8 if minor == 1 else 16)
+        bank.extend(name + packed.to_bytes(size, "little"))
+    return bank + struct.pack("<H", len(bank)+2)
+
+
 def build(module, source, output, defines, version):
     spec = json.loads(module.read_text())
     rate = spec.get("sample_rate", 48000)
@@ -207,7 +236,8 @@ def build(module, source, output, defines, version):
         controls += bytes(-len(controls) % 16)  # retain the native object alignment
     if patterns is not None:
         constants = b"".join(struct.pack("16b", *row) for row in patterns)
-    total = 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
+    bank = micro_bank(spec)
+    total = len(bank) + 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
     if (total > 65534 or len(spec["parameters"]) > (128 if minor == 4 else 8) or not ident or not version or
@@ -217,7 +247,7 @@ def build(module, source, output, defines, version):
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)
-    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
+    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 2 if bank else 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
                          len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
@@ -231,7 +261,7 @@ def build(module, source, output, defines, version):
     if sync_tail:
         header = bytearray(header)
         struct.pack_into("<H", header, 62, sync_tail)
-    payload = header + controls + extension + code + constants
+    payload = header + controls + extension + code + constants + bank
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(payload + struct.pack("<I", zlib.crc32(payload)))
 

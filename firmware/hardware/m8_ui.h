@@ -496,9 +496,26 @@ static void direct_view(void)
         cell(1,0,64,id,SMALL,YEL,BLK,FLAT);
         cell(1,1,176,origin,MEDIUM,WHT,BLK,FLAT);
     }
-    if (direct_level==DIRECT_MANAGE) {
+    if (direct_level==DIRECT_MICRO_NAME) {
+        line(2,"SAVE AS",MEDIUM,YEL,BLK);
+        char name[17]; memcpy(name,name_draft,16); name[16]=0;
+        if (!name[name_at]) {name[name_at]='#'; name[name_at+1]=0;}
+        line(3,name,NAME,WHT,UI_CARD);
+    } else if (direct_level==DIRECT_MICRO) {
+        for (int delta=-1;delta<=1;++delta) {
+            int at=(int)direct_choice+delta;
+            if (at<0 || (unsigned)at>micro_count) continue;
+            const char *label="SAVE AS";
+            if ((unsigned)at<micro_count && micro_panel_current() && direct_revision==library.revision) {
+                unsigned id=micro_ids[at];
+                const uint8_t *b=micro_factory(micro_target->image);
+                label=id>=MICRO_USER ? micro_bank.rows[id-MICRO_USER].name : (const char *)b+8+id*(16+b[6]);
+            }
+            line(3+delta,label,MEDIUM,delta?WHT:BLK,delta?BLK:YEL);
+        }
+    } else if (direct_level==DIRECT_MANAGE) {
         static const char *const actions[MANAGE_COUNT]={
-            [MANAGE_REPLACE]="REPLACE FX", [MANAGE_REMOVE]="REMOVE FX", [MANAGE_BACK]="BACK"
+            [MANAGE_REPLACE]="REPLACE FX", [MANAGE_REMOVE]="REMOVE FX", [MANAGE_PRESET]="PRESET", [MANAGE_BACK]="BACK"
         };
         for (unsigned i=0;i<MANAGE_COUNT;++i)
             line(2+i,actions[i],MEDIUM,i==direct_action?BLK:WHT,i==direct_action?YEL:UI_CARD);
@@ -510,7 +527,7 @@ static void direct_view(void)
         uint16_t bg=direct_level==DIRECT_EMPTY ? category_color(direct_key ? button_names[direct_key] : "DRV") : YEL;
         line(3,label,NAME,BLK,bg);
     }
-    line(5,picker && !direct_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    if (direct_level!=DIRECT_MANAGE) line(5,picker && !direct_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static void edit_view(void)

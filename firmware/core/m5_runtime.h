@@ -372,23 +372,58 @@ static int fx_label(const uint8_t *p, unsigned n)
     return 0;
 }
 
-static int fx_crc_ok(const uint8_t *p, unsigned n)
+static uint32_t fx_crc32(const uint8_t *p,unsigned n)
 {
     uint32_t crc = ~0u;
-    for (unsigned i = 0; i < n-4; ++i) {
+    for (unsigned i = 0; i < n; ++i) {
         crc ^= p[i];
         for (unsigned bit = 0; bit < 8; ++bit)
             crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
     }
-    return ~crc == fx_u32(p+n-4);
+    return ~crc;
 }
+
+static int fx_crc_ok(const uint8_t *p,unsigned n)
+{
+    return fx_crc32(p,n-4)==fx_u32(p+n-4);
+}
+
+static unsigned micro_width(const uint8_t *p)
+{
+    return fx_sequence(p) ? 24 : p[6]==1 ? 8 : 16;
+}
+
+static unsigned micro_value(const uint8_t *p,const uint8_t *snapshot,unsigned field)
+{
+    return p[6]==4 ? fx_packed_get(p,snapshot,field) :
+           p[6]==1 ? snapshot[field] : fx_u16(snapshot+2*field);
+}
+
+static const uint8_t *micro_factory(const uint8_t *image)
+{
+    if (image[4]!=2) return NULL;
+    unsigned n=fx_u32(image+8);
+    return image+n-4-fx_u16(image+n-6);
+}
+
+#if COMPUTE_M7
+static void ps_unpack_factory(FxInstance *inst)
+{
+    if (!fx_pitsch(inst)) return;
+    unsigned pattern=fx_get(inst,PS_PATTERN);
+    if (pattern>=4) return;
+    const int8_t *row=(const int8_t *)(fx_payload(inst->image)+fx_u16(inst->image+28))+16*pattern;
+    for (unsigned i=0;i<16;++i) fx_put(inst->image,inst->value,PS_FIRST_STEP+i,24+row[i]);
+    fx_put(inst->image,inst->value,PS_PATTERN,4);
+}
+#endif
 
 static unsigned fx_validate(const uint8_t *p, unsigned n)
 {
     if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
         fx_u32(p+8) != n) return FX_FORMAT;
     if (!fx_crc_ok(p,n)) return FX_CRC;
-    if (p[4] != 1 || p[5] != 1 ||
+    if ((p[4] != 1 && !(COMPUTE_M7 && p[4]==2)) || p[5] != 1 ||
 #if COMPUTE_ADAPTIVE
         (p[6] != 1 && p[6] != 2
 #if COMPUTE_M7
@@ -440,8 +475,10 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         extra=16+fx_u16(d+8);
     }
 #endif
+    unsigned bank_bytes=p[4]==2 ? fx_u16(p+n-6) : 0;
+    if (p[4]==2 && bank_bytes<10) return FX_FORMAT;
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
-        entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
+        entry >= code || end + extra + code + bank_bytes + 4 != n) return FX_BOUNDS;
     if (fx_sequence(p)) {
         const int8_t *patterns=(const int8_t *)(p+end+code);
         for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
@@ -489,6 +526,21 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
     if ((p[33]==3 || fx_sequence(p)) && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
+    if (bank_bytes) {
+        const uint8_t *b=micro_factory(p);
+        unsigned w=micro_width(p);
+        if (memcmp(b,"MPR1",4) || b[4]!=1 || !b[5] || b[5]>32 ||
+            b[6]!=w || b[7]!=p[32] || bank_bytes!=10+b[5]*(16+w)) return FX_FORMAT;
+        for (unsigned j=0;j<b[5];++j) {
+            const uint8_t *row=b+8+j*(16+w);
+            if (!fx_label(row,16)) return FX_FORMAT;
+            for (unsigned i=0;i<p[32];++i) {
+                unsigned v=micro_value(p,row+16,i);
+                FxControl c=fx_control(p,i);
+                if (v<c.min || v>c.max || (v-c.min)%c.step) return FX_FORMAT;
+            }
+        }
+    }
     return FX_OK;
 }
 
@@ -1029,6 +1081,9 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #if COMPUTE_ADAPTIVE
     // Time the actual entry at each call size, first with cold state and
     // again while all controls slew. The published instance stays pristine.
+#if COMPUTE_M7
+    ps_unpack_factory(fresh);
+#endif
     fresh->crc = fx_u32(image + len - 4);
 #if COMPUTE_WET
 #if COMPUTE_M7

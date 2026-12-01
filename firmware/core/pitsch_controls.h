@@ -28,12 +28,13 @@ static FxControl fx_view_control(const FxInstance *inst,unsigned field)
 static int ps_visible(const FxInstance *inst,unsigned field)
 {
     unsigned mode=fx_get(inst,PS_MODE);
+    if (field==PS_PATTERN) return 0;
     if (field==PS_A) return mode!=2;
     if (field==PS_B) return mode==1 || mode==3;
     if (field==PS_SYNC) return mode && !fx_get(inst,PS_RATE);
     if (field==PS_RATE || field==PS_RETRIG) return mode!=0;
     if (field==PS_GLISS_PITCH || field==PS_GLISS_TIME || field==PS_FALL) return (inst->image[33]!=6 || !mode) && fx_get(inst,PS_MOMENTARY)==2;
-    if (field>=PS_FIRST_STEP && field<PS_COUNT) return mode==2 && field-PS_FIRST_STEP<fx_get(inst,PS_STEPS);
+    if (field>=PS_FIRST_STEP && field<PS_COUNT) return 1;
     if (field>=PS_PATTERN && field<=PS_STEPS) return mode==2;
     return 1;
 }

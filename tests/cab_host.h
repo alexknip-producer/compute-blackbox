@@ -86,6 +86,13 @@ static int test_cab_host(int argc,char **argv)
     assert(persist_ir(ir,len,2)==FX_CRC);
     ir[len-1]^=1;
     assert(!fx_install(cab,n,order,0));
+    FxInstance *cab_inst=fx_live.slot[order];
+    MicroRecord bound;
+    micro_capture(cab_inst,&bound);
+    assert(!micro_resource(cab_inst,&bound) && bound.resource_kind==1);
+    assert(!micro_check(cab_inst,&bound));
+    bound.resource^=1;
+    assert(micro_apply(cab_inst,&bound)==FX_NOT_INSTALLED);
     if (argc==6) {
         assert(!strcmp(argv[5],"duplex"));
         // With no wet owner, an idle mailbox between CAB phases still belongs to DSP.

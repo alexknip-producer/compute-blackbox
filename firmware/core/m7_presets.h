@@ -541,6 +541,7 @@ static unsigned llp_load(unsigned slot, int create_empty)
                     v=fx_migrate_clock(saved->id,k,v);
                 fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
             }
+            ps_unpack_factory(inst);
             const LlpInstance *saved=&p.slot[i];
             if (saved->reserved[0]!='N' && saved->count>=5 && saved->id==0x474c4954)
                 fx_migrate_glitch_grid(inst->image,inst->value,fx_get(inst,4));
@@ -692,6 +693,7 @@ static void llp_midi(unsigned pkt)
                 unsigned steps=(c.max-c.min)/c.step;
                 fm1_irq_off();
                 fx_put(inst->image,inst->value,field,c.min+c.step*((steps*value+63)/127));
+                if (field==PS_PATTERN) ps_unpack_factory(inst);
                 fm1_irq_on();
             }
             break;

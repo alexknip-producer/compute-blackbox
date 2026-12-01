@@ -14,7 +14,7 @@ Params = ct.c_uint8 * 44
 
 def module(path, work, count_instructions=False):
     blob = Path(path).read_bytes()
-    size, _, entry = struct.unpack_from("<HHH", blob, 26)
+    size, code, entry = struct.unpack_from("<HHH", blob, 26)
     size |= int.from_bytes(blob[38:40], "little") << 16
     # The original runner modeled a 512-byte state slab. Round up here so
     # any last word of module state is addressable.
@@ -24,7 +24,7 @@ def module(path, work, count_instructions=False):
     offset = 68+24*blob[32]+int.from_bytes(blob[64:68],"little") if packed else 64+16*blob[32]
     if packed:
         offset = (offset+15) & ~15
-    model = translate(blob[offset:-4], entry, work, capacity, 44 if blob[33]==3 else 16 if packed else 8,
+    model = translate(blob[offset:offset+code], entry, work, capacity, 44 if blob[33]==3 else 16 if packed else 8,
                       count_instructions=count_instructions)
     process = model.process
     if count_instructions:

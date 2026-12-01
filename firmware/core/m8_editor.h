@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION };
+#include "micro_presets.h"
+enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
        ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE };
 
@@ -76,6 +77,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
         if (value<c.min || value>c.max || (value-c.min)%c.step) return FX_BOUNDS;
         fm1_irq_off();
         fx_put(inst->image,inst->value,v[1],value);
+        if (v[1]==PS_PATTERN) ps_unpack_factory(inst);
         fm1_irq_on();
         return FX_OK;
     }
@@ -140,13 +142,13 @@ static unsigned copilot_exchange(const uint8_t *p,unsigned n,unsigned index,uint
 
 static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
-    static uint8_t last_edit[13+FX_SLOTS] __attribute__((section(".noinit")));
+    static uint8_t last_edit[13+sizeof(MicroRecord)] __attribute__((section(".noinit")));
     static unsigned last_size;
     *size=0;
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned index=fx_u16(p+5);
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
-    if (p[0]==ED_EDIT && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
+    if ((p[0]==ED_EDIT || p[0]==ED_MICRO) && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
     if (p[0]==ED_STATE && n==7 && index<=3) {
         memcpy(out,&rev,4);
@@ -179,6 +181,14 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
+    if (p[0]==ED_MICRO && index<FX_SLOTS && n>=13 && n<=sizeof last_edit) {
+        unsigned rc=micro_exchange(fx_live.slot[index],p+11,n-11,out,size);
+        if (!rc && p[11]>=MP_LOAD) {
+            memcpy(last_edit,p,n); last_size=n;
+            panel_dirty=1;
+        }
+        return rc;
+    }
     if (p[0]==ED_NAMES && n==11 && index==LLP_SLOTS) {
         memcpy(out,preset_palette,sizeof preset_palette);
         *size=sizeof preset_palette;

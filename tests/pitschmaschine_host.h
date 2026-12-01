@@ -49,14 +49,53 @@ static int test_pitsch_host(const char *path)
     assert(fx_get(inst,PS_RATE)==127);
     fx_clock_snapshot(inst);
     assert(!ps_visible(inst,PS_SYNC) && !llfx_sync_frames(inst->value,0));
-    ps_edit(PS_PATTERN,2);
-    assert(editor_action(ED_PARAM,(uint8_t[]){0,PS_FIRST_STEP,24,0},4));
-    assert(!editor_action(ED_COPY_CUSTOM,(uint8_t[]){0},1) && fx_get(inst,PS_PATTERN)==4);
+    assert(!ps_visible(inst,PS_PATTERN) && fx_get(inst,PS_PATTERN)==4);
+    direct_slot=0; direct_id=slot_id(0);
+    uint8_t prior_params[24];
+    memcpy(prior_params,inst->value+LLFX_SEQUENCE_VALUES,24);
+    unsigned writes=mutations;
+    micro_panel_open();
+    assert(micro_count==4 && direct_level==DIRECT_MICRO);
+    direct_turn(2);
     assert(fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
+    direct_back();
+    assert(!memcmp(prior_params,inst->value+LLFX_SEQUENCE_VALUES,24) && writes==mutations);
+    micro_panel_open(); direct_turn(-1); direct_execute();
+    assert(direct_level==DIRECT_MICRO_NAME);
+    memcpy(name_draft,"Test",5); micro_panel_save();
+    assert(page==FX_VIEW && !micro_open() && micro_bank.count==1);
+    assert(!memcmp(prior_params,micro_bank.rows[0].values,24));
+    MicroRecord record=micro_bank.rows[0];
+    record.schema^=1;
+    assert(micro_apply(inst,&record)==FX_ABI && !memcmp(prior_params,inst->value+LLFX_SEQUENCE_VALUES,24));
+    // USB edits pin both the instance and the global library revision.
+    uint8_t cmd[13+sizeof(MicroRecord)]={ED_MICRO,1};
+    uint8_t response[128];
+    unsigned length=0;
+    uint32_t rev=editor_revision();
+    memcpy(cmd+7,&rev,4); cmd[11]=MP_EXPORT; cmd[12]=MICRO_USER;
+    assert(!editor_exchange(cmd,13,response,&length) && length==sizeof(MicroRecord));
+    memcpy(cmd+13,response,length);
+    cmd[11]=MP_IMPORT;
+    assert(!editor_exchange(cmd,sizeof cmd,response,&length));
+    assert(!editor_exchange(cmd,sizeof cmd,response,&length)); // lost ACK
+    assert(!micro_open() && micro_bank.count==2);
+    cmd[1]++; cmd[11]=MP_DELETE; cmd[12]=MICRO_USER+1;
+    assert(editor_exchange(cmd,13,response,&length)==FX_ORDER);
+    rev=editor_revision(); memcpy(cmd+7,&rev,4);
+    assert(!editor_exchange(cmd,13,response,&length));
+    assert(!micro_open() && micro_bank.count==1);
+    // Appended fields use current defaults. A changed descriptor rejects the snapshot.
+    MicroRecord prefix=micro_bank.rows[0];
+    prefix.count=PS_ALGORITHM;
+    prefix.schema=micro_schema(inst->image,prefix.count);
+    assert(!micro_apply(inst,&prefix) && fx_get(inst,PS_ALGORITHM)==0);
+    assert(!micro_apply(inst,&micro_bank.rows[0]) && fx_get(inst,PS_ALGORITHM)==1);
+    ps_edit(PS_PATTERN,2); // legacy MIDI/editor selector copies the pattern
+    assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
     for (unsigned i=0;i<16;++i) ps_edit(PS_FIRST_STEP+i,3*i);
     ps_edit(PS_STEPS,2);
-    ps_edit(PS_PATTERN,1);
-    assert(!ps_visible(inst,PS_FIRST_STEP+2) && fx_display_value(inst,PS_FIRST_STEP+1)==31);
+    assert(ps_visible(inst,PS_FIRST_STEP+2));
     ps_edit(PS_MODE,0);
     for (unsigned mode=0;mode<=2;++mode) {
         ps_edit(PS_MOMENTARY,mode);
@@ -78,7 +117,7 @@ static int test_pitsch_host(const char *path)
     assert(store_pause_audio()>=0 && llp_boot());
     inst=fx_live.slot[0];
     assert(fx_get(inst,PS_ALGORITHM)==1 && fx_get(inst,PS_FALL)==13);
-    assert(fx_get(inst,PS_RATE)==127 && fx_get(inst,PS_PATTERN)==1 && fx_get(inst,PS_STEPS)==2);
+    assert(fx_get(inst,PS_RATE)==127 && fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_STEPS)==2);
     for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
     uint8_t q[11+sizeof(LlpFile)]={LLP_READ,1}, reply[128];
     memcpy(q+7,&llp_generation,4);
@@ -131,6 +170,18 @@ static int test_pitsch_host(const char *path)
     assert(fx_get(inst,PS_ALGORITHM)==0 && !fx_get(inst,PS_FALL));
     assert(fx_get(inst,PS_RATE)==127 && fx_get(inst,PS_GLISS_TIME)==350);
     for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
+    // A pre-micro factory selection overrides the dormant custom steps on recall.
+    unsigned bit=fx_param(inst->image,PS_PATTERN)[20]-1;
+    for (unsigned j=0;j<3;++j) {
+        prior[(bit+j)/8]&=~(1u<<((bit+j)%8));
+        prior[(bit+j)/8]|=((2u>>j)&1u)<<((bit+j)%8);
+    }
+    memcpy(legacy.slot[0].parameter,prior,16);
+    memcpy(legacy.extra[0],prior+16,8);
+    mode=store_pause_audio();
+    assert(mode>=0 && !llp_write(16,0,&legacy) && store_resume_audio(mode));
+    assert(!llp_apply(16)); inst=fx_live.slot[0];
+    assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
     // Keep all five active extension sectors occupied, then interrupt each NOR
     // command updating one group. Every other group must still mount intact.
     assert(store_pause_audio()>=0);
@@ -157,6 +208,6 @@ static int test_pitsch_host(const char *path)
             assert(!memcmp(saved,&before,sizeof before) || (!g && !memcmp(saved,&after,sizeof after)));
         }
     }
-    puts("PASS PITSCHMASCHINE copy, hidden steps, press and tap ownership, LLP3 round trip and power cuts");
+    puts("PASS PITSCHMASCHINE factory/user micro presets, preview rollback, editable steps, press and tap ownership, LLP3 round trip and power cuts");
     return 0;
 }

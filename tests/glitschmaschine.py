@@ -322,7 +322,8 @@ if __name__ == "__main__":
         dsp = ct.CDLL(str(work/"host.so"))
         dsp.duration.restype = ct.c_float
         code_size = int.from_bytes(package[28:30],"little")
-        native = translate(package[-4-code_size:-4], int.from_bytes(package[30:32],"little"),
+        text = (68+24*package[32]+int.from_bytes(package[64:68],"little")+15)&~15
+        native = translate(package[text:text+code_size], int.from_bytes(package[30:32],"little"),
                            work,size,44).process
         assert size <= 64*1024
         timing(dsp)

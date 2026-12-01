@@ -8,6 +8,16 @@ The 48 kHz pedal effects collection adds modulation, dynamics, drive, pitch, Chu
 
 LLFX 1.4 supports named choices and packs variable-width parameters into the existing 16-byte snapshot. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)
 
+## Module micro presets
+
+Add an optional `micro_presets` array to module.json. For example, a two-control module can declare `[{"name":"Subtle","values":[25,100]}]`. Each row contains all descriptor values in declaration order. Names are unique printable ASCII, 1–15 characters. Values must be integers on their descriptor's min/max/step grid. The SDK emits container 1 when the array is absent or empty.
+
+Container 2 sets header byte 4 to 2. After native text and all existing constants comes an MPR1 section. Its eight-byte header is ASCII MPR1, section version 1, row count 1–32, snapshot byte width and descriptor count. Each row has a 16-byte NUL-padded name followed by an ABI parameter snapshot (8 bytes for ABI 1.1, 24 for sequence profiles, otherwise 16). The final little-endian u16 gives the section length including itself. The usual file CRC32 covers the section and footer. Text length, entry, ABI and port offsets retain their existing meanings.
+
+Firmware m8-micro-01 adds USB capability byte 4 bit 1. Editor operation 50 uses the live revision and a zero-based chain slot. After the revision, send a one-byte action and a one-byte index. Actions 0–7 are list (seven rows per page, indexed by ordinal), export, load, save as, replace, rename, delete and import. List returns the total count followed by (row ID, name[16]) entries. IDs below 32 address factory rows, 128 and above address user rows. Save as and rename append a name[16]. Import and export exchange a 56-byte record: little-endian module ID, parameter prefix hash and resource CRC (three u32), field count, resource kind, two reserved bytes, name[16], and snapshot[24]. Resource kinds 0–3 denote no external binding, IR, embedded NAM and empty IR slot. A stale revision or incompatible resource rejects the edit.
+
+The pedal stores up to 48 user records in one copy-on-write directory object. Only explicit library edits write it. A micro preset loads into an instance; normal LLP save captures the resulting values independently. Appended controls take their defaults if the saved parameter prefix still matches. Footswitch ownership controls remain under the local preset's control.
+
 ## Preset tempo and footswitch input
 
 Set `"host_controls": true` in the LLFX manifest. The builder emits stereo port profile 2 at header byte 33 and defines `LLFX_HOST_CONTROLS=1`. Capability bit 3 in the pedal's slot-count reply advertises this profile. The process signature and the first 16 parameter bytes are shared with port profile 1. Profile 2 works on CPU0, parallel branches, asynchronous wet jobs and SPL1 head/tail jobs.

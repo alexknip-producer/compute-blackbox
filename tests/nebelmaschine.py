@@ -253,7 +253,7 @@ if __name__ == "__main__":
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:50] == b"NEBEL\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
-        model = translate(b[text:-4],int.from_bytes(b[30:32],"little"),work,
+        model = translate(b[text:text+int.from_bytes(b[28:30],"little")],int.from_bytes(b[30:32],"little"),work,
                           ct.sizeof(State),44,16,count_instructions=True)
         compare(model,host)
         music(host)

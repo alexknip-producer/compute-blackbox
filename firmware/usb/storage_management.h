@@ -20,6 +20,11 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         out[8]=STORE_SLOTS;
         memcpy(out+9,build,sizeof build);
         *size=9+sizeof build;
+        for (unsigned i=0;i<STORE_SLOTS;++i) if (library.entries[i].kind==STORE_MICRO) {
+            memcpy(out+*size,&library.entries[i].generation,4);
+            *size+=4;
+            break;
+        }
         return FX_OK;
     }
     if (!store_ready || !llp_ready) return FX_IO;
@@ -69,6 +74,10 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_EXT_LO;addr<LLP_EXT_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
+        for (unsigned i=0;i<STORE_SLOTS && !rc;++i)
+            if (library.entries[i].kind==STORE_MICRO)
+                rc=store_change_kind(1,NULL,0,library.entries[i].generation,STORE_MICRO);
+        micro_cached=0;
         if (!rc && prefs_write(UINT32_MAX)) rc=FX_IO;
         if (rc) {
             llp_mount();

@@ -2,7 +2,7 @@
   "id": "0x5054534d",
   "name": "PITSCHMASCHINE",
   "category": "PIT",
-  "version": 4,
+  "version": 5,
   "sequence_profile": 6,
   "abi_minor": 4,
   "state_bytes": 33536,
@@ -26,7 +26,7 @@
     {"name": "FEEDBACK", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 7},
     {"name": "DRY LEVEL", "min": 0, "max": 100, "default": 0, "step": 1, "bits": 7},
     {"name": "WET LEVEL", "min": 0, "max": 100, "default": 100, "step": 1, "bits": 7},
-    {"name": "PATTERN", "min": 0, "max": 4, "default": 0, "step": 1, "bits": 3, "choices": ["PROBLEMATIK", "ARPEGGIATOR", "UPWARD", "DOWNWARD", "CUSTOM"]},
+    {"name": "PATTERN", "min": 0, "max": 4, "default": 4, "step": 1, "bits": 3, "choices": ["PROBLEMATIK", "ARPEGGIATOR", "UPWARD", "DOWNWARD", "CUSTOM"]},
     {"name": "DIRECTION", "min": 0, "max": 3, "default": 0, "step": 1, "bits": 2, "choices": ["FORWARD", "REVERSE", "PENDULUM", "RANDOM"]},
     {"name": "STEPS", "min": 2, "max": 16, "default": 16, "step": 1, "bits": 5},
     {"name": "GLISS PITCH", "min": 0, "max": 48, "default": 36, "step": 1, "bits": 6},
@@ -49,5 +49,11 @@
     {"name": "STEP 16", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6},
     {"name": "ALGORITHM", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 1, "choices": ["POLY", "CLASSIC"]},
     {"name": "GLISS FALL", "min": 0, "max": 15, "default": 8, "step": 1, "bits": 4, "choices": ["Use rise", "0 ms", "10 ms", "20 ms", "40 ms", "80 ms", "160 ms", "250 ms", "350 ms", "500 ms", "750 ms", "1000 ms", "1500 ms", "2000 ms", "3000 ms", "5000 ms"]}
+  ],
+  "micro_presets": [
+    {"name": "PROBLEMATIK", "values": [2, 24, 36, 0, 5, 1, 0, 0, 0, 0, 0, 100, 4, 0, 16, 36, 350, 12, 24, 36, 24, 36, 24, 12, 24, 36, 24, 36, 24, 12, 24, 36, 24, 0, 8]},
+    {"name": "ARPEGGIATOR", "values": [2, 24, 36, 0, 5, 1, 0, 0, 0, 0, 0, 100, 4, 0, 16, 36, 350, 24, 31, 36, 31, 24, 31, 36, 43, 24, 31, 36, 31, 43, 36, 31, 36, 0, 8]},
+    {"name": "UPWARD", "values": [2, 24, 36, 0, 5, 1, 0, 0, 0, 0, 0, 100, 4, 0, 16, 36, 350, 0, 3, 6, 10, 13, 16, 19, 22, 26, 29, 32, 35, 38, 42, 45, 48, 0, 8]},
+    {"name": "DOWNWARD", "values": [2, 24, 36, 0, 5, 1, 0, 0, 0, 0, 0, 100, 4, 0, 16, 36, 350, 48, 45, 42, 38, 35, 32, 29, 26, 22, 19, 16, 13, 10, 6, 3, 0, 0, 8]}
   ]
 }

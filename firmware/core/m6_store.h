@@ -94,8 +94,19 @@ static unsigned store_verify(unsigned addr, const uint8_t *expected, unsigned n)
 
 // Directory kind zero is an executable module. Resource IDs are slot+1
 // within their own namespace, so slot zero remains usable.
-enum { STORE_FX, STORE_IR };
+enum { STORE_FX, STORE_IR, STORE_MICRO };
 #if COMPUTE_M7
+enum { MICRO_USERS=48, MICRO_MAGIC=0x3155504d, MICRO_RECORD_BYTES=56 };
+static unsigned micro_validate_bank(const uint8_t *p,unsigned n)
+{
+    if (n<68 || n>12+MICRO_USERS*MICRO_RECORD_BYTES || fx_u32(p)!=MICRO_MAGIC ||
+        (n-12)%MICRO_RECORD_BYTES || fx_u32(p+4)!=(n-12)/MICRO_RECORD_BYTES) return FX_FORMAT;
+    for (unsigned offset=8;offset<n-4;offset+=MICRO_RECORD_BYTES) {
+        const uint8_t *r=p+offset;
+        if (!fx_u32(r) || r[12]>128 || r[13]>3 || r[14] || r[15] || !fx_label(r+16,16)) return FX_FORMAT;
+    }
+    return fx_crc_ok(p,n) ? FX_OK : FX_CRC;
+}
 static unsigned lir_validate(const uint8_t *p,unsigned n)
 {
     if (n<172 || n>LIR_MAX || memcmp(p,"LIR1",4) || fx_u16(p+4)!=1 ||
@@ -137,6 +148,7 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
     if (pos != e->size) return FX_DAMAGED;
     if (e->kind!=STORE_FX) {
 #if COMPUTE_M7
+        if (e->kind==STORE_MICRO && (compare || (!micro_validate_bank(dest,pos) && fx_u32(dest+pos-4)==e->file_crc))) return FX_OK;
         if (e->kind==STORE_IR && (compare || (!lir_validate(dest,pos) &&
             1+fx_u16(dest+6)==e->id && fx_u32(dest+pos-4)==e->file_crc))) return FX_OK;
 #endif
@@ -189,9 +201,9 @@ static unsigned store_change_kind(uint32_t id, const uint8_t *file, unsigned siz
     for (unsigned s = 2; s < STORE_SECTORS; ++s)
         if (next.owner[s] == slot+1) next.owner[s] = 0;
     if (file) {
-        *e = (StoreEntry){.id=id, .kind=kind, .version=kind==STORE_IR ? 1 : fx_u32(file+16), .generation=next.revision,
+        *e = (StoreEntry){.id=id, .kind=kind, .version=kind!=STORE_FX ? 1 : fx_u32(file+16), .generation=next.revision,
                           .size=size, .file_crc=fx_u32(file+size-4)};
-        memcpy(e->name, file+(kind==STORE_IR ? 20 : 40), sizeof e->name);
+        if (kind!=STORE_MICRO) memcpy(e->name, file+(kind==STORE_IR ? 20 : 40), sizeof e->name);
         unsigned needed = (size+STORE_PAYLOAD-1)/STORE_PAYLOAD;
         // Preserve all legacy headers until the very first new directory is sealed.
         unsigned limit = directory_bank < 0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;

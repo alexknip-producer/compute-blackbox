@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -56,7 +56,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (b[33]===6 && !classicPitch) throw new Error("Update firmware to m8-classic-01 or later for PITSCHMASCHINE.");
   if (sequencePort && !sequence)
     throw new Error("PITSCHMASCHINE requires firmware m8-pitsch-02 or later.");
-  if (b[4]!==1 || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
+  if ((b[4]!==1 && !(microPresets && b[4]===2)) || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
       v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
   if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
@@ -85,9 +85,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       throw new Error("Invalid SPL1 controls");
     extra=16+constants;
   }
-  if (state>0x3e000 || entry>=code || ((entry|code)&1) || payload+extra+code+4!==b.length)
+  const bank=payload+extra+code, width=sequencePort ? 24 : b[6]===1 ? 8 : 16;
+  const bankBytes=b[4]===2 ? v.getUint16(b.length-6,true) : 0;
+  if (b[4]===2 && (bank+10>b.length-4 || v.getUint32(bank)!==0x4d505231 ||
+      b[bank+4]!==1 || !b[bank+5] || b[bank+5]>32 || b[bank+6]!==width ||
+      b[bank+7]!==b[32] || bankBytes!==10+b[bank+5]*(16+width))) throw Error("Invalid micro preset bank");
+  if (state>0x3e000 || entry>=code || ((entry|code)&1) || bank+bankBytes+4!==b.length)
     throw new Error("Invalid LLFX bounds");
-  if (sequencePort && b.subarray(payload+code,-4).some(v=>v>24 && v<232))
+  if (sequencePort && b.subarray(payload+code,payload+code+64).some(v=>v>24 && v<232))
     throw new Error("Invalid factory pitch sequence");
   function label(offset,length) {
     const field=b.subarray(offset,offset+length), end=field.indexOf(0);
@@ -103,6 +108,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       b.slice(offset+12,offset+16);
     if (!label(offset,nameWidth) || (wide && b[values+7]>10) || min>initial ||
         initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
+    for (let j=0;bankBytes && j<b[bank+5];++j) {
+      const row=bank+8+j*(16+width), data=row+16;
+      const shift=packed ? b[offset+20] : i*(wide ? 16 : 8);
+      const bits=packed ? b[offset+21] : wide ? 16 : 8;
+      let value=0;
+      for(let k=0;k<bits;++k) value+=((b[data+((shift+k)>>3)]>>((shift+k)%8))&1)*2**k;
+      if (!label(row,16) || value<min || value>max || (value-min)%step) throw Error("Invalid micro preset");
+    }
     const unit=wide ? b[values+7] : 0;
     const numericTable=unit===9 || unit===10;
     if (numericTable) {

@@ -1,5 +1,7 @@
 # NEBELMASCHINE
 
+The packaged release requires `m8-micro-01` or later and includes Ambient, Shimmer and Grain Cloud.
+
 A stereo granular processor for COMPUTE. It records the input into a rolling history and plays up to eight overlapping grains, each with its own position, direction, glide and pan. The default patch plays 250 ms grains from about 300 ms behind the input. The pedal shows **NEBEL** in the **SFX** category.
 
 In the web editor, connect the pedal and open **+ ADD FX → Source → GitHub**. Select **NEBELMASCHINE** and **Install and add**. Save the preset to recall the chain. For footswitch ownership, install COMPUTE `m8-sync-01` or later with NEBEL. [Web editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [Installable LLFX](../../../web/modules/pedal-effects-v1/nebelmaschine.llfx)

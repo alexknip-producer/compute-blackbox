@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-storage-01";
+import {transferMicroBank, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-micro-01";
 import {downloadModule,checkModule} from "./module-library.js";
 import {sha256hex} from "./pxpkg.js";
 
@@ -16,7 +16,9 @@ async function info(link) {
     throw error;
   }
   if (b.length<11 || b[8]!==78) throw Error("Install firmware with COMPUTE storage management first.");
-  return {prefs:word(b,0),revision:word(b,4),capacity:b[8],build:decode.decode(b.slice(9,-1))};
+  const end=b.indexOf(0,9);
+  if (end<0 || (b.length!==end+1 && b.length!==end+5)) throw Error("Invalid storage info");
+  return {microGeneration:b.length===end+5 ? word(b,end+1) : 0,prefs:word(b,0),revision:word(b,4),capacity:b[8],build:decode.decode(b.slice(9,end))};
 }
 async function directory(link) {
   const effects=await installedEffects(link);
@@ -44,7 +46,9 @@ async function entry(kind,id,version,bytes) {
 }
 export async function makeBackup(link,status) {
   const device=await info(link), bank=await presetBank(link), files=[];
-  for (const e of await directory(link)) {
+  const entries=await directory(link);
+  if(device.microGeneration) entries.push({name:"Micro Presets",id:1,version:1,kind:"micro",generation:device.microGeneration});
+  for (const e of entries) {
     status("Reading "+e.name);
     const bytes=await resource(link,e);
     if (e.kind==="fx") {
@@ -86,6 +90,9 @@ export async function parseBackup(file) {
     if (f.kind==="fx") {
       const m=checkModule(f.bytes);
       if (m.id!==f.id || m.version!==f.version) throw Error("Module identity mismatch.");
+    } else if (f.kind==="micro") {
+      if(f.id!==1 || f.version!==1 || f.bytes.length<68 || f.bytes.length>2700 ||
+         word(f.bytes,0)!==0x3155504d || 12+56*word(f.bytes,4)!==f.bytes.length) throw Error("Invalid Micro Preset library");
     } else if (f.kind==="ir") {
       if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
     } else if (f.kind!=="preset" || f.version!==3 || f.id<1 || f.id>40 || f.bytes.length!==584)
@@ -99,6 +106,11 @@ async function preflight(link,files,available,status,instances=new Map()) {
   if (files.reduce((n,f)=>n+sectors(f.bytes.length),0)>available) throw Error("Not enough pedal storage.");
   for (const f of files) {
     status("Checking "+(f.name || f.kind+" "+f.id));
+    if (f.kind==="micro") {
+      if (!(await effectCapabilities(link)).microPresets) throw Error("Firmware requires Micro Preset support.");
+      await transferMicroBank(link,f.bytes,true);
+      continue;
+    }
     await validateResource(link,f.bytes,f.kind==="ir",f.kind==="fx" ? instances.get(f.id) : undefined);
   }
 }
@@ -134,6 +146,7 @@ export async function restore(link,b,status) {
   await clear(link,status,true);
   for (const f of b.files) {
     status("Restoring "+f.kind+" "+f.id);
+    if (f.kind==="micro") await transferMicroBank(link,f.bytes);
     if (f.kind==="fx") await upload(link,f.bytes,1,false,true);
     if (f.kind==="ir") await restoreImpulse(link,f.bytes);
     if (f.kind==="preset") await writePreset(link,f.id,(await presetBank(link)).generation,f.bytes);
@@ -157,7 +170,7 @@ export async function basicFiles(build,expectedDigest) {
 export async function replaceBasic(link,files,status,build) {
   const d=await info(link), entries=await directory(link);
   if (!d.build.endsWith(" "+build)) throw Error("Unexpected firmware build after restart.");
-  let available=d.capacity;
+  let available=d.capacity-(d.microGeneration ? 1 : 0);
   for (const e of entries.filter(e=>e.kind==="ir" || userNam(e))) {
     const b=await resourceReader(link,e)(0); available-=sectors(b[0]+256*b[1]);
   }

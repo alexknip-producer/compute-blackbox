@@ -243,7 +243,7 @@ int main(int argc,char **argv)
     FILE *f=fopen(argv[1],"rb"); assert(f);
     size_t n=fread(package,1,sizeof package,f); fclose(f);
     assert(n>68 && n<sizeof package && package[33]==6);
-    const int8_t *bank=(const int8_t *)package+n-68;
+    const int8_t *bank=(const int8_t *)package+n-68-(package[4]==2 ? package[n-6]+256*package[n-5] : 0);
     memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
     free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);

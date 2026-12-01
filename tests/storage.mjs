@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,restoreImpulse} from "../web/llfx.js";
+import {upload,restoreImpulse,microRequest,microList,editorState} from "../web/llfx.js";
 import {loadBuild} from "../web/catalog.js";
 import {packNamBank} from "../web/nam.js";
 
@@ -104,6 +104,26 @@ try {
   await prepareRestore(link,original,status);
   await restore(link,original,status);
   assert.deepEqual(signature(await snapshot()),signature(original));
+  // Legacy module without a factory bank: use the public editor protocol,
+  // then remove every user record and restore the packed bank offline.
+  await upload(link,kentaur.bytes,1,false);
+  const revision=async()=>(await editorState(link)).rev;
+  const action=async(op,id,data=[])=>microRequest(link,0,await revision(),op,id,data);
+  const name=new Uint8Array(16);name.set(new TextEncoder().encode("Solo"));
+  await action(3,0,name);
+  assert.deepEqual(await microList(link,0,await revision()),[["Solo",128]]);
+  await action(4,128);
+  name[0]=77; await action(5,128,name);
+  await action(2,128);
+  const row=await action(1,128);
+  await action(7,0,row);
+  const withMicro=await snapshot();
+  assert.equal(withMicro.files.filter(f=>f.kind==="micro").length,1);
+  await action(6,129); await action(6,128);
+  assert.deepEqual(await microList(link,0,await revision()),[]);
+  await prepareRestore(link,withMicro,status);
+  await restore(link,withMicro,status);
+  assert.deepEqual(signature(await snapshot()),signature(withMicro));
   console.log("PASS storage NOR round trip, 15-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {
   model.stdin.end();

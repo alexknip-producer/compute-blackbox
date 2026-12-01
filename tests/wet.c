@@ -84,6 +84,13 @@ static void test_nam_lane(const char *file)
     FxInstance *inst=&fx_instances[0];
     inst->image=fx_transfer;
     inst->process=nam_test_process;
+    inst->crc=fx_u32(fx_transfer+size-4);
+    for (unsigned i=0;i<inst->image[32];++i) fx_put(inst->image,inst->value,i,fx_control(inst->image,i).initial);
+    MicroRecord capture;
+    micro_capture(inst,&capture);
+    assert(!micro_resource(inst,&capture) && capture.resource==inst->crc && !micro_check(inst,&capture));
+    capture.resource^=1;
+    assert(micro_apply(inst,&capture)==FX_NOT_INSTALLED);
     FxSetup g={.slot={inst},.enabled=1};
     assert(plan_graph(&g,0,-1,90).mode>=0);
     assert(plan_graph(&g,LOAD_IN,-1,90).mode<0);

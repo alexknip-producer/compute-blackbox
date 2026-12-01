@@ -1,6 +1,6 @@
 {
   "id": "0x474C4954",
-  "version": 5,
+  "version": 6,
   "name": "GLITSCHMASCHINE",
   "category": "SFX",
   "abi_minor": 4,
@@ -316,5 +316,10 @@
         "Off"
       ]
     }
+  ],
+  "micro_presets": [
+    {"name": "Subtle", "values": [0, 0, 0, 14, 15, 12, 0, 20, 0, 0, 0, 0, 25, 100, 0]},
+    {"name": "Random Freeze", "values": [1, 0, 0, 14, 15, 75, 0, 68, 0, 0, 38, 0, 75, 100, 0]},
+    {"name": "Destroy", "values": [0, 0, 0, 14, 15, 85, 0, 90, 74, 90, 85, 0, 85, 100, 0]}
   ]
 }

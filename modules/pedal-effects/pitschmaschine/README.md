@@ -6,7 +6,7 @@ The factory sound runs PROBLEMATIK over 16 forward steps at the preset's sixteen
 
 RETRIG uses the native OFF / ON / TAP selector. ON restarts on a stereo input attack or an accepted tap. The STUTTER detector compares fast and slow envelopes of the dry input and allows 30 ms between attacks. TAP follows accepted taps only. The right pedal's MOMENTARY RETRIG acts independently. Outside TAP MODE, MOMENTARY, GLISS and MOM RETRIG respond on press. Releasing before 300 ms also advances the preset or live scene. A longer hold ends on release in the current preset and scene. Each restart takes effect at its audio frame.
 
-Choose CUSTOM to edit steps, or use **Copy to Custom** in the editor to copy the entire selected factory pattern. STEPS controls playback and the number of visible steps. Changing it preserves all sixteen stored values.
+Open **Manage FX → Preset** or the editor’s **Micro Preset** selector to load PROBLEMATIK, ARPEGGIATOR, UPWARD or DOWNWARD. Each selection copies all sixteen notes into the instance. Every step is editable, including steps beyond the current playback length. Earlier LLP patterns are expanded on recall.
 
 
 ALGORITHM follows MODE. POLY is the default. CLASSIC uses a mono wet voice with a decimated YIN period estimate and period-aligned overlap-add. Its combined interval is limited to ±24 semitones. Dry audio remains stereo.

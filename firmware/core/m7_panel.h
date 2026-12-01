@@ -44,6 +44,19 @@ static char name_draft[FX_SLOTS+1] __attribute__((section(".noinit")));
 static unsigned name_at, draft_color;
 static uint32_t draft_epoch;
 enum { AS_SLOT=1, AS_NAME, AS_COLOR };
+enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE, DIRECT_MICRO, DIRECT_MICRO_NAME };
+enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_PRESET, MANAGE_BACK, MANAGE_COUNT };
+static unsigned direct_level, direct_slot, direct_choice, direct_action;
+static unsigned direct_id, direct_revision;
+static uint8_t quick_replace;
+static const char *direct_message;
+
+static void micro_panel_save(void);
+static MicroRecord micro_original, micro_last;
+static uint8_t micro_ids[32+MICRO_USERS];
+static unsigned micro_count;
+static FxInstance *micro_target;
+static uint32_t micro_target_crc;
 static int editing_copy_name(void) {return llp_field==LLP_SAVE_AS && llp_editing==AS_NAME;}
 static const char letters[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.";
 
@@ -122,11 +135,12 @@ static void llp_panel_result(unsigned rc)
 
 static int name_is_open(void)
 {
-    return page==LLP_VIEW && ((llp_field==LLP_NAME && llp_editing) || editing_copy_name());
+    return (page==DIRECT_VIEW && direct_level==DIRECT_MICRO_NAME) || (page==LLP_VIEW && ((llp_field==LLP_NAME && llp_editing) || editing_copy_name()));
 }
 
 static void name_done(void)
 {
+    if (page==DIRECT_VIEW && direct_level==DIRECT_MICRO_NAME) {micro_panel_save(); return;}
     if (editing_copy_name()) {llp_editing=AS_COLOR; panel_dirty=1; return;}
     unsigned length=0;
     while (length<FX_SLOTS && name_draft[length]) ++length;
@@ -672,13 +686,6 @@ static int shortcut_slot(unsigned key)
     return first>=0 ? first : assigned;
 }
 
-enum { DIRECT_EMPTY, DIRECT_MISSING, DIRECT_MANAGE, DIRECT_ADD, DIRECT_REPLACE };
-enum { MANAGE_REPLACE, MANAGE_REMOVE, MANAGE_BACK, MANAGE_COUNT };
-static unsigned direct_level, direct_slot, direct_choice, direct_action;
-static unsigned direct_id, direct_revision;
-static uint8_t quick_replace;
-static const char *direct_message;
-
 static void panel_slots_moved(unsigned from,unsigned to)
 {
     chain_cursor=moved_slot(chain_cursor,from,to);
@@ -856,8 +863,73 @@ static void shortcut_hold(unsigned key)
     direct_library(DIRECT_REPLACE);
 }
 
+static int micro_panel_current(void)
+{
+    FxInstance *inst=fx_live.slot[direct_slot];
+    return inst && inst==micro_target && inst->crc==micro_target_crc &&
+        !memcmp(inst->value+(fx_sequence(inst->image)?LLFX_SEQUENCE_VALUES:0),
+                micro_last.values,micro_width(inst->image));
+}
+
+static unsigned micro_preview(unsigned choice)
+{
+    if (!micro_panel_current() || library.revision!=direct_revision) return FX_ORDER;
+    unsigned opened=micro_open();
+    if (opened) return opened;
+    MicroRecord next=micro_original;
+    unsigned rc=choice==micro_count ? FX_OK : micro_row(micro_target,micro_ids[choice],&next);
+    if (!rc) rc=micro_apply(micro_target,&next);
+    if (!rc) micro_capture(micro_target,&micro_last);
+    return rc;
+}
+
+static void micro_panel_open(void)
+{
+    micro_target=fx_live.slot[direct_slot];
+    if (!micro_target) {direct_message="Module missing"; return;}
+    unsigned rc=micro_open();
+    if (rc) {direct_message=module_result(rc); return;}
+    micro_target_crc=micro_target->crc;
+    micro_capture(micro_target,&micro_original);
+    micro_resource(micro_target,&micro_original);
+    micro_last=micro_original;
+    direct_revision=library.revision;
+    micro_count=micro_indices(micro_target,micro_ids);
+    direct_choice=0;
+    direct_page(DIRECT_MICRO);
+    if (micro_count) {
+        rc=micro_preview(0);
+        if (rc) direct_message=module_result(rc);
+    }
+}
+
+static void micro_panel_save(void)
+{
+    if (!micro_panel_current() || direct_revision!=library.revision) {direct_message="Slot changed"; return;}
+    if (!fx_label((const uint8_t *)name_draft,16)) {direct_message="Enter name";return;}
+    MicroRecord r=micro_original;
+    memcpy(r.name,name_draft,16);
+    unsigned rc=micro_open();
+    if (!rc) rc=micro_check(micro_target,&r);
+    if (!rc) rc=micro_write(micro_bank.count,&r);
+    if (rc) {direct_message=module_result(rc);return;}
+    panel_effect_open(direct_slot);
+}
+
 static void direct_turn(int step)
 {
+    if (direct_level==DIRECT_MICRO_NAME) {
+        unsigned i=0;
+        while (letters[i] && letters[i]!=name_draft[name_at]) ++i;
+        name_draft[name_at]=letters[wrapped(i,step,sizeof letters)];
+        direct_message=0; return;
+    }
+    if (direct_level==DIRECT_MICRO) {
+        direct_choice=wrapped(direct_choice,step,micro_count+1);
+        unsigned rc=micro_preview(direct_choice);
+        direct_message=rc ? module_result(rc) : NULL;
+        return;
+    }
     if (direct_level==DIRECT_MANAGE) {
         direct_action=wrapped(direct_action,step,MANAGE_COUNT);
         return;
@@ -873,6 +945,15 @@ static void direct_turn(int step)
 
 static void direct_back(void)
 {
+    if (direct_level==DIRECT_MICRO || direct_level==DIRECT_MICRO_NAME) {
+        if (micro_panel_current()) {
+            unsigned off=fx_sequence(micro_target->image)?LLFX_SEQUENCE_VALUES:0;
+            fm1_irq_off();
+            memcpy(micro_target->value+off,micro_original.values,micro_width(micro_target->image));
+            fm1_irq_on();
+        }
+        direct_page(DIRECT_MANAGE); return;
+    }
     if (direct_level==DIRECT_ADD && !picking_category) {picking_category=1; direct_choice=add_category; panel_dirty=1;}
     else if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
     else if (direct_level==DIRECT_REPLACE && !quick_replace) direct_page(DIRECT_MANAGE);
@@ -887,6 +968,20 @@ static void direct_back(void)
 
 static void direct_execute(void)
 {
+    if (direct_level==DIRECT_MICRO_NAME) {
+        if (!name_draft[name_at] || name_at==14) micro_panel_save();
+        else ++name_at;
+        return;
+    }
+    if (direct_level==DIRECT_MICRO) {
+        unsigned rc=micro_preview(direct_choice);
+        if (rc) {direct_message=module_result(rc);return;}
+        if (direct_choice==micro_count) {
+            memset(name_draft,0,sizeof name_draft); name_at=0;
+            direct_page(DIRECT_MICRO_NAME);
+        } else panel_effect_open(direct_slot);
+        return;
+    }
     if (direct_level==DIRECT_EMPTY) {direct_library(DIRECT_ADD); return;}
     if (direct_level!=DIRECT_ADD && (!chain_present(direct_slot) || slot_id(direct_slot)!=direct_id)) {
         panel_home(); return;
@@ -894,6 +989,7 @@ static void direct_execute(void)
     if (direct_level==DIRECT_MISSING) {direct_action=MANAGE_REPLACE; direct_page(DIRECT_MANAGE); return;}
     unsigned rc;
     if (direct_level==DIRECT_MANAGE) {
+        if (direct_action==MANAGE_PRESET) {micro_panel_open();return;}
         if (direct_action==MANAGE_BACK) {direct_back(); return;}
         if (direct_action==MANAGE_REPLACE) {quick_replace=0; direct_library(DIRECT_REPLACE); return;}
         rc=chain_remove(direct_slot);
