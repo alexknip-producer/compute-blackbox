@@ -164,7 +164,7 @@ export async function basicFiles(build,expectedDigest) {
   const bytes=new Uint8Array(await response.arrayBuffer());
   if (await sha256hex(bytes)!==expectedDigest) throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
-  if (m.format!==1 || m.modules.length!==15 || new Set(m.modules.map(e=>e.id)).size!==15) throw Error("Invalid basic module manifest.");
+  if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
   return Promise.all(m.modules.map(async e=>({...e,kind:"fx",bytes:await downloadModule({...e,url:new URL(e.file,dir)})})));
 }
 export async function replaceBasic(link,files,status,build) {
