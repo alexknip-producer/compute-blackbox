@@ -94,3 +94,6 @@
 .pitch-step { display:grid; justify-items:center; gap:.3rem; font-variant-numeric:tabular-nums }
 .pitch-step input[type=range] { writing-mode:vertical-lr; direction:rtl; width:24px; height:7rem }
 .pitch-steps button { grid-column:1/-1; justify-self:start }
+
+.package-status:empty {display:none}
+.package-status {flex:0 1 auto; overflow-wrap:anywhere}

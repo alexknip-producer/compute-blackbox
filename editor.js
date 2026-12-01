@@ -2,7 +2,7 @@
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=nam-dual-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=nam-dual-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=library-install-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -94,7 +94,7 @@ export function startEditor(session) {
     }
   }
   const status=msg=>{$("library-status").textContent=msg;};
-  let packageControls=[], refreshing=false;
+  let packageControls=[], refreshing=false, libraryRevision=null;
   function controls() {
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
@@ -106,14 +106,15 @@ export function startEditor(session) {
     $("preset-color").disabled=!selectedDevice?.presetColors;
     $("library-remove").disabled=!ready || !installed.length;
     $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
+    const libraryReady=!!selectedDevice && libraryRevision!==null;
     for (const {row,box,updateButton} of packageControls) {
       const saved=installed.find(item=>item.id===row.id);
-      box.checked=!!saved;
-      box.indeterminate=!state;
-      box.disabled=!ready;
+      box.checked=!!saved && !needsUpdate(row,saved);
+      box.indeterminate=!libraryReady || needsUpdate(row,saved) || box.getAttribute("aria-busy")==="true";
+      box.disabled=!libraryReady || locked || working;
       updateButton.hidden=!needsUpdate(row,saved);
       updateButton.textContent=saved?.damaged ? "Repair" : "Update";
-      updateButton.disabled=!ready;
+      updateButton.disabled=box.disabled;
     }
     const count=availableUpdates(online,installed).length;
     $("library-refresh").disabled=refreshing || working;
@@ -139,6 +140,7 @@ export function startEditor(session) {
   function reset() {
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
+    libraryRevision=null;
     state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
@@ -419,6 +421,14 @@ export function startEditor(session) {
   async function sync(link,device) {
     const s=await editorState(link,device.presetColors,device.overclock);
     if (selectedDevice!==device) return;
+    if (libraryRevision!==s.library) {
+      const entries=await installedEffects(link);
+      if (device!==selectedDevice) return;
+      installed=entries;
+      libraryRevision=s.library;
+      paintInstalled();
+      controls();
+    }
     if (device.split && s.ids.includes(0x43414231)) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
@@ -428,7 +438,6 @@ export function startEditor(session) {
     if (state && s.rev===state.rev && s.dma===state.dma) return;
     const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
     const colors=device.presetColors && (!state || state.bank!==s.bank) ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
-    const lib=!state || state.library!==s.library ? await installedEffects(link) : installed;
     if (device.split && (!state || state.library!==s.library))
       impulses=await installedEffects(link,true,12);
     const slots=[];
@@ -442,12 +451,12 @@ export function startEditor(session) {
       }
     }
     if (device!==selectedDevice || dragSlot) return;
-    names=bank; bankColors=colors; installed=lib;
+    names=bank; bankColors=colors;
     paint(s,slots);
     state=s;
     controls();
   }
-  function transact(action) {
+  function transact(action,report=status) {
     if (working || locked || !selectedDevice) return;
     working=true;
     controls();
@@ -459,17 +468,18 @@ export function startEditor(session) {
         catch (error) {
           if (typeof message!=="string") throw error;
           state=null;
-          status(message+" Editor sync: "+error.message);
+          report(message+" Editor sync: "+error.message);
           return;
         }
-        status(typeof message==="string" ? message : "Applied");
+        report(typeof message==="string" ? message : "Applied");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
+        report(error.message);
         state=null;
         try { await sync(link,device); } catch { /* Poll again after reconnect. */ }
         throw error;
       }
-    })).catch(e=>{status(e.message);}).finally(()=>{working=false;controls();});
+    })).catch(e=>{report(e.message);}).finally(()=>{working=false;controls();});
     return pending;
   }
   function poll() {
@@ -613,19 +623,32 @@ export function startEditor(session) {
     const box=h("input",{type:"checkbox"});
     const label=h("label",{},box,h("span",{},row.name," ",h("small",{},[row.category,"Panel "+row.panelButton,"v"+row.version,row.variant].filter(Boolean).join(" · "))));
     const updateButton=h("button",{type:"button",hidden:true});
-    box.onchange=()=>{
-      const add=box.checked, saved=installed.find(item=>item.id===row.id), device=selectedDevice;
-      if (!add && !saved) return;
-      status((add ? "Installing " : "Uninstalling ")+row.name+"…");
+    const feedback=h("output",{className:"package-status"});
+    const report=message=>{ feedback.textContent=message; status(message); };
+    function changePackage(add) {
+      const device=selectedDevice;
+      box.setAttribute("aria-busy","true");
+      report(add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
-        if (add) {
-          if (!(await installedEffects(link)).some(item=>item.id===row.id))
-            await installOnline(link,row,device);
-        } else await removeEffect(link,saved);
+        const current=(await installedEffects(link)).find(item=>item.id===row.id);
+        if (add && (!current || needsUpdate(row,current))) await installOnline(link,row,device);
+        if (!add && current) await removeEffect(link,current);
+        const entries=await installedEffects(link);
+        const saved=entries.find(item=>item.id===row.id);
+        if (add ? !saved || needsUpdate(row,saved) : saved)
+          throw new Error("The pedal did not confirm the library change.");
+        if (device===selectedDevice) {
+          installed=entries;
+          paintInstalled();
+        }
         return row.name+(add ? " installed." : " uninstalled.");
+      },report)?.finally(()=>{
+        box.removeAttribute("aria-busy");
+        controls();
       });
-    };
-    updateButton.onclick=()=>transact(link=>installOnline(link,row,selectedDevice));
+    }
+    box.onchange=()=>changePackage(box.checked);
+    updateButton.onclick=()=>changePackage(true);
     const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
     download.setAttribute("aria-label","Download "+row.name);
     download.onclick=async()=>{
@@ -633,7 +656,7 @@ export function startEditor(session) {
       catch(error) {status(error.message);}
     };
     packageControls.push({row,box,updateButton});
-    const element=h("div",{className:"package-row"},label,updateButton,download);
+    const element=h("div",{className:"package-row"},label,feedback,updateButton,download);
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
   }
