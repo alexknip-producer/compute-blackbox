@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-about-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-storage-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m8-storage-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -41,6 +42,10 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
+  $("basic-modules").disabled = writing || !build?.basicDigest;
+  if (!build?.basicDigest) $("basic-modules").checked=false;
+  for (const action of ["backup","restore","clear"])
+    $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
   $("devinfo").hidden = !id;
   $("bbwarn").hidden = !blocked;
   $("install").hidden = !!loader;
@@ -97,6 +102,8 @@ async function install(resume) {
   const selected = device;
   const legacy = hasStore(device.id) && device.id.text > build.product;
   if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
+  const withBasic=$("basic-modules").checked && !!build.basicDigest;
+  let flashed=false;
   writing = true;
   render();
   $("msg").textContent = "";
@@ -104,8 +111,9 @@ async function install(resume) {
   progress("start");
   try {
     await usePedal(async()=>{
+      const modules=withBasic ? await basicFiles(picker.value,build.basicDigest) : null;
       const dev = await updater.find();
-      if (!dev || dev.id.text !== selected.id.text || dev.name !== selected.name) {
+      if (!dev || dev.id.text !== selected.id.text || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
         dev?.link.close();
         throw new Error("The device changed. Reconnect the pedal.");
       }
@@ -116,16 +124,110 @@ async function install(resume) {
       } else {
         await updater.installOn(dev, build.image, build.product, progress);
       }
+      flashed=true;
+      if (modules) {
+        const back=await updater.identify();
+        if (back?.id.text!==build.product ||
+            (!resume && (back.inputId!==selected.inputId || back.outputId!==selected.outputId)))
+          throw Error("Cannot verify the original pedal after restart.");
+        const link=await session.selectedLink(back);
+        try {
+          const choice=await confirmStorage("Install basic modules?",
+            "This will replace the installed effects with the 15 basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
+          if (choice) {
+            if (choice.save) await saveBackup(link);
+            await replaceBasic(link,modules,storageStatus,picker.value);
+            storageStatus("Installed all 15 basic modules.");
+          } else storageStatus("Module replacement cancelled.");
+        } finally { link.close(); }
+      }
     });
     $("msg").textContent = "Installed " + build.label + ". Check the version on the pedal display.";
   } catch (error) {
-    $("msg").textContent = "Update stopped. " + error.message;
+    $("msg").textContent = (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {
     log($("msg").textContent);
     writing = false;
     await connect();
   }
 }
+async function saveBackup(link) {
+  const blob=await makeBackup(link,storageStatus);
+  const archive=await parseBackup(blob);
+  const download=$("download-backup");
+  if (!download.hidden) URL.revokeObjectURL(download.href);
+  download.href=URL.createObjectURL(blob);
+  download.download="COMPUTE_Backup_"+archive.created.slice(0,10)+".compute-backup";
+  download.hidden=false;
+  download.click();
+}
+function storageStatus(text) {
+  $("storage-status").textContent=text;
+}
+function confirmStorage(title,warning,action,summary="") {
+  const dialog=$("storage-confirm");
+  $("confirm-title").textContent=title;
+  $("confirm-warning").textContent=warning;
+  $("confirm-summary").hidden=!summary;
+  $("confirm-summary").textContent=summary;
+  $("confirm-apply").textContent=action;
+  $("save-first").checked=true;
+  dialog.returnValue="cancel";
+  return new Promise(resolve=>{
+    dialog.onclose=()=>resolve(dialog.returnValue==="apply" && {save:$("save-first").checked});
+    dialog.showModal();
+  });
+}
+async function manage(action,file) {
+  if (writing || probing || !device) return;
+  const selected=device;
+  writing=true;
+  render();
+  try {
+    await usePedal(async()=>{
+      const link=await session.selectedLink(selected);
+      try {
+        if (action==="backup") {
+          await saveBackup(link);
+          storageStatus("Backup ready for download.");
+          return;
+        }
+        let archive,choice;
+        if (action==="restore") {
+          storageStatus("Checking backup and pedal compatibility…");
+          archive=await parseBackup(file);
+          await prepareRestore(link,archive,storageStatus);
+          const count=kind=>archive.files.filter(f=>f.kind===kind).length;
+          choice=await confirmStorage("Restore backup?",
+            "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
+            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets");
+        } else {
+          choice=await confirmStorage("Clear presets & user space?",
+            "This will permanently delete all presets and user data and reset user settings to defaults. Installed LLFX modules and firmware will not be removed.","Clear");
+        }
+        if (!choice) { storageStatus("Cancelled."); return; }
+        if (choice.save) await saveBackup(link);
+        if (archive) await restore(link,archive,storageStatus);
+        else await clear(link,storageStatus);
+        storageStatus(archive ? "Backup restored." : "User space cleared. Ready for a new preset.");
+      } finally { link.close(); }
+    });
+  } catch (error) {
+    storageStatus("Operation stopped. "+error.message);
+  } finally {
+    log($("storage-status").textContent);
+    writing=false;
+    await connect();
+  }
+}
+$("backup").onclick=()=>manage("backup");
+$("clear").onclick=()=>manage("clear");
+$("restore").onclick=()=>$("backup-file").click();
+$("backup-file").onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if (file) return manage("restore",file);
+};
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 $("install").onclick = () => install(false);

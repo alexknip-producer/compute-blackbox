@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-storage-01", title: "Experimental M8 · m8-storage-01 · Installer and storage management", digest: "307409746a00012a01713b487f1d109794e9c1d546ec90db1ce3285de94fa4b0", basicDigest: "d19307c31059818b9588abc0f8cba39ab9f2aa595d747a12078f9b8c0ae5f3d5" },
   { version: "m8-about-01", title: "Experimental M8 · m8-about-01 · Settings About", digest: "3821f19906ee0b0f034f4a342443944d0b940c9280badb58e822de2615e68342" },
   { version: "m8-autotap-01", title: "Experimental M8 · Auto Tap Tempo", digest: "daa7b9f47b70f17e6135ea11a7cc081e3a59585bdf20fff8e429ca3851273550" },
   { version: "m8-classic-01", title: "Experimental M8 · PITSCHMASCHINE Classic", digest: "e5c55990ec515cb30e51e41aef849aff128bc51c47299c182976956783d56d70" },
@@ -114,5 +115,5 @@ export async function loadBuild(version) {
   if (await sha256hex(manifest) !== build.digest) throw new Error("Manifest SHA-256 mismatch");
   const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
-  return { ...pkg, label, sha256: entry.sha256 };
+  return { ...pkg, label, basicDigest: build.basicDigest, sha256: entry.sha256 };
 }
