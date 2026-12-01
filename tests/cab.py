@@ -159,6 +159,7 @@ def suite(dll, amp):
     for taps in ([0.], [1.], [-1.], [0.25, -0.125]):
         assert ir.cabinet_taps(taps) == taps
     names = ["Atlanta","212modern","1960A","1960V","Recto","SVT"]
+    makeup_db = [5.5, 7.3, 6.7, 5.4, 4.9, 8.8]
     for slot_expected, name in enumerate(names):
         file = folder/(name+".llir")
         asset = checked(file.read_bytes())
@@ -178,7 +179,7 @@ def suite(dll, amp):
         # every tap in both modes, including the first worker partition.
         peak_gain = sum(map(abs,taps))
         scale = 0.99/peak_gain if peak_gain > 1 else 1.
-        taps = [2*h*scale for h in taps]
+        taps = [2*h*scale*10**(makeup_db[slot_expected]/20) for h in taps]
         stereo = [0]*(2*((n+255)//16*16))
         stereo[0],stereo[15] = 1048576,-524288
         errors = []

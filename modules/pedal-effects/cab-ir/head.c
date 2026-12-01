@@ -17,19 +17,30 @@ typedef struct {
 } Cabinet;
 _Static_assert(sizeof(Cabinet) == 4500, "manifest state_bytes");
 
-// The first factory release stored the original WAV gain. LIR1 validates the
-// entire file CRC before binding it. Recognize just those six exact images on
-// reset. Each factor is 0.99 / sum(abs(original WAV taps)), as in ir.py.
+// Match both shipped encodings. Original WAV-level images also need the
+// importer's L1 scale. Makeup was measured after RITMIK on dry guitar.
 INLINE float factory_gain(const LlfxIr *resource)
 {
     uint32_t crc;
     __builtin_memcpy(&crc,(const uint8_t *)resource + resource->bytes - 4,sizeof crc);
-    if (crc == 0x52c9602eu) return 0.01221377297f; // 1960A
-    if (crc == 0x0497ed66u) return 0.01060414102f; // 1960V
-    if (crc == 0xb5aa1e8bu) return 0.01301346516f; // 212modern
-    if (crc == 0xa75e8394u) return 0.01115940674f; // Atlanta
-    if (crc == 0xaa061036u) return 0.2083846324f; // Recto
-    if (crc == 0xffa2c6f7u) return 0.007626316386f; // SVT
+    // 1960A, +6.7 dB
+    if (crc == 0x596b249au) return 2.1627185f;
+    if (crc == 0x52c9602eu) return 0.01221377297f * 2.1627185f;
+    // 1960V, +5.4 dB
+    if (crc == 0xba0b2a2eu) return 1.8620871f;
+    if (crc == 0x0497ed66u) return 0.01060414102f * 1.8620871f;
+    // 212modern, +7.3 dB
+    if (crc == 0x6baa72c7u) return 2.3173946f;
+    if (crc == 0xb5aa1e8bu) return 0.01301346516f * 2.3173946f;
+    // Atlanta, +5.5 dB
+    if (crc == 0x8222c4a4u) return 1.8836491f;
+    if (crc == 0xa75e8394u) return 0.01115940674f * 1.8836491f;
+    // Recto, +4.9 dB
+    if (crc == 0x8dcb024fu) return 1.7579236f;
+    if (crc == 0xaa061036u) return 0.2083846324f * 1.7579236f;
+    // SVT, +8.8 dB
+    if (crc == 0xb59f4ed9u) return 2.7542287f;
+    if (crc == 0xffa2c6f7u) return 0.007626316386f * 2.7542287f;
     return 1.f;
 }
 
