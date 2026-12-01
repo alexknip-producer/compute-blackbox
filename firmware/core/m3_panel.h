@@ -635,7 +635,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
         if (released & single_foot) {
             fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_RELEASE);
-            if (!foot_long && !foot_claimed) up |= single_foot;
+            if (!foot_long && (live_mode || !foot_claimed)) up |= single_foot;
             single_foot=foot_long=0;
         }
     }
