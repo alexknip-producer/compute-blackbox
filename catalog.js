@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-para-shift-01", title: "Experimental M8 · m8-para-shift-01 · PARA Shift", digest: "4424566e93e637fa598c76f8cb7dfd87e6e50cf6ac8d67ba7908d8148babdd47" },
   { version: "m8-snapshot32-02", title: "Experimental M8 · m8-snapshot32-02 · 32-byte LLFX snapshots", digest: "53c002237ed62bd14eadf2146f5ea94f0c94718d97551a1a9a11acc8ed96f277" },
   { version: "m8-snapshot32-01", title: "Experimental M8 · m8-snapshot32-01 · 32-byte LLFX snapshots", digest: "eea7a8b51e243a7b5727fd4e966975fa3ae1f8c5d12820f0d35244253758c6c4" },
   { version: "m8-raw-input-01", title: "Experimental M8 · m8-raw-input-01 · RAW INPUT sidechain", digest: "840774b73061d8b1a4f44d51798fe5eaea76e7d1f49d1e592e9cc785e8b833a7" },
