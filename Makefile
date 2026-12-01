@@ -381,6 +381,11 @@ build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/to
 
 build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
 
+STIMM_SRC := $(PEDAL_FX)/stimmaschine
+pedal-effects: build/modules/pedal-effects/stimmaschine.llfx
+build/modules/pedal-effects/stimmaschine.llfx: $(STIMM_SRC)/module.json $(STIMM_SRC)/stimmaschine.c $(STIMM_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
 STUTTER_SRC := $(PEDAL_FX)/stutter
 pedal-effects: build/modules/pedal-effects/stutter.llfx
 build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py

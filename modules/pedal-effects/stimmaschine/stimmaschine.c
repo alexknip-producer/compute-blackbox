@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// EXT excitation of STIMMVERK's VS-6 tract, with Felucca VOICE articulation.
+// Original VOICE acoustic calibration (C) 2026 Leo Kuroshita, Hügelton Instruments.
+#include "../dsp.h"
+#include "attack.h"
+#include "phones.h"
+
+enum { RANDOM_PHONE=32, PERIOD=48 };
+typedef struct {
+    float last, previous, feed, feed_step, radius2, damping_step;
+    float target_feed, target_radius2, last_hz, last_width;
+} Resonator;
+typedef struct {
+    Resonator pole[6];
+    float hz[6], nasal, coupling, radiation;
+    float phase, held, progress, fast, slow, gain, mix;
+    uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
+    unsigned tick;
+    uint8_t armed, moving, a, b, selector_a, selector_b, held_valid;
+} Stimm;
+_Static_assert(sizeof(Stimm)==336,"module state size");
+
+INLINE unsigned draw(uint32_t *state)
+{
+    *state=*state*1664525u+1013904223u;
+    return *state;
+}
+
+INLINE void select_phone(uint8_t *phone,unsigned *grid,unsigned selector,uint32_t *rng)
+{
+    *phone=selector==RANDOM_PHONE ? draw(rng)>>27 : selector;
+    *grid=locus(*phone);
+}
+
+INLINE float blend(float a,float b,float t) { return a+(b-a)*t; }
+
+INLINE void tune(Resonator *p,float hz,float width,int cold)
+{
+    if (!cold) {
+        p->feed=p->target_feed;
+        p->radius2=p->target_radius2;
+        if (hz==p->last_hz && width==p->last_width) {
+            p->feed_step=0;
+            p->damping_step=0;
+            return;
+        }
+    }
+    p->last_hz=hz; p->last_width=width;
+    float r=exp2_control(width*(-3.14159265f/48000.f/0.69314718f));
+    // 4*r*sin(pi*f/fs)^2 avoids subtractive cancellation at low F1.
+    float x=hz*(3.14159265f/48000.f), x2=x*x;
+    float sn=x*(1.f+x2*(-1.f/6.f+x2*(1.f/120.f-x2/5040.f)));
+    p->target_feed=(1.f-r)*(1.f-r)+4.f*r*sn*sn;
+    p->target_radius2=r*r;
+    if (cold) {
+        p->feed=p->target_feed;
+        p->radius2=p->target_radius2;
+    }
+    p->feed_step=(p->target_feed-p->feed)/PERIOD;
+    p->damping_step=(p->target_radius2-p->radius2)/PERIOD;
+}
+
+INLINE float resonate(Resonator *p,float x)
+{
+    float y=p->last+p->radius2*(p->last-p->previous)+p->feed*(x-p->last);
+    p->previous=p->last;
+    p->last=y;
+    p->feed+=p->feed_step;
+    p->radius2+=p->damping_step;
+    return y;
+}
+
+INLINE void targets(Stimm *s,const uint8_t *p,int cold)
+{
+    float semitones=(int)p[4]-12;
+    if (p[6]) {
+        float rate=p[5]*.01f;
+        float hz=llfx_sync_hz(p,.05f+9.95f*rate*rate);
+        float phase=s->phase;
+        if (p[7]==2 && !s->held_valid)
+            s->held=(draw(&s->lfo_rng)>>8)*(2.f/16777216.f)-1.f;
+        float wave=p[7]==0 ? 1.f-4.f*__builtin_fabsf(phase-.5f) :
+                   p[7]==1 ? (phase<.5f ? 1.f : -1.f) : s->held;
+        semitones+=p[6]*wave;
+        s->held_valid=p[7]==2 && phase+hz*.001f<1.f;
+        s->phase=wrap1(phase+hz*.001f);
+    }
+    float scale=exp2_control(semitones/12.f);
+    unsigned a=s->grid_a, b=s->grid_b;
+    float t=p[2] ? s->progress : 0.f;
+    s->hz[0]=(264.f+38.4f*blend(a&31,b&31,t))*scale;
+    s->hz[1]=(650.f+112.f*blend((a>>5)&31,(b>>5)&31,t))*scale;
+    s->hz[2]=(1967.f+66.25f*blend(a>>10,b>>10,t))*scale;
+    s->hz[3]=3400.f*scale;
+    s->hz[4]=4250.f*scale;
+    s->hz[5]=270.f*scale;
+    s->nasal=.65f*blend(s->a>=18 && s->a<=22,s->b>=18 && s->b<=22,t);
+    if (cold) s->coupling=s->nasal;
+    if (s->moving && p[2]) {
+        s->progress+=.1f/p[2]; // one millisecond per tick; TALK uses 10 ms units
+        if (s->progress>=1.f) { s->progress=1.f; s->moving=0; }
+    }
+}
+
+INLINE void tune_section(Stimm *s,unsigned j,float width,int cold)
+{
+    volatile unsigned index=j;
+    float base=index==0 ? 65.f : index==1 ? 150.f : index==2 ? 260.f :
+               index==3 ? 720.f : index==4 ? 940.f : 480.f;
+    // Keep resonant gain bounded when transposing the tract upwards.
+    float scale=s->hz[3]/3400.f;
+    float bw=base*width*(scale>1.f ? scale : 1.f);
+    Resonator *pole=&s->pole[j];
+    float hz=s->hz[j];
+    // A short acoustic transition limits energy pumped into a ringing
+    // tract by square edges and unrelated random loci.
+    if (!cold && __builtin_fabsf(hz-pole->last_hz)>.1f)
+        hz=blend(pole->last_hz,hz,.25f);
+    tune(pole,hz,bw<45.f ? 45.f : bw,cold);
+}
+
+void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
+{
+    Stimm *s=state;
+    int cold=!s->rng && !s->lfo_rng;
+    if (cold) {
+        s->rng=0x632be5abu^llfx_clock_word(p,LLFX_AUDIO_FRAME);
+        s->lfo_rng=0xa511e9b3u;
+        s->armed=1;
+    }
+    if (cold || p[0]!=s->selector_a) select_phone(&s->a,&s->grid_a,p[0],&s->rng);
+    if (cold || p[1]!=s->selector_b) select_phone(&s->b,&s->grid_b,p[1],&s->rng);
+    s->selector_a=p[0]; s->selector_b=p[1];
+    if (!p[2]) { s->progress=0; s->moving=0; }
+    float sens=(100-p[3])*.02f;
+    float threshold=1000.f+11000.f*sens*sens;
+    for (unsigned i=0;i<frames;++i,pcm+=2) {
+        if (p[2] || p[0]==RANDOM_PHONE) {
+            // Native event at stock sensitivity; other settings use the same
+            // detector on this module's input, before the tract or wet mix.
+            int attack=p[3]==50 && p[LLFX_INPUT_ATTACK] ?
+                p[LLFX_INPUT_ATTACK]==i+1 :
+                llfx_attack_threshold(pcm,&s->fast,&s->slow,&s->cooldown,&s->armed,threshold);
+            if (attack) {
+                s->armed=0; s->cooldown=LLFX_ATTACK_COOLDOWN;
+                if (p[0]==RANDOM_PHONE) select_phone(&s->a,&s->grid_a,p[0],&s->rng);
+                if (p[2] && p[1]==RANDOM_PHONE) select_phone(&s->b,&s->grid_b,p[1],&s->rng);
+                s->progress=0; s->moving=p[2]!=0;
+            }
+        }
+        if (!s->tick) {
+            targets(s,p,cold);
+            s->gain=exp2_control(((int)p[11]-24)*.166096405f);
+            s->mix=p[10]*.01f;
+        }
+        // Distribute pole setup over six DMA8 jobs. Each section's ramp
+        // spans exactly 48 samples regardless of the host block length.
+        if (!(s->tick&7)) {
+            float bandwidth=exp2_control((50-(int)p[9])*.024f);
+            if (cold) {
+                for (unsigned j=0;j<6;++j) tune_section(s,j,bandwidth,1);
+            } else tune_section(s,s->tick>>3,bandwidth,0);
+        }
+        float x=llfx_mono(pcm);
+        s->coupling+=.006f*(s->nasal-s->coupling);
+        x+=s->coupling*(resonate(&s->pole[5],x)-x);
+        for (unsigned j=0;j<5;++j) x=resonate(&s->pole[j],x);
+        float wet=.19f*x+.36f*(x-s->radiation);
+        s->radiation=x;
+        pcm[0]=pcm24(s->gain*blend(pcm[0],wet,s->mix));
+        pcm[1]=pcm24(s->gain*blend(pcm[1],wet,s->mix));
+        if (++s->tick==PERIOD) s->tick=0;
+        cold=0;
+    }
+}

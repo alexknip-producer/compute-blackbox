@@ -77,3 +77,21 @@ Calibration is internal to `ampere/ampere.c`. The pot positions use linear resis
 TOMMY uses the Timmy non-inverting gain stage with the stock 3.3 kΩ ground-leg resistor, 39 nF capacitor and parallel 50 kΩ/1 µF series branch. Bass zero selects the stock maximum-resistance setting. Increasing Bass progressively brings the 1 µF capacitor into the gain network. The Gain pot and 100 pF local feedback capacitor act in parallel with the selected clipping devices. Stock and Asym use two or one series silicon junctions per polarity. MOSFET approximates opposed, body-diode-isolated 2N7000 channels with a higher knee and increasing conductance. Device thresholds and JRC4558 output swing on 9 V are nominal.
 
 The post-drive treble control uses 1–51 kΩ into 10 nF, followed by the second amplifier with its 10 kΩ / 2.2 nF feedback network. The processed output has a fixed −12 dB trim. Both amplifier stages are non-inverting. Dry Mix adds the original two input channels after wet volume, using the LLFX int32 headroom. [Termina schematic, page 6](https://aionfx.com/app/files/docs/termina_documentation.pdf)
+
+### STIMMASCHINE
+
+External-input VS-6 formant tract with three moving resonators, two fixed
+resonators and nasal coupling. TALK holds A when off. An attack starts A to B
+over the selected time, then holds B. RANDOM at either selector draws that
+endpoint on an attack. With TALK off, RANDOM A picks a static phone per attack.
+At SENS 50 the module listens to the native chain-input onset event when
+available. Other sensitivities use the STUTTER detector on the module input.
+
+SHIFT offsets the tract in semitones. TRIANGLE, SQUARE and S&H share SHIFT RATE
+and optional native BPM SYNC. DEPTH zero suspends the LFO. The wet tract runs
+once on the mono sum. MIX preserves both original channels on the dry path.
+
+GPL-3.0-only. Acoustic loci and resonator calibration adapted from STIMMVERK
+(vst3/src/engine/Articulation.h and Votrax.h). TALK articulation follows
+Felucca VOICE (firmware/src/eng_formant.c). Original VOICE calibration
+copyright 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments.

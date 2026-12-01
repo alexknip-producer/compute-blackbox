@@ -471,6 +471,15 @@
       "sha256": "8996c6d63fa7cb6a9bbbd940c385bc2ab6efba70dd950d3a577882e67a246440"
     },
     {
+      "id": 1398033750,
+      "version": 1,
+      "name": "STIMMASCHINE",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/stimmaschine.llfx",
+      "sha256": "b2d9985c543cc44e85478d468726d4af17c0f8fb8605dbbdafd2be9252b9f5f1"
+    },
+    {
       "id": 1398035796,
       "version": 2,
       "name": "STUTTER",
