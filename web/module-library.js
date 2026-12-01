@@ -52,6 +52,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     for (let i=0;i<8;i++) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
   }
   if ((~crc>>>0)!==v.getUint32(b.length-4,true)) throw new Error("LLFX CRC mismatch");
+  if (b[33]===4 && !sequence)
+    throw new Error("PITSCHMASCHINE requires firmware m8-pitsch-02 or later.");
   if (b[4]!==1 || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
       v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(b[33]===4 && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");

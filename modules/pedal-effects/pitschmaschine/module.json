@@ -1,9 +1,8 @@
 {
   "id": "0x5054534d",
   "name": "PITSCHMASCHINE",
-  "lcd_name": "PITSCHMASCH.",
-  "category": "PITCH",
-  "version": 2,
+  "category": "PIT",
+  "version": 3,
   "abi_minor": 4,
   "state_bytes": 33536,
   "latency_frames": 0,

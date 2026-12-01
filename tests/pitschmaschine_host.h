@@ -16,6 +16,10 @@ static int test_pitsch_host(const char *path)
     mode_is(8);
     FxInstance *inst=fx_live.slot[0];
     assert(fx_pitsch(inst) && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
+    panel_effect_open(0);
+    edit_view();
+    assert(!strcmp(target[0][0].text,"PITSCHMASCHINE") && target[0][0].shape==FX_TITLE);
+    assert(ft_width(&FT_SM,target[0][0].text)<=target[0][0].width-12u);
     fx_clock_snapshot(inst);
     assert(llfx_sync_frames(inst->value,0)==6000.f);
     ps_edit(PS_RATE,127);
