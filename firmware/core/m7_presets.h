@@ -155,6 +155,7 @@ static void llp_capture(LlpPreset *p)
         LlpInstance *s=&p->slot[i];
         int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
+        memset(p->extra[i],0,sizeof p->extra[i]);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
@@ -167,7 +168,13 @@ static void llp_capture(LlpPreset *p)
         s->count=inst->image[32];
         if (inst->image[6]==4) {
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
-            memcpy(s->parameter,inst->value,sizeof s->parameter);
+            const uint8_t *values=inst->value;
+            if (inst->image[33]==4) {
+                s->reserved[0]='W';
+                values+=LLFX_SEQUENCE_VALUES;
+                memcpy(p->extra[i],values+FX_CONTROL_BYTES,sizeof p->extra[i]);
+            }
+            memcpy(s->parameter,values,sizeof s->parameter);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
         if (bound) slot_set_buttons(s,buttons);
     }
@@ -193,6 +200,7 @@ static void llp_forget(unsigned i)
 {
     llp_missing &= ~(1u<<i);
     if (llp_learn_slot==i) llp_learning=0;
+    memset(llp_edit.extra[i],0,sizeof llp_edit.extra[i]);
     llp_edit.slot[i]=(LlpInstance){.name_char=llp_edit.slot[i].name_char};
     for (unsigned j=0;j<8;++j)
         if (llp_edit.midi[j].slot==i) llp_edit.midi[j].used=0;
@@ -289,6 +297,7 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;
         // Packed snapshots require their schema. An older installed module cannot decode them.
+        if ((p->slot[i].reserved[0]=='W') != (fx_transfer[33]==4)) return FX_ABI;
         if (p->slot[i].reserved[0]=='N' && fx_transfer[33]!=3) return FX_ABI;
         if (llp_packed(&p->slot[i]) && fx_transfer[6]!=4 &&
             !(id==FX_RITMIK_ID && fx_transfer[6]==1 && fx_u32(fx_transfer+16)==1 &&
@@ -412,12 +421,15 @@ static unsigned llp_load(unsigned slot, int create_empty)
     FxSetup next={.enabled=0};
     unsigned missing=0;
     rc=llp_stage(&p,&next,&missing);
-    uint8_t backup[FX_SLOTS][FX_CONTROL_BYTES];
+    uint8_t backup[FX_SLOTS][sizeof fx_instances[0].value];
     if (!rc) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=next.slot[i];
             if (!inst) continue;
             memcpy(backup[i],inst->value,sizeof backup[i]);
+            uint8_t packed[LLFX_SEQUENCE_BYTES];
+            memcpy(packed,p.slot[i].parameter,FX_CONTROL_BYTES);
+            memcpy(packed+FX_CONTROL_BYTES,p.extra[i],sizeof p.extra[i]);
             for (unsigned k=0;k<inst->image[32];++k) {
                 FxControl c=fx_control(inst->image,k);
                 const LlpInstance *saved=&p.slot[i];
@@ -425,7 +437,7 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 if (llp_packed(saved)) {
                     if (inst->image[6]==4 && k<saved->count)
                         v=inst->image[33]==3 && saved->reserved[0]!='N' ?
-                            llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,(const uint8_t *)saved->parameter,k);
+                            llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
                     else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
                         const uint8_t *bytes=(const uint8_t *)saved->parameter;
                         v=k ? bytes[k] : 2*bytes[0]+bytes[8];
@@ -584,7 +596,7 @@ static void llp_midi(unsigned pkt)
             unsigned field=m.control-(m.control>LLP_BYPASS_CONTROL); // LLP1 reserves index 8 for bypass.
             if (m.control==LLP_BYPASS_CONTROL) {
                 if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
-            } else if (field<inst->image[32]) {
+            } else if (field<inst->image[32] && fx_writable(inst,field)) {
                 FxControl c=fx_control(inst->image,field);
                 unsigned steps=(c.max-c.min)/c.step;
                 fm1_irq_off();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "../dsp.h"
 #include "volume.h"
+#include "attack.h"
 
 typedef struct {
     uint32_t phase;
@@ -29,18 +30,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     }
     llfx_volume_set(&s->volume,p[3]);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
-        if (mode==1) {
-            float l=__builtin_fabsf((float)pcm[0]), r=__builtin_fabsf((float)pcm[1]);
-            float peak=l>r ? l : r;
-            s->fast+=(peak-s->fast)*(peak>s->fast ? .125f : .002f);
-            s->slow+=(s->fast-s->slow)*.0007f;
-            if (s->cooldown) --s->cooldown;
-            if (s->fast<s->slow*1.25f+4096.f) s->armed=1;
-            if (!s->cooldown && s->armed && s->fast>s->slow*2.f+12000.f) {
-                s->phase=0;
-                s->armed=0;
-                s->cooldown=1440;
-            }
+        if (mode==1 && llfx_attack(pcm,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
+            s->phase=0;
+            s->armed=0;
+            s->cooldown=LLFX_ATTACK_COOLDOWN;
         }
         if (i==tap) s->phase=0;
         // Limit gain discontinuities on wrap, retrigger and Depth edits.

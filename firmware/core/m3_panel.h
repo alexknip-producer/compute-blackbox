@@ -310,7 +310,17 @@ static void panel_effect_turn(int step, int shifted)
     if (!inst) { panel_home(); return; }
     unsigned count = inst->image[32];
 #if COMPUTE_M7
-    if (page==FX_VIEW) {fx_field=wrapped(fx_field,step,count+1); return;}
+    if (page==FX_VIEW) {
+        if (fx_pitsch(inst)) {
+            int dir=step<0 ? -1 : 1;
+            for (;step;step-=dir) {
+                do fx_field=wrapped(fx_field,dir,count+1);
+                while (!ps_visible(inst,fx_field));
+            }
+        } else fx_field=wrapped(fx_field,step,count+1);
+        return;
+    }
+    if (!fx_writable(inst,fx_field)) return;
 #endif
     if (!count) return;
     if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
@@ -465,6 +475,7 @@ static void panel_push(void)
 
 #if COMPUTE_M7
         else if (fx_field==fx_live.slot[fx_selected]->image[32]) fx_toggle(fx_selected);
+        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) return;
 #endif
         else if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }

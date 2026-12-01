@@ -89,3 +89,8 @@
 #save-as-dialog::backdrop { background:rgb(0 0 0 / 65%); }
 #save-as-dialog label { display:block; margin:.65rem 0; }
 #save-as-dialog .row { display:flex; justify-content:flex-end; gap:.6rem; margin-top:1rem; }
+
+.pitch-steps { grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:.4rem }
+.pitch-step { display:grid; justify-items:center; gap:.3rem; font-variant-numeric:tabular-nums }
+.pitch-step input[type=range] { writing-mode:vertical-lr; direction:rtl; width:24px; height:7rem }
+.pitch-steps button { grid-column:1/-1; justify-self:start }

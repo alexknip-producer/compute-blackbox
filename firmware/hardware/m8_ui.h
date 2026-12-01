@@ -517,6 +517,18 @@ static void edit_view(void)
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
     if (fx_field>total) fx_field=0;
+    unsigned order[PS_COUNT+1], visible=total+1, cursor=fx_field;
+    int pitch=fx_pitsch(inst);
+    if (pitch) {
+        visible=0;
+        for (unsigned k=0;k<=total;++k) if (ps_visible(inst,k)) {
+            order[visible]=k;
+            if (k==fx_field) cursor=visible;
+            ++visible;
+        }
+        if (!ps_visible(inst,fx_field)) { fx_field=0; cursor=0; page=FX_VIEW; }
+        if (!fx_writable(inst,fx_field) && fx_field<total) page=FX_VIEW;
+    }
     char cat[21]={0},val[18],scene[]="Scene A";
     scene[6]+=llp_edit.scene;
     panel_category(inst->image+40,cat);
@@ -529,13 +541,18 @@ static void edit_view(void)
     cell(1,0,95,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
     memcpy(val,"Slot ",5); number(val+5,fx_selected+1);
     cell(1,1,79,val,SMALL,UI_DIM,BLK,FLAT);
-    int bypass_row=(page==FX_VIEW || fx_field==total) && fx_field/3==total/3;
+    int bypass_row=(page==FX_VIEW || fx_field==total) && cursor/3==(visible-1)/3;
     cell(1,2,66,bypass_row ? "" : on ? "ON":"BYP",SMALL,WHT,BLK,FLAT);
     if (page==FX_EDIT && fx_field<total) {
         FxControl range=fx_control(inst->image,fx_field);
         unsigned v=fx_get(inst,fx_field);
         const char *choice=fx_choice(inst->image,fx_field,v);
         panel_control_text(val,v,range.unit);
+        if (pitch && ps_signed(fx_field)) {
+            char *n=val;
+            if (v!=24) *n++=v<24 ? '-' : '+';
+            number(n,v<24 ? 24-v : v-24);
+        }
         line(2,(const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
         if (!choice) {
@@ -546,9 +563,9 @@ static void edit_view(void)
         line(5,llp_learning?"Move MIDI CC":panel_fx_notice?panel_fx_notice:"Turn: value   Push: done",SMALL,UI_DIM,BLK);
         return;
     }
-    unsigned first=fx_field/3*3;
+    unsigned first=cursor/3*3;
     for (unsigned i=0;i<3;++i) {
-        unsigned k=first+i;
+        unsigned k=first+i<visible && pitch ? order[first+i] : first+i>=visible ? total+1 : first+i;
         if (k==total) {
             uint16_t bg=k==fx_field ? UI_CARD : BLK;
             cell(2+i,0,122,scene,MEDIUM,k==fx_field?color:WHT,bg,FLAT);
@@ -556,10 +573,15 @@ static void edit_view(void)
             continue;
         }
         if (k>total) {line(2+i,"",SMALL,UI_DIM,BLK);continue;}
-        unsigned v=fx_get(inst,k);
+        unsigned v=fx_display_value(inst,k);
         FxControl range=fx_control(inst->image,k);
         const char *choice=fx_choice(inst->image,k,v);
         panel_control_text(val,v,range.unit);
+        if (pitch && ps_signed(k)) {
+            char *n=val;
+            if (v!=24) *n++=v<24 ? '-' : '+';
+            number(n,v<24 ? 24-v : v-24);
+        }
         int sel=k==fx_field;
         uint16_t bg=sel ? UI_CARD : BLK;
         uint16_t accent=sel && page==FX_EDIT ? YEL : color;
@@ -568,7 +590,7 @@ static void edit_view(void)
         target[2+i][0].bar_color=accent;
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
-    char *end=number(val,fx_field+1); *end++='/'; number(end,total+1);
+    char *end=number(val,cursor+1); *end++='/'; number(end,visible);
     cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }

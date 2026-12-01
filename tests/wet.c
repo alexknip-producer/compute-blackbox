@@ -54,6 +54,9 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef COMPUTE_ABI14_TEST
 #include "abi14.h"
 #endif
+#ifdef TEST_PITSCH
+#include "pitschmaschine_host.h"
+#endif
 #ifdef COMPUTE_GLITSCH_TEST
 #include "glitschmaschine_host.h"
 #endif
@@ -117,6 +120,10 @@ int main(int argc, char **argv)
 #ifdef TEST_POLYHARM
     assert(argc == 6);
     return test_pitch_chain(argv);
+#endif
+#ifdef TEST_PITSCH
+    assert(argc==2);
+    return test_pitsch_host(argv[1]);
 #endif
 #ifdef COMPUTE_GLITSCH_TEST
     assert(argc==5);

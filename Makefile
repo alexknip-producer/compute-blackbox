@@ -183,7 +183,7 @@ PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$
 pedal-effects-test: pedal-effects nebelmaschine-test schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
+pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -250,6 +250,19 @@ build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_
 
 ritmik-test: ritmik-amp
 	python3 tests/ritmik_amp.py
+
+PITSCH_SRC := $(PEDAL_FX)/pitschmaschine
+.PHONY: pitschmaschine
+pitschmaschine: build/modules/pedal-effects/pitschmaschine.llfx
+build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/pitschmaschine.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(PITSCH_SRC)/pitschmaschine.c $@
+
+.PHONY: pitschmaschine-test
+pitschmaschine-test: pitschmaschine m8-test
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
+	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
+	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
+	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
 
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test
@@ -368,7 +381,7 @@ build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.l
 
 STUTTER_SRC := $(PEDAL_FX)/stutter
 pedal-effects: build/modules/pedal-effects/stutter.llfx
-build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
+build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
 	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
 
 .PHONY: nam

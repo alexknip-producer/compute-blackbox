@@ -21,6 +21,11 @@ def display_table(spec, low, high, step):
     if unit not in ("Hz", "ms") or not 1 <= (high-low)//step < 255:
         raise ValueError("invalid physical control display")
     values = []
+    if spec.get("sync_at_min"):
+        if unit != "Hz" or high-low <= step:
+            raise ValueError("the Sync detent needs a free rate range")
+        values.append(0)
+        low += step
     for value in range(low, high+1, step):
         x = (value-low)/(high-low)
         a, b = points[:2]
@@ -75,7 +80,7 @@ def build(module, source, output, defines, version):
     if len(set(p["unit"] for p in native)) != len(native):
         raise ValueError("duplicate native control")
     for p in native:
-        if (spec.get("abi_minor", 1) < 2 or p["min"] or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
+        if (spec.get("abi_minor", 1) < 2 or p["min"] != int(bool(spec.get("factory_patterns")) and p["unit"]=="sync") or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
                 or p["step"] != 1 or "choices" in p):
             raise ValueError("invalid native control descriptor")
     if native:
@@ -83,6 +88,11 @@ def build(module, source, output, defines, version):
         defines = [*defines, "LLFX_NATIVE_CLOCK=1"]
     if host:
         defines = [*defines, "LLFX_HOST_CONTROLS=1"]
+    patterns = spec.get("factory_patterns")
+    if patterns is not None and (not native or spec.get("abi_minor") != 4 or
+            spec.get("async_wet") or spec.get("split") or spec.get("sync_tail_ms") or
+            len(patterns) != 4 or any(len(row) != 16 or any(not -24 <= x <= 24 for x in row) for row in patterns)):
+        raise ValueError("invalid synchronous pitch sequence profile")
     wet = spec.get("async_wet")
     if wet is not None:
         if (spec.get("abi_minor") not in (2, 4) or wet["block_frames"] not in (32, 64, 128) or
@@ -157,7 +167,7 @@ def build(module, source, output, defines, version):
             raise ValueError("physical display requires a native packed numeric field")
         if minor == 4:
             width = param.get("bits", max(1, hi.bit_length()))
-            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 128:
+            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > (192 if patterns is not None else 128):
                 raise ValueError("control does not fit ABI 1.4 parameter snapshot")
             choices = param.get("choices")
             offset = 0
@@ -183,6 +193,8 @@ def build(module, source, output, defines, version):
     controls = control_header + params + labels
     if minor == 4:
         controls += bytes(-len(controls) % 16)  # retain the native object alignment
+    if patterns is not None:
+        constants = b"".join(struct.pack("16b", *row) for row in patterns)
     total = 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
@@ -195,7 +207,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(spec["category"], 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 4 if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1

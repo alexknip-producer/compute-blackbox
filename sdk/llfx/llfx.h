@@ -19,6 +19,10 @@ enum { LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,
        LLFX_HOLD_CANCEL=21, LLFX_RETRIG_SEQ=22, LLFX_SYNC_FRAMES=24, LLFX_SYNC_HZ=28,
        LLFX_AUDIO_FRAME=32, LLFX_BEAT_PHASE=36, LLFX_RETRIG_FRAME=40, LLFX_PROCESS_BYTES=44, LLFX_FOOT_UP=0, LLFX_FOOT_DOWN=1,
        LLFX_MIN_BPM=30, LLFX_MAX_BPM=250, LLFX_DEFAULT_BPM=120 };
+// Profile 4 extends synchronous packed controls and supplies an immutable
+// four-by-sixteen int8_t pattern bank. Native clock offsets stay identical.
+enum { LLFX_SEQUENCE_VALUES=LLFX_PROCESS_BYTES, LLFX_SEQUENCE_BYTES=24,
+       LLFX_SEQUENCE_PATTERNS=LLFX_SEQUENCE_VALUES+LLFX_SEQUENCE_BYTES };
 static inline unsigned llfx_master_bpm(const uint8_t *p) { return p[LLFX_BPM]; }
 static inline unsigned llfx_foot_held(const uint8_t *p,unsigned foot)
 { return (p[LLFX_FOOT_HELD]>>foot)&1u; }

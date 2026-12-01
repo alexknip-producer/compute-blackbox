@@ -33,7 +33,7 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
-    uint8_t value[LLFX_PROCESS_BYTES];
+    uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 #if COMPUTE_M7
     uint8_t sync_field, retrig_field, hold_field; // one-based descriptor indices
     uint8_t clock_division, clock_bpm;
@@ -179,7 +179,12 @@ static const char *fx_choice(const uint8_t *image, unsigned field, unsigned valu
     if (!offset || value<fx_u16(d+12) || value>fx_u16(d+14)) return 0;
     unsigned index=(value-fx_u16(d+12))/d[18];
     const uint8_t *table=fx_param(image,image[32])+offset-1;
-    if (unit>=LLFX_UNIT_HZ_TABLE) return fx_physical_label(unit,fx_u16(table+2*index));
+    if (unit>=LLFX_UNIT_HZ_TABLE) {
+        unsigned physical=fx_u16(table+2*index);
+        static const char sync_label[12]="SYNC";
+        if (image[33]==4 && unit==LLFX_UNIT_HZ_TABLE && !index && !physical) return sync_label;
+        return fx_physical_label(unit,physical);
+    }
     return (const char *)table+12*index;
 }
 
@@ -191,18 +196,19 @@ static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsig
 
 static unsigned fx_get(const FxInstance *inst, unsigned field)
 {
-    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value,field);
+    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value+(inst->image[33]==4 ? LLFX_SEQUENCE_VALUES : 0),field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
 
 #if COMPUTE_M7
+#include "pitsch_controls.h"
 // Refresh only timing-dependent instances. Slow control math runs once per
 // division/BPM change. Worker jobs take their own immutable host snapshot.
 static void fx_clock_snapshot(FxInstance *inst)
 {
     uint8_t *p=inst->value;
     unsigned div=inst->sync_field ? fx_get(inst,inst->sync_field-1) : 0;
-    if (div>18) div=0;
+    if (div>18 || (fx_pitsch(inst) && fx_get(inst,PS_RATE))) div=0;
     if (inst->clock_division!=div || inst->clock_bpm!=master_bpm) {
         float hz=divisions[div].hz_per_bpm*master_bpm;
         float frames=samples_per_tick*divisions[div].ticks;
@@ -246,7 +252,7 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             if (!(fx_live.enabled & (1u<<i))) continue;
             inst->value[LLFX_FOOT_HELD]|=mask;
             ++inst->value[LLFX_FOOT_PRESSES+foot];
-            if ((inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
+            if ((fx_pitsch(inst) && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
                 inst->claimed_contacts|=mask;
                 claimed=1;
@@ -267,6 +273,7 @@ static unsigned fx_foot(unsigned foot, unsigned event)
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
     if (image[6]==4) {
+        if (image[33]==4) values+=LLFX_SEQUENCE_VALUES;
         const uint8_t *d=fx_param(image,field);
         unsigned shift=d[20]%8, mask=((1u<<d[21])-1u)<<shift;
         unsigned data=value<<shift;
@@ -347,7 +354,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3))) || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==4 && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -364,7 +371,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
         (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
-    unsigned extra=0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
+    unsigned extra=p[33]==4 ? 64 : 0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
     if (p[6]==4) {
         end=68+24*p[32];
         if (end>n-4 || fx_u32(p+64)>n-4-end || p[32]>FX_CONTROL_BITS) return FX_BOUNDS;
@@ -390,6 +397,10 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
+    if (p[33]==4) {
+        const int8_t *patterns=(const int8_t *)(p+end+code);
+        for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
+    }
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
     unsigned bits=0, labels=0, levels=0, native=0, tails=0;
     for (unsigned i = 0; i < p[32]; ++i) {
@@ -398,10 +409,10 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_MS_TABLE || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
         if (c.unit>=LLFX_UNIT_HZ_TABLE) {
-            if (tails || p[33]!=3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
+            if (tails || p[33]<3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
         } else if (c.unit>=LLFX_UNIT_SYNC) {
             unsigned mask=1u<<(c.unit-LLFX_UNIT_SYNC);
-            if (p[33]!=3 || (native & mask) || c.min || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
+            if (p[33]<3 || (native & mask) || c.min!=(unsigned)(p[33]==4 && c.unit==LLFX_UNIT_SYNC) || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
                 c.step!=1 || (p[6]==4 && fx_u16(v+22))) return FX_FORMAT;
             native|=mask;
         } else if (tails) return FX_FORMAT;
@@ -418,7 +429,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         }
         if (p[6]==4) {
             unsigned width=v[21], offset=fx_u16(v+22);
-            if (!width || width>16 || v[20]!=bits || bits+width>FX_CONTROL_BITS || c.max >= (1u<<width)) return FX_FORMAT;
+            if (!width || width>16 || v[20]!=bits || bits+width>(p[33]==4 ? 192 : FX_CONTROL_BITS) || c.max >= (1u<<width)) return FX_FORMAT;
             bits+=width;
             if (offset) {
                 unsigned count=1+(c.max-c.min)/c.step;
@@ -431,7 +442,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
-    if (p[33]==3 && !native) return FX_FORMAT;
+    if (p[33]>=3 && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
@@ -446,7 +457,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
 #if COMPUTE_M7
-    if (inst->image[33]==3) fx_clock_snapshot(inst);
+    if (inst->image[33]>=3) fx_clock_snapshot(inst);
 #endif
 #if COMPUTE_WET
 #if COMPUTE_M7
@@ -873,7 +884,12 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
-    if (image[33]==3) {
+    if (image[33]==4) {
+        if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
+        const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
+        memcpy(fresh->value+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
+    }
+    if (image[33]>=3) {
         for (unsigned i=0;i<image[32];++i) {
             unsigned unit=fx_control(image,i).unit;
             if (unit==LLFX_UNIT_SYNC) fresh->sync_field=i+1;

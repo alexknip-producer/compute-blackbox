@@ -525,6 +525,15 @@
       "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb"
     },
     {
+      "id": 1347703629,
+      "version": 1,
+      "name": "PITSCHMASCHINE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/pitschmaschine.llfx",
+      "sha256": "d49c9d46740e059cffdb6eda734d59d814e31e97d09095251adcf52977ee722d"
+    },
+    {
       "id": 1347371860,
       "version": 3,
       "name": "POLY OCTAVE",
