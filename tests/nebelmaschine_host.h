@@ -11,10 +11,19 @@ static int test_nebelmaschine_host(char **files)
     assert(!fx_install(fx_transfer,n,0,0));
     FxInstance *inst = fx_live.slot[0];
     assert(inst && !wet.owner && inst->image[32] == 23);
-    assert(!strcmp(slot_title(0),"NEBEL"));
+    assert(!strcmp(slot_title(0),"NEBELMASCHINE"));
     char category[21];
     panel_category(inst->image+40,category);
     assert(!strcmp(category,"SFX"));
+    MicroRecord old={.id=0x4e45424c,.schema=0xfe3e231f,.count=23};
+    memcpy(old.values,inst->value,16);
+    fx_put(inst->image,inst->value,1,127);
+    assert(!micro_apply(inst,&old) && fx_get(inst,1)==70);
+    MicroRecord an24;
+    assert(!micro_row(inst,3,&an24) && !strcmp(an24.name,"AN-24"));
+    assert(!micro_apply(inst,&an24) && fx_get(inst,1)==125);
+    assert(!micro_apply(inst,&old));
+
     panel_effect_open(0);
     unsigned settings[23];
     for (unsigned field=0; field<23; ++field) {

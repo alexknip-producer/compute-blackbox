@@ -4,7 +4,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=cop
 import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-snapshot32-02";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m8-snapshot32-02";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=nebel-dense-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];

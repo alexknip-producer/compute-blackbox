@@ -4,7 +4,7 @@
 #include "gx_engine.h"
 #include "levels.h"
 
-_Static_assert(sizeof(Nebel) == 66280, "manifest state size");
+_Static_assert(sizeof(Nebel) == 66552, "manifest state size");
 
 INLINE float random01(Nebel *e)
 {
@@ -65,9 +65,13 @@ INLINE void controls(Nebel *e, const uint8_t *p)
 {
     e->size = GX_RATE*.001f*llfx_bits(p,0,10);
     unsigned sync = llfx_bits(p,118,5);
-    float hz = sync ? llfx_sync_hz(p,1.f) :
-               .5f*exp2_control(llfx_bits(p,10,7)*.073219281f);
+    unsigned density = llfx_bits(p,10,7);
+    float hz = sync ? llfx_sync_hz(p,1.f) : density<=100 ?
+               .5f*exp2_control(density*.073219281f) :
+               80.f*exp2_control((density-100)*.046779052f);
+    float dense = !sync && density>100 ? (density-100)*(1.f/27.f) : 0.f;
     e->density = hz / GX_RATE;
+    e->voice_limit = 8+(unsigned)(dense*8.f+.999f);
     e->jitter = sync ? 0.f : 1.f - llfx_bits(p,123,5)/31.f;
     float shape = .02f*llfx_bits(p,17,7);
     if (!e->random || shape != e->shape) e->window_pending = 65;
@@ -90,18 +94,23 @@ INLINE void controls(Nebel *e, const uint8_t *p)
     float hp = tone > 0 ? 20.f*exp2_control(tone*.1245764f) : 20.f;
     e->lowpass = 1.f-exp2_control(lp*(-9.06472f/GX_RATE));
     e->highpass = 1.f-exp2_control(hp*(-9.06472f/GX_RATE));
-    e->feedback = llfx_bits(p,93,7)*.009f;
+    unsigned feedback = llfx_bits(p,93,7);
+    e->return_mix = feedback>75 ? (feedback-75)*.04f : 0.f;
+    e->feedback = feedback<=75 ? feedback*.009f : .675f+.319f*e->return_mix;
+    e->extreme = dense>e->return_mix ? dense : e->return_mix;
+    float input = 1.f-.7f*e->feedback;
+    e->input_gain = input+e->return_mix*(.53f-input);
 
     float dry_target = output_gain(llfx_bits(p,100,7));
     // Match the stereo cloud RMS to a centered dry input at factory density.
     // The +4.5 dB trim is outside the feedback loop.
-    float wet_target = 1.678804f * output_gain(llfx_bits(p,107,6));
+    float wet_target = (1.678804f-.35f*e->extreme) * output_gain(llfx_bits(p,107,6));
     if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
     e->dry_target = dry_target;
     e->wet_target = wet_target;
     float rms = e->shape < 1.f ? .325f + .287f*e->shape :
                 .612f + .323f*(e->shape-1.f);
-    e->norm = 1.f/(rms*root(clamp(e->density*e->size,1.f,GX_VOICES)));
+    e->norm = 1.f/(rms*root(clamp(e->density*e->size,1.f,e->voice_limit)));
 }
 
 INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
@@ -147,7 +156,7 @@ INLINE int scale_offset(Nebel *e)
 
 INLINE void spawn(Nebel *e)
 {
-    if (e->voices == GX_VOICES) return;
+    if (e->voices >= e->voice_limit) return;
     float tri = 4.f*(e->motion < .5f ? e->motion : 1.f-e->motion)-1.f;
     float lfo = tri*(2.f-(tri < 0.f ? -tri : tri))*e->depth;
     float st = e->pitch + lfo*.3f;
@@ -186,13 +195,24 @@ INLINE void spawn(Nebel *e)
     g->right = root(pan);
 }
 
-INLINE float ring_at(const int16_t *r, uint32_t pos)
+INLINE float ring_at(const int16_t *r, uint32_t pos, int recirculate, float *linear)
 {
     unsigned i = pos >> 16;
     float t = (pos & 65535)*(1.f/65536.f);
     float a = r[(i-1)&GX_MASK], b = r[i&GX_MASK], c = r[(i+1)&GX_MASK], d = r[(i+2)&GX_MASK];
+    if (recirculate) *linear = b+t*(c-b);
     float c1 = .5f*(c-a), c2 = a-2.5f*b+2.f*c-.5f*d, c3 = .5f*(d-a)+1.5f*(b-c);
     return ((c3*t+c2)*t+c1)*t+b;
+}
+
+// Unity through the knee, bounded smoothly before converting to PCM16.
+INLINE float soft_record(float x)
+{
+    float magnitude = __builtin_fabsf(x);
+    if (magnitude <= 24576.f) return x;
+    float excess = magnitude-24576.f;
+    float shaped = 24576.f+excess/(1.f+excess*(1.f/8191.f));
+    return x<0.f ? -shaped : shaped;
 }
 
 INLINE float convert(Filter *f, float x)
@@ -223,11 +243,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         e->countdown = 1.f;
     }
     freeze_control(e,p,first);
+    int recirculate = e->return_mix>0.f && !e->frozen;
     for (unsigned k=0; k<frames; k+=2, pcm+=4) {
         float x = convert(e->dec,llfx_mono(pcm)*(1.f/256.f));
         (void)convert(e->dec,llfx_mono(pcm+2)*(1.f/256.f));
         if (!e->frozen) {
-            float s = x*(1.f-.7f*e->feedback) + e->fb_last*e->feedback;
+            float s = soft_record(x*e->input_gain + e->fb_last*e->feedback);
             // Join the two recording segments locally. Repeated releases
             // anchor to the last value actually written, even mid-ramp.
             if (e->resume_left) {
@@ -235,7 +256,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
                 s = e->resume_from + mix*(s-e->resume_from);
                 --e->resume_left;
             }
-            e->history[e->write] = (int16_t)clamp(s,-32768.f,32767.f);
+            e->history[e->write] = (int16_t)s;
             e->write = (e->write+1)&GX_MASK;
         } else {
             e->scan_offset -= e->scan;
@@ -258,6 +279,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             --e->window_pending;
         }
         float sum[2] = {0,0};
+        float returned = 0.f, return_weight = 0.f;
         for (unsigned v=0; v<GX_VOICES; ++v) {
             Grain *g = &e->grains[v];
             if (!g->remaining) continue;
@@ -273,7 +295,12 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
                 if (distance < 0) distance = -distance;
                 amp *= (distance > 2 ? distance-2 : 0)*(1.f/256.f);
             }
-            float s = ring_at(e->history,g->pos)*amp;
+            float linear = 0.f;
+            float s = ring_at(e->history,g->pos,recirculate,&linear)*amp;
+            if (recirculate) {
+                returned += linear*amp;
+                return_weight += amp;
+            }
             sum[0] += s*g->left; sum[1] += s*g->right;
             g->pos += (uint32_t)(int32_t)g->rate;
             g->rate *= g->multiplier;
@@ -293,12 +320,18 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             e->hp[ch] += e->highpass*(e->lp[ch]-e->hp[ch]);
             float cloud = e->lp[ch]-e->hp[ch];
             fb += cloud*(.5f/32768.f);
+            if (e->extreme>0.f)
+                cloud += e->extreme*(soft_record(cloud)-cloud);
             float a = convert(e->up[ch],cloud*512.f);
             float b = convert(e->up[ch],0.f);
             pcm[ch] = pcm24(pcm[ch]*e->dry+a*e->wet);
             pcm[2+ch] = pcm24(pcm[2+ch]*e->dry+b*e->wet);
         }
         fb = clamp(fb,-1.5f,1.5f);
-        e->fb_last = 32768.f*fb*(1.f-.148148f*fb*fb);
+        // The high-feedback return is independent of RMS makeup and pan.
+        // Linear interpolation and positive envelope weights form a
+        // bounded average of history, even with coherent grain phases.
+        if (recirculate) e->fb_last = returned/(return_weight>1.f ? return_weight : 1.f);
+        else e->fb_last = 32768.f*fb*(1.f-.148148f*fb*fb);
     }
 }

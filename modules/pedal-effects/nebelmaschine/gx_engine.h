@@ -4,7 +4,7 @@
 #pragma once
 #include "../dsp.h"
 
-enum { GX_HISTORY = 32768, GX_MASK = GX_HISTORY - 1, GX_VOICES = 8, GX_RATE = 24000 };
+enum { GX_HISTORY = 32768, GX_MASK = GX_HISTORY - 1, GX_VOICES = 16, GX_RATE = 24000 };
 
 typedef struct {
     uint32_t pos;                 // unsigned Q16, wrapping in the history
@@ -16,7 +16,7 @@ typedef struct {
 
 typedef struct {
     Grain grains[GX_VOICES];
-    unsigned write, voices, random, resume_left;
+    unsigned write, voices, voice_limit, random, resume_left;
     float resume_from;
     uint8_t saved[16], bpm, assignment, last_press, latch, frozen, cancel;
     float window[65];
@@ -24,7 +24,7 @@ typedef struct {
     float size, density, shape, pitch, spread, reverse, position, spray;
     unsigned scale;
     float scan, motion_rate, depth, glide, width, jitter, norm;
-    float lowpass, highpass, feedback, dry_target, wet_target;
+    float lowpass, highpass, feedback, return_mix, input_gain, extreme, dry_target, wet_target;
     float countdown, motion, scan_offset, fb_last, dry, wet;
     float lp[2], hp[2];
     Filter dec[2], up[2][2];

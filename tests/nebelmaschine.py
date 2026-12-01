@@ -52,7 +52,7 @@ def compare(model, host):
             edit = False
             if t in (1, 17500) or (t > 6000 and t % 61 == 0):
                 p = knobs(**{f["name"]: rng.randint(f["min"],f["max"]) for f in parameters} |
-                          {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 100, "SHAPE": t % 101,
+                          {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 127, "SHAPE": t % 101,
                            "FREEZE": 0, "HOLD": 1, "FOOT MODE": t % 2})
                 p[17] = 30+t%221
                 p[19] = t%256
@@ -70,8 +70,8 @@ def compare(model, host):
             kind = "cold" if t == 0 else "edit" if edit else "steady"
             peaks[kind] = max(peaks[kind],counter.value)
             max_voices = max(max_voices,host.voice_count(ref))
-        assert max(peaks.values()) <= {8:5781,16:10896}[block], peaks
-        assert max_voices == 8
+        assert max(peaks.values()) <= {8:12000,16:24000}[block], peaks
+        assert max_voices == 16
         print(f"CPU0 PI32 instruction peaks per DMA{block} callback: {peaks}", flush=True)
 
 
@@ -240,6 +240,25 @@ def music(host):
             kind,group = divmod(div-1,6)
             frequency = bpm/240*(2**group)*(1,1.5,2/3)[kind]
             assert abs(host.grain_hz(s)-frequency) < .00001
+    for density in range(101):
+        state=State()
+        call(run,state,knobs(DENSITY=density),[0]*16)
+        assert abs(host.grain_hz(state)-.5*160**(density/100)) < .001
+
+    # Exercise a coherent, unpitched cloud with 16 voices and maximum feedback.
+    # The return must stay bounded during sustain and decay once input stops.
+    state=State()
+    p=knobs(DRY=0,WET=57,DENSITY=127,FEEDBACK=100,WIDTH=0,SPREAD=0,SHAPE=100,
+            POSITION=110,SPRAY=0,RHYTHM=31,**{"GRAIN SIZE":250,"MOTION DEP":0})
+    assert not any(call(run,state,p,[0]*16))
+    assert abs(host.grain_hz(state)-192)<.001 and abs(host.feedback_gain(state)-.994)<.00001
+    sustain=render(p,3,state,frequency=160,block=8)
+    assert host.voice_count(state)==16 and max(map(abs,sustain))<8388607
+    tail=[call(run,state,p,[0]*16) for _ in range(18000)]
+    mean_power=lambda blocks: sum(x*x for block in blocks for x in block)/(16*len(blocks))
+    initial=mean_power(tail[1000:2000])
+    assert initial>10000 and mean_power(tail[-3000:]) < .93*initial, (initial,mean_power(tail[-3000:]))
+    print("PASS 192 grains/s, 16 voices, bounded 0.994 feedback and decay after silence")
     print("PASS stereo dry, pitched audio, stereo cloud, freeze/release, all 18 tempo divisions")
 
 
@@ -250,6 +269,7 @@ if __name__ == "__main__":
             'unsigned voice_count(Nebel *e) {return e->voices;}\n'
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
+            'float feedback_gain(Nebel *e) {return e->feedback;}\n'
             'float grain_hz(Nebel *e) {return e->density*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
@@ -257,11 +277,12 @@ if __name__ == "__main__":
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)
         host = ct.CDLL(str(work/"host.so"))
         host.grain_hz.restype = ct.c_float
+        host.feedback_gain.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
         assert b[6] == 4 and b[32:36] == bytes((23,3,1,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
-        assert b[40:50] == b"NEBEL\0SFX\0"
+        assert b[40:58] == b"NEBELMASCHINE\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
         model = translate(b[text:text+int.from_bytes(b[28:30],"little")],int.from_bytes(b[30:32],"little"),work,
                           ct.sizeof(State),44,16,count_instructions=True)
