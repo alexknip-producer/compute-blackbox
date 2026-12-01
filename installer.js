@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m8-nam-diag-01";
+import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=shared-basic-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m8-pitsch-05";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=shared-basic-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -42,8 +42,7 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
-  $("basic-modules").disabled = writing || !build?.basicDigest;
-  if (!build?.basicDigest) $("basic-modules").checked=false;
+  $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
   $("devinfo").hidden = !id;
@@ -102,7 +101,7 @@ async function install(resume) {
   const selected = device;
   const legacy = hasStore(device.id) && device.id.text > build.product;
   if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
-  const withBasic=$("basic-modules").checked && !!build.basicDigest;
+  const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
   render();
@@ -111,7 +110,7 @@ async function install(resume) {
   progress("start");
   try {
     await usePedal(async()=>{
-      const modules=withBasic ? await basicFiles(picker.value,build.basicDigest) : null;
+      const modules=withBasic ? await basicFiles() : null;
       const dev = await updater.find();
       if (!dev || dev.id.text !== selected.id.text || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
         dev?.link.close();
@@ -133,11 +132,11 @@ async function install(resume) {
         const link=await session.selectedLink(back);
         try {
           const choice=await confirmStorage("Install basic modules?",
-            "This will replace the installed effects with the 15 basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
+            "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
           if (choice) {
             if (choice.save) await saveBackup(link);
             await replaceBasic(link,modules,storageStatus,picker.value);
-            storageStatus("Installed all 15 basic modules.");
+            storageStatus("Installed all "+modules.length+" basic modules.");
           } else storageStatus("Module replacement cancelled.");
         } finally { link.close(); }
       }

@@ -75,30 +75,30 @@
     },
     {
       "id": 1347703629,
-      "version": 4,
+      "version": 6,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "4f0693526349fd6045c116e117fa1bbe107cc1969ddc283c8ea8e240bef28f7a"
+      "sha256": "9af55f8e9a1d0ac3d9bc30c6175a07a76f25983d5e31f66c496478a1696664a2"
     },
     {
       "id": 1196181844,
-      "version": 5,
+      "version": 6,
       "name": "GLITSCHMASCHINE",
       "category": "Glitch",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "9968b9bd007b3f8dd8b21c12fa28247e4b2fa6241e487750950ee3b28dd94315"
+      "sha256": "79c53077ba255724978d76f79d829bab5c02bce7aa7ee06dd70bb4e313d922e4"
     },
     {
       "id": 1313161804,
-      "version": 4,
+      "version": 5,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "nebelmaschine.llfx",
-      "sha256": "7e39641030f11f1848453ae13b138626027d3a603a5244001e3c1d07d9d60b2c"
+      "sha256": "c205543e5133b4f9abd00c93095a8a9db0a836b46b7a5e69de00c0044d7851a6"
     },
     {
       "id": 1396918362,
@@ -136,6 +136,34 @@
       "panelButton": "FX",
       "file": "church-organ.llfx",
       "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
+    },
+    {
+      "id": 1145326681,
+      "version": 7,
+      "name": "DIGITAL DELAY",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "DIGITAL-DELAY-TEMPO.llfx",
+      "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
+      "variant": "CPU1 wet \u00b7 tempo sync"
+    },
+    {
+      "id": 1297434192,
+      "version": 3,
+      "name": "MUFF PRO",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "muff-pro.llfx",
+      "sha256": "446c36f7b7d6f3c1334d9252230d141bc430e5e83ba3b8dd03f5b6a5fa58cf0d"
+    },
+    {
+      "id": 1414352217,
+      "version": 1,
+      "name": "Tommy Overdrive",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "tommy.llfx",
+      "sha256": "4d0668cb789cca8a12a3e000e92f5262187ca865051e46cdbdad0b20220f2b55"
     }
   ]
 }
