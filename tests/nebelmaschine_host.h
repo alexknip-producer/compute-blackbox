@@ -60,7 +60,7 @@ static int test_nebelmaschine_host(char **files)
     assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
     assert(!llp_apply(1) && !llp_apply(0));
     inst=fx_live.slot[0];
-    // A claimed tap cannot also load a preset/scene or toggle bypass.
+    // A claimed switch keeps the preset. Only a short Live release advances a scene.
     live_mode=1;
     unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
     unsigned now=6000;
@@ -78,6 +78,10 @@ static int test_nebelmaschine_host(char **files)
                 keys_at(0,++now);
                 assert(!llfx_foot_held(inst->value,foot));
                 assert(llfx_foot_presses(inst->value,foot)==(uint8_t)(++presses));
+                if (tap==1) {
+                    assert(llp_edit.scene==(scene+1)%4);
+                    assert(!llp_scene(scene));
+                }
                 assert(llp_edit.scene==scene && llp_active==(int)preset && fx_live.enabled==1);
                 assert(page!=TUNER && opens==start_count && closes==stop_count);
                 now+=30;

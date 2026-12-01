@@ -110,6 +110,15 @@ def music(host):
             out.extend(call(run,state,p,[y for x in signal for y in (x,x)]))
         return out
 
+    # At matching 0 dB settings a sustained note has comparable stereo RMS
+    # through the factory cloud and dry paths after the history has filled.
+    levels = []
+    for dry, wet in ((57, 0), (0, 57)):
+        audio = render(knobs(DRY=dry, WET=wet), 6, State())[2*48000*2:]
+        levels.append(math.sqrt(sum(x*x for x in audio)/len(audio)))
+    delta_db = 20*math.log10(levels[1]/levels[0])
+    assert abs(delta_db) < 1.5, delta_db
+
     # At a slow launch rate an abrupt bank retirement leaves a long gap.
     # Fork an audible mid-grain trajectory well away from the recording seam.
     for block in (8,16):
@@ -143,6 +152,7 @@ def music(host):
         call(run,s,p,[4194304]*32)
     head = host.write_head(s)
     last = host.recorded(s,(head-1)%32768)
+    assert abs(last - 16384) <= 1, last  # unity DC gain into 16-bit history
     p[19] = 255  # an odd number of presses, independent of held state
     for _ in range(100):
         call(run,s,p,[-4194304]*32)
