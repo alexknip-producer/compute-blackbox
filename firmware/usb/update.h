@@ -10,7 +10,7 @@
 #if COMPUTE_M6
 #include "../core/m6_layout.h"
 #if COMPUTE_M7
-#define FL_LLP_OK(off,n) FL_IN(off,n,LLP_LO,LLP_HI)
+#define FL_LLP_OK(off,n) (FL_IN(off,n,LLP_LO,LLP_HI) || FL_IN(off,n,LLP_EXT_LO,LLP_EXT_HI))
 #define FL_PREFS_OK(off,n) FL_IN(off,n,PANEL_PREFS_LO,PANEL_PREFS_HI)
 #else
 #define FL_LLP_OK(off,n) 0
@@ -215,7 +215,7 @@ static void update_service(void)
         uint32_t received=midi_in_ms[at];
         RING_PUBLISH();
         ++mi_r;
-        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received);
+        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received,usb_ms);
         else llp_midi(pkt);
     }
     if (midi_in_overflow) {

@@ -9,13 +9,14 @@ typedef struct {
     float sfx_a;
     float sfx_c;
     int sfx_pat;
+    float last_sync_hz;
     uint8_t initialized, last[3];
 } px_engine;
 
 INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
-    e->sfx_inc = (2.0f + f01(q[0]) * 14.0f) / (16.0f * sr);
+    e->sfx_inc = llfx_sync_hz(q,2.0f + f01(q[0]) * 14.0f) / (16.0f * sr);
     e->sfx_c = f01(q[1]);
     int index = (int)(f01(q[2]) * 7.99f);
     unsigned pairs =

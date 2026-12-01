@@ -471,20 +471,24 @@ static void test_foot_holds(void)
 {
     unsigned preset=llp_active, scene=llp_edit.scene;
     FxSetup saved=fx_live;
-    uint8_t image[64]={[33]=2};
-    FxInstance listener={.image=image}, bypassed={.image=image};
+    uint8_t image[96]={[6]=2,[32]=2,[33]=3};
+    FxInstance listener={.image=image,.retrig_field=1,.sync_field=2}, bypassed={.image=image};
     fx_live=(FxSetup){.slot={&listener,&bypassed},.enabled=1};
     panel_home();
-    unsigned bpm=preset_bpm;
-    keys_at(FOOT_UP,10);
-    assert(llfx_foot_held(listener.value,0) && !llfx_foot_held(bypassed.value,0));
-    keys_at(0,320);
+    keys_at(FOOT_UP,0); keys_at(0,320);
+    assert(listener.value[LLFX_FOOT_PRESSES]==1 && !listener.value[LLFX_FOOT_HELD]);
     page=SETTINGS_HUB;
-    keys_at(FOOT_DOWN,400); keys_at(FOOT_DOWN,700);
-    assert(tap_mode && !listener.value[LLFX_FOOT_HELD]);
-    keys_at(0,730);
-    keys_at(FOOT_UP,800); keys_at(0,810);
-    keys_at(FOOT_UP,1400); keys_at(0,1450);
+    keys_at(FOOT_DOWN,400); keys_at(FOOT_DOWN,710); keys_at(0,730);
+    assert(tap_mode && !listener.value[LLFX_FOOT_PRESSES+1] && listener.value[LLFX_HOLD_CANCEL]);
+    unsigned saved_bpm=preset_bpm, saved_midi=midi_bpm_on;
+    keys_at(FOOT_UP,800); keys_at(0,840);
+    assert(!listener.value[LLFX_RETRIG_SEQ]);
+    listener.value[0]=1;
+    clock_frame=3520;
+    keys_at(FOOT_UP,1400); // event at the press, before release
+    assert(listener.value[LLFX_RETRIG_SEQ]==1 && llfx_clock_word(listener.value,LLFX_RETRIG_FRAME)==3520);
+    assert(master_bpm==100 && !listener.value[LLFX_FOOT_HELD] && listener.value[LLFX_FOOT_PRESSES]==1);
+    keys_at(0,1420);
     // Double the reference font bitmap and compare every pixel, including
     // the status bar and all the space previously occupied by the menu.
     memset(framebuffer,0,sizeof framebuffer);
@@ -502,20 +506,27 @@ static void test_foot_holds(void)
     status_bar(77,DMA48_8,0,60,1650);
     frame(1650,50);
     assert(!ui_pixels);
-    assert(master_bpm==100 && llfx_foot_presses(listener.value,0)==1);
-    keys_at(FOOT_UP,1690); keys_at(FEET,1700); keys_at(FEET,2000);
-    keys_at(FOOT_UP,2020); keys_at(0,2050);
-    assert(!tap_mode && page==SETTINGS_HUB && !llp_set_bpm(bpm));
-    status_bar(77,DMA48_8,0,60,2050);
+    for (unsigned div=1;div<=18;++div) {
+        listener.value[2]=div;
+        fx_clock_snapshot(&listener);
+        float frames=(115200.f/(1u<<((div-1)%6)))*(div<=6 ? 1.f : div<=12 ? 2.f/3.f : 1.5f);
+        assert(__builtin_fabsf(llfx_sync_frames(listener.value,0)-frames)<.02f);
+        assert(__builtin_fabsf(llfx_sync_hz(listener.value,0)*frames-48000.f)<.02f);
+    }
+    llp_set_midi_bpm(1);
+    tempo_clock_tick(2000,2000);
+    clock_phase=1234;
+    keys_at(FOOT_UP,2000); keys_at(0,2040);
+    assert(clock_phase==1234 && preset_bpm==100 && listener.value[LLFX_RETRIG_SEQ]==2);
+    assert(!bypassed.value[LLFX_RETRIG_SEQ]);
+    tempo_clock_idle(2300); llp_set_midi_bpm(saved_midi); llp_set_bpm(saved_bpm);
+    keys_at(FOOT_UP,2450); keys_at(FEET,2500); keys_at(FEET,2810); keys_at(FOOT_UP,2830); keys_at(0,2850);
+    assert(!tap_mode && llp_active==(int)preset && llp_edit.scene==scene);
+    status_bar(77,DMA48_8,0,60,2850);
     assert(ui_pixels);
-    frame(2050,50);
-    check_frame(2050,50);
+    frame(2850,50);
+    check_frame(2850,50);
     panel_home();
-    keys_at(FOOT_UP,2100); keys_at(FEET,2200); keys_at(FOOT_DOWN,2300); keys_at(0,2400);
-    keys_at(FEET,2500); keys_at(0,2550);
-    assert(!listener.value[LLFX_FOOT_HELD]);
-    assert(llfx_foot_presses(listener.value,0)==2 && llfx_foot_presses(listener.value,1)==0);
-    assert(llp_active==(int)preset && llp_edit.scene==scene);
     fx_live=saved; live_mode=0;
 }
 

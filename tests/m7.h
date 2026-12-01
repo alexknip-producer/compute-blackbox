@@ -66,8 +66,8 @@ static void test_old_scene_colors(const LlpPreset *preset)
 
 static void test_full_bank(const uint8_t *bytes)
 {
-    LlpFile file;
-    memcpy(&file,bytes,sizeof file);
+    LlpFile file={.magic=LLP3_MAGIC,.size=sizeof file};
+    memcpy(&file.preset,bytes+8,LLP2_PRESET_BYTES);
     test_old_scene_colors(&file.preset);
     assert(preset_clock_mode(&file.preset)==OC_OFF);
     for (unsigned slot=0; slot<40; ++slot) {
@@ -95,9 +95,9 @@ static void test_full_bank(const uint8_t *bytes)
         assert(llp_groups[slot/8].color[slot%8]==slot%8);
         assert(preset_clock_mode(&llp_edit)==slot%3);
         if (slot%3!=OC_AUTO) assert(clock_domain==(slot%3==OC_ON ? 396u : 360u));
-        LlpBank raw;
-        memcpy(&raw,nor+llp_address(slot/8,llp_groups[slot/8].side),sizeof raw);
-        assert(!preset_color(&raw.preset[slot%8]) && raw.crc==llp_crc(&raw,sizeof raw));
+        const uint8_t *raw=nor+llp_address(slot/8,llp_groups[slot/8].side);
+        assert(!(raw[16+slot%8*LLP2_PRESET_BYTES+434]&0xf8));
+        assert(fx_u32(raw+LLP2_BANK_BYTES-4)==llp_crc(raw,LLP2_BANK_BYTES));
     }
     assert(store_pause_audio()>=0);
     // Interleave cursor records from the first and last groups across rollover.
@@ -288,7 +288,7 @@ static int test_presets(unsigned k)
     assert(!editor_action(ED_BPM,&bpm,1) && !editor_action(ED_MIDI_BPM,&on,1));
     assert(llp_set_bpm(29)==FX_BOUNDS && llp_set_bpm(251)==FX_BOUNDS);
     uint32_t beat_start=UINT32_MAX-250;
-    for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24);
+    for (unsigned i=0;i<=24;++i) tempo_clock_tick(beat_start+i*500/24,beat_start+i*500/24);
     assert(master_bpm==120 && llfx_master_bpm(delay->value)==120 && preset_bpm==97);
     // A missed beat, a bounce and millisecond wrap during a tap series.
     uint32_t ms=UINT32_MAX-400;
@@ -472,7 +472,7 @@ static int test_presets(unsigned k)
     assert(store_pause_audio()>=0);
     assert(llp_boot() && llp_active==0 && llp_edit.scene==2);
     puts("PASS live scenes at DMA16 and MINIMAL/DMA8: zero driver restarts, Flash writes or worker waits during playback; dry samples unchanged, delay tail audible, one deferred cursor commit");
-    uint8_t request[11+sizeof(LlpFile)]={LLP_INFO,1}, file[sizeof(LlpFile)], out[128];
+    uint8_t request[11+456]={LLP_INFO,1}, file[456], out[128];
     unsigned n=0, base=llp_bank.generation;
     assert(!llp_exchange(request,7,out,&n) && n==12 && out[4]==40 && out[5]==3);
     request[0]=LLP_READ;

@@ -23,6 +23,7 @@ def check(spec_path, work):
         "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
         "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={wet}",
         f'-DMODULE_SOURCE="{spec_path.with_suffix(".c")}"',
+        f'-DLLFX_NATIVE_CLOCK={int(any(p.get("unit")=="sync" for p in spec["parameters"]))}',
         f'-DSTATE_BYTES={spec["state_bytes"]}', f"-DWET={int(bool(wet))}",
         f'-DTRACKED={int(stem in ("mono-synth","tape-flute"))}',
         f'-DAMP={int(spec["category"]=="AMP")}', f'-DPAD={int(stem=="pad")}',

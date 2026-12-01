@@ -16,8 +16,13 @@ static inline int32_t llfx_mono(const int32_t *frame)
 // Port profile 2 (module manifest: "host_controls": true).
 // The first 16 bytes remain parameter values. Byte 16 is the wet reset.
 enum { LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,
-       LLFX_PROCESS_BYTES=21, LLFX_FOOT_UP=0, LLFX_FOOT_DOWN=1,
+       LLFX_HOLD_CANCEL=21, LLFX_RETRIG_SEQ=22, LLFX_SYNC_FRAMES=24, LLFX_SYNC_HZ=28,
+       LLFX_AUDIO_FRAME=32, LLFX_BEAT_PHASE=36, LLFX_RETRIG_FRAME=40, LLFX_PROCESS_BYTES=44, LLFX_FOOT_UP=0, LLFX_FOOT_DOWN=1,
        LLFX_MIN_BPM=30, LLFX_MAX_BPM=250, LLFX_DEFAULT_BPM=120 };
+// Profile 4 extends synchronous packed controls and supplies an immutable
+// four-by-sixteen int8_t pattern bank. Native clock offsets stay identical.
+enum { LLFX_SEQUENCE_VALUES=LLFX_PROCESS_BYTES, LLFX_SEQUENCE_BYTES=24,
+       LLFX_SEQUENCE_PATTERNS=LLFX_SEQUENCE_VALUES+LLFX_SEQUENCE_BYTES };
 static inline unsigned llfx_master_bpm(const uint8_t *p) { return p[LLFX_BPM]; }
 static inline unsigned llfx_foot_held(const uint8_t *p,unsigned foot)
 { return (p[LLFX_FOOT_HELD]>>foot)&1u; }
@@ -31,4 +36,45 @@ static inline unsigned llfx_bits(const uint8_t *values, unsigned bit, unsigned w
     if (span>8) word|=(unsigned)values[bit/8+1]<<8;
     if (span>16) word|=(unsigned)values[bit/8+2]<<16;
     return (word>>(bit%8)) & ((1u<<width)-1);
+}
+
+// Profile 3. Period and frequency are zero in free mode. Frame counters wrap
+// modulo 2^32. Phase counts 0..2879999 within the current quarter note.
+static inline uint32_t llfx_clock_word(const uint8_t *p, unsigned offset)
+{
+    uint32_t word;
+    __builtin_memcpy(&word,p+offset,sizeof word);
+    return word;
+}
+static inline float llfx_clock_float(const uint8_t *p, unsigned offset)
+{
+    float value;
+    __builtin_memcpy(&value,p+offset,sizeof value);
+    return value;
+}
+static inline float llfx_sync_hz(const uint8_t *p, float free_hz)
+{
+    float hz=llfx_clock_float(p,LLFX_SYNC_HZ);
+    return hz>0.f ? hz : free_hz;
+}
+static inline float llfx_sync_frames(const uint8_t *p, float free_frames)
+{
+    float frames=llfx_clock_float(p,LLFX_SYNC_FRAMES);
+    return frames>0.f ? frames : free_frames;
+}
+
+static inline float llfx_sync_seconds(const uint8_t *p, float free_seconds)
+{
+    return llfx_sync_frames(p,free_seconds*48000.f)*(1.f/48000.f);
+}
+static inline float llfx_beat_phase(const uint8_t *p)
+{
+    return llfx_clock_word(p,LLFX_BEAT_PHASE)*(1.f/2880000.f);
+}
+static inline unsigned llfx_retrig_offset(const uint8_t *p,unsigned frames)
+{
+    // Use after detecting a changed sequence. An overdue event fires on
+    // sample zero of the next available job (including worker recovery).
+    uint32_t delta=llfx_clock_word(p,LLFX_RETRIG_FRAME)-llfx_clock_word(p,LLFX_AUDIO_FRAME);
+    return delta<frames ? delta : 0;
 }

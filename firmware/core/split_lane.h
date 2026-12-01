@@ -11,22 +11,17 @@ typedef struct {
     uint8_t ir[LIR_MAX];
 } SplitBuffers;
 
-// Borrow the top of the code arena only while a split instance is pinned.
-// Ordinary chains retain the full executable SRAM budget.
-static SplitBuffers *split_memory(void)
-{
-    uintptr_t end=(uintptr_t)_llfx_banks+FX_POOL_BYTES;
-    return (SplitBuffers *)((end-sizeof(SplitBuffers)) & ~(uintptr_t)31);
-}
-
 typedef struct {
     FxInstance *owner, *job_owner;
+    SplitBuffers *buffers;
     uint8_t *state;
+    unsigned resident;
     unsigned state_size, ir_slot, ir_generation, bound, long_on;
     unsigned epoch, sequence, offset, capture, head_reset, tail_reset, playing;
     unsigned ready_epoch[SPL_RETURNS], ready_block[SPL_RETURNS];
     unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
     unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
+    uint32_t first_frame, first_phase;
     uint8_t params[LLFX_PROCESS_BYTES];
     LlfxTailJob job;
     volatile unsigned done, elapsed, finished;
@@ -63,7 +58,11 @@ static void split_commit(const FxSetup *g,int restart)
     }
     // Bypassed slots still pin scratch RAM. Re-enabling the same IR must
     // not stop audio for another NOR read during a scene change.
-    if (!resident) spl.bound=0;
+    spl.resident=resident;
+    if (!resident) {
+        spl.bound=0;
+        if (!spl.running) spl.buffers=0;
+    }
     if (restart || next!=spl.owner) {
         split_epoch();
         if (next!=spl.owner) spl.long_on=0;
@@ -143,16 +142,20 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (n>frames) n=frames;
         unsigned seq=spl.sequence, source=seq-spl.delay, bank=source%SPL_RETURNS;
         if (!spl.offset && spl.long_on) {
+            if (inst->image[33]==3) {
+                spl.first_frame=clock_frame;
+                spl.first_phase=clock_phase;
+            }
             spl.playing=spl.ready_epoch[bank]==spl.epoch && spl.ready_block[bank]==source;
             if (seq>=spl.delay && !spl.playing) { ++spl.misses; ++spl.strikes; }
             else if (spl.playing) spl.strikes=0;
         }
         const float *ret=0;
         if (spl.long_on) {
-            memcpy(split_memory()->input[spl.capture]+2*spl.offset,pcm,2*n*sizeof *pcm);
-            if (spl.playing) ret=split_memory()->output[bank]+2*spl.offset;
+            memcpy(spl.buffers->input[spl.capture]+2*spl.offset,pcm,2*n*sizeof *pcm);
+            if (spl.playing) ret=spl.buffers->output[bank]+2*spl.offset;
         }
-        LlfxHeadContext ctx={inst->value,split_memory()->ir,split_constants(inst),ret,spl.head_reset};
+        LlfxHeadContext ctx={inst->value,spl.buffers->ir,split_constants(inst),ret,spl.head_reset};
         inst->head(inst->state,&ctx,pcm,n);
         spl.head_reset=0;
         pcm+=2*n; frames-=n;
@@ -164,8 +167,12 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         bank=seq%SPL_RETURNS;
         spl.ready_epoch[bank]=0;
         memcpy(spl.params,inst->value,sizeof spl.params);
-        spl.job=(LlfxTailJob){spl.params,split_memory()->ir,ctx.constants,split_memory()->input[spl.capture],
-                              split_memory()->output[bank],0,0,spl.tail_reset};
+        if (inst->image[33]==3) {
+            memcpy(spl.params+LLFX_AUDIO_FRAME,&spl.first_frame,4);
+            memcpy(spl.params+LLFX_BEAT_PHASE,&spl.first_phase,4);
+        }
+        spl.job=(LlfxTailJob){spl.params,spl.buffers->ir,ctx.constants,spl.buffers->input[spl.capture],
+                              spl.buffers->output[bank],0,0,spl.tail_reset};
         spl.capture^=1;
         spl.phase=spl.tail_reset=0;
         spl.work_block=seq; spl.work_epoch=spl.epoch;

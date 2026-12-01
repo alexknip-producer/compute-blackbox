@@ -280,13 +280,18 @@ INLINE void initialize(px_engine *e, const uint8_t *q)
     for (int r = 0; r < 3; ++r)
         e->pad_gt0[r][1] = 0.5f;
     e->pad_seen_p = llfx_foot_presses(q, LLFX_FOOT_UP);
-    e->pad_seen_s = llfx_foot_presses(q, LLFX_FOOT_DOWN);
+    e->pad_seen_s = e->pad_seen_p;
 }
+#define INDEPENDENT_HOLD 1
 #define INITIALIZE initialize
 INLINE void before_block(px_engine *e, const uint8_t *q)
 {
-    e->pad_press = llfx_foot_presses(q, LLFX_FOOT_UP);
-    e->pad_stop = llfx_foot_presses(q, LLFX_FOOT_DOWN);
+    unsigned held=(q[5]&1) && llfx_foot_held(q,LLFX_FOOT_UP);
+    unsigned presses=llfx_foot_presses(q,LLFX_FOOT_UP);
+    if (!held) e->pad_seen_p=presses;
+    e->pad_press=presses;
+    // The rising edge captures. The falling edge releases captured voices.
+    e->pad_stop=(uint8_t)(presses-held);
 }
 #define BEFORE_BLOCK before_block
 #define DRY_SIDE_GAIN 1.f

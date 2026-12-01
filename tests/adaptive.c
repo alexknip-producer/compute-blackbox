@@ -12,9 +12,9 @@ static unsigned delay_size;
 static unsigned calls8, calls16, simulated_ticks;
 static uint8_t mistress_file[16384];
 static unsigned mistress_size;
+static const uint8_t *fx_payload(const uint8_t *image);
 #ifdef TEST_AMP_CHAIN
 extern LlfxProcess ritmik_process;
-static const uint8_t *fx_payload(const uint8_t *image);
 static uint8_t amp_file[8192];
 static unsigned amp_size, spike_on_dma8;
 #endif
@@ -66,16 +66,14 @@ static unsigned schwarzloch_size;
 #endif
 static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
 {
-    unsigned offset = 64 + mistress_file[32]*16;
     assert(entry < size);
 #ifdef TEST_SCHWARZLOCH
     if (schwarzloch_size && size+4 == (unsigned)(schwarzloch_file+schwarzloch_size-fx_payload(schwarzloch_file)) &&
         !memcmp(code,fx_payload(schwarzloch_file),size)) return schwarzloch_process;
 #endif
-    if (size == mistress_size-offset-4 && !memcmp(code, mistress_file+offset, size))
+    if (mistress_size && size+4 == (unsigned)(mistress_file+mistress_size-fx_payload(mistress_file)) && !memcmp(code,fx_payload(mistress_file),size))
         return mistress_process;
-    offset = 64 + delay_file[32]*16;
-    if (size == delay_size-offset-4 && !memcmp(code, delay_file+offset, size))
+    if (delay_size && size+4 == (unsigned)(delay_file+delay_size-fx_payload(delay_file)) && !memcmp(code,fx_payload(delay_file),size))
         return digital_delay_process;
 #ifdef TEST_AMP_CHAIN
     if (amp_size && size+4 == (unsigned)(amp_file+amp_size-fx_payload(amp_file)) &&

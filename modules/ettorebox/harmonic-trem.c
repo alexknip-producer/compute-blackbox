@@ -7,6 +7,7 @@ typedef struct {
     float mod_inc;
     float mod_depth;
     px_bq mod_lp;
+    float last_sync_hz;
     uint8_t initialized, last[3];
 } px_engine;
 
@@ -14,7 +15,7 @@ INLINE void configure(px_engine *e, const uint8_t *q)
 {
     const float sr = 48000.f;
     float r = f01(q[0]);
-    e->mod_inc = (1.0f + r * r * 9.0f) / sr;
+    e->mod_inc = llfx_sync_hz(q,1.0f + r * r * 9.0f) / sr;
     e->mod_depth = f01(q[1]);
     bq_lowpass(&e->mod_lp, sr, 300.0f + f01(q[2]) * 900.0f, 0.6f);
 }

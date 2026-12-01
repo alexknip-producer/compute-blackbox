@@ -9,11 +9,11 @@ static void test_reverse_tails(const char *path)
     FxSetup on={.slot={inst},.enabled=1}, off={0};
     unsigned count=inst->image[32];
     for (unsigned i=0;i<count;++i) fx_put(inst->image,inst->value,i,fx_control(inst->image,i).initial);
-    assert(fx_get(inst,count-1)==1);
+    assert(fx_get(inst,count-2)==1);
     fx_put(inst->image,inst->value,0,250);
     fx_put(inst->image,inst->value,1,0);
     for (int tails=1;tails>=0;--tails) {
-        fx_put(inst->image,inst->value,count-1,tails);
+        fx_put(inst->image,inst->value,count-2,tails);
         fx_live=on;
         for (unsigned t=0;t<3000;t+=8) {
             int32_t pcm[16]={0};

@@ -22,7 +22,7 @@ typedef struct {
     int last_wet[2];
     unsigned count, length, span, phase, skipped;
     int speed;
-    uint8_t presses[2];
+    uint8_t presses[2], cancel;
     uint32_t grain_rng, chaos_rng, density_rng;
     Band group4[2];
     int fade_from[2];
@@ -39,19 +39,31 @@ INLINE unsigned noise(uint32_t *state)
     return *state >> 16;
 }
 
-INLINE float period(unsigned index, unsigned bpm, unsigned frame)
+// The recorder has 24 relative grain sizes including 1/64 and 1/128.
+INLINE unsigned grain_ticks(unsigned index)
 {
-    if (!bpm) {
-        unsigned samples = index < 2 ? 6u << index :
-            (index & 1 ? 36u : 24u) << ((index - 2) / 2);
-        return (float)(samples << (frame ? 3 : 0));
-    }
-    // One whole note is 768 ticks. The choices are in increasing duration.
-    unsigned octave = index / 3;
-    unsigned ticks = index == 23 ? 1152 : index == 0 ? 4 :
-        index % 3 == 0 ? 9u << (octave - 1) :
-        (index % 3 == 1 ? 6u : 8u) << octave;
-    return (15000.f * ticks) / bpm;
+    unsigned octave=index/3;
+    return index==23 ? 1152 : index==0 ? 4 : index%3==0 ? 9u<<(octave-1) :
+           (index%3==1 ? 6u : 8u)<<octave;
+}
+
+INLINE unsigned free_period(unsigned index,unsigned frame)
+{
+    unsigned samples=index<2 ? 6u<<index : (index&1 ? 36u : 24u)<<((index-2)/2);
+    return samples<<(frame ? 3 : 0);
+}
+
+INLINE unsigned frame_index(unsigned index)
+{
+    return index<24 ? index : index==29 ? 6 : index-24;
+}
+
+INLINE float grid_frames(const uint8_t *p)
+{
+    float grid=llfx_sync_frames(p,0.f);
+    unsigned index=p[FRAME];
+    if (index<24) return grid;
+    return grid*(index==24 || index==25 || index==27 ? .25f : .5f);
 }
 
 INLINE unsigned next_length(float samples, float *error)
@@ -181,9 +193,11 @@ INLINE void set_shape(Machine *s, unsigned shape)
     if (shape) s->shape_gain = 200.f / (shape * (float)(s->length-1));
 }
 
-INLINE void repeat(Machine *s, const uint8_t *p, unsigned bpm)
+INLINE void repeat(Machine *s, const uint8_t *p, float grid)
 {
-    s->length = next_length(period(random_grain(s,p), bpm, 0), &s->grain_error);
+    unsigned grain=random_grain(s,p);
+    float samples=grid ? grid*grain_ticks(grain)/grain_ticks(frame_index(p[FRAME])) : free_period(grain,0);
+    s->length = next_length(samples,&s->grain_error);
     set_shape(s,p[SHAPE]);
     // Halve long divisions until the source fits. Envelope and scheduler
     // still run for the complete musical division.
@@ -310,9 +324,9 @@ INLINE float output_gain(unsigned value)
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Machine *s = state;
-    unsigned bpm = p[SYNC] ? llfx_master_bpm(p) : 0;
+    float grid = grid_frames(p);
     unsigned binding = p[LATCH] ? 1 + p[LATCH]*2 + p[MODE] : 1;
-    unsigned foot = p[LATCH] == 1 ? LLFX_FOOT_DOWN : LLFX_FOOT_UP;
+    unsigned foot = LLFX_FOOT_UP;
     uint8_t presses = llfx_foot_presses(p,foot);
     unsigned was_active = s->active;
     unsigned changed = binding != s->binding;
@@ -331,11 +345,11 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     if (p[LATCH]) {
         unsigned on = p[MODE] ? s->active ^ (events & 1u) :
                                 llfx_foot_held(p,foot);
-        if (rebound && p[MODE]) on = 0;
+        if ((rebound || s->cancel!=p[LLFX_HOLD_CANCEL]) && p[MODE]) on=0;
         trigger = on && (!s->active || events);
         if (!on) s->active = 0;
     } else {
-        float frame = period(p[FRAME],bpm,1);
+        float frame = grid ? grid : (float)free_period(frame_index(p[FRAME]),1);
         if (frame != s->frame_period) {
             // Keep the elapsed fraction when tempo or Frame changes mid-frame.
             s->frame_error = .5f;
@@ -344,6 +358,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             s->frame_period = frame;
         }
     }
+    s->cancel=p[LLFX_HOLD_CANCEL];
     s->presses[0] = llfx_foot_presses(p,0);
     s->presses[1] = llfx_foot_presses(p,1);
     if (s->active && s->shape != p[SHAPE]) set_shape(s,p[SHAPE]);
@@ -368,7 +383,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         }
         int wet[2] = {pcm[0],pcm[1]};
         if (s->active) {
-            if (s->count == s->length) { repeat(s,p,bpm); seam = 1; }
+            if (s->count == s->length) { repeat(s,p,grid); seam = 1; }
             playback(s,p,wet);
             ++s->count;
         }

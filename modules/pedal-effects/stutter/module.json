@@ -1,0 +1,67 @@
+{
+  "id": "0x53545554",
+  "version": 2,
+  "name": "STUTTER",
+  "category": "MOD",
+  "abi_minor": 4,
+  "state_bytes": 40,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "RATE",
+      "min": 0,
+      "max": 20,
+      "default": 4,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "1/1",
+        "1/2",
+        "1/4",
+        "1/8",
+        "1/16",
+        "1/32",
+        "1/64",
+        "1/1T",
+        "1/2T",
+        "1/4T",
+        "1/8T",
+        "1/16T",
+        "1/32T",
+        "1/64T",
+        "1/1D",
+        "1/2D",
+        "1/4D",
+        "1/8D",
+        "1/16D",
+        "1/32D",
+        "1/64D"
+      ]
+    },
+    {
+      "name": "DEPTH",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "RETRIG",
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "unit": "retrig"
+    },
+    {
+      "name": "VOLUME",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}

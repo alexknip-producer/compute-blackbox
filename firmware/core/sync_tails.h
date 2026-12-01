@@ -10,6 +10,7 @@ static unsigned sync_quiet[FX_BANKS] __attribute__((section(".fx_states")));
 static int fx_tails_on(const FxInstance *inst)
 {
     unsigned n=inst->image[32];
+    while (n && fx_control(inst->image,n-1).unit>=LLFX_UNIT_SYNC) --n;
     return !n || fx_control(inst->image,n-1).unit!=LLFX_UNIT_TAILS || fx_get(inst,n-1);
 }
 
@@ -58,6 +59,13 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
         if (fx_tails_on(inst)) {
             int32_t echo[EFFECT_FRAMES*2];
             memset(echo,0,2*n*sizeof *echo);
+#if COMPUTE_M7
+            if (inst->image[33]==3) {
+                uint32_t first=clock_frame, phase=clock_phase;
+                memcpy(inst->value+LLFX_AUDIO_FRAME,&first,4);
+                memcpy(inst->value+LLFX_BEAT_PHASE,&phase,4);
+            }
+#endif
             inst->process(inst->state,inst->value,echo,n);
             unsigned loud=0;
             int divisor=(sync_tails.half_gain & bit) ? 2 : 1;

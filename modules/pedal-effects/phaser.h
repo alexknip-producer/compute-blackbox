@@ -29,7 +29,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Phaser *s = state;
     float r = p[0] * .01f;
-    float inc = (VIBE ? .5f + 11.5f * r * r : STONE ? .05f + 7.f * r * r : .1f + 7.9f * r * r) / 48000.f;
+    float inc = llfx_sync_hz(p,VIBE ? .5f + 11.5f * r * r : STONE ? .05f + 7.f * r * r : .1f + 7.9f * r * r) / 48000.f;
 #if VIBE
     float depth = p[2] * 12.f, mix = p[4] * .01f;
 #elif STONE

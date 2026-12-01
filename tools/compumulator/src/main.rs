@@ -363,7 +363,7 @@ fn main_run() -> Result<()> {
         )?;
     }
     if let Some(path) = j["save_nor"].as_str() {
-        fs::write(path, &m.soc.flash.mem[0x40000..0x9b000])?;
+        fs::write(path, &m.soc.flash.mem[0x40000..0xa1000])?;
     }
     epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));
     let report = json!({"failure":failure,"boot_ms":start_ms,"mode":j["mode"],"clock_mhz":b.clock.mhz(),"capture_clock_mhz":capture_clock,"pll2_transitions":b.clock.transitions,"capture_start_tick":start_tick,

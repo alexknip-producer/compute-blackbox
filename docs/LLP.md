@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![Main, Live, preset preview and confirmation above Chain, Move, FX Edit and Parallel. Each screen is rendered at 240 by 240 pixels.](pedal-ui.png)
 
-Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-cab-02/`.
+Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-sram-01/`.
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
@@ -30,7 +30,7 @@ Switching scenes publishes the bypass mask at the current DMA size while I2S kee
 
 With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
 
-A short footswitch press changes preset or live scene on release. Enabled LLFX with host controls receive each single-switch press and release immediately after debounce. Holds of 300 ms or more suppress navigation. The two-switch hold still opens the tuner.
+Hold LEFT for 300 ms to enter or leave **TAP MODE**. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. Holding both switches opens the tuner.
 
 ## MIDI
 
@@ -56,7 +56,7 @@ Preset Settings → Color sets the preset number color independently of all four
 
 USB flags use bits 0–2 for gated send, reamp and MIDI BPM. Older LLP1 records have a 0 or 1 in the BPM byte for reamp. They recall at 120 BPM with MIDI BPM off.
 
-An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
+A native clock instance uses `N4` (or N with a tagged button mask). On recall the loader translates older packed Sync and Hold values before applying the current schema. An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
 
 An explicit pedal button assignment sets the second format byte to `0x80 | mask`. A tagged zero keeps the instance unassigned. Bits 0–5 represent FX, AMP, MOD, DLY, REV and CAB. The first format byte still identifies packed parameters with `P`. The preset file size is unchanged.
 
@@ -91,3 +91,7 @@ An active tuner snapshot contains tag 2, MIDI note (255 while listening), signed
 AUTO targets 20% nominal deadline headroom across all four scenes. It uses the fixed DMA deadline or the smallest candidate in MINIMAL, the streaming lock, LLFX probes, previous whole-IRQ measurements and worker estimates for wet and phased tails. CPU Usage shows the independently measured core frequency and any refusal. The experimental 396 MHz setting needs validation on individual Black Boxes. The SPL supplies both rails. Firmware reads their settings without raising them.
 
 The AC791N transaction follows the [TBBR Black Box PLL2 observations](https://github.com/mystery2312/tbbr/blob/main/fw_maison/fw6/clock.c). CPU0 runs the transition in SRAM after the soft mute and CPU1 drain. TIMER4 and the CPU0 total-cycle counter verify the resulting frequency before XIP resumes. A failed upclock restores the stock multiplier. A reset during the transition or initial playback temporarily inhibits boosting on the next boot.
+
+LLP3 adds eight packed parameter bytes per instance after the 444-byte LLP2 preset. Its portable file is 584 bytes. Slots tagged W use these bytes with their 16-byte base snapshot. Exports of presets using earlier profiles retain the LLP2 encoding. The firmware reads LLP1, LLP2 and LLP3.
+
+A group containing W slots writes the first 3572 bytes of its expanded bank at its regular checkpoint address. The remaining 1024 bytes, including the CRC over the joined bank, occupy one sector in [0x9B000, 0xA1000). The sealed primary header identifies that sector. Five groups share six sectors. The writer verifies the new extension before sealing the inactive primary copy and keeps each currently selected extension until the commit succeeds. The existing scene journal still starts at the same address.

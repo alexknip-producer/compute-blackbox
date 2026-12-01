@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import random
+import struct
 import subprocess
 import tempfile
 import zlib
@@ -15,12 +16,14 @@ from pi32_model import translate
 src = Path("modules/pedal-effects/nebelmaschine")
 spec = json.loads((src / "module.json").read_text())
 State = ct.c_uint8 * spec["state_bytes"]
-Params = ct.c_uint8 * 21
+Params = ct.c_uint8 * 44
 package = Path("build/modules/pedal-effects/nebelmaschine.llfx")
 parameters = spec["parameters"]
 
 
 def knobs(**edits):
+    div=edits.get("SYNC",0)
+    bpm=edits.pop("bpm",120)
     bits = offset = 0
     for field in parameters:
         v = edits.pop(field["name"], field["default"])
@@ -29,7 +32,11 @@ def knobs(**edits):
         offset += field.get("bits",field["max"].bit_length())
     assert not edits and offset == 128
     p = Params(*bits.to_bytes(16, "little"))
-    p[17] = 120
+    p[17] = bpm
+    if div:
+        kind, exponent=divmod(div-1,6)
+        hz=bpm/240 * (2**exponent) * (1,1.5,2/3)[kind]
+        struct.pack_into("<ff",p,24,48000/hz,hz)
     return p
 
 
@@ -46,13 +53,13 @@ def compare(model, host):
             if t in (1, 17500) or (t > 6000 and t % 61 == 0):
                 p = knobs(**{f["name"]: rng.randint(f["min"],f["max"]) for f in parameters} |
                           {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 100, "SHAPE": t % 101,
-                           "FREEZE": 0, "FREEZE FOOT": 1, "FOOT MODE": t % 2})
+                           "FREEZE": 0, "HOLD": 1, "FOOT MODE": t % 2})
                 p[17] = 30+t%221
-                p[20] = t%256
+                p[19] = t%256
                 edit = True
             if t%799 == 2:
-                p[18] ^= 2
-                p[20] = (p[20]+1)%256
+                p[18] ^= 1
+                p[19] = (p[19]+1)%256
                 edit = True
             pcm = [rng.randrange(-8388608,8388608) for _ in range(2*block)]
             counter.value = 0
@@ -77,13 +84,13 @@ def music(host):
 
     assert call(run,State(),knobs(DRY=0,WET=0),pcm) == [0]*len(pcm)
     # From identical grain state, compare each isolated lane to their sum.
-    p = knobs(DRY=0,WET=57,SYNC=4,POSITION=100)
+    p = knobs(DRY=0,WET=57,SYNC=3,POSITION=100)
     warm = State()
     for i in range(1600):
         call(run,warm,p,[((i+j)%53-26)*2400 for j in range(32)])
     def lane(dry,wet):
         state=State.from_buffer_copy(warm)
-        values=knobs(DRY=dry,WET=wet,SYNC=4,POSITION=100)
+        values=knobs(DRY=dry,WET=wet,SYNC=3,POSITION=100)
         out=[]
         for i in range(128):
             y=call(run,state,values,[130000,-200000]*16)
@@ -107,8 +114,8 @@ def music(host):
     # Fork an audible mid-grain trajectory well away from the recording seam.
     for block in (8,16):
         for mode in (0,1):
-            p = knobs(DRY=0,WET=57, SYNC=4, POSITION=175, WIDTH=0, SPREAD=0,
-                      **{"GRAIN SIZE":450, "MOTION DEP":0,"FREEZE FOOT":1,"FOOT MODE":mode})
+            p = knobs(DRY=0,WET=57, SYNC=3, POSITION=175, WIDTH=0, SPREAD=0,
+                      **{"GRAIN SIZE":450, "MOTION DEP":0,"HOLD":1,"FOOT MODE":mode})
             s = State()
             render(p,1.2,s,block=block)
             untouched = State.from_buffer_copy(s)
@@ -117,12 +124,12 @@ def music(host):
             peak = 0
             for step in range(384):
                 if step in (0,12,16,32):
-                    p[18] ^= 2
+                    p[18] ^= 1
                     if p[18]:
-                        p[20] += 1
+                        p[19] += 1
                 old_head = host.write_head(s)
                 y = call(run,s,p,pcm)
-                frozen = bool(p[20] & 1) if mode else bool(p[18])
+                frozen = bool(p[19] & 1) if mode else bool(p[18])
                 assert (host.write_head(s)-old_head)%32768 == (0 if frozen else block//2)
                 assert y == call(run,untouched,q,pcm), (block,mode,step)
                 peak = max(peak,max(map(abs,y)))
@@ -130,17 +137,17 @@ def music(host):
 
     # Resume with an opposite-polarity input. The stored seam itself must
     # stay continuous for a future grain crossing it in either direction.
-    p = knobs(FEEDBACK=0, **{"FREEZE FOOT":1,"FOOT MODE":1})
+    p = knobs(FEEDBACK=0, **{"HOLD":1,"FOOT MODE":1})
     s = State()
     for _ in range(100):
         call(run,s,p,[4194304]*32)
     head = host.write_head(s)
     last = host.recorded(s,(head-1)%32768)
-    p[20] = 255  # an odd number of presses, independent of held state
+    p[19] = 255  # an odd number of presses, independent of held state
     for _ in range(100):
         call(run,s,p,[-4194304]*32)
     assert host.write_head(s)==head
-    p[20] = 0
+    p[19] = 0
     for _ in range(17):
         call(run,s,p,[-4194304]*32)
     splice = [host.recorded(s,(head+i)%32768) for i in range(129)]
@@ -149,7 +156,7 @@ def music(host):
 
     for semitones in (-24,-12,0,7,12,24):
         p = knobs(PITCH=24+semitones, DRY=0,WET=57, SPREAD=0, WIDTH=0, REVERSE=0,
-                  FEEDBACK=0, **{"MOTION DEP":0, "GRAIN SIZE":100, "SPRAY":0, "SYNC":10})
+                  FEEDBACK=0, **{"MOTION DEP":0, "GRAIN SIZE":100, "SPRAY":0, "SYNC":5})
         audio = render(p,1.5,State())[48000::2]
         target = 220*2**(semitones/12)
         # The median crossing period excludes the longer gaps between grains.
@@ -158,7 +165,7 @@ def music(host):
         actual = 48000/periods[len(periods)//2]
         assert abs(actual/target-1) < .025, (semitones,actual)
 
-    p = knobs(DRY=0,WET=57, WIDTH=31, FEEDBACK=0, SYNC=9)
+    p = knobs(DRY=0,WET=57, WIDTH=31, FEEDBACK=0, SYNC=16)
     for block in (8,16):
         s = State()
         audio = render(p,1.5,s,block=block)
@@ -168,25 +175,24 @@ def music(host):
             assert audio == reference, "DMA slice changes the sound"
         assert max(abs(a-b) for a,b in zip(audio[::2],audio[1::2])) > 20000
     # The frozen texture survives longer than the entire history with zero input.
-    for foot in (1,2):
-        for mode in (0,1):
-            p = knobs(DRY=0,WET=57, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"FREEZE FOOT":foot})
-            state = State()
-            render(p,1.5,state)
-            which = 2-foot
-            p[19+which] = 1
-            p[18] = 1<<which
-            start = host.write_head(state)
-            if mode:
-                call(run,state,p,[0]*32)
-                p[18] = 0
-            frozen = render(p,1.8,state,frequency=0)
-            assert start == host.write_head(state) and max(map(abs,frozen[-4800:])) > 10000
-            if mode:
-                p[19+which] += 1
+    for mode in (0,1):
+        p = knobs(DRY=0,WET=57, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"HOLD":1})
+        state = State()
+        render(p,1.5,state)
+        which = 0
+        p[19+which] = 1
+        p[18] = 1<<which
+        start = host.write_head(state)
+        if mode:
+            call(run,state,p,[0]*32)
             p[18] = 0
-            tail = render(p,2.6,state,frequency=0)
-            assert host.write_head(state) != start and max(map(abs,tail[-4800:])) <= 1
+        frozen = render(p,1.8,state,frequency=0)
+        assert start == host.write_head(state) and max(map(abs,frozen[-4800:])) > 10000
+        if mode:
+            p[19+which] += 1
+        p[18] = 0
+        tail = render(p,2.6,state,frequency=0)
+        assert host.write_head(state) != start and max(map(abs,tail[-4800:])) <= 1
     # Source velocities at successive launches verify pitch choices even when
     # overlapping notes would be inseparable in a zero-crossing measurement.
     for scale,degrees in enumerate(([0],[0,7],[0,2,4,5,7,9,11],[0,2,3,5,7,8,10],[0,3,5,7,10]),1):
@@ -216,16 +222,15 @@ def music(host):
     for _ in range(65):
         result = call(run,s,p,pcm)
     assert result == pcm
-    for div in range(1,16):
+    for div in range(1,19):
         for bpm in (30,73,250):
-            p = knobs(SYNC=div)
-            p[17] = bpm
+            p = knobs(SYNC=div,bpm=bpm)
             s = State()
             call(run,s,p,[0]*16)
-            group,kind = divmod(div-1,3)
-            frequency = bpm/120*(2**group)*(1,1.5,2/3)[kind]
+            kind,group = divmod(div-1,6)
+            frequency = bpm/240*(2**group)*(1,1.5,2/3)[kind]
             assert abs(host.grain_hz(s)-frequency) < .00001
-    print("PASS stereo dry, pitched audio, stereo cloud, freeze/release, all 15 tempo divisions")
+    print("PASS stereo dry, pitched audio, stereo cloud, freeze/release, all 18 tempo divisions")
 
 
 if __name__ == "__main__":
@@ -244,11 +249,11 @@ if __name__ == "__main__":
         host.grain_hz.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
-        assert b[6] == 4 and b[32:36] == bytes((23,2,1,0))
+        assert b[6] == 4 and b[32:36] == bytes((23,3,1,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:50] == b"NEBEL\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
         model = translate(b[text:-4],int.from_bytes(b[30:32],"little"),work,
-                          ct.sizeof(State),21,16,count_instructions=True)
+                          ct.sizeof(State),44,16,count_instructions=True)
         compare(model,host)
         music(host)

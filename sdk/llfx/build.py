@@ -16,6 +16,32 @@ def label(value, width):
     return raw.ljust(width, b"\0")
 
 
+def display_table(spec, low, high, step):
+    unit, curve, points = spec["unit"], spec["curve"], spec["points"]
+    if unit not in ("Hz", "ms") or not 1 <= (high-low)//step < 255:
+        raise ValueError("invalid physical control display")
+    values = []
+    if spec.get("sync_at_min"):
+        if unit != "Hz" or high-low <= step:
+            raise ValueError("the Sync detent needs a free rate range")
+        values.append(0)
+        low += step
+    for value in range(low, high+1, step):
+        x = (value-low)/(high-low)
+        a, b = points[:2]
+        if curve == "linear": y = a + (b-a)*x
+        elif curve == "quadratic": y = a + (b-a)*x*x
+        elif curve == "switch": y = a if x < .5 else b
+        elif curve == "exponential": y = a*(b/a)**x
+        elif curve == "polynomial": y = a + b*x + points[2]*x*x
+        elif curve == "piecewise":
+            middle, end = points[2:]
+            y = a+(middle-a)*(value-low)/(b-low) if value <= b else middle+(end-middle)*(value-b)/(high-b)
+        else: raise ValueError("unknown control display curve")
+        values.append(round(y * (100 if unit == "Hz" else 1)))
+    return (9 if unit == "Hz" else 10), struct.pack("<" + "H"*len(values), *values)
+
+
 def native_text(elf, symbol="llfx_process"):
     if elf[:7] != b"\x7fELF\x01\x01\x01" or struct.unpack_from("<HH", elf, 16) != (1, 0xf1):
         raise ValueError("expected a pi32v2 relocatable object")
@@ -49,8 +75,24 @@ def build(module, source, output, defines, version):
     host = spec.get("host_controls", False)
     if not isinstance(host, bool):
         raise ValueError("host_controls must be boolean")
+    native_units = {"sync": 18, "retrig": 1, "pedal_hold": 1}
+    native = [p for p in spec["parameters"] if p.get("unit") in native_units]
+    if len(set(p["unit"] for p in native)) != len(native):
+        raise ValueError("duplicate native control")
+    for p in native:
+        if (spec.get("abi_minor", 1) < 2 or p["min"] != int(bool(spec.get("factory_patterns")) and p["unit"]=="sync") or (p["max"] != native_units[p["unit"]] and not (p["unit"]=="retrig" and p["max"]==2))
+                or p["step"] != 1 or "choices" in p):
+            raise ValueError("invalid native control descriptor")
+    if native:
+        host = True
+        defines = [*defines, "LLFX_NATIVE_CLOCK=1"]
     if host:
         defines = [*defines, "LLFX_HOST_CONTROLS=1"]
+    patterns = spec.get("factory_patterns")
+    if patterns is not None and (not native or spec.get("abi_minor") != 4 or
+            spec.get("async_wet") or spec.get("split") or spec.get("sync_tail_ms") or
+            len(patterns) != 4 or any(len(row) != 16 or any(not -24 <= x <= 24 for x in row) for row in patterns)):
+        raise ValueError("invalid synchronous pitch sequence profile")
     wet = spec.get("async_wet")
     if wet is not None:
         if (spec.get("abi_minor") not in (2, 4) or wet["block_frames"] not in (32, 64, 128) or
@@ -102,7 +144,7 @@ def build(module, source, output, defines, version):
     tails = [p for p in spec["parameters"] if p.get("unit") == "tails"]
     if sync_tail and (wet or split or not 1 <= sync_tail <= 65535 or not tails):
         raise ValueError("invalid synchronous tail window")
-    if tails and (minor < 2 or not (wet or sync_tail) or tails != spec["parameters"][-1:] or
+    if tails and (minor < 2 or not (wet or sync_tail) or tails != [p for p in spec["parameters"] if p not in native][-1:] or
                   [tails[0][k] for k in ("min", "max", "step")] != [0, 1, 1]):
         raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
@@ -120,9 +162,12 @@ def build(module, source, output, defines, version):
             raise ValueError("invalid parameter range")
         if param.get("unit") == "pitch_st" and (minor < 2 or (lo, hi, step) != (0, 100, 1)):
             raise ValueError("Continuous pitch requires 0..100 in steps of one")
+        display = param.get("display")
+        if display and (minor != 4 or not native or param.get("choices") or param.get("unit")):
+            raise ValueError("physical display requires a native packed numeric field")
         if minor == 4:
             width = param.get("bits", max(1, hi.bit_length()))
-            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 128:
+            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > (192 if patterns is not None else 128):
                 raise ValueError("control does not fit ABI 1.4 parameter snapshot")
             choices = param.get("choices")
             offset = 0
@@ -132,11 +177,15 @@ def build(module, source, output, defines, version):
                 offset = len(labels) + 1
                 for choice in choices:
                     labels.extend(label(choice, 12))
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
+            if display:
+                unit, table = display_table(display, lo, hi, step)
+                offset = len(labels)+1
+                labels.extend(table)
             params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:
-            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5}[param.get("unit", "")]
+            unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
@@ -144,6 +193,8 @@ def build(module, source, output, defines, version):
     controls = control_header + params + labels
     if minor == 4:
         controls += bytes(-len(controls) % 16)  # retain the native object alignment
+    if patterns is not None:
+        constants = b"".join(struct.pack("16b", *row) for row in patterns)
     total = 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
@@ -156,7 +207,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(spec["category"], 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 4 if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1

@@ -33,6 +33,7 @@ typedef struct {
     px_bq dly_hp;
     DelaySide side;
     unsigned valid;
+    float last_sync_hz;
     uint8_t initialized, last[CONTROL_COUNT];
 } px_engine;
 

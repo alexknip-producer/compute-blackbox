@@ -22,6 +22,10 @@ enum { GATE_ON, THRESHOLD, ATTACK, RELEASE, USB_SEND, OUTPUT, LATENCY_MODE, DSP_
 static const char *const services[] = {"Smart Gate", "Tuner", "USB Audio"};
 static const char *const fields[] = {"Gate", "Threshold", "Attack", "Release", "USB send", "Output", "Mode", "DSP LIMIT"};
 static unsigned page, service, field, panel_dirty = 1;
+#if COMPUTE_M7
+static void tempo_tap(uint32_t ms);
+static void tempo_mode_toggle(void);
+#endif
 static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
 enum { PH_PARA = (1u<<4) | (1u<<6), PH_MOD = (1u<<7) | (1u<<8) };
@@ -39,7 +43,6 @@ enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<
 static volatile unsigned mod_used;
 static unsigned mod_replace_preview;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
-static unsigned tap_mode;
 static volatile uint32_t usb_ms;
 static void tap_reset(void);
 static void tap_press(uint32_t ms);
@@ -310,7 +313,17 @@ static void panel_effect_turn(int step, int shifted)
     if (!inst) { panel_home(); return; }
     unsigned count = inst->image[32];
 #if COMPUTE_M7
-    if (page==FX_VIEW) {fx_field=wrapped(fx_field,step,count+1); return;}
+    if (page==FX_VIEW) {
+        if (fx_pitsch(inst)) {
+            int dir=step<0 ? -1 : 1;
+            for (;step;step-=dir) {
+                do fx_field=wrapped(fx_field,dir,count+1);
+                while (!ps_visible(inst,fx_field));
+            }
+        } else fx_field=wrapped(fx_field,step,count+1);
+        return;
+    }
+    if (!fx_writable(inst,fx_field)) return;
 #endif
     if (!count) return;
     if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
@@ -465,6 +478,7 @@ static void panel_push(void)
 
 #if COMPUTE_M7
         else if (fx_field==fx_live.slot[fx_selected]->image[32]) fx_toggle(fx_selected);
+        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) return;
 #endif
         else if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }
@@ -559,10 +573,8 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #if COMPUTE_M7
     if (single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
         single_foot=0;
-        tap_mode=!tap_mode;
-        panel_dirty=1;
+        tempo_mode_toggle();
         if (tap_mode) {
-            tap_reset();
             pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
             shortcut_cancel();
         } else {
@@ -575,7 +587,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (tap_mode) {
         if (down & FOOT_DOWN) { single_foot=FOOT_DOWN; foot_at=ticks; }
         if (up & FOOT_DOWN) single_foot=foot_long=0;
-        if (down & FOOT_UP) tap_press(usb_ms);
+        if (down & FOOT_UP) tempo_tap(usb_ms);
         return 0;
     }
 #endif
@@ -597,8 +609,6 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (single_foot) {
         if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
         if (released & single_foot) {
-            if (single_foot==FOOT_DOWN && page!=TUNER)
-                foot_claimed=fx_foot(LLFX_FOOT_DOWN,FX_FOOT_PRESS);
             fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_RELEASE);
             if (!foot_long && !foot_claimed) up |= single_foot;
             single_foot=foot_long=0;

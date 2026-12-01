@@ -46,21 +46,35 @@ static int test_nebelmaschine_host(char **files)
     for (unsigned i=0; i<23; ++i) assert(fx_get(inst,i)==settings[i]);
     assert(llfx_master_bpm(inst->value)==73);
 
+    // A snapshot encoded with the previously published P4 descriptor.
+    LlpPreset legacy=llp_edit;
+    static const uint8_t old_controls[]={0xfa, 0x18, 0x65, 0xd8, 0x03, 0x00, 0x96, 0xa0, 0x87, 0xc7, 0x30, 0x19, 0xa5, 0xa7, 0xeb, 0xef};
+    static const uint16_t migrated[]={250, 70, 50, 24, 15, 0, 0, 300, 8, 15, 0, 0, 1, 7, 6, 12, 50, 20, 61, 58, 26, 18, 29};
+    memcpy(legacy.slot[0].parameter,old_controls,sizeof old_controls);
+    legacy.slot[0].reserved[0]='P';
+    int previous_mode=store_pause_audio();
+    assert(previous_mode>=0 && !llp_write(1,legacy.scene,&legacy) && store_resume_audio(previous_mode));
+    assert(!llp_apply(1));
+    inst=fx_live.slot[0];
+    for (unsigned k=0;k<inst->image[32];++k) assert(fx_get(inst,k)==migrated[k]);
+    assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
+    assert(!llp_apply(1) && !llp_apply(0));
+    inst=fx_live.slot[0];
     // A claimed tap cannot also load a preset/scene or toggle bypass.
     live_mode=1;
     unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
     unsigned now=6000;
-    for (unsigned foot=0; foot<2; ++foot) {
+    for (unsigned foot=0; foot<1; ++foot) {
         unsigned key=foot==LLFX_FOOT_UP ? FOOT_UP : FOOT_DOWN;
-        fx_put(inst->image,inst->value,12,foot==LLFX_FOOT_UP ? 2 : 1);
+        fx_put(inst->image,inst->value,12,1);
         for (unsigned mode=0; mode<2; ++mode) {
             fx_put(inst->image,inst->value,11,mode);
             uint8_t presses=llfx_foot_presses(inst->value,foot);
-            for (unsigned tap=0; tap<(foot==LLFX_FOOT_UP ? 3u : 2u); ++tap) {
+            for (unsigned tap=0; tap<3; ++tap) {
                 live_mode=tap!=0; // exercise both preset and scene navigation
                 keys_at(key,now);
                 keys_at(key,now+=tap==2 ? 1200 : 30);
-                assert(!!llfx_foot_held(inst->value,foot)==(foot==LLFX_FOOT_UP));
+                assert(llfx_foot_held(inst->value,foot));
                 keys_at(0,++now);
                 assert(!llfx_foot_held(inst->value,foot));
                 assert(llfx_foot_presses(inst->value,foot)==(uint8_t)(++presses));
@@ -70,8 +84,9 @@ static int test_nebelmaschine_host(char **files)
             }
         }
     }
-    // Left remains assigned, right still navigates. A staggered chord
-    // consumes the pending left tap and enters the tuner only once.
+    fx_put(inst->image,inst->value,12,0);
+    // With Hold disabled the right switch navigates. A staggered chord
+    // withdraws the provisional left press and enters the tuner only once.
     uint8_t left=llfx_foot_presses(inst->value,LLFX_FOOT_DOWN);
     keys_at(FOOT_DOWN,++now); keys_at(FEET,now+=30); keys_at(FEET,now+=750);
     assert(page==TUNER && llfx_foot_presses(inst->value,LLFX_FOOT_DOWN)==left);

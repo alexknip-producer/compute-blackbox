@@ -19,10 +19,38 @@ static void tempo_update(void)
     unsigned bpm=midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm;
     if (master_bpm==bpm) return;
     fm1_irq_off();
-    master_bpm=bpm;
+    fx_set_tempo(bpm);
     fx_graph_tempo(&fx_live);
     fm1_irq_on();
     panel_dirty=1;
+}
+
+static void tempo_mode_toggle(void)
+{
+    tap_mode=!tap_mode;
+    tap_reset();
+    if (tap_mode) {
+        fm1_irq_off();
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *inst=fx_live.slot[i];
+            if (!inst) continue;
+            inst->claimed_contacts=0;
+            inst->value[LLFX_FOOT_HELD]=0;
+            ++inst->value[LLFX_HOLD_CANCEL];
+        }
+        fm1_irq_on();
+    }
+    panel_dirty=1;
+}
+
+static void tempo_tap(uint32_t ms)
+{
+    fm1_irq_off();
+    fx_retrig();
+    unsigned external=midi_bpm_on && tempo_clock.active;
+    if (!external) clock_phase=0;
+    fm1_irq_on();
+    if (external) tap_reset(); else tap_press(ms);
 }
 
 // Use USB receipt timestamps even if the foreground drains a batch later.
@@ -34,7 +62,7 @@ static void tempo_clock_idle(uint32_t ms)
     }
 }
 
-static void tempo_clock_tick(uint32_t ms)
+static void tempo_clock_tick(uint32_t ms,uint32_t now)
 {
     tempo_clock_idle(ms);
     if (!tempo_clock.active) {
@@ -47,6 +75,14 @@ static void tempo_clock_tick(uint32_t ms)
         tempo_clock.start=ms;
         tempo_clock.intervals=0;
         tempo_update();
+    }
+    if (midi_bpm_on) {
+        fm1_irq_off();
+        // Ticks may be drained together after an LCD transaction. Advance
+        // from the receipt time to the current audio boundary.
+        unsigned late=now-ms;
+        if (late<250) clock_phase=(tempo_clock.intervals*(CLOCK_BEAT/24)+late*48*master_bpm)%CLOCK_BEAT;
+        fm1_irq_on();
     }
     tempo_clock.last=ms;
 }
@@ -109,6 +145,7 @@ static void llp_capture(LlpPreset *p)
         LlpInstance *s=&p->slot[i];
         int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
+        memset(p->extra[i],0,sizeof p->extra[i]);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
             for (unsigned j=0;j<4;++j) p->enabled[j]&=~(1u<<i);
@@ -120,8 +157,14 @@ static void llp_capture(LlpPreset *p)
         s->id=fx_u32(inst->image+12);
         s->count=inst->image[32];
         if (inst->image[6]==4) {
-            s->reserved[0]='P'; s->reserved[1]='4';
-            memcpy(s->parameter,inst->value,sizeof s->parameter);
+            s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
+            const uint8_t *values=inst->value;
+            if (inst->image[33]==4) {
+                s->reserved[0]='W';
+                values+=LLFX_SEQUENCE_VALUES;
+                memcpy(p->extra[i],values+FX_CONTROL_BYTES,sizeof p->extra[i]);
+            }
+            memcpy(s->parameter,values,sizeof s->parameter);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
         if (bound) slot_set_buttons(s,buttons);
     }
@@ -147,6 +190,7 @@ static void llp_forget(unsigned i)
 {
     llp_missing &= ~(1u<<i);
     if (llp_learn_slot==i) llp_learning=0;
+    memset(llp_edit.extra[i],0,sizeof llp_edit.extra[i]);
     llp_edit.slot[i]=(LlpInstance){.name_char=llp_edit.slot[i].name_char};
     for (unsigned j=0;j<8;++j)
         if (llp_edit.midi[j].slot==i) llp_edit.midi[j].used=0;
@@ -213,6 +257,23 @@ static unsigned llp_save(unsigned slot,int create)
     return store_working_preset(slot,create,0,0,0);
 }
 
+// Decode the old bit positions only for fields whose packing actually moved.
+static unsigned llp_clock_value(const FxInstance *inst,const LlpInstance *s,unsigned k)
+{
+    const uint8_t *v=(const uint8_t *)s->parameter;
+    const uint8_t *d=fx_param(inst->image,k);
+    unsigned bit=d[20], width=d[21];
+    if (s->id==0x4e45424c) {
+        if (k==12) width=2;
+        if (k>12 && k<=21) ++bit;
+        if (k==21) width=4;
+    } else if (s->id==0x44444c59) {
+        if (k==4) width=3;
+        if (k>4) bit-=2;
+    }
+    return bit+width<=FX_CONTROL_BITS ? llfx_bits(v,bit,width) : fx_control(inst->image,k).initial;
+}
+
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
 {
     if (!store_ready && store_mount()) return FX_IO;
@@ -226,6 +287,8 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;
         // Packed snapshots require their schema. An older installed module cannot decode them.
+        if ((p->slot[i].reserved[0]=='W') != (fx_transfer[33]==4)) return FX_ABI;
+        if (p->slot[i].reserved[0]=='N' && fx_transfer[33]!=3) return FX_ABI;
         if (llp_packed(&p->slot[i]) && fx_transfer[6]!=4 &&
             !(id==FX_RITMIK_ID && fx_transfer[6]==1 && fx_u32(fx_transfer+16)==1 &&
               fx_transfer[32]==8 && p->slot[i].count==9)) return FX_ABI;
@@ -309,7 +372,7 @@ static void llp_settings(const LlpPreset *p)
     reamp=p->bpm<=1 ? p->bpm : (p->usb_flags>>1)&1;
     midi_bpm_on=p->bpm>1 && (p->usb_flags&4);
     preset_bpm=p->bpm<=1 ? LLFX_DEFAULT_BPM : p->bpm;
-    master_bpm=midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm;
+    fx_set_tempo(midi_bpm_on && tempo_clock.bpm ? tempo_clock.bpm : preset_bpm);
     fixed_mode=latency_modes[p->latency];
     dsp_limit=p->limit;
 }
@@ -391,19 +454,23 @@ static unsigned llp_load(unsigned slot, int create_empty)
     FxSetup next={.enabled=0};
     unsigned missing=0;
     rc=llp_stage(&p,&next,&missing);
-    uint8_t backup[FX_SLOTS][FX_CONTROL_BYTES];
+    uint8_t backup[FX_SLOTS][sizeof fx_instances[0].value];
     if (!rc) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=next.slot[i];
             if (!inst) continue;
             memcpy(backup[i],inst->value,sizeof backup[i]);
+            uint8_t packed[LLFX_SEQUENCE_BYTES];
+            memcpy(packed,p.slot[i].parameter,FX_CONTROL_BYTES);
+            memcpy(packed+FX_CONTROL_BYTES,p.extra[i],sizeof p.extra[i]);
             for (unsigned k=0;k<inst->image[32];++k) {
                 FxControl c=fx_control(inst->image,k);
                 const LlpInstance *saved=&p.slot[i];
                 unsigned v=c.initial;
                 if (llp_packed(saved)) {
                     if (inst->image[6]==4 && k<saved->count)
-                        v=fx_packed_get(inst->image,(const uint8_t *)saved->parameter,k);
+                        v=inst->image[33]==3 && saved->reserved[0]!='N' ?
+                            llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
                     else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
                         const uint8_t *bytes=(const uint8_t *)saved->parameter;
                         v=k ? bytes[k] : 2*bytes[0]+bytes[8];
@@ -413,8 +480,13 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
                     v=saved->parameter[0]*10u/101u;
                 else if (k<saved->count) v=saved->parameter[k];
+                if (inst->image[33]==3 && saved->reserved[0]!='N' && k<saved->count)
+                    v=fx_migrate_clock(saved->id,k,v);
                 fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
             }
+            const LlpInstance *saved=&p.slot[i];
+            if (saved->reserved[0]!='N' && saved->count>=5 && saved->id==0x474c4954)
+                fx_migrate_glitch_grid(inst->image,inst->value,fx_get(inst,4));
         }
         // Persist while both cores are already quiescent, then start exactly
         // one new audio epoch. A rejected route restores the previous cursor.
@@ -491,7 +563,8 @@ static unsigned llp_scene(unsigned scene)
 
 static int llp_boot(void)
 {
-    master_bpm=preset_bpm=LLFX_DEFAULT_BPM;
+    preset_bpm=LLFX_DEFAULT_BPM;
+    fx_set_tempo(preset_bpm);
     midi_bpm_on=0;
     memset(&tempo_clock,0,sizeof tempo_clock);
     llp_empty_defaults(&llp_edit);
@@ -556,7 +629,7 @@ static void llp_midi(unsigned pkt)
             unsigned field=m.control-(m.control>LLP_BYPASS_CONTROL); // LLP1 reserves index 8 for bypass.
             if (m.control==LLP_BYPASS_CONTROL) {
                 if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
-            } else if (field<inst->image[32]) {
+            } else if (field<inst->image[32] && fx_writable(inst,field)) {
                 FxControl c=fx_control(inst->image,field);
                 unsigned steps=(c.max-c.min)/c.step;
                 fm1_irq_off();

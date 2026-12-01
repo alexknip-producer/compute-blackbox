@@ -1,6 +1,6 @@
 {
   "id": "0x474C4954",
-  "version": 4,
+  "version": 5,
   "name": "GLITSCHMASCHINE",
   "category": "SFX",
   "abi_minor": 4,
@@ -22,29 +22,22 @@
       ]
     },
     {
-      "name": "LATCH",
-      "min": 0,
-      "max": 2,
-      "default": 0,
-      "step": 1,
-      "bits": 8,
-      "choices": [
-        "OFF",
-        "LEFT",
-        "RIGHT"
-      ]
-    },
-    {
-      "name": "SYNC",
+      "name": "HOLD",
       "min": 0,
       "max": 1,
       "default": 0,
       "step": 1,
-      "bits": 8,
-      "choices": [
-        "MS",
-        "BPM"
-      ]
+      "unit": "pedal_hold",
+      "bits": 8
+    },
+    {
+      "name": "SYNC",
+      "min": 0,
+      "max": 18,
+      "default": 0,
+      "step": 1,
+      "unit": "sync",
+      "bits": 8
     },
     {
       "name": "GRAIN",
@@ -83,7 +76,7 @@
     {
       "name": "FRAME",
       "min": 0,
-      "max": 23,
+      "max": 29,
       "default": 15,
       "step": 1,
       "bits": 8,
@@ -111,7 +104,13 @@
         "2048 1/1T",
         "3072 1/2D",
         "4096 1/1",
-        "6144 1/1D"
+        "6144 1/1D",
+        "1ms GRID/4",
+        "2ms GRID/4",
+        "4ms GRID/2",
+        "6ms GRID/4",
+        "8ms GRID/2",
+        "16ms GRID/2"
       ]
     },
     {

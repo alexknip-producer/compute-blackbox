@@ -10,7 +10,7 @@ _Static_assert(sizeof(px_engine) == STATE_BYTES, "manifest state must match the 
 int main(void)
 {
     px_engine s = {0}, partitioned = {0};
-    uint8_t p[21] = {0};
+    uint8_t p[LLFX_PROCESS_BYTES] = {0};
     int32_t pcm[64], copy[64];
     const unsigned n = WET ? 32 : 16;
 #ifdef OUTPUT_VOLUME
@@ -26,7 +26,7 @@ int main(void)
         }
         p[16] = WET && (at == 0 || at == 196608);
         if (at == 1024 || at == 65536) ++p[LLFX_FOOT_PRESSES + LLFX_FOOT_UP];
-        if (at == 131072) ++p[LLFX_FOOT_PRESSES + LLFX_FOOT_DOWN];
+        if (PAD) { p[5]=1; p[LLFX_FOOT_HELD]=at>=1024 && at<131072; }
         for (unsigned i = 0; i < n; ++i) {
             unsigned t = at + i;
             // Multiple notes, attacks, a silent interval after a PAD capture, and ring wrap.

@@ -3,12 +3,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="tone3000-client-id" content="t3k_pub_Hpmv7SQtF0MEC_uyNpcs6p5Zh_EHkb6G">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0d0b">
 <title>COMPUTE — LLFX Preset Editor</title>
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=clock-01">
+<link rel="stylesheet" href="editor.css?v=pitsch-01">
 <link rel="stylesheet" href="copilot.css?v=copilot-04">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -72,17 +73,26 @@
       </section>
     </fieldset>
   </section>
+  <dialog id="tone-import">
+    <form method="dialog">
+      <img src="tone3000.svg" width="145" alt="TONE3000">
+      <h3></h3><img id="tone-photo" width="96" alt="" hidden>
+      <img id="tone-avatar" width="32" alt="" hidden><a target="_blank" rel="noopener noreferrer"></a>
+      <p></p><label>Model <select></select></label>
+      <output></output><div class="row"><button value="import">Import to pedal</button><button value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
   <dialog id="add-dialog" aria-labelledby="add-heading">
     <h2 id="add-heading">Add FX</h2>
     <label>Position <select id="add-position"></select></label>
-    <label>Source <select id="add-source"><option value="installed">Installed</option><option value="github">GitHub</option><option value="local">Local</option></select></label>
+    <label>Source <select id="add-source"><option value="installed">Installed</option><option value="github">GitHub</option><option value="local">Local LLFX / NAM</option></select></label>
     <select id="add-module" aria-label="Module"></select>
-    <input type="file" id="add-file" accept=".llfx" aria-label="Local LLFX file" hidden>
+    <input type="file" id="add-file" multiple accept=".llfx,.nam,.namb" aria-label="Local LLFX or NAM captures" hidden>
     <div class="row"><button id="add-apply">Add</button><button id="add-cancel">Cancel</button></div>
   </dialog>
   <section class="card" id="module-library" hidden>
     <h2>LLFX library</h2>
-    <a href="https://github.com/alexknip-producer/compute-blackbox/tree/m3-development-48k/web/modules/pedal-effects-v1">Browse files on GitHub</a>
+    <a href="https://github.com/alexknip-producer/compute-blackbox/tree/main/web/modules/pedal-effects-v1">Browse files on GitHub</a>
     <p>Check a module to install it on the pedal. Uncheck it to uninstall.</p>
     <output id="library-count"></output>
     <span id="library-space"></span>
@@ -95,7 +105,7 @@
     </select></label>
       <input type="file" id="ir-file" accept=".llir"><button id="ir-install">Install IR</button><label>Installed impulses <select id="ir-installed"></select></label>
       <button id="ir-remove" hidden>Delete impulse</button><output id="ir-timing"></output></div>
-    <label>Local .llfx <input id="library-file" type="file" accept=".llfx"></label>
+    <label>Local LLFX or NAM captures <input id="library-file" type="file" multiple accept=".llfx,.nam,.namb"></label>
     <button id="library-local">Install local file</button>
     <label>Installed on pedal <select id="library-installed"></select></label>
     <div class="row"><button id="library-add">Add to chain</button><button id="library-remove">Uninstall</button></div>
@@ -135,7 +145,7 @@
       <button class="alt" id="remove-effect" disabled>Remove</button>
     </div>
 
-    <a href="https://github.com/alexknip-producer/compute-blackbox/blob/m3-development-48k/sdk/llfx/README.md">SDK, setup and pedal controls</a> · <a href="modules/m5-kentaur-01/LICENSE.txt">Module license</a>
+    <a href="https://github.com/alexknip-producer/compute-blackbox/blob/main/sdk/llfx/README.md">SDK, setup and pedal controls</a> · <a href="modules/m5-kentaur-01/LICENSE.txt">Module license</a>
   </section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
@@ -180,4 +190,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=polyharm-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=pitsch-01"></script></body></html>

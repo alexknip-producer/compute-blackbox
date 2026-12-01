@@ -33,8 +33,10 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
-    uint8_t value[LLFX_PROCESS_BYTES];
+    uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 #if COMPUTE_M7
+    uint8_t sync_field, retrig_field, hold_field; // one-based descriptor indices
+    uint8_t clock_division, clock_bpm;
     uint8_t claimed_contacts;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
@@ -49,7 +51,14 @@ typedef struct {
 } FxSetup;
 static FxSetup fx_live;
 #if COMPUTE_M7
-static unsigned master_bpm=LLFX_DEFAULT_BPM;
+static unsigned tap_mode;
+static float samples_per_tick=30000.f/LLFX_DEFAULT_BPM;
+static void fx_set_tempo(unsigned bpm)
+{
+    master_bpm=bpm;
+    samples_per_tick=30000.f/bpm;
+}
+
 static void fx_graph_tempo(const FxSetup *g)
 {
     for (unsigned i=0;i<FX_SLOTS;++i)
@@ -78,7 +87,12 @@ typedef union {
     EffectInstance alignment;
     uint8_t bytes[FX_SLOTS*sizeof(EffectInstance) + EFFECT_FRAMES*2*sizeof(int32_t)];
 } FxRouteStorage;
+// effect_route_prepare fills the inactive bank before publishing it.
+#if COMPUTE_M7
+static FxRouteStorage fx_routes[2] __attribute__((section(".noinit")));
+#else
 static FxRouteStorage fx_routes[2];
+#endif
 
 static unsigned fx_u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 static uint32_t fx_u32(const uint8_t *p) { return fx_u16(p) | (uint32_t)fx_u16(p+2) << 16; }
@@ -111,15 +125,67 @@ static FxControl fx_control(const uint8_t *image, unsigned field)
     return (FxControl){p[12], p[13], p[14], p[15], 0};
 }
 
+// 96 ticks per quarter makes every supported division integral.
+static const struct { char label[12]; unsigned ticks; float hz_per_bpm; } divisions[] = {
+    {"OFF",0,0.f},
+    {"1/1",384,96.f/(60.f*384)},
+    {"1/2",192,96.f/(60.f*192)},
+    {"1/4",96,96.f/(60.f*96)},
+    {"1/8",48,96.f/(60.f*48)},
+    {"1/16",24,96.f/(60.f*24)},
+    {"1/32",12,96.f/(60.f*12)},
+    {"1/1T",256,96.f/(60.f*256)},
+    {"1/2T",128,96.f/(60.f*128)},
+    {"1/4T",64,96.f/(60.f*64)},
+    {"1/8T",32,96.f/(60.f*32)},
+    {"1/16T",16,96.f/(60.f*16)},
+    {"1/32T",8,96.f/(60.f*8)},
+    {"1/1D",576,96.f/(60.f*576)},
+    {"1/2D",288,96.f/(60.f*288)},
+    {"1/4D",144,96.f/(60.f*144)},
+    {"1/8D",72,96.f/(60.f*72)},
+    {"1/16D",36,96.f/(60.f*36)},
+    {"1/32D",18,96.f/(60.f*18)},
+};
+
+// Foreground display and editor requests only. Compact u16 entries retain
+// the exact knob positions used by the DSP and MIDI learn.
+static const char *fx_physical_label(unsigned unit,unsigned value)
+{
+    static char label[12];
+    unsigned whole=unit==LLFX_UNIT_HZ_TABLE ? value/100 : value;
+    char *p=label+5;
+    do { *--p='0'+whole%10; whole/=10; } while (whole);
+    unsigned n=(unsigned)(label+5-p);
+    for (unsigned i=0;i<n;++i) label[i]=p[i];
+    if (unit==LLFX_UNIT_HZ_TABLE) {
+        label[n++]='.'; label[n++]='0'+value/10%10; label[n++]='0'+value%10;
+        memcpy(label+n," Hz",4);
+    } else memcpy(label+n," ms",4);
+    return label;
+}
+
 static const char *fx_choice(const uint8_t *image, unsigned field, unsigned value)
 {
     static const char tail_names[2][12]={"Off","On"};
-    if (fx_control(image,field).unit==LLFX_UNIT_TAILS && value<2) return tail_names[value];
+    unsigned unit=fx_control(image,field).unit;
+    if (unit==LLFX_UNIT_SYNC && value<19) return divisions[value].label;
+    static const char modes[3][12]={"OFF","ON","TAP"};
+    if (unit==LLFX_UNIT_RETRIG && fx_control(image,field).max==2 && value<3) return modes[value];
+    if ((unit==LLFX_UNIT_TAILS || unit==LLFX_UNIT_HOLD || unit==LLFX_UNIT_RETRIG) && value<2) return tail_names[value];
     if (image[6]!=4) return 0;
     const uint8_t *d=fx_param(image,field);
     unsigned offset=fx_u16(d+22);
     if (!offset || value<fx_u16(d+12) || value>fx_u16(d+14)) return 0;
-    return (const char *)fx_param(image,image[32])+offset-1+12*((value-fx_u16(d+12))/d[18]);
+    unsigned index=(value-fx_u16(d+12))/d[18];
+    const uint8_t *table=fx_param(image,image[32])+offset-1;
+    if (unit>=LLFX_UNIT_HZ_TABLE) {
+        unsigned physical=fx_u16(table+2*index);
+        static const char sync_label[12]="SYNC";
+        if (image[33]==4 && unit==LLFX_UNIT_HZ_TABLE && !index && !physical) return sync_label;
+        return fx_physical_label(unit,physical);
+    }
+    return (const char *)table+12*index;
 }
 
 static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsigned field)
@@ -130,28 +196,64 @@ static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsig
 
 static unsigned fx_get(const FxInstance *inst, unsigned field)
 {
-    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value,field);
+    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value+(inst->image[33]==4 ? LLFX_SEQUENCE_VALUES : 0),field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
 
 #if COMPUTE_M7
+#include "pitsch_controls.h"
+// Refresh only timing-dependent instances. Slow control math runs once per
+// division/BPM change. Worker jobs take their own immutable host snapshot.
+static void fx_clock_snapshot(FxInstance *inst)
+{
+    uint8_t *p=inst->value;
+    unsigned div=inst->sync_field ? fx_get(inst,inst->sync_field-1) : 0;
+    if (div>18 || (fx_pitsch(inst) && fx_get(inst,PS_RATE))) div=0;
+    if (inst->clock_division!=div || inst->clock_bpm!=master_bpm) {
+        float hz=divisions[div].hz_per_bpm*master_bpm;
+        float frames=samples_per_tick*divisions[div].ticks;
+        memcpy(p+LLFX_SYNC_HZ,&hz,4);
+        memcpy(p+LLFX_SYNC_FRAMES,&frames,4);
+        inst->clock_bpm=master_bpm;
+        inst->clock_division=div;
+    }
+    uint32_t frame=clock_frame, phase=clock_phase;
+    memcpy(p+LLFX_AUDIO_FRAME,&frame,4);
+    memcpy(p+LLFX_BEAT_PHASE,&phase,4);
+}
+
+// Caller holds the audio IRQ lock. Other event sources may use the same path.
+static void fx_retrig(void)
+{
+    uint32_t retrig_frame=clock_frame;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=fx_live.slot[i];
+        if ((fx_live.enabled & (1u<<i)) && inst && inst->retrig_field &&
+            fx_get(inst,inst->retrig_field-1)) {
+            ++inst->value[LLFX_RETRIG_SEQ];
+            memcpy(inst->value+LLFX_RETRIG_FRAME,&retrig_frame,4);
+        }
+    }
+}
+
 enum { FX_FOOT_RELEASE, FX_FOOT_PRESS, FX_FOOT_CANCEL };
 
 // Foreground only. Sample ownership at the press so edits during a hold
 // cannot turn its release into navigation. Existing listeners still get edges.
 static unsigned fx_foot(unsigned foot, unsigned event)
 {
+    if (event==FX_FOOT_PRESS && (foot==LLFX_FOOT_DOWN || tap_mode)) return 0;
     unsigned mask=1u<<foot, claimed=0;
     fm1_irq_off();
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=fx_live.slot[i];
-        if (!inst || inst->image[33]!=2) continue;
+        if (!inst || inst->image[33]<2) continue;
         if (event==FX_FOOT_PRESS) {
             if (!(fx_live.enabled & (1u<<i))) continue;
             inst->value[LLFX_FOOT_HELD]|=mask;
             ++inst->value[LLFX_FOOT_PRESSES+foot];
-            if (inst->freeze_foot_field &&
-                fx_get(inst,inst->freeze_foot_field-1)==(foot==LLFX_FOOT_DOWN ? 1u : 2u)) {
+            if ((fx_pitsch(inst) && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
+                (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
                 inst->claimed_contacts|=mask;
                 claimed=1;
             } else inst->claimed_contacts&=~mask;
@@ -171,6 +273,7 @@ static unsigned fx_foot(unsigned foot, unsigned event)
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
     if (image[6]==4) {
+        if (image[33]==4) values+=LLFX_SEQUENCE_VALUES;
         const uint8_t *d=fx_param(image,field);
         unsigned shift=d[20]%8, mask=((1u<<d[21])-1u)<<shift;
         unsigned data=value<<shift;
@@ -185,6 +288,33 @@ static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsign
         values[field*2] = value;
         values[field*2+1] = value >> 8;
     } else values[field] = value;
+}
+
+// Only these three published schemas stored a private sync or pedal selector.
+static unsigned fx_migrate_clock(unsigned id,unsigned field,unsigned value)
+{
+    if (id==0x44444c59 && field==4) {
+        static const uint8_t digital[]={0,3,4,16,10};
+        return value<sizeof digital ? digital[value] : 0;
+    }
+    if (id==0x4e45424c) {
+        if (field==12) return !!value;
+        if (field==21 && value && value<=15) return 2+(value-1)/3+6*((value-1)%3);
+    }
+    if (id==0x474c4954) {
+        if (field==1) return !!value;
+    }
+    return value;
+}
+
+static void fx_migrate_glitch_grid(const uint8_t *image,uint8_t *value,unsigned old_frame)
+{
+    if (fx_u32(image+12)!=0x474c4954 || image[33]!=3 || image[6]!=4 || image[32]<5 ||
+        !fx_packed_get(image,value,2) || old_frame>=24) return;
+    static const uint8_t division[]={12,6,12,18,6,12,18,6,11,18,5,10,17,4,9,16,3,8,15,2,7,14,1,13};
+    fx_put(image,value,2,division[old_frame]);
+    if (old_frame<5 || old_frame==6)
+        fx_put(image,value,4,old_frame==6 ? 29 : 24+old_frame);
 }
 
 static int fx_label(const uint8_t *p, unsigned n)
@@ -224,7 +354,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && p[33]==2)) || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==4 && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -241,7 +371,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
         (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
-    unsigned extra=0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
+    unsigned extra=p[33]==4 ? 64 : 0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
     if (p[6]==4) {
         end=68+24*p[32];
         if (end>n-4 || fx_u32(p+64)>n-4-end || p[32]>FX_CONTROL_BITS) return FX_BOUNDS;
@@ -267,18 +397,31 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
+    if (p[33]==4) {
+        const int8_t *patterns=(const int8_t *)(p+end+code);
+        for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
+    }
     if (!fx_u32(p+12) || !fx_u32(p+16) || !fx_label(p+40, 20)) return FX_FORMAT;
-    unsigned bits=0, labels=0, levels=0;
+    unsigned bits=0, labels=0, levels=0, native=0, tails=0;
     for (unsigned i = 0; i < p[32]; ++i) {
         const uint8_t *v = fx_param(p, i);
         FxControl c = fx_control(p, i);
-        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_PITCH_ST || c.min > c.initial ||
+        if (!fx_label(v, (p[6]==2 || p[6]==3) ? 8 : 12) || c.unit > LLFX_UNIT_MS_TABLE || c.min > c.initial ||
             c.initial > c.max || !c.step || (c.max-c.min) % c.step || (c.initial-c.min) % c.step) return FX_FORMAT;
-        if (c.unit==LLFX_UNIT_PITCH_ST) {
+        if (c.unit>=LLFX_UNIT_HZ_TABLE) {
+            if (tails || p[33]<3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
+        } else if (c.unit>=LLFX_UNIT_SYNC) {
+            unsigned mask=1u<<(c.unit-LLFX_UNIT_SYNC);
+            if (p[33]<3 || (native & mask) || c.min!=(unsigned)(p[33]==4 && c.unit==LLFX_UNIT_SYNC) || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
+                c.step!=1 || (p[6]==4 && fx_u16(v+22))) return FX_FORMAT;
+            native|=mask;
+        } else if (tails) return FX_FORMAT;
+        else if (c.unit==LLFX_UNIT_PITCH_ST) {
             if (c.min || c.max!=100 || c.step!=1) return FX_FORMAT;
         } else if (c.unit==LLFX_UNIT_TAILS) {
-            if (!COMPUTE_WET || p[35]>1 || !fx_u16(p+62) || i+1!=p[32] ||
+            if (!COMPUTE_WET || p[35]>1 || !fx_u16(p+62) ||
                 c.min || c.max!=1 || c.step!=1) return FX_FORMAT;
+            tails=1;
         } else if (c.unit>=LLFX_UNIT_DRY) {
             unsigned flag=1u<<(c.unit-LLFX_UNIT_DRY);
             if ((levels & flag) || c.min || c.max!=LLFX_LEVEL_MAX || c.step!=1) return FX_FORMAT;
@@ -286,18 +429,20 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         }
         if (p[6]==4) {
             unsigned width=v[21], offset=fx_u16(v+22);
-            if (!width || width>16 || v[20]!=bits || bits+width>FX_CONTROL_BITS || c.max >= (1u<<width)) return FX_FORMAT;
+            if (!width || width>16 || v[20]!=bits || bits+width>(p[33]==4 ? 192 : FX_CONTROL_BITS) || c.max >= (1u<<width)) return FX_FORMAT;
             bits+=width;
             if (offset) {
                 unsigned count=1+(c.max-c.min)/c.step;
-                if (count>255 || offset!=labels+1 || labels+12*count>fx_u32(p+64)) return FX_FORMAT;
-                for (unsigned j=0;j<count;++j,labels+=12)
+                if (count>255 || offset!=labels+1 || labels+(c.unit>=LLFX_UNIT_HZ_TABLE ? 2 : 12)*count>fx_u32(p+64)) return FX_FORMAT;
+                if (c.unit>=LLFX_UNIT_HZ_TABLE) labels+=2*count;
+                else for (unsigned j=0;j<count;++j,labels+=12)
                     if (!fx_label(fx_param(p,p[32])+labels,12)) return FX_FORMAT;
             }
         }
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
-    if (!p[35] && fx_u16(p+62) && (!p[32] || fx_control(p,p[32]-1).unit!=LLFX_UNIT_TAILS)) return FX_FORMAT;
+    if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
+    if (p[33]>=3 && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
@@ -311,6 +456,9 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
+#if COMPUTE_M7
+    if (inst->image[33]>=3) fx_clock_snapshot(inst);
+#endif
 #if COMPUTE_WET
 #if COMPUTE_M7
     if (split_effect(inst)) { split_process(inst,stereo,frames); return; }
@@ -330,13 +478,20 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #include "adaptive_dma.h"
 #endif
 
+#if COMPUTE_M7
+static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
+#endif
+
 static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
-    unsigned split_count=0;
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if ((next->enabled & (1u<<i)) && split_effect(next->slot[i])) ++split_count;
+    unsigned split_count=0, resident=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (!split_effect(next->slot[i])) continue;
+        resident=1;
+        if (next->enabled & (1u<<i)) ++split_count;
+    }
     if (split_count>1) { adaptive_notice("CAB lane occupied"); return FX_MODE; }
 #endif
     unsigned count = 0;
@@ -363,8 +518,24 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     FxRouteStorage *storage = &fx_routes[fx_route_bank ^ 1];
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_M7
+    // The full candidate graph is known. Reserve one shared workspace for
+    // all CAB instances, including bypassed ones, before publishing it.
+    int claim=resident && !spl.buffers;
+    if (claim) {
+        uint8_t *room=fx_find_room(next,sizeof(SplitBuffers),1,1);
+        if (!room) room=fx_find_room(next,sizeof(SplitBuffers),0,1);
+        if (!room) return FX_STATE_RAM;
+        spl.buffers=(SplitBuffers *)room;
+    }
+#endif
     unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, hold_dma);
-    if (status) return status;
+    if (status) {
+#if COMPUTE_M7
+        if (claim) spl.buffers=0;
+#endif
+        return status;
+    }
     fx_route_bank ^= 1;
 #else
     (void)hold_dma;
@@ -424,40 +595,66 @@ static unsigned fx_reserved_count(void)
     return 2*FX_SLOTS;
 #endif
 }
-static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
+// Images and ordinary effect states grow from the bottom. Place the
+// shared split workspace high to leave a contiguous range for later loads.
+// Advance past *all* overlapping leases, including the previous graph and
+// an outstanding worker, before trying another aligned address.
+static int fx_overlap(uintptr_t pos, unsigned size, const void *ptr, unsigned length)
 {
-    uint8_t *base = state ? fx_state_pool : _llfx_banks;
-    unsigned capacity = state ? sizeof fx_state_pool : FX_POOL_BYTES;
+    uintptr_t at=(uintptr_t)ptr;
+    return length && pos<at+length && at<pos+size;
+}
+
+static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
+{
+    uintptr_t base=(uintptr_t)(state ? fx_state_pool : _llfx_banks);
+    uintptr_t end=base+(state ? sizeof fx_state_pool : FX_POOL_BYTES);
+    if (size>end-base) return 0;
+    uintptr_t pos=high ? ((end-size) & ~(uintptr_t)15) : base;
+    unsigned count=fx_reserved_count();
+    while (pos>=base && pos<=end-size) {
+        uintptr_t edge=high ? pos+size : pos;
+        unsigned leases=count;
 #if COMPUTE_M7
-    if (!state) {
-        for (unsigned i=0;i<fx_reserved_count();++i)
-            if (split_effect(fx_reserved(next,i))) {
-                capacity=(uintptr_t)split_memory()-(uintptr_t)base;
-                break;
+        leases+=2;
+#endif
+        for (unsigned i=0;i<leases;++i) {
+            const void *ptr;
+            unsigned length;
+#if COMPUTE_M7
+            if (i==count) {
+                ptr=spl.buffers;
+                length=ptr ? sizeof(SplitBuffers) : 0;
+            } else if (i==count+1) {
+                ptr=spl.state;
+                length=spl.state_size;
+            } else
+#endif
+            {
+                FxInstance *inst=fx_reserved(next,i);
+                if (!inst) continue;
+                ptr=state ? inst->state : inst->image;
+                length=state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
             }
-    }
-#endif
-    for (unsigned pos = 0; pos + size <= capacity;) {
-        unsigned advance = pos;
-#if COMPUTE_M7
-        if (state && spl.state) {
-            unsigned at=spl.state-base;
-            if (pos<at+spl.state_size && at<pos+size) advance=at+spl.state_size;
+            if (!fx_overlap(pos,size,ptr,length)) continue;
+            uintptr_t at=(uintptr_t)ptr;
+            if (high && at<edge) edge=at;
+            if (!high && at+length>edge) edge=at+length;
         }
-#endif
-        for (unsigned i = 0; i < fx_reserved_count(); ++i) {
-            FxInstance *inst = fx_reserved(next, i);
-            if (!inst) continue;
-            const uint8_t *start = state ? inst->state : inst->image;
-            unsigned length = state ? fx_state_bytes(inst->image) : fx_u32(inst->image+8);
-            unsigned offset = start-base;
-            if (length && pos < offset+length && offset < pos+size && advance < offset+length)
-                advance = offset+length;
+        if (high) {
+            if (edge==pos+size) return (uint8_t *)pos;
+            if (edge-base<size) break;
+            pos=(edge-size) & ~(uintptr_t)15;
+        } else {
+            if (edge==pos) return (uint8_t *)pos;
+            pos=(edge+15) & ~(uintptr_t)15;
         }
-        if (advance == pos) return base+pos;
-        pos = (advance+15u) & ~15u;
     }
     return 0;
+}
+static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
+{
+    return fx_find_room(next,size,state,0);
 }
 #endif
 #if COMPUTE_ADAPTIVE
@@ -633,24 +830,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     }
     for (unsigned i = 0; i < FX_BANKS; ++i)
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
-#if COMPUTE_M7
-    if (file[35]==2) {
-        uintptr_t limit=(uintptr_t)split_memory();
-        for (unsigned i=0;i<fx_reserved_count();++i) {
-            FxInstance *inst=fx_reserved(next,i);
-            if (inst && (uintptr_t)inst->image+fx_u32(inst->image+8)>limit) {
-                return FX_CODE_RAM;
-            }
-        }
-    }
-#endif
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
-#if COMPUTE_M7
-    if (file[35]==2 && free_bank && (uintptr_t)free_bank+len>(uintptr_t)split_memory()) {
-        return FX_CODE_RAM;
-    }
-#endif
     if (!fresh) return FX_INSTANCES;
     if (!state) return FX_STATE_RAM;
     if (!image && !free_bank) return FX_CODE_RAM;
@@ -703,6 +884,19 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
+    if (image[33]==4) {
+        if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
+        const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
+        memcpy(fresh->value+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
+    }
+    if (image[33]>=3) {
+        for (unsigned i=0;i<image[32];++i) {
+            unsigned unit=fx_control(image,i).unit;
+            if (unit==LLFX_UNIT_SYNC) fresh->sync_field=i+1;
+            if (unit==LLFX_UNIT_RETRIG) fresh->retrig_field=i+1;
+            if (unit==LLFX_UNIT_HOLD) fresh->hold_field=i+1;
+        }
+    }
     if (image[6]==4 && image[33]==2) {
         for (unsigned i=0;i<image[32];++i) {
             const uint8_t *d=fx_param(image,i);
@@ -733,15 +927,19 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     // New controls retain their declared defaults (KENTAUR MIX starts at 100).
     FxInstance *old = fx_live.slot[slot];
     if (old && fx_u32(old->image+12) == fx_u32(image+12) &&
-        fx_u32(old->image+16) < fx_u32(image+16) && old->image[32] < image[32]) {
+        fx_u32(old->image+16) < fx_u32(image+16) && (old->image[32] < image[32] || (old->image[33]<3 && image[33]==3 && old->image[32]==image[32]))) {
         for (unsigned i = 0; i < old->image[32]; ++i) {
             FxControl c = fx_control(image,i);
             unsigned v = fx_get(old, i);
             if (!i && fx_u32(image+12)==0x4841524d && old->image[32]==2 && image[6]==4)
                 v=v*10u/101u; // The fixed harmonizer stored its ten intervals on a 0..100 knob.
-            if (fx_control(old->image,i).unit == c.unit && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
+            unsigned migrate=old->image[33]<3 && image[33]==3 && c.unit>=LLFX_UNIT_SYNC;
+            if (migrate) v=fx_migrate_clock(fx_u32(image+12),i,v);
+            if ((migrate || fx_control(old->image,i).unit == c.unit) && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }
+        if (old->image[33]<3 && old->image[32]>=5)
+            fx_migrate_glitch_grid(image,fresh->value,fx_get(old,4));
         if (fx_u32(image+12)==FX_RITMIK_ID && old->image[6]==1 && old->image[32]==8 &&
             fx_u32(old->image+16)==1 && image[6]==4 && image[32]>=9) {
             unsigned mode=fx_get(old,0);

@@ -107,7 +107,13 @@ def prepare(
         0x8FE0,
         0xC31F,
     )
-    set_parameters(preset, slot_files, parameters or {})
+    wide_slots = {i: {} for i, data in enumerate(slot_files) if data[33] == 4}
+    if wide_slots:
+        if legacy:
+            raise ValueError("sequence controls require LLP3")
+        preset.extend(bytes(128))
+        flash.extend(bytes([255]) * (0xa1000 - 0x9b000))
+    set_parameters(preset, slot_files, {**wide_slots, **{int(k): v for k, v in (parameters or {}).items()}})
     entries = {0: preset}
     for entry in presets:
         index = entry["index"]
@@ -126,7 +132,7 @@ def prepare(
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))
         entries[index] = next_preset
     records = [(directory, 0)]
-    size = 436 if legacy else 444
+    size = 572 if wide_slots else 436 if legacy else 444
     for group in sorted({index // 8 for index in entries}):
         bank = bytearray(20 + 8 * size)
         mask = 0
@@ -140,7 +146,7 @@ def prepare(
             "<4I",
             bank,
             0,
-            0x31504C4C if legacy else 0x32504C4C,
+            ((group + 1) << 24 | 0x335842) if wide_slots else 0x31504C4C if legacy else 0x32504C4C,
             2 if group == 0 else 1,
             mask,
             min(i for i in entries if i // 8 == group),
@@ -148,6 +154,11 @@ def prepare(
         records.append((bank, PRESETS - LIBRARY + 2 * group * SECTOR))
     for record, off in records:
         struct.pack_into("<I", record, len(record) - 4, crc_hqx(record[4:-4], 0))
+        if off and wide_slots:
+            group = (off - (PRESETS - LIBRARY)) // (2 * SECTOR)
+            ext = 0x9b000 - LIBRARY + group * SECTOR
+            flash[ext:ext + len(record) - 3572] = record[3572:]
+            record = record[:3572]
         flash[off : off + len(record)] = record
     return flash
 
@@ -184,7 +195,7 @@ def set_parameters(preset, files, params):
             if type(value) != int or not low <= value <= high or not step or (value - low) % step:
                 raise ValueError(f"invalid {name} value {value}")
             if packed:
-                if not 0 < d[21] <= 16 or d[20] + d[21] > 128 or value >= (1 << d[21]):
+                if not 0 < d[21] <= 16 or d[20] + d[21] > (192 if data[33] == 4 else 128) or value >= (1 << d[21]):
                     raise ValueError("invalid packed parameter")
                 bits |= value << d[20]
             else:
@@ -193,7 +204,10 @@ def set_parameters(preset, files, params):
             raise ValueError(f"unknown module controls: {set(overrides)-labels}")
         preset[offset + 20] = count
         if packed:
-            preset[offset + 4 : offset + 20] = bits.to_bytes(16, "little")
-            preset[offset + 22] = ord("P")
+            encoded = bits.to_bytes(24 if data[33] == 4 else 16, "little")
+            preset[offset + 4 : offset + 20] = encoded[:16]
+            if data[33] == 4:
+                preset[444 + slot * 8:452 + slot * 8] = encoded[16:]
+            preset[offset + 22] = ord("W" if data[33]==4 else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")

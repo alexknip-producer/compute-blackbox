@@ -113,6 +113,14 @@ static int test_cab_host(int argc,char **argv)
     store_recover_audio();
     split_service(); // Same owner, slot and library revision.
     assert(spl.bound && spl.long_on && spl.state_size==32508);
+    // The oversized delay fixture leaves room for the workspace but not
+    // for the tail in the state pool. Both arenas must protect live data.
+    SplitBuffers *buffers=spl.buffers;
+    uint8_t *tail=spl.state;
+    assert((uintptr_t)buffers>=(uintptr_t)fx_state_pool &&
+           (uintptr_t)(buffers+1)<=(uintptr_t)fx_state_pool+sizeof fx_state_pool);
+    assert((uintptr_t)tail>=(uintptr_t)_llfx_banks &&
+           (uintptr_t)tail+spl.state_size<=(uintptr_t)_llfx_banks+FX_POOL_BYTES);
     assert(((uintptr_t)spl.state%16)==0);
     mode_is(8);
     // Delay defaults to 363 ms, long after the last CAB reference sample.
@@ -170,13 +178,13 @@ static int test_cab_host(int argc,char **argv)
     assert(!persist_ir(ir,len,3));
     fail_read_after=2; // The first NOR sector contains the changed IR name.
     split_service();
-    assert(!fail_read_after && spl.bound && spl.ir_generation==gen && split_memory()->ir[20]!='R');
+    assert(!fail_read_after && spl.bound && spl.ir_generation==gen && spl.buffers->ir[20]!='R');
     unsigned reads_wait=foreground_waits;
     split_service();
     assert(foreground_waits==reads_wait && spl.ir_generation==gen);
     run_periods((250000u*FM1_TICKS_PER_US)/period+2);
     split_service();
-    assert(spl.bound && spl.ir_generation!=gen && split_memory()->ir[20]=='R');
+    assert(spl.bound && spl.ir_generation!=gen && spl.buffers->ir[20]=='R');
     unsigned pauses=foreground_waits;
     assert(!fx_toggle(order));
     split_service();
@@ -208,6 +216,24 @@ static int test_cab_host(int argc,char **argv)
     assert(!persist_ir(ir,len,4));
     split_service();
     assert(spl.bound && spl.long_on);
+    // Remove CAB while the worker still has its raw buffer pointers.
+    no_events=1;
+    limit=150;
+    while (!spl.running && limit--) { run_job(); m3_transfer(&unity,zero,out,16); }
+    assert(spl.running);
+    FxSetup next=fx_live;
+    next.slot[order]=NULL;
+    next.enabled &= ~(1u<<order);
+    assert(!fx_publish_route(&next,DMA_HOLD));
+    split_service();
+    assert(!spl.owner && spl.running && spl.job_owner==c && spl.buffers==buffers && spl.state==tail);
+    assert(fx_find_room(&next,sizeof *buffers,1,1)!=(uint8_t *)buffers);
+    assert(fx_find_room(&next,spl.state_size,0,1)!=tail);
+    run_job();
+    split_service();
+    assert(!spl.running && !spl.job_owner && !spl.buffers && !spl.state);
+    assert(fx_find_room(&next,sizeof *buffers,1,1)==(uint8_t *)buffers);
+    assert(fx_find_room(&next,32508,0,1)==tail);
     printf("PASS DMA8 %s: samples 0/511/512/8191, phase sharing, stalls, fallback, IR replacement/removal, Flash reclamation and CRC\n",
            order ? "Delay -> CAB" : "CAB -> Delay");
     return 0;

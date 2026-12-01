@@ -117,6 +117,10 @@ adaptive: kentaur mistress digital-delay softfold
 	sh tools/build.sh adaptive
 	python3 tests/package.py build/m6-chain-01
 
+M6_MISTRESS = web/firmware/m8-cab-02/quick-loader/MISTRESS.llfx
+TEST_MISTRESS = $(M6_MISTRESS)
+m7-test: TEST_MISTRESS = build/modules/MISTRESS.llfx
+
 adaptive-test: kentaur mistress $(SYNC_FIXTURE)
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
@@ -124,7 +128,7 @@ adaptive-test: kentaur mistress $(SYNC_FIXTURE)
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=mistress_process -c modules/mistress/mistress.c -o build/host/mistress.o
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=digital_delay_process -c modules/digital-delay/delay.c -o build/host/delay.o
 	$(CC) $(M6_MODEL) -DCOMPUTE_ADAPTIVE=1 build/host/delay.o build/host/mistress.o $(M6_AUDIO) -DLLFX_SAMPLE_RATE=48000 modules/kentaur/kentaur.c tests/adaptive.c -lm -o build/host/adaptive
-	build/host/adaptive build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(SYNC_FIXTURE)
+	build/host/adaptive build/modules/KENTAUR.llfx $(M6_MISTRESS) $(SYNC_FIXTURE)
 	python3 tests/latency_modules.py
 
 .PHONY: wet wet-delay wet-test
@@ -142,8 +146,8 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	$(CC) $(M6_MODEL) -Dllfx_process=ritmik_process -DLLFX_SAMPLE_RATE=48000 -c modules/pedal-effects/ritmik-amp/amp.c -o build/host/ritmik.o
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=reverse_process -c modules/pedal-effects/reverse-delay.c -o build/host/reverse.o
 	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DTEST_REVERSE_TAILS build/host/reverse.o -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE)
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
+	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE)
+	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
 	python3 tests/wet_module.py
 
 M8_DIR = $(shell sh tools/build.sh m8-dir)
@@ -160,6 +164,7 @@ tempo-delay:
 m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
+	build/host/wet --clock-upgrade web/firmware/m8-cab-02/quick-loader/DIGITAL-DELAY-TEMPO.llfx build/modules/DIGITAL-DELAY-TEMPO.llfx
 	build/host/wet --reverse-tails build/modules/pedal-effects/reverse-delay.llfx
 	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
 	python3 tests/wet_module.py build/modules/DIGITAL-DELAY-TEMPO.llfx
@@ -168,7 +173,7 @@ m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test
 	build/host/wet --usb-admission build/modules/KENTAUR.llfx
-	build/host/wet build/modules/KENTAUR.llfx build/modules/MISTRESS.llfx $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
+	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx home
 
 # Standalone 48 kHz pedal effects. Each manifest has a matching C entry.
 PEDAL_FX := modules/pedal-effects
@@ -178,7 +183,7 @@ PEDAL_LLFX := $(patsubst $(PEDAL_FX)/%.json,build/modules/pedal-effects/%.llfx,$
 pedal-effects-test: pedal-effects nebelmaschine-test schwarzloch-test ritmik-test glitschmaschine-test equalizers-test cab-open-test
 	python3 tests/pedal_effects.py
 
-pedal-effects: $(PEDAL_LLFX) nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
+pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp glitschmaschine cab equalizers
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -245,6 +250,19 @@ build/modules/pedal-effects/ritmik-amp.llfx: $(RITMIK_SRC)/module.json $(RITMIK_
 
 ritmik-test: ritmik-amp
 	python3 tests/ritmik_amp.py
+
+PITSCH_SRC := $(PEDAL_FX)/pitschmaschine
+.PHONY: pitschmaschine
+pitschmaschine: build/modules/pedal-effects/pitschmaschine.llfx
+build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/pitschmaschine.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(PITSCH_SRC)/pitschmaschine.c $@
+
+.PHONY: pitschmaschine-test
+pitschmaschine-test: pitschmaschine m8-test
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
+	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
+	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
+	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
 
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test
@@ -360,3 +378,19 @@ build/modules/pedal-effects/tommy.llfx: $(TOMMY_SRC)/module.json $(TOMMY_SRC)/to
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.llfx: $(PEDAL_FX)/input-rolloff.h
+
+STUTTER_SRC := $(PEDAL_FX)/stutter
+pedal-effects: build/modules/pedal-effects/stutter.llfx
+build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
+
+.PHONY: nam
+nam: web/modules/pedal-effects-v1/NAM.llfx
+build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h
+	python3 sdk/llfx/build.py modules/nam/module.json modules/nam/nam.c $@
+web/modules/pedal-effects-v1/NAM.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
+	node modules/nam/build.mjs $< $@
+
+.PHONY: nam-test
+nam-test: nam m8
+	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc

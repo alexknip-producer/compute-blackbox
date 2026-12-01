@@ -3,11 +3,11 @@
 // its library slot. Import updates the stored copy; Load publishes it on stage.
 enum { LLP_INFO=32, LLP_READ, LLP_PUT, LLP_CHUNK=128 };
 typedef struct { uint32_t magic, size; LlpPreset preset; uint32_t crc; } LlpFile;
-_Static_assert(sizeof(LlpFile)==456,"LLP2 interchange size");
+_Static_assert(sizeof(LlpFile)==584,"LLP2 interchange size");
 
 static unsigned llp_import(unsigned slot, unsigned base, const LlpFile *file)
 {
-    if (file->magic!=LLP_MAGIC || file->size!=sizeof *file || file->crc!=llp_crc(file,sizeof *file) ||
+    if (file->magic!=LLP3_MAGIC || file->size!=sizeof *file || file->crc!=llp_crc(file,sizeof *file) ||
         slot>=LLP_SLOTS || !llp_valid(&file->preset)) return FX_FORMAT;
     if (!store_supported) return FX_IO;
     // Retry after a lost ACK without another erase or an audio interruption.
@@ -42,12 +42,19 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned slot=fx_u16(p+5);
     if (p[0]==LLP_PUT) {
-        LlpFile f;
+        LlpFile f={.magic=0};
         if (n==11+sizeof f) memcpy(&f,p+11,sizeof f);
-        else if (n==11+448 && fx_u32(p+11)==LLP1_MAGIC && fx_u32(p+15)==448 &&
+        else if (n==11+456 && fx_u32(p+11)==LLP_MAGIC && fx_u32(p+15)==456 &&
+                 fx_u32(p+n-4)==llp_crc(p+11,456)) {
+            f.magic=LLP3_MAGIC; f.size=sizeof f;
+            memcpy(&f.preset,p+19,LLP2_PRESET_BYTES);
+            if (llp_extended(&f.preset)) return FX_FORMAT;
+            f.crc=llp_crc(&f,sizeof f);
+        } else if (n==11+448 && fx_u32(p+11)==LLP1_MAGIC && fx_u32(p+15)==448 &&
                  fx_u32(p+n-4)==llp_crc(p+11,448)) {
-            f.magic=LLP_MAGIC; f.size=sizeof f;
+            f.magic=LLP3_MAGIC; f.size=sizeof f;
             memcpy(&f.preset,p+19,LLP1_PRESET_BYTES);
+            if (llp_extended(&f.preset)) return FX_FORMAT;
             memcpy(f.preset.scene_color,default_scene_colors,sizeof f.preset.scene_color);
             f.crc=llp_crc(&f,sizeof f);
         } else return FX_FORMAT;
@@ -74,9 +81,14 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
         if (!store_resume_audio(mode)) return FX_MODE;
         if (rc) return rc;
     }
-    LlpFile f={.magic=LLP_MAGIC,.size=sizeof f,.preset=llp_bank.preset[slot%LLP_PER_GROUP]};
-    f.crc=llp_crc(&f,sizeof f);
-    *size=sizeof f-offset < LLP_CHUNK ? sizeof f-offset : LLP_CHUNK;
+    LlpFile f={.preset=llp_bank.preset[slot%LLP_PER_GROUP]};
+    unsigned wide=llp_extended(&f.preset);
+    f.magic=wide ? LLP3_MAGIC : LLP_MAGIC;
+    f.size=wide ? sizeof f : 456;
+    if (offset>=f.size) return FX_BOUNDS;
+    uint32_t crc=llp_crc(&f,f.size);
+    memcpy((uint8_t *)&f+f.size-4,&crc,4);
+    *size=f.size-offset < LLP_CHUNK ? f.size-offset : LLP_CHUNK;
     memcpy(out,(const uint8_t *)&f+offset,*size);
     return FX_OK;
 }

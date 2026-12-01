@@ -1,6 +1,6 @@
 {
   "id": "0x4e45424c",
-  "version": 3,
+  "version": 4,
   "name": "NEBELMASCHINE",
   "lcd_name": "NEBEL",
   "category": "SFX",
@@ -19,7 +19,7 @@
       "unit": "ms"
     },
     {
-      "name": "DENSITY",
+      "name": "DENSITY", "display": {"unit": "Hz", "curve": "exponential", "points": [0.5, 80.00000028350483]},
       "min": 0,
       "max": 100,
       "default": 70,
@@ -231,16 +231,12 @@
       ]
     },
     {
-      "name": "FREEZE FOOT",
+      "name": "HOLD",
       "min": 0,
-      "max": 2,
+      "max": 1,
       "default": 0,
       "step": 1,
-      "choices": [
-        "OFF",
-        "LEFT",
-        "RIGHT"
-      ]
+      "unit": "pedal_hold"
     },
     {
       "name": "MOTION RATE",
@@ -564,27 +560,10 @@
     {
       "name": "SYNC",
       "min": 0,
-      "max": 15,
+      "max": 18,
       "default": 0,
       "step": 1,
-      "choices": [
-        "FREE",
-        "1/2",
-        "1/2T",
-        "1/2D",
-        "1/4",
-        "1/4T",
-        "1/4D",
-        "1/8",
-        "1/8T",
-        "1/8D",
-        "1/16",
-        "1/16T",
-        "1/16D",
-        "1/32",
-        "1/32T",
-        "1/32D"
-      ]
+      "unit": "sync"
     },
     {
       "name": "RHYTHM",

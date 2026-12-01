@@ -68,6 +68,7 @@ static unsigned chain_move(unsigned from, unsigned to)
     for (unsigned i=0;i<FX_SLOTS;++i) {
         unsigned dest=moved_slot(i,from,to);
         llp_edit.slot[dest]=saved.slot[i];
+        memcpy(llp_edit.extra[dest],saved.extra[i],sizeof saved.extra[i]);
         // Preset name letters are stored by position, independently of LLFX.
         llp_edit.slot[dest].name_char=saved.slot[dest].name_char;
     }

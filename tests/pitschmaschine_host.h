@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Run the packaged schema through the firmware's controls, NOR and LLP transport.
+static void ps_edit(unsigned field,unsigned value)
+{
+    assert(!editor_action(ED_PARAM,(uint8_t[]){0,field,value,value>>8},4));
+}
+
+static int test_pitsch_host(const char *path)
+{
+    unsigned n=read_file(path,fx_transfer,sizeof fx_transfer);
+    memset(nor,0xff,sizeof nor);
+    store_supported=require_drained=1;
+    assert(!llp_boot() && !store_mount() && !fx_validate(fx_transfer,n));
+    assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,n,0));
+    assert(!fx_install(fx_transfer,n,0,0));
+    mode_is(8);
+    FxInstance *inst=fx_live.slot[0];
+    assert(fx_pitsch(inst) && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
+    fx_clock_snapshot(inst);
+    assert(llfx_sync_frames(inst->value,0)==6000.f);
+    ps_edit(PS_RATE,1);
+    fx_clock_snapshot(inst);
+    assert(!ps_visible(inst,PS_SYNC) && !llfx_sync_frames(inst->value,0));
+    ps_edit(PS_PATTERN,2);
+    assert(editor_action(ED_PARAM,(uint8_t[]){0,PS_FIRST_STEP,24,0},4));
+    assert(!editor_action(ED_COPY_CUSTOM,(uint8_t[]){0},1) && fx_get(inst,PS_PATTERN)==4);
+    assert(fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
+    for (unsigned i=0;i<16;++i) ps_edit(PS_FIRST_STEP+i,3*i);
+    ps_edit(PS_STEPS,2);
+    ps_edit(PS_PATTERN,1);
+    assert(!ps_visible(inst,PS_FIRST_STEP+2) && fx_display_value(inst,PS_FIRST_STEP+1)==31);
+    ps_edit(PS_MOM_RETRIG,1);
+    assert(fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+    assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
+    tempo_mode_toggle();
+    assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP) && !fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+    unsigned seq=inst->value[LLFX_RETRIG_SEQ];
+    tempo_tap(400);
+    assert(inst->value[LLFX_RETRIG_SEQ]==(uint8_t)(seq+1));
+    tempo_mode_toggle();
+    assert(!llp_save(0,1));
+    assert(store_pause_audio()>=0 && llp_boot());
+    inst=fx_live.slot[0];
+    assert(fx_get(inst,PS_PATTERN)==1 && fx_get(inst,PS_STEPS)==2);
+    for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
+    uint8_t q[11+sizeof(LlpFile)]={LLP_READ,1}, reply[128];
+    memcpy(q+7,&llp_generation,4);
+    for (unsigned at=0;at<sizeof(LlpFile);at+=n) {
+        q[11]=at; q[12]=at>>8;
+        assert(!llp_exchange(q,13,reply,&n) && n && n<=sizeof reply);
+        if (!at) assert(fx_u32(reply)==LLP3_MAGIC && fx_u32(reply+4)==sizeof(LlpFile));
+        // Use a separate buffer for the request's offset and the accumulated file.
+        memcpy(fx_transfer+at,reply,n);
+    }
+    q[0]=LLP_PUT; q[5]=8;
+    memcpy(q+11,fx_transfer,sizeof(LlpFile));
+    assert(!llp_exchange(q,sizeof q,reply,&n));
+    assert(!llp_apply(8));
+    inst=fx_live.slot[0];
+    ps_edit(PS_PATTERN,4); ps_edit(PS_STEPS,16);
+    for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
+    // Keep all five active extension sectors occupied, then interrupt each NOR
+    // command updating one group. Every other group must still mount intact.
+    assert(store_pause_audio()>=0);
+    LlpPreset before=llp_edit;
+    llp_capture(&before);
+    for (unsigned group=0;group<LLP_GROUPS;++group) assert(!llp_write(8*group,0,&before));
+    LlpPreset after=before;
+    after.extra[0][7]^=1;
+    static uint8_t snapshot[LLP_EXT_HI-LLP_LO];
+    memcpy(snapshot,nor+LLP_LO,sizeof snapshot);
+    unsigned start=mutations;
+    assert(!llp_write(0,0,&after));
+    unsigned commands=mutations-start;
+    for (unsigned i=1;i<=commands;++i) {
+        memcpy(nor+LLP_LO,snapshot,sizeof snapshot);
+        assert(!llp_mount());
+        cut_at=mutations+i; fraction=2;
+        assert(llp_write(0,0,&after)==FX_IO);
+        cut_at=0;
+        assert(!llp_mount());
+        for (unsigned g=0;g<LLP_GROUPS;++g) {
+            assert(!llp_cache(8*g));
+            LlpPreset *saved=&llp_bank.preset[0];
+            assert(!memcmp(saved,&before,sizeof before) || (!g && !memcmp(saved,&after,sizeof after)));
+        }
+    }
+    puts("PASS PITSCHMASCHINE copy, hidden steps, press and tap ownership, LLP3 round trip and power cuts");
+    return 0;
+}

@@ -29,7 +29,8 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         s->channel.previous=s->channel.held=s->channel.envelope=0.f;
         s->side.cursor=s->side.filled=0;
     }
-    float target = control(p, 0) * 24.f;
+    float target = llfx_sync_frames(p,control(p,0)*48.f)*.5f;
+    if (target>LINE/2) target=LINE/2;
     float feedback = p[2] * .0095f;
     llfx_levels_set(&s->levels,p[6],p[4]);
     if (!s->length) s->length = target;

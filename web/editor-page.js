@@ -1,15 +1,18 @@
-import { orderedModules } from "./module-library.js?v=polyharm-01";
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=polyharm-01";
+import { orderedModules } from "./module-library.js?v=pitsch-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=pitsch-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
-import { startEditor } from "./editor.js?v=polyharm-01";
+import { startEditor } from "./editor.js?v=pitsch-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
 const chainModules = [
   ["modules/pedal-effects-v1/KENTAUR.llfx", latencyKentaurDigest],
-  ["modules/pedal-effects-v1/MISTRESS.llfx", "f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"],
+  ["modules/pedal-effects-v1/MISTRESS.llfx", "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e"],
 ];
-const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "48c3bd0fe3a7bca7c43fba649eb0c554eb7d515fe14b0f953a0f13ed9079fa36"];
+const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47"];
+// The quick loader also serves earlier firmware whose LLFX loader accepts profiles 1/2.
+const previousMistress=["firmware/m8-cab-02/quick-loader/MISTRESS.llfx","f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"];
+const previousDelay=["firmware/m8-cab-02/quick-loader/DIGITAL-DELAY-TEMPO.llfx","48c3bd0fe3a7bca7c43fba649eb0c554eb7d515fe14b0f953a0f13ed9079fa36"];
 const supportsTempoDelay=d=>d?.wet && d.extended && d.hostControls && d.levels && d.tails;
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
@@ -50,6 +53,8 @@ function render(){
   const persistent = hasStore(id);
   const slots = device?.slots || 2;
   const includeDelay=supportsTempoDelay(device);
+  $("mistress-file").href=(device?.nativeClock ? chainModules[1] : previousMistress)[0];
+  $("delay-file").href=(device?.nativeClock ? tempoDelay : previousDelay)[0];
   $("delay-file").hidden=!includeDelay;
   $("load-chain").textContent=includeDelay ? "Load KENTAUR → MISTRESS → DIGITAL DELAY to RAM" : "Load KENTAUR → MISTRESS to RAM";
   const selector = $("effect-slot");
@@ -141,7 +146,8 @@ async function effectAction(action) {
         if (action === "chain") {
           if (!(selected.slots >= 3)) throw new Error("Install the experimental serial-chain firmware first.");
           const includeDelay=supportsTempoDelay(selected);
-          const chain=includeDelay ? [...chainModules,tempoDelay] : chainModules;
+          const chain=[chainModules[0],selected.nativeClock ? chainModules[1] : previousMistress];
+          if (includeDelay) chain.push(selected.nativeClock ? tempoDelay : previousDelay);
           status.textContent = "Verifying serial chain…";
           const files = await Promise.all(chain.map(async ([path, digest]) => {
             const response = await fetch(path);

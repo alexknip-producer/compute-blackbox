@@ -25,6 +25,7 @@ typedef struct {
     float syn_sq;
     float syn_pw0;
     float syn_pwd;
+    float last_sync_hz;
     uint8_t initialized, last[5];
 } px_engine;
 
@@ -61,7 +62,7 @@ INLINE void configure(px_engine *e, const uint8_t *q)
     bq_highpass(&e->syn_f[1], sr, 70.0f, 0.7f);
     e->syn_pw0 = (a - 0.5f) * 0.9f;
     e->syn_pwd = 0.35f;
-    e->syn_linc[0] = (0.1f + b * b * 7.9f) / sr;
+    e->syn_linc[0] = llfx_sync_hz(q,0.1f + b * b * 7.9f) / sr;
     e->syn_cut = 80.0f * eb_powf(100.0f, c);
     e->syn_res = d * 0.9f;
     e->syn_ea2 = 0.3f;

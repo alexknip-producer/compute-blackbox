@@ -210,7 +210,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     s->angle = approach(s->angle, plate ? .41f : hall ? .53f : .32f, smooth);
     s->depth = approach(s->depth, p[4] * .01f, smooth);
     float rate = .01f * p[5];
-    s->rate = approach(s->rate, (.12f + .54f * rate + .78f * rate * rate) * (plate ? 1.f : hall ? .91f : .69f), smooth);
+    s->rate = approach(s->rate, llfx_sync_hz(p,(.12f + .54f * rate + .78f * rate * rate) * (plate ? 1.f : hall ? .91f : .69f)), smooth);
     float dt = frames * (1.f / 48000.f);
     s->phase_l = wrap1(s->phase_l + s->rate * dt);
     s->phase_r = wrap1(s->phase_r + s->rate * (.737f * dt));
