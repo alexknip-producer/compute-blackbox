@@ -36,7 +36,12 @@ static int test_pitsch_host(const char *path)
     assert(llfx_sync_frames(inst->value,0)==6000.f);
     assert(ps_order(inst,0)==PS_MODE && ps_order(inst,1)==PS_ALGORITHM);
     assert(!ps_visible(inst,PS_FALL) && fx_view_control(inst,PS_MOMENTARY).max==1);
-    ps_edit(PS_MODE,0); ps_edit(PS_MOMENTARY,2);
+    for (unsigned mode=0;mode<4;++mode) {
+        ps_edit(PS_MODE,mode);
+        assert(ps_visible(inst,PS_MOM_RETRIG)==(mode==1 || mode==2));
+        for (unsigned k=PS_FIRST_STEP;k<PS_COUNT;++k) assert(ps_visible(inst,k)==(mode==2));
+    }
+    ps_edit(PS_MODE,0); assert(fx_get(inst,PS_MOMENTARY)==2);
     assert(ps_visible(inst,PS_FALL) && ps_visible(inst,PS_GLISS_TIME));
     assert(!fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS) && llfx_foot_held(inst->value,LLFX_FOOT_UP));
     fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);

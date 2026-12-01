@@ -19,7 +19,7 @@ slot=0x9D740
 package_flags=
 release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
 test -n "$release"
-m8_id=m8-stimm-01
+m8_id=m8-pitsch-05
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;

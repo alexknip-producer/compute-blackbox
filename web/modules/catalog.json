@@ -517,12 +517,12 @@
     },
     {
       "id": 1347703629,
-      "version": 5,
+      "version": 6,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "ab47f41143b84bf5f468814c1d941a5d9406da88da8789c2a31fb2d5874954fc"
+      "sha256": "9af55f8e9a1d0ac3d9bc30c6175a07a76f25983d5e31f66c496478a1696664a2"
     },
     {
       "id": 1347371860,
