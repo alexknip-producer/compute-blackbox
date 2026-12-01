@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -53,7 +53,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   }
   if ((~crc>>>0)!==v.getUint32(b.length-4,true)) throw new Error("LLFX CRC mismatch");
   if (b[4]!==1 || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
-      v.getUint16(24,true)!==16 || (b[33]!==1 && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(b[33]===4 && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
+      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(b[33]===4 && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
       ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
   if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
   const code=v.getUint16(28,true), entry=v.getUint16(30,true);
@@ -137,7 +137,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       }
     }
   }
-  if (b[33]>=3 && !native) throw new Error("Missing native control");
+  if ((b[33]===3 || b[33]===4) && !native) throw new Error("Missing native control");
   if (levels && levels!==3) throw new Error("Incomplete LLFX level pair");
   if (levels && !levelControls) throw new Error("Dry/Wet controls require firmware m8-wet-01 or later");
   if (!b[35] && v.getUint16(62,true) && !tails) throw new Error("Missing LLFX Tails control");

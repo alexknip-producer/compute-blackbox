@@ -4,7 +4,7 @@ Open **LLFX library** in the editor to download any package. With the pedal conn
 
 | Category | Modules |
 | --- | --- |
-| Amp | [NAM A2-Lite](NAM.llfx) · [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
+| Amp | [NAM Layer Split](NAM-DUAL.llfx) (m8-nam-01+) · [RITMIK AMP v4](ritmik-amp.llfx) · SLO-100 Overdrive lead · LLFX 1.4 · requires `m8-llfx-04` or later |
 | Cabinet | [CAB IR](CAB-IR.llfx) · [IR files](ir/), [CAB OPEN](CAB-OPEN.llfx) |
 | Delay | [DIGITAL DELAY v6 (tempo sync)](DIGITAL-DELAY-TEMPO.llfx), [REVERSE DELAY](reverse-delay.llfx) |
 | Drive | [Tommy Overdrive](tommy.llfx), [Ampere Distiortion](ampere.llfx), [PERCOLATOR](percolator.llfx), [KENTAUR](KENTAUR.llfx), [MUFF PRO](muff-pro.llfx), [SOFT FOLD](SOFT-FOLD.llfx), [TRIANGLE MUFF](triangle-muff.llfx) |

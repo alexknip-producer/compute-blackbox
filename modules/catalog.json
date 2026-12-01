@@ -47,13 +47,13 @@
       "sha256": "e4c1280260a8e5f39393e5928e37a79514c9d20f427dae88ac8ff49f1825a4c8"
     },
     {
-      "id": 1312902450,
+      "id": 1312902468,
       "version": 1,
       "name": "NAM",
       "category": "Amp",
       "panelButton": "AMP",
-      "file": "pedal-effects-v1/NAM.llfx",
-      "sha256": "81c5976056c35eaba24813e5fdd01682579fb8f06e48c518345294eef6908422"
+      "file": "pedal-effects-v1/NAM-DUAL.llfx",
+      "sha256": "1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01"
     },
     {
       "id": 1161954566,

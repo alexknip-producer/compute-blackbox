@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-nam-01", title: "Experimental M8 · NAM Layer Split", digest: "5f0fd5888a0b299bd10885a60cf1a0903c6909e2975b30d782f13f000fa4f18e" },
   { version: "m8-pitsch-03", title: "Experimental M8 · m8-pitsch-03 · PARA tempo adjustment", digest: "d5b7135bfcd1225e724c5c00f250b1a951af2c8ce2c1546e4a906a63df397fb2" },
   { version: "m8-pitsch-02", title: "Experimental M8 · m8-pitsch-02 · Tap Tempo and PITSCHMASCHINE", digest: "6a292637c6b55daa8a623877ef63dfa632d49a6973d3adb6ac66e3df45f1ecb5" },
   { version: "m8-sram-01", title: "Experimental M8 · m8-sram-01 · CAB SRAM allocation", digest: "9ced21b9961aff85c3bba16ac0492fd45581b31d024232baa79d8a3dfd3d1d72" },
