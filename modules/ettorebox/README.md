@@ -1,6 +1,6 @@
 # EttoreBox LLFX
 
-51 independently installable effects at 48 kHz. Each manifest and C entry builds one package with the COMPUTE LLFX SDK. Run `make ettorebox` and `make ettorebox-test` with the JieLi toolchain configured.
+52 independently installable effects at 48 kHz. Each manifest and C entry builds one package with the COMPUTE LLFX SDK. Run `make ettorebox` and `make ettorebox-test` with the JieLi toolchain configured.
 
 ## Source and catalogue
 
@@ -9,7 +9,7 @@ The ports use `engine/px_dsp.c` with `PX_OWN_FX=1`, the parameters in `px_dsp.h`
 | Category | New modules |
 | --- | --- |
 | Dynamics | STUDIO, OPTO LA-2, SLOW SWELL |
-| Pitch | OCTAVER, DETUNE, LOW OCTAVE |
+| Pitch | OCTAVER, OKTAMAT, DETUNE, LOW OCTAVE |
 | SFX | ENVELOPE WAH, AUTO WAH, RING MOD, BITCRUSHER, SLICER, LO-FI RADIO, SQUARE SYNTH, WAH |
 | Synth | ORGAN, STRINGS, CHOIR, MONO SYNTH, PWM SYNTH, BASS SYNTH, 12-STRING, ACOUSTIC, SITAR, BARITONE, PAD, TAPE FLUTE |
 | Modulation | FLANGER, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY, VIBRATO |
@@ -29,3 +29,9 @@ COMPUTE already covers Squash, Poly Octave, Whammy (Poly Pitch), Harmony (POLYHA
 * Grain correlation and the MONO SYNTH / TAPE FLUTE YIN estimator run incrementally across DMA calls. An estimate uses a fixed input window and is delivered within 116 samples (2.42 ms) of its boundary. This scheduling can change oscillator phase and the alignment selected on transients.
 * In PAD, the UP press captures or replaces the held chord and DOWN releases it. Capture normalization runs incrementally while the slice is available to play.
 * LOW OCTAVE mixes its sub voice at the module's position in the chain. EttoreBox's GTR+BASS output and its separate post-chain bass bus are firmware routing features. WAH position and AUTO WAH center use the module controls.
+
+## OKTAMAT
+
+OKTAMAT extends OCTAVER with a detector that narrows its bandwidth when there is low-frequency energy. A level-dependent Schmitt trigger and a period check drive the divide-by-two and divide-by-four stages. The wet signal is mono and the dry mix preserves stereo. It runs on CPU0 with 416 bytes of state, accepts eight-frame blocks, and adds zero buffered latency.
+
+FLOOR selects OFF or the lowest note that produces suboctaves, from B0 to E3. The boundary lies half a semitone below the selected note, with hysteresis and a 5 ms crossfade. BELOW selects CUT, a shaped square-wave UNISON, or filtered soft-clipped DRIVE. Both replacement voices use a combined level capped at the full level of a single octave control. TONE shapes the lower voices and replacements. DRY and UP +1 ignore FLOOR. OCTAVER remains available as a separate LLFX.
