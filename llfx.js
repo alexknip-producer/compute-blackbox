@@ -6,7 +6,7 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "effect storage is full", "effect storage I/O error", "damaged installed effect",
   "insufficient effect state RAM", "insufficient executable RAM", "no free effect instances",
   "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
-  "could not stop audio for loading"];
+  "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset."];
 
 async function exchange(link, header, data, attempts=3) {
   const body = [...header, ...data];
@@ -45,7 +45,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -122,7 +122,7 @@ export async function installedEffects(link, paged = true, op = 5) {
     for (let i = 0; i < bytes.length; i += 33) {
       const [name, category=""] = new TextDecoder().decode(bytes.subarray(i+13, i+33)).split("\0");
       entries.push({id: view.getUint32(i, true), version: view.getUint32(i+4, true),
-        generation: view.getUint32(i+8, true), name, category, damaged: !!bytes[i+12]});
+        generation: view.getUint32(i+8, true), name, category, damaged: bytes[i+12]===1, incompatible: bytes[i+12]===2});
     }
     if (!paged || bytes.length < 132) return entries;
   } while (entries.length <= 78);
@@ -223,18 +223,21 @@ export async function editorState(link,colors=false,overclock=false,longTap=fals
     ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
 }
 
-export async function editorSlot(link,slot,rev,sequence=false) {
+export async function editorSlot(link,slot,rev,sequence=false,metadata=false) {
   const params = [];
-  let name, category, count;
+  let name, category, count, features;
   for (let first=0; first===0 || first<count; first+=4) {
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(sequence ? [1] : [])]);
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [2] : sequence ? [1] : [])]);
     if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
-    if (count>128 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
+    const stride=metadata ? 24 : 22;
+    const base=metadata ? 22 : 21;
+    if (metadata) features=b[21];
+    if (count>128 || b.length!==base+stride*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
     const labels=new TextDecoder().decode(b.slice(0,20)).split("\0");
     [name,category=""]=labels;
     const v=new DataView(b.buffer);
-    for (let i=21; i<b.length; i+=22) {
+    for (let i=base; i<b.length; i+=stride) {
       const choices=[];
       for (let start=0; start<b[i+21]; start+=8) {
         const page=await exchange(link,transaction()(39,slot),[...le32(rev),params.length,start]);
@@ -242,11 +245,12 @@ export async function editorSlot(link,slot,rev,sequence=false) {
         for (let j=0;j<page.length;j+=12) choices.push(stringAt(page.slice(j,j+12)));
       }
       params.push({name:stringAt(b.slice(i,i+12)),
+      ...(metadata && b[i+22]!==255 ? {order:b[i+22],promoted:b[i+23]} : {}),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
       value:v.getUint16(i+18,true),ms:b[i+20]===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...(b[i+20]===5 ? {pitch:true} : {}),...(b[i+20]===2 || b[i+20]===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
-  return {name,category,params};
+  return {name,category,params,features};
 }
 
 export async function editorNames(link,rev) {

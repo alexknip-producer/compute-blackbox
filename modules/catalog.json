@@ -527,12 +527,12 @@
     },
     {
       "id": 1347703629,
-      "version": 6,
+      "version": 7,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "9af55f8e9a1d0ac3d9bc30c6175a07a76f25983d5e31f66c496478a1696664a2"
+      "sha256": "491f4c35d97da0be2f47e87ad3668e3a12b500d48feec26be92617cf58470755"
     },
     {
       "id": 1347371860,
@@ -825,12 +825,12 @@
     },
     {
       "id": 1398033750,
-      "version": 3,
+      "version": 4,
       "name": "STIMMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "pedal-effects-v1/stimmaschine.llfx",
-      "sha256": "28de8f7ae31bee103fc28b9a747e42426d3c6d53e1713c1f2cf5191eb4c18794"
+      "sha256": "2ba5a57dc0ae6f39f1ad2d3d4243ad05f4e03db1b71580af7346a7fee498bc20"
     },
     {
       "id": 1161956098,
