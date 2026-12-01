@@ -41,7 +41,19 @@ static int shown_note = -2, shown_cents;
 // The reference subtracts the quadrature table and uses four edges per detent.
 #if COMPUTE_M7
 enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<<9 };
-static volatile unsigned mod_used;
+static volatile unsigned mod_used, para_used;
+static volatile unsigned para_shift;
+enum { PARA_SHIFT_TICKS=120000u*FM1_TICKS_PER_US };
+enum { PARA_WAIT, PARA_CLICK, PARA_LONG };
+
+static int panel_shift(unsigned keys,int use)
+{
+    if (use) {
+        if (keys & KEY_MOD) mod_used=1;
+        if (keys & KEY_PUSH) para_used=1;
+    }
+    return (keys & KEY_MOD) || ((keys & KEY_PUSH) && (para_shift || para_used));
+}
 static unsigned mod_replace_preview;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
 static volatile uint32_t usb_ms;
@@ -129,13 +141,14 @@ static void panel_encoder_tick(void)
     enc_last = next;
     if (enc_partial == 4 || enc_partial == -4) {
         int step = enc_partial / 4;
-        // Capture MOD at the detent, even if the LCD delays foreground polling.
-        if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & PH_MOD) {
-            step *= 2;
+        // Capture the contacts at the detent while the LCD may delay polling.
+        unsigned ph=FM1_PR(FM1_PH,FM1_IN)^idle_ph;
 #if COMPUTE_M7
-            mod_used=1;
+        unsigned shift_keys=(ph & PH_MOD ? KEY_MOD : 0) | (ph & PH_PARA ? KEY_PUSH : 0);
+        if (panel_shift(shift_keys,1)) step*=2;
+#else
+        if (ph & PH_MOD) step*=2;
 #endif
-        }
         if (encoder_write - encoder_read < ENC_QUEUE) {
             encoder_events[encoder_write % ENC_QUEUE] = step;
             ++encoder_write;
@@ -164,7 +177,7 @@ static void chain_panel_open(void);
 static int chain_present(unsigned slot);
 static void chain_panel_turn(int step);
 static void chain_panel_push(void);
-static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t ticks);
+static int chain_para_gesture(int down,unsigned gesture);
 static void chain_panel_draw(void);
 #endif
 
@@ -561,7 +574,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static uint32_t feet_since, home_since, rom_since;
 #if COMPUTE_M7
     static uint32_t home_release, key_since[6], push_since;
-    static unsigned held, push_pending, single_foot, foot_long, foot_claimed;
+    static unsigned held, push_pending, push_page, single_foot, foot_long, foot_claimed;
     static uint32_t foot_at;
     static unsigned drain_keys;
     drain_keys &= keys;
@@ -583,8 +596,11 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
+    unsigned para_consumed=para_used;
+    if (!(keys & KEY_PUSH)) para_shift=para_used=0;
     int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (!tap_mode && (keys & FEET)==FEET);
     if (chord) {
+        push_pending=0;
         shortcut_cancel();
         mod_replace_preview=0;
         if (keys & KEY_MOD) mod_used=1;
@@ -680,23 +696,38 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #endif
     }
 #if COMPUTE_M7
-    if (!chain_para_gesture(down,up,keys,ticks) && (down & KEY_PUSH)) {
-        push_pending=0;
-        if (page==FX_EDIT || page==FX_VIEW) {
-            if ((keys & KEY_MOD) || ((FM1_PR(FM1_PH,FM1_IN)^idle_ph) & PH_MOD)) {
-                mod_used=1;
-                llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
-            } else {push_pending=1; push_since=ticks;}
-        } else if (name_is_open()) {push_pending=2; push_since=ticks;}
-        else panel_push();
+    if (down & KEY_PUSH) {
+        push_since=ticks;
+        push_page=page;
+        push_pending=1;
+        chain_para_gesture(1,PARA_WAIT);
     }
-    if ((push_pending==1 && page!=FX_VIEW && page!=FX_EDIT) ||
-        (push_pending==2 && !name_is_open())) push_pending=0;
-    if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=700000u*FM1_TICKS_PER_US) {
-        if (push_pending==2) name_done(); else direct_manage();
+    if ((keys & KEY_PUSH) && push_pending && ticks-push_since>=PARA_SHIFT_TICKS)
+        para_shift=1;
+    // The existing MIDI-learn chord works in either contact order.
+    if ((keys & (KEY_PUSH|KEY_MOD))==(KEY_PUSH|KEY_MOD) && (down & (KEY_PUSH|KEY_MOD))) {
+        int used=!push_pending;
+        panel_shift(keys,1);
+        push_pending=0;
+        if (!used && (page==FX_EDIT || page==FX_VIEW))
+            llp_learn(fx_selected,page==FX_EDIT ? fx_field+(fx_field>=LLP_BYPASS_CONTROL) : LLP_BYPASS_CONTROL);
+    }
+    if (push_pending && page!=push_page) push_pending=0;
+    if (up & KEY_PUSH) {
+        if (push_pending && !para_consumed) {
+            uint32_t duration=ticks-push_since;
+            unsigned gesture=duration>=PANEL_HOLD_TICKS ? PARA_LONG :
+                             duration<PARA_SHIFT_TICKS ? PARA_CLICK : PARA_WAIT;
+            if (!chain_para_gesture(0,gesture)) {
+                if (gesture==PARA_CLICK) panel_push();
+                else if (gesture==PARA_LONG) {
+                    if (name_is_open()) name_done();
+                    else if (page==FX_EDIT || page==FX_VIEW) direct_manage();
+                }
+            }
+        }
         push_pending=0;
     }
-    if ((up & KEY_PUSH) && push_pending) {push_pending=0; panel_push();}
     for (unsigned i=0;i<6;++i) {
         unsigned bit=key_bits[i];
         if (down & bit) {key_since[i]=ticks; held &= ~bit;}

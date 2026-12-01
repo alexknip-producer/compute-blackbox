@@ -176,6 +176,79 @@ static void test_home_with_effects(void)
 #define fm1_adc_read(ch) (620)
 #include "../firmware/hardware/m8_screen.h"
 
+static void test_para_shift(void)
+{
+    panel_effect_open(0);
+    keys_at(KEY_PUSH,100);
+    keys_at(0,219);
+    assert(page==FX_EDIT);
+    keys_at(KEY_PUSH,300);
+    keys_at(KEY_PUSH,419); assert(!panel_shift(KEY_PUSH,0));
+    keys_at(KEY_PUSH,420); assert(panel_shift(KEY_PUSH,0));
+    keys_at(0,420); assert(page==FX_EDIT);
+    keys_at(KEY_PUSH,500);
+    keys_at(KEY_PUSH,1199);
+    keys_at(0,1199); assert(page==FX_EDIT);
+    keys_at(KEY_PUSH,1300);
+    keys_at(KEY_PUSH,2000); assert(page==FX_EDIT);
+    keys_at(0,2000); assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE);
+    chain_panel_back();
+
+    // TIMER5 sees the detent before the first debounced PARA sample.
+    panel_push();
+    unsigned begin=encoder_write;
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph^(1u<<6);
+    static const unsigned quadrature[]={1,3,2,0};
+    enc_last=enc_partial=0;
+    for (unsigned i=0;i<4;++i) {
+        FM1_PR(FM1_PC,FM1_IN)=quadrature[i];
+        panel_encoder_tick();
+    }
+    assert(para_used && encoder_write==begin+1 && encoder_events[begin%ENC_QUEUE]==2);
+    encoder_read=encoder_write;
+    keys_at(KEY_PUSH,2100);
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph;
+    unsigned current=page;
+    keys_at(0,2850); assert(page==current && !para_used);
+
+    // PARA first, MIDI learn before 120 ms, both release orders.
+    for (unsigned i=0;i<2;++i) {
+        unsigned t=3000+i*1000;
+        keys_at(KEY_PUSH,t);
+        keys_at(KEY_PUSH|KEY_MOD,t+20);
+        assert(llp_learning && panel_shift(KEY_PUSH|KEY_MOD,0));
+        unsigned left=i ? KEY_MOD : KEY_PUSH;
+        keys_at(left,t+50);
+        assert(panel_shift(left,0));
+        keys_at(0,t+800);
+        assert(page==current && !panel_shift(0,0) && !para_used && !mod_used);
+        llp_learning=0;
+    }
+
+    chain_panel_open();
+    unsigned mask=fx_live.enabled;
+    keys_at(KEY_PUSH,5000); keys_at(0,5120);
+    assert(chain_level==CH_BLOCKS && fx_live.enabled==mask);
+    keys_at(KEY_PUSH,5200); keys_at(0,5240);
+    assert(chain_level==CH_BLOCKS && fx_live.enabled==(mask^1));
+    keys_at(KEY_PUSH,5300); keys_at(0,5340);
+    assert(fx_live.enabled==mask);
+    keys_at(KEY_PUSH,5400); keys_at(KEY_PUSH,6100);
+    assert(chain_level==CH_BLOCKS); keys_at(0,6100);
+    assert(chain_level==CH_ACTION);
+
+    page=SETTINGS_HUB; setup_group=PRESET_GROUP;
+    keys_at(KEY_PUSH,6200); keys_at(0,6320); assert(page==SETTINGS_HUB);
+    keys_at(KEY_PUSH,6400); keys_at(0,7100); assert(page==SETTINGS_HUB);
+    keys_at(KEY_PUSH,7200); keys_at(0,7240); assert(page==SETTINGS_GROUP);
+
+    page=LLP_VIEW; llp_field=LLP_NAME; llp_editing=1;
+    keys_at(KEY_PUSH,7300); keys_at(KEY_PUSH,8000); assert(name_is_open());
+    keys_at(0,8000); assert(!name_is_open());
+    panel_home();
+    puts("PASS PARA click, immediate SHIFT, shared contacts, MIDI learn and LONG on release");
+}
+
 static void test_direct_access(void)
 {
     unsigned saved=llp_active;
@@ -806,6 +879,7 @@ static void test_display(void)
     FM1_PR(FM1_PH,FM1_IN)=idle_ph;
     panel_buttons(0,1000); panel_buttons(0,1000);
     assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
+    test_para_shift();
     test_direct_access();
     test_preset_review();
     test_horizontal_chain();

@@ -521,35 +521,32 @@ static void chain_panel_push(void)
     }
 }
 
-// A loaded tile owns the PARA gesture until release. Other tiles and menus
-// keep their immediate push action. Cancel if navigation changes the target.
-static int chain_para_gesture(unsigned down,unsigned up,unsigned keys,uint32_t ticks)
+// A loaded tile keeps the same target from press through release.
+static int chain_para_gesture(int down,unsigned gesture)
 {
     static FxInstance *pressed;
     static unsigned slot;
     static int preset;
-    static uint32_t since;
     int browsing=page==CHAIN_VIEW && chain_level==CH_BLOCKS;
-    if (down & KEY_PUSH) {
-        if (!browsing || chain_cursor>=FX_SLOTS || !fx_live.slot[chain_cursor]) return 0;
-        slot=chain_cursor;
-        pressed=fx_live.slot[slot];
-        preset=llp_active;
-        since=ticks;
+    if (down) {
+        pressed=NULL;
+        if (browsing && chain_cursor<FX_SLOTS) {
+            slot=chain_cursor;
+            pressed=fx_live.slot[slot];
+            preset=llp_active;
+        }
+        return !!pressed;
     }
     if (!pressed) return 0;
-    if (!browsing || chain_cursor!=slot || fx_live.slot[slot]!=pressed || llp_active!=preset) {
-        pressed=0;
-    } else if ((keys & KEY_PUSH || up & KEY_PUSH) && ticks-since>=700000u*FM1_TICKS_PER_US) {
-        pressed=0;
-        chain_panel_push();
-        panel_dirty=1;
-    } else if (up & KEY_PUSH) {
-        pressed=0;
-        unsigned rc=fx_toggle(slot);
-        chain_message=rc ? module_result(rc) : 0;
+    if (browsing && chain_cursor==slot && fx_live.slot[slot]==pressed && llp_active==preset) {
+        if (gesture==PARA_LONG) chain_panel_push();
+        else if (gesture==PARA_CLICK) {
+            unsigned rc=fx_toggle(slot);
+            chain_message=rc ? module_result(rc) : 0;
+        }
         panel_dirty=1;
     }
+    pressed=NULL;
     return 1;
 }
 
