@@ -126,7 +126,7 @@
       "panelButton": "DLY",
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
-      "variant": "CPU1 wet \u00b7 tempo sync"
+      "variant": "CPU1 wet · tempo sync"
     },
     {
       "id": 1161955591,
@@ -680,12 +680,12 @@
     },
     {
       "id": 1313161804,
-      "version": 6,
+      "version": 7,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "f1bda39d4c59883013edfeaa873c653e15ab6af27b35c938532b74397c4d4809"
+      "sha256": "8b6495c616b1f0c88fac035390c1136de3d12eacd5a35c91831165216ce9de06"
     },
     {
       "id": 1161954050,
