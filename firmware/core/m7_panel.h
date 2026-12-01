@@ -670,6 +670,12 @@ static unsigned panel_slot_keys(unsigned slot)
 
 static int shortcut_slot(unsigned key)
 {
+    unsigned cursor=FX_SLOTS;
+    if (page==CHAIN_VIEW) cursor=chain_cursor;
+    else if (page==PLAY && !live_mode && service>=FX_SERVICE) cursor=service-FX_SERVICE;
+    if (cursor<FX_SLOTS && fx_live.slot[cursor] && llp_category_button(fx_live.slot[cursor])==key)
+        return cursor;
+
     int assigned=assigned_slot(key), first=-1;
     if (assigned>=0 && fx_live.slot[assigned]) {
         unsigned natural=1u<<llp_category_button(fx_live.slot[assigned]);
@@ -1023,6 +1029,7 @@ static void direct_execute(void)
             rc=store_activate_enabled(e->id,e->generation,direct_slot,fx_live.parallel,on);
             if (!rc) {
                 fx_from_chain=chain; direct_key=key;
+                chain_cursor=direct_slot;
                 llp_missing &= ~(1u<<direct_slot);
                 for (unsigned i=0;i<8;++i) {
                     LlpMapping *m=&llp_edit.midi[i];

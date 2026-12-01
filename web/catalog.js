@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-context-fx-01", title: "Experimental M8 · m8-context-fx-01 · Context-aware FX shortcuts", digest: "98039d1ca692d349c2efc2f8f5ead792cb7f8fadbc4f63bd072fde085c7445a2" },
   { version: "m8-live-feet-01", title: "Experimental M8 · m8-live-feet-01 · Live footswitch scenes", digest: "5fa6f0d228289e447306eae016d2eb4fdb02bf2328436852d0ef9a6b3e2590b7" },
   { version: "m8-nam-diag-01", title: "Diagnostic M8 · NAM CPU1", digest: "1f86729bb36e8f0da2af786ef7ff47cfba4ece6c1f40e28c82716d7ef0301b64" },
   { version: "m8-pitsch-05", title: "Experimental M8 · PITSCHMASCHINE mode controls", digest: "6d4ae8283b4ce7a328822fd94f60c1762fb98a7637187e9d23f1267c4484b485" },

@@ -140,6 +140,7 @@ static void test_home_with_effects(void)
         slot_set_buttons(&llp_edit.slot[0],1u<<i);
         slot_set_buttons(&llp_edit.slot[1],1u<<i);
         panel_home();
+        service=CHAIN_SERVICE; // No focused effect on Main: use the saved shortcut.
         keys_at(shortcuts[i],t); keys_at(0,t+30);
         assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==11);
         keys_at(shortcuts[i],t+240); keys_at(0,t+380); keys_at(0,t+700);
@@ -201,6 +202,23 @@ static void test_direct_access(void)
     frame(4170,50); assert(glass[3][0].bg==0xfe00); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
+    // The bypassed second drive wins on FX even with an explicit shortcut
+    // on the first drive. MOD still follows its shortcut to that first drive.
+    slot_set_buttons(&llp_edit.slot[0],(1u<<2)|1u);
+    assert(!fx_toggle(4));
+    page=PLAY;
+    assert(shortcut_slot(0)==4 && shortcut_slot(2)==0);
+    panel_shortcut(0);
+    assert(page==FX_VIEW && fx_selected==4 && !(fx_live.enabled&16));
+    chain_panel_open();
+    assert(chain_cursor==4 && shortcut_slot(0)==4 && shortcut_slot(2)==0);
+    shortcut_hold(0);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4);
+    chain_panel_back();
+    assert(fx_selected==4 && chain_cursor==4 && !(fx_live.enabled&16));
+    assert(!fx_toggle(4));
+    slot_set_buttons(&llp_edit.slot[0],1u<<2);
+    panel_shortcut(5);
     uint16_t enabled=fx_live.enabled;
     keys_at(KEY_MOD,4300); keys_at(0,4340);
     assert(page==FX_VIEW && fx_selected==0);
@@ -255,7 +273,7 @@ static void test_direct_access(void)
     panel_push();
     assert(page==CONFIRM_VIEW && confirm_choice==0 && slot_id(4)!=fx_u32(mistress_file+12));
     panel_push();
-    assert(page==FX_VIEW && fx_selected==4 && slot_id(4)==fx_u32(mistress_file+12));
+    assert(page==FX_VIEW && fx_selected==4 && chain_cursor==4 && slot_id(4)==fx_u32(mistress_file+12));
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
     keys_at(KEY_PUSH,9820); keys_at(KEY_PUSH,10530); keys_at(0,10560);
