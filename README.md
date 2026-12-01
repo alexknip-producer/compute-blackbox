@@ -7,10 +7,10 @@
 [**Install COMPUTE**](https://alexknip-producer.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
 
 <p align="center">
-  <a href="docs/LLP.md"><img src="docs/pedal-ui.png" width="880" alt="COMPUTE M8 pedal interface: performance, Live scenes, preset selection, signal chain and effect editing" /></a>
+  <a href="docs/screenshots/pitschmaschine-editor.png"><img src="docs/screenshots/pitschmaschine-editor.png" height="460" alt="PITSCHMASCHINE pitch sequencer in the COMPUTE sound editor" /></a>
+  <a href="docs/screenshots/nebelmaschine-editor.png"><img src="docs/screenshots/nebelmaschine-editor.png" height="460" alt="NEBELMASCHINE granular effect in the COMPUTE sound editor" /></a>
 </p>
-
-<p align="center"><sub>COMPUTE on the pedal — Main, Live, presets, signal chain and LLFX controls. Earlier M8 interface; current screens may differ.</sub></p>
+<p align="center"><sub>PITSCHMASCHINE · NEBELMASCHINE — actual development-preview editor screens. Click to enlarge.</sub></p>
 
 COMPUTE is independent, open-source firmware for guitarists, bassists and sound designers who want to build their own instrument rather than choose from a fixed collection of effects. It replaces the supported Black Box's factory firmware with a modular audio engine, a live performance interface and a library of independently installable DSP modules.
 
@@ -31,6 +31,11 @@ The idea is simple: keep the fundamental audio path as short as practical, load 
 - **Use it as a connected instrument.** The developing browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view; both are unfinished. USB Audio, reamping and MIDI connectivity remain experimental; Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
 
 [Player's guide: controls, presets, scenes and MIDI](docs/LLP.md)
+
+<p align="center">
+  <a href="docs/LLP.md"><img src="docs/pedal-ui.png" width="640" alt="Earlier M8 pedal screens: Live, presets, effect chain and parameter editing" /></a>
+</p>
+<p align="center"><sub>On-device controls — earlier M8 renderer preview; current screens may differ.</sub></p>
 
 ## LLFX · the effects library
 
