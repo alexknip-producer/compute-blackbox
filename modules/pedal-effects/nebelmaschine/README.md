@@ -27,12 +27,12 @@ For a held pad, start with 450 ms grains, Width near 100%, Scale at FIFTHS and H
 
 The 48 kHz stereo dry path stays on the current sample. The recording is the average of the two input channels, converted to 24 kHz with NEBULA's fourth-order low-pass. Each grain reads 16-bit history with four-point Hermite interpolation. The engine interpolates a 65-point shape window, normalizes cloud gain by overlap, and filters the stereo wet return back to 48 kHz. Grains retain their phase and envelope when Freeze changes. If a trajectory crosses the moving recording boundary, that grain tapers locally across the join. Recording resumes with a 128-sample blend at 24 kHz. The write-head guard accounts for reverse and the full glide range. At extreme combinations of duration and transposition the engine shortens the grain to keep its trajectory inside the history.
 
-| Resource | v6 |
+| Resource | v7 |
 |---|---|
-| Private state | 66,280 bytes (64.73 KiB) per active instance, including 32,768 mono history samples (1.365 s). The host allocates state when it loads the slot. |
+| Private state | 66,552 bytes (64.99 KiB) per active instance, including 32,768 mono history samples (1.365 s). The host allocates state when it loads the slot. |
 | Dry and wet transport | Zero extra buffered frames. The down/up filter pair adds about 3.28 full-rate samples of group delay at 1 kHz (0.068 ms). Position, pitch geometry and the grain envelope determine the audible onset. |
 | Serial execution | CPU0 processes each DMA8 or DMA16 slice directly. The module submits zero CPU1 jobs. COMPUTE's single async wet lane adds returns to unity dry and can serve only one active or ringing effect. NEBELMASCHINE leaves the worker available for reverb and long CAB IR. |
-| Observed PI32 peaks | 5,611 instructions per 8-frame call and 10,607 per 16-frame call in the packaged-instruction stress test, including parameter edits. Physical IRQ peaks in microseconds and AC791N load percentages still require a pedal. |
+| Observed PI32 peaks | 10,441 instructions per 8-frame call and 20,029 per 16-frame call in the packaged-instruction stress test, including parameter edits. Physical IRQ peaks in microseconds and AC791N load percentages still require a pedal. |
 
 ## Rebuild and verification
 
@@ -51,7 +51,7 @@ The DSP test compares packaged PI32 samples against host C at DMA8/16. It checks
 
 Derived from NEBULA's granular core by the NEBULA and OpenPocket contributors, distributed under GPL-3.0-only. The November 2026 COMPUTE port changes the sample rates, memory layout, voice cap, window generation, routing and control interface. The amp and reverb are separate COMPUTE modules. [Upstream engine](https://github.com/isod89/pocket-nebula/tree/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/firmware/apps/nebula) · [Upstream notices](https://github.com/isod89/pocket-nebula/blob/ae88e19f9cd84d693ef21ba43e204db8e92eef9a/NOTICE.md) · [GPL v3](../../../LICENSE)
 
-The dense version uses 66,552 bytes of private state. In strict COMPUMULATOR
+In strict COMPUMULATOR
 at 360 MHz on m8-snapshot32-02, the 192 grains/s patch with long enough grains
 to fill all 16 voices and maximum feedback peaked at 45.9 µs on DMA8, with
 120.8 µs of slack. AN-24 peaked at 45.4 µs. Both runs used guitar DI and
