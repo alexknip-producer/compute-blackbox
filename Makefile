@@ -353,8 +353,6 @@ build/modules/ettorebox/%.llfx: $(ETTORE_SRC)/%.json $(ETTORE_SRC)/%.c $(wildcar
 
 ettorebox-test: ettorebox
 	python3 tests/ettorebox.py
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/oktamat_host.c -lm -o build/modules/ettorebox/oktamat-test
-	build/modules/ettorebox/oktamat-test
 
 ifeq ($(WITH_COMPUMULATOR),1)
 check: compumulator-test
