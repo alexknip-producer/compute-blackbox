@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-raw-input-01", title: "Experimental M8 · m8-raw-input-01 · RAW INPUT sidechain", digest: "840774b73061d8b1a4f44d51798fe5eaea76e7d1f49d1e592e9cc785e8b833a7" },
   { version: "m8-llfx-meta-01", title: "Experimental M8 · m8-llfx-meta-01 · LLFX descriptor metadata and compatible updates", digest: "67609ff838ff946b6d43df03bd6750fd596615a22e6dd6c9a1e0b18c73bce14a" },
   { version: "m8-stimm-auto-01", title: "Experimental M8 · STIMMASCHINE Auto Talk", digest: "62a0d3b8a39102db2363a25cee1b2fbd68933a83479d2c01d5debaaf5ab72173" },
   { version: "m8-context-fx-01", title: "Experimental M8 · m8-context-fx-01 · Context-aware FX shortcuts", digest: "98039d1ca692d349c2efc2f8f5ead792cb7f8fadbc4f63bd072fde085c7445a2" },

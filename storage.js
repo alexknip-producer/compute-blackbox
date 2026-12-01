@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-llfx-meta-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-raw-input-01";
 import {downloadModule,checkModule} from "./module-library.js";
 import {sha256hex} from "./pxpkg.js";
 
