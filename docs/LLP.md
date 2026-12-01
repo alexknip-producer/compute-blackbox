@@ -30,7 +30,7 @@ Switching scenes publishes the bypass mask at the current DMA size while I2S kee
 
 With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
 
-Hold LEFT for 300 ms to enter or leave **TAP MODE**. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Turn PARA to fine-tune the manual tempo by 1 BPM per detent when external MIDI Timing Clock is inactive. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. Holding both switches opens the tuner.
+Hold LEFT for 300 ms to enter **TAP MODE**. Press LEFT once to return to the previous screen. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Turn PARA to fine-tune the manual tempo by 1 BPM per detent when external MIDI Timing Clock is inactive. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. Holding both switches opens the tuner.
 
 ## MIDI
 

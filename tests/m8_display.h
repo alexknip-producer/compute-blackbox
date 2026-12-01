@@ -530,7 +530,7 @@ static void test_foot_holds(void)
     assert(clock_phase==1234 && preset_bpm==100 && listener.value[LLFX_RETRIG_SEQ]==2);
     assert(!bypassed.value[LLFX_RETRIG_SEQ]);
     tempo_clock_idle(2300); llp_set_midi_bpm(saved_midi); llp_set_bpm(saved_bpm);
-    keys_at(FOOT_UP,2450); keys_at(FEET,2500); keys_at(FEET,2810); keys_at(FOOT_UP,2830); keys_at(0,2850);
+    keys_at(FOOT_UP,2450); keys_at(FEET,2500); assert(!tap_mode && page==SETTINGS_HUB); keys_at(FEET,2810); keys_at(FOOT_UP,2830); keys_at(0,2850);
     assert(!tap_mode && llp_active==(int)preset && llp_edit.scene==scene);
     status_bar(77,DMA48_8,0,60,2850);
     assert(ui_pixels);

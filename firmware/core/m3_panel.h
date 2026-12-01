@@ -578,19 +578,18 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
         single_foot=0;
         tempo_mode_toggle();
-        if (tap_mode) {
-            pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
-            shortcut_cancel();
-        } else {
-            // Contacts already down belong to the overlay until released.
-            drain_keys=keys;
-            previous=stable=0;
-        }
+        pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
+        shortcut_cancel();
         return 0;
     }
     if (tap_mode) {
-        if (down & FOOT_DOWN) { single_foot=FOOT_DOWN; foot_at=ticks; }
-        if (up & FOOT_DOWN) single_foot=foot_long=0;
+        if (down & FOOT_DOWN) {
+            tempo_mode_toggle();
+            // Contacts already down belong to the overlay until released.
+            drain_keys=keys;
+            previous=stable=0;
+            return 0;
+        }
         if (down & FOOT_UP) tempo_tap(usb_ms);
         return 0;
     }
