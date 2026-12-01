@@ -93,7 +93,9 @@ INLINE void controls(Nebel *e, const uint8_t *p)
     e->feedback = llfx_bits(p,93,7)*.009f;
 
     float dry_target = output_gain(llfx_bits(p,100,7));
-    float wet_target = output_gain(llfx_bits(p,107,6));
+    // Match the stereo cloud RMS to a centered dry input at factory density.
+    // The +4.5 dB trim is outside the feedback loop.
+    float wet_target = 1.678804f * output_gain(llfx_bits(p,107,6));
     if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
     e->dry_target = dry_target;
     e->wet_target = wet_target;
@@ -195,9 +197,9 @@ INLINE float ring_at(const int16_t *r, uint32_t pos)
 
 INLINE float convert(Filter *f, float x)
 {
-    // NEBULA's fourth-order Butterworth at the same normalized cutoff.
+    // Both low-pass sections use b1 = 2*b0 for unity passband gain.
     return filter(f+1,(Poles){1.f,-.313856551f,.455936891f},
-                  filter(f,(Poles){.058872744f,-.226658571f,.051437586f},x,1.f),1.f);
+                  filter(f,(Poles){.058872744f,-.226658571f,.051437586f},x,2.f),2.f);
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
