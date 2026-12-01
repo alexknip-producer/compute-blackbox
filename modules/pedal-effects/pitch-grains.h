@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine SOLA runs. A head advances from the current DMA slice;
 // neither the input history nor a correlation scan queues output frames.
+#pragma once
 #include "dsp.h"
+
+#define POLY_PITCH_WIDTH (1400.f * (48000.f / 44100.f))
+#define POLY_PITCH_INV_WIDTH (44100.f / (48000.f * 1400.f))
 
 enum { RING = 4096, MASK = RING - 1, WINDOW = 64, OFFSET = 512, RUN = 16 };
 typedef struct {
@@ -97,53 +101,63 @@ INLINE float pitch_read(const History *h, unsigned w, float delay)
     return a + (delay - n) * (b - a);
 }
 
+typedef struct { float first, second, gain; } PitchHeads;
+
+// One SOLA alignment can drive both channels of a stereo voice.
+INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w,
+                              float width, float inc)
+{
+    float phase = s->phase;
+    float o0 = s->offset[0], o1 = s->offset[1];
+    float a = wrap1(phase + inc);
+    if ((phase < .5f) != (a < .5f)) {
+        if (s->pending && !s->step) {
+            if (__builtin_fabsf(phase - a) > .5f) o0 = s->best;
+            else o1 = s->best;
+        }
+        s->step = s->pending = 0;
+    }
+    if (h && !s->pending && inc != 0.f) {
+        float half = a >= .5f ? a - .5f : a;
+        float left = inc > 0.f ? .5f - half : half;
+        if (left <= (OFFSET / 8 + 20) * __builtin_fabsf(inc)) {
+            unsigned next = inc > 0.f ? a < .5f : a >= .5f;
+            unsigned ref = w - (unsigned)(3.f + .5f * width + (next ? o0 : o1));
+            s->ref = window_end(h, ref) - h->ring;
+            s->candidate = w - (unsigned)(3.f + (inc < 0.f ? width : 0.f));
+            s->half = 0;
+            s->step = 8;
+            s->pending = 1;
+            s->best = s->scan = 0;
+            s->limit = OFFSET;
+            s->best_score = -1.e30f;
+        }
+    }
+    if (s->step) align_work(s, h);
+    float b = wrap1(a + .5f);
+    float g = 16.f * (.5f * a) * (.5f - .5f * a);
+    g *= g;
+    s->phase = a;
+    s->offset[0] = o0;
+    s->offset[1] = o1;
+    return (PitchHeads){3.f + a * width + o0, 3.f + b * width + o1, g};
+}
+
 // One pass per voice, like ps_voice_run. Keep phase, offsets and the glide
 // in registers between samples.
 INLINE void voice_run(Grain *s, const History *h, float *out, unsigned n,
                       float ratio, float target, float glide, float *end_ratio)
 {
     unsigned w = h->write;
-    float phase = s->phase, o0 = s->offset[0], o1 = s->offset[1];
     float width = s->width, inc = s->inc;
     for (unsigned k = 0; k < n; ++k, w = (w + 1) & MASK) {
         if (end_ratio) {
             ratio += (target - ratio) * glide;
-            inc = (1.f - ratio) * (44100.f / (48000.f * 1400.f));
+            inc = (1.f - ratio) * POLY_PITCH_INV_WIDTH;
         }
-        float a = wrap1(phase + inc);
-        if ((phase < .5f) != (a < .5f)) {
-            if (s->pending && !s->step) {
-                if (__builtin_fabsf(phase - a) > .5f) o0 = s->best;
-                else o1 = s->best;
-            }
-            s->step = s->pending = 0;
-        }
-        phase = a;
-        if (!s->pending && inc != 0.f) {
-            float half = a >= .5f ? a - .5f : a;
-            float left = inc > 0.f ? .5f - half : half;
-            if (left <= (OFFSET / 8 + 20) * __builtin_fabsf(inc)) {
-                unsigned next = inc > 0.f ? a < .5f : a >= .5f;
-                unsigned ref = w - (unsigned)(3.f + .5f * width + (next ? o0 : o1));
-                s->ref = window_end(h, ref) - h->ring;
-                s->candidate = w - (unsigned)(3.f + (inc < 0.f ? width : 0.f));
-                s->half = 0;
-                s->step = 8;
-                s->pending = 1;
-                s->best = s->scan = 0;
-                s->limit = OFFSET;
-                s->best_score = -1.e30f;
-            }
-        }
-        if (s->step) align_work(s, h);
-        float b = wrap1(a + .5f);
-        float g = 16.f * (.5f * a) * (.5f - .5f * a);
-        g *= g;
-        out[k] = pitch_read(h, w, 3.f + a * width + o0) * g +
-                 pitch_read(h, w, 3.f + b * width + o1) * (1.f - g);
+        PitchHeads heads = pitch_heads(s, h, w, width, inc);
+        out[k] = pitch_read(h, w, heads.first) * heads.gain +
+                 pitch_read(h, w, heads.second) * (1.f - heads.gain);
     }
-    s->phase = phase;
-    s->offset[0] = o0;
-    s->offset[1] = o1;
     if (end_ratio) *end_ratio = ratio;
 }

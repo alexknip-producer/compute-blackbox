@@ -17,7 +17,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     History *h = &v->history;
     Grain *first = v->grains;
 #if POLY_OCTAVE
-    first->width = 1400.f * (48000.f / 44100.f);
+    first->width = POLY_PITCH_WIDTH;
     first->inc = .5f / first->width;
     v->grains[1].width = 1000.f * (48000.f / 44100.f);
     v->grains[1].inc = -1.f / v->grains[1].width;
@@ -26,7 +26,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     // pitchmaschine-v44 WHAMMY: continuous SHIFT (-24..+24), MIX, GLIDE.
     unsigned key = 1u + p[0] + (p[4] << 8);
     if (key != v->key) {
-        first->width = 1400.f * (48000.f / 44100.f);
+        first->width = POLY_PITCH_WIDTH;
         if (!v->key || (key & 255) != (v->key & 255)) {
             v->target = exp2_control((p[0] * .01f - .5f) * 4.f);
             if (!v->key) v->ratio = v->target;

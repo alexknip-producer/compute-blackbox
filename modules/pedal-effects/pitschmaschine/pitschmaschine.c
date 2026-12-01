@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../dsp.h"
+#include "../pitch-grains.h"
 #include "attack.h"
 
 enum { STATIC, ALTERNATE, SEQUENCE, RANDOM };
 enum { FORWARD, REVERSE, PENDULUM, SHUFFLE };
-enum { WINDOW = 1000, RING = 1024, MASK = RING-1 };
 
 typedef struct {
     float value, target, step;
@@ -12,18 +11,21 @@ typedef struct {
 } Ramp;
 
 typedef struct {
-    float delay[RING][2], feedback[2], last_wet[2], phase, remaining, period;
+    History channel[2];
+    Grain grain;
+    float feedback[2], last_wet[2], remaining, period;
+    unsigned guide, stale;
     unsigned write, valid, position, descending, mode, started;
     uint32_t rng;
     unsigned speed_key;
     float free_period, ratio, pitch;
-    Ramp interval, gliss, gate;
+    Ramp interval, gliss, gate, shifted;
     float fast, slow;
     unsigned cooldown;
     uint8_t armed, attack_on;
     uint8_t presses, retrig, cancel;
 } Machine;
-_Static_assert(sizeof(Machine)<=8448, "state budget");
+_Static_assert(sizeof(Machine)<=33536, "state budget");
 
 INLINE void ramp_to(Ramp *r,float target,unsigned samples)
 {
@@ -68,12 +70,14 @@ INLINE void advance(Machine *s,unsigned mode,unsigned dir,unsigned steps,int res
     if (mode==RANDOM) s->position=draw(s,65536);
 }
 
-INLINE float read_delay(const Machine *s,unsigned channel,float delay)
+// A momentary release invalidates the feedback history in constant time.
+// During refill, an interpolated head can straddle the last valid sample.
+INLINE float refilling_read(const History *h,unsigned w,float delay,unsigned valid)
 {
     unsigned n=(unsigned)delay;
-    float a=n<s->valid ? s->delay[(s->write-n)&MASK][channel] : 0.f;
-    float b=n+1<s->valid ? s->delay[(s->write-n-1)&MASK][channel] : 0.f;
-    return a+(delay-n)*(b-a);
+    if (n>=valid) return 0.f;
+    if (n+1==valid) return h->ring[(w-n)&MASK]*(1.f-(delay-n));
+    return pitch_read(h,w,delay);
 }
 
 void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
@@ -105,7 +109,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     unsigned event=retrig_mode && retrig!=s->retrig ? llfx_retrig_offset(p,frames) : frames;
     s->started=1; s->mode=mode; s->presses=presses; s->cancel=cancel; s->retrig=retrig;
     if (s->speed_key!=rate+1) {
-        s->free_period=192000.f*exp2_control((rate ? rate-1 : 0)*(-6.f/99.f));
+        // Preserve the timing of all v1 preset values (0..100).
+        s->free_period=rate>100 ? 3000.f*exp2_control((rate-100)*(-3.f/27.f)) :
+                                  192000.f*exp2_control((rate ? rate-1 : 0)*(-6.f/99.f));
         s->speed_key=rate+1;
     }
     float period=rate ? s->free_period : llfx_sync_frames(p,s->free_period);
@@ -120,6 +126,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     int enabled=momentary!=1 || held;
     if (!enabled && s->gate.target) {
         s->valid=0;
+        s->stale=1;
+        s->grain.step=s->grain.pending=0;
+        s->grain.phase=s->grain.offset[0]=s->grain.offset[1]=0.f;
+        s->shifted=(Ramp){0};
         s->feedback[0]=s->feedback[1]=0;
     }
     ramp_to(&s->gate,enabled,first ? 0 : 64);
@@ -159,20 +169,42 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
             s->ratio=exp2_control(pitch*(1.f/12.f));
             s->pitch=pitch;
         }
-        s->phase=wrap1(s->phase+(1.f-s->ratio)*(1.f/WINDOW));
-        float other=wrap1(s->phase+.5f);
-        float weight=1.f-__builtin_fabsf(2.f*s->phase-1.f);
-        if (s->valid<RING) ++s->valid;
+        float x[2];
+        unsigned w=s->write;
+        for (unsigned ch=0;ch<2;++ch) {
+            History *h=&s->channel[ch];
+            x[ch]=pcm24(audio[2*i+ch]+feedback*s->feedback[ch]);
+            h->ring[w]=x[ch]*(1.f/8388608.f);
+            if (w<WINDOW) h->ring[RING+w]=h->ring[w];
+        }
+        if (s->valid<RING && ++s->valid==RING) s->stale=0;
+        ramp_to(&s->shifted,pitch!=0.f,first && !i ? 0 : 64);
+        float blend=tick(&s->shifted);
+        PitchHeads heads={0};
+        if (blend) {
+            // Keep the guide channel fixed for the entire correlation scan.
+            if (!s->grain.step) s->guide=__builtin_fabsf(x[1])>__builtin_fabsf(x[0]);
+            const History *guide=s->stale ? 0 : &s->channel[s->guide];
+            heads=pitch_heads(&s->grain,guide,w,POLY_PITCH_WIDTH,
+                              (1.f-s->ratio)*POLY_PITCH_INV_WIDTH);
+        } else {
+            s->grain.step=s->grain.pending=0;
+        }
         for (unsigned ch=0;ch<2;++ch) {
             int32_t *out=audio+2*i+ch;
-            float input=*out;
-            float x=pcm24(input+feedback*s->feedback[ch]);
-            s->delay[s->write][ch]=x;
-            float y=x;
-            if (pitch!=0.f) {
-                float head=read_delay(s,ch,s->phase*WINDOW);
-                float tail=read_delay(s,ch,other*WINDOW);
-                y=tail+weight*(head-tail);
+            float input=*out, y=x[ch];
+            if (blend) {
+                const History *h=&s->channel[ch];
+                float a,b;
+                if (s->stale) {
+                    a=refilling_read(h,w,heads.first,s->valid);
+                    b=refilling_read(h,w,heads.second,s->valid);
+                } else {
+                    a=pitch_read(h,w,heads.first);
+                    b=pitch_read(h,w,heads.second);
+                }
+                float grain=(a*heads.gain+b*(1.f-heads.gain))*8388608.f;
+                y=blend==1.f ? grain : y+blend*(grain-y);
             }
             s->feedback[ch]=y;
             s->last_wet[ch]=dry*input+wet*y;

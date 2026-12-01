@@ -29,7 +29,8 @@ baseline = {
                    (4681, 9127, 15080, 26994, 39815)),
     "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
                     (8914, 16898, 27968, 50064, 71377)),
-    "KENTAUR": ("6796ddbce2a5843eee00e470a7d629d5aef11e7477416cd273a10c0f84bbd3ed",
+    # Verified with the published POLY PITCH v4 after the RITMIK output rebalance.
+    "KENTAUR": ("8cf9003b6d0068eae43fa665eba78724d3538097d66accd4c637317817e22651",
                 (12141, 23347, 43584, 83911, 154409)),
 }
 

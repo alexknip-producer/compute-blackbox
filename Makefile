@@ -254,7 +254,7 @@ ritmik-test: ritmik-amp
 PITSCH_SRC := $(PEDAL_FX)/pitschmaschine
 .PHONY: pitschmaschine
 pitschmaschine: build/modules/pedal-effects/pitschmaschine.llfx
-build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/pitschmaschine.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/pitschmaschine.c $(PEDAL_FX)/pitch-grains.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
 	python3 sdk/llfx/build.py $< $(PITSCH_SRC)/pitschmaschine.c $@
 
 .PHONY: pitschmaschine-test

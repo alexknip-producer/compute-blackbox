@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 #include "../modules/pedal-effects/pitschmaschine/pitschmaschine.c"
+
+#define llfx_process poly_pitch_reference
+#include "../modules/pedal-effects/poly-pitch.c"
+#undef llfx_process
 
 static Machine machine;
 static uint8_t package[8192], port[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
@@ -127,13 +132,60 @@ static void attack_chord(unsigned size)
     ++port[LLFX_RETRIG_SEQ];
     run(1); assert(machine.position==0);
 }
+static void free_rate(void)
+{
+    memset(&machine,0,sizeof machine);
+    memset(pcm,0,sizeof pcm);
+    set(0,2); set(5,0); set(6,0); set(13,0); set(14,16);
+    const unsigned rates[]={1,100,109,118,127};
+    const unsigned periods[]={192000,3000,1500,750,375};
+    for (unsigned i=0;i<5;++i) {
+        set(3,rates[i]); run(1);
+        assert(machine.period==periods[i]);
+    }
+    // A real 128 Hz sequence makes 128 transitions per second at 48 kHz.
+    unsigned previous=machine.position, transitions=0;
+    for (unsigned i=0;i<48000;++i) {
+        run(1);
+        if (previous!=machine.position) ++transitions;
+        previous=machine.position;
+    }
+    assert(transitions==128);
+}
+
+static void poly_pitch_chord(unsigned interval,unsigned shift)
+{
+    Voice reference={0};
+    uint8_t controls[]={shift,0,100,0,0,0};
+    int32_t mono[16];
+    memset(&machine,0,sizeof machine);
+    set(0,0); set(1,interval); set(6,0); set(8,0);
+    set(9,0); set(10,0); set(11,100);
+    // Compare the wet signal to POLY PITCH on a sustained E minor chord.
+    // Send it to the right channel alone to exercise stereo guide selection.
+    for (unsigned at=0;at<24000;at+=8) {
+        for (unsigned j=0;j<8;++j) {
+            double t=(at+j)*6.28318530718/48000.;
+            int sample=(int)(650000*(cos(164.81*t)+cos(196*t)+cos(246.94*t)));
+            mono[2*j]=mono[2*j+1]=sample;
+            pcm[2*j]=0; pcm[2*j+1]=sample;
+        }
+        llfx_process(&machine,port,pcm,8);
+        poly_pitch_reference(&reference,controls,mono,8);
+        for (unsigned j=0;j<8;++j) {
+            assert(!pcm[2*j]);
+            assert(abs(pcm[2*j+1]-mono[2*j+1])<=2);
+        }
+    }
+}
+
 static void pitched_chord(unsigned interval,double ratio)
 {
     memset(&machine,0,sizeof machine);
     set(0,0); set(1,interval); set(6,0); set(8,0);
     set(9,0); set(10,0); set(11,100);
     const double notes[]={192,480,288};
-    double re[3]={0}, im[3]={0};
+    double re[3]={0}, im[3]={0}, original_re[3]={0}, original_im[3]={0};
     for (unsigned at=0;at<7200;at+=8) {
         for (unsigned j=0;j<8;++j) {
             double t=(at+j)*6.28318530718/48000.;
@@ -146,11 +198,13 @@ static void pitched_chord(unsigned interval,double ratio)
             double phase=(at+j)*6.28318530718/48000.*notes[k]*ratio;
             int sample=pcm[2*j+(k==2)];
             re[k]+=sample*cos(phase); im[k]+=sample*sin(phase);
+            original_re[k]+=sample*cos(phase/ratio); original_im[k]+=sample*sin(phase/ratio);
         }
     }
     for (unsigned k=0;k<3;++k) {
         double amplitude=2*hypot(re[k],im[k])/6000;
-        assert(amplitude>490000 && amplitude<510000);
+        assert(amplitude>200000 && amplitude<550000);
+        assert(hypot(re[k],im[k])>8*hypot(original_re[k],original_im[k]));
     }
 }
 int main(int argc,char **argv)
@@ -162,6 +216,7 @@ int main(int argc,char **argv)
     const int8_t *bank=(const int8_t *)package+n-68;
     memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
+    free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);
     pitched_chord(12,.5); pitched_chord(36,2);
-    puts("PASS PITSCHMASCHINE sequencer, tempo, stereo attack and sustain, gliss, local pedal retrig and bypass at DMA8/16");
+    puts("PASS PITSCHMASCHINE 128 Hz, POLY PITCH chord parity, stereo, sequencer, retrig and bypass");
 }

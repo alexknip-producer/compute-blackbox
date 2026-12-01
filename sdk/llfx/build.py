@@ -33,6 +33,12 @@ def display_table(spec, low, high, step):
         elif curve == "quadratic": y = a + (b-a)*x*x
         elif curve == "switch": y = a if x < .5 else b
         elif curve == "exponential": y = a*(b/a)**x
+        elif curve == "piecewise_exponential":
+            middle, end = points[2:]
+            if not (low < b < high and a > 0 and middle > 0 and end > 0):
+                raise ValueError("invalid exponential ranges")
+            y = (a*(middle/a)**((value-low)/(b-low)) if value <= b else
+                 middle*(end/middle)**((value-b)/(high-b)))
         elif curve == "polynomial": y = a + b*x + points[2]*x*x
         elif curve == "piecewise":
             middle, end = points[2:]

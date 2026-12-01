@@ -18,7 +18,8 @@ static int test_pitsch_host(const char *path)
     assert(fx_pitsch(inst) && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
     fx_clock_snapshot(inst);
     assert(llfx_sync_frames(inst->value,0)==6000.f);
-    ps_edit(PS_RATE,1);
+    ps_edit(PS_RATE,127);
+    assert(fx_get(inst,PS_RATE)==127);
     fx_clock_snapshot(inst);
     assert(!ps_visible(inst,PS_SYNC) && !llfx_sync_frames(inst->value,0));
     ps_edit(PS_PATTERN,2);
@@ -41,7 +42,7 @@ static int test_pitsch_host(const char *path)
     assert(!llp_save(0,1));
     assert(store_pause_audio()>=0 && llp_boot());
     inst=fx_live.slot[0];
-    assert(fx_get(inst,PS_PATTERN)==1 && fx_get(inst,PS_STEPS)==2);
+    assert(fx_get(inst,PS_RATE)==127 && fx_get(inst,PS_PATTERN)==1 && fx_get(inst,PS_STEPS)==2);
     for (unsigned i=0;i<16;++i) assert(fx_get(inst,PS_FIRST_STEP+i)==3*i);
     uint8_t q[11+sizeof(LlpFile)]={LLP_READ,1}, reply[128];
     memcpy(q+7,&llp_generation,4);
