@@ -155,7 +155,7 @@ m8: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
+m8-test: nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
 	build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
@@ -169,6 +169,7 @@ m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/mod
 	build/host/wet --raw-input build/host/fixtures/raw-input.llfx
 	node tests/raw_input.mjs
 	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
+	build/host/wet --quadramaschine build/modules/pedal-effects/quadramaschine.llfx
 
 build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -412,3 +413,14 @@ web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules
 .PHONY: nam-test
 nam-test: nam m8
 	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc
+
+QUAD_SRC := $(PEDAL_FX)/quadramaschine
+pedal-effects: build/modules/pedal-effects/quadramaschine.llfx
+build/modules/pedal-effects/quadramaschine.llfx: $(QUAD_SRC)/module.json $(QUAD_SRC)/quadramaschine.c $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+.PHONY: quadramaschine-test
+quadramaschine-test: build/modules/pedal-effects/quadramaschine.llfx
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -Isdk/llfx tests/quadramaschine.c -lm -o build/host/quadramaschine
+	build/host/quadramaschine

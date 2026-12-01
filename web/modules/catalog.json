@@ -562,6 +562,15 @@
       "sha256": "7e8cb1da074aab604264e75891d321719112cb2f802193c97201072059850ad4"
     },
     {
+      "id": 1364541764,
+      "version": 1,
+      "name": "QUADRAMASCHINE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/quadramaschine.llfx",
+      "sha256": "c096a91fd12d6d8e25c0895f967471d721b029984c203d3b846905b2117d5a26"
+    },
+    {
       "id": 1095582292,
       "version": 3,
       "name": "AMBIENT",

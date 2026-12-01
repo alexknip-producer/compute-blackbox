@@ -250,6 +250,9 @@ export function startEditor(session) {
     const isPitschClassic=sequencer && params[33]?.name==="ALGORITHM";
     const mode=params[0]?.value;
     const steps=[];
+    const voiceNames=["A","B","C","D"];
+    const voiceField=/^([A-D]) (VOL|PITCH|DEGREE|DETUNE|TIME MS|TIME DIV|FDBK|PAN)$/;
+    const voiceColumns=voiceNames.every(voice=>params.some(p=>p.name===voice+" VOL"));
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
       if (p.hidden) return null;
@@ -269,7 +272,8 @@ export function startEditor(session) {
         }
         return h("label",{className:"prm"},label,input,value);
       }
-      if (p.pitch || p.level || p.physical || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+      const voiceSlider=voiceColumns && /^(?:[A-D] (?:VOL|PITCH|DEGREE|DETUNE|TIME MS|PAN)|LOOP MS|DRY)$/.test(p.name);
+      if (p.pitch || p.level || p.physical || (voiceSlider && p.choices) || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});
@@ -380,6 +384,19 @@ export function startEditor(session) {
       const selector=widgets.pop();
       widgets.splice(1,0,selector);
       widgets.splice(18,0,fall);
+    }
+    // A module can expose parallel voice groups with the same prefixed labels.
+    if (voiceColumns) {
+      const voices=voiceNames.map(voice=>h("fieldset",{},h("legend",{},"Voice "+voice)));
+      const globals=h("fieldset",{},h("legend",{},"Global"));
+      const ordered=[...params].sort((a,b)=>(a.order??0)-(b.order??0));
+      for (let k=0;k<ordered.length;k++) {
+        const widget=widgets[k];
+        if (!widget) continue;
+        const field=ordered[k].name.match(voiceField);
+        (field ? voices[voiceNames.indexOf(field[1])] : globals).append(widget);
+      }
+      widgets.splice(0,params.length,globals,h("div",{className:"voice-columns"},...voices));
     }
     if (steps.length) {
       const row=h("div",{className:"pitch-steps"},...steps);

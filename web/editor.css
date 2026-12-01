@@ -97,3 +97,9 @@
 
 .package-status:empty {display:none}
 .package-status {flex:0 1 auto; overflow-wrap:anywhere}
+
+.voice-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem}
+.voice-columns fieldset {min-width:0;align-content:start}
+.voice-columns .prm {grid-template-columns:minmax(0,1fr) 4.5rem}
+.voice-columns .prm span {grid-column:1/-1}
+.voice-columns select {width:100%;min-width:0}
