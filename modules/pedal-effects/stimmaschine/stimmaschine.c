@@ -17,9 +17,9 @@ typedef struct {
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
     uint8_t armed, moving, a, b, selector_a, selector_b, auto_phone, hold, held_valid;
-    int32_t held_wet;
+    float held_wet, degrade_peak;
 } Stimm;
-_Static_assert(sizeof(Stimm)==296,"module state size");
+_Static_assert(sizeof(Stimm)==300,"module state size");
 
 INLINE unsigned draw(uint32_t *state)
 {
@@ -144,6 +144,29 @@ INLINE void tune_section(Stimm *s,unsigned j,float width,int cold)
     tune(pole,hz,bw<45.f ? 45.f : bw,cold);
 }
 
+INLINE float degrade_sample(Stimm *s,float wet,unsigned length,float step,float inv_step,
+                            float gate,float gate_slope,float gain)
+{
+    float magnitude=__builtin_fabsf(wet);
+    float released=s->degrade_peak*.975f;
+    s->degrade_peak=magnitude>released ? magnitude : released;
+    if (s->degrade_peak<gate) {
+        s->held_wet=0.f;
+        s->hold=0;
+        return 0.f;
+    }
+    if (!s->hold || s->hold>length) {
+        // Round towards zero on either side. The first step on both
+        // polarities stays silent, and quantization cannot add amplitude.
+        float quantized=(unsigned)(magnitude*inv_step)*step;
+        s->held_wet=(wet<0.f ? -quantized : quantized)*gain;
+        s->hold=length;
+    }
+    --s->hold;
+    float knee=(s->degrade_peak-gate)*gate_slope;
+    return s->held_wet*(knee<1.f ? knee : 1.f);
+}
+
 void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     Stimm *s=state;
@@ -163,8 +186,16 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     float threshold=64.f+2200.f*sens*sens*sens;
     unsigned degrade=p[10];
     unsigned hold_length=1+degrade*degrade/300;
-    int mask=-(int)(1u<<((degrade*21+99)/100));
-    if (!degrade) s->hold=0;
+    float step=degrade ? exp2_control(degrade*.16f) : 1.f;
+    float inv_step=1.f/step;
+    float depth2=degrade*degrade*.0001f;
+    float gate=1.f+160000.f*depth2*depth2;
+    float gate_slope=2.f/gate;
+    float compensation=1.f-.28f*depth2;
+    if (!degrade) {
+        s->hold=0;
+        s->held_wet=s->degrade_peak=0.f;
+    }
     const int32_t *peaks=llfx_input_peak(p);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         if (!automatic && (p[2] || p[0]==RANDOM_PHONE)) {
@@ -178,7 +209,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         }
         if (!s->tick) {
             targets(s,p);
-            s->gain=exp2_control(((int)p[11]-24)*.166096405f);
+            s->gain=1.995262315f*exp2_control(((int)p[11]-24)*.166096405f); // +6 dB after Mix
             s->mix=p[9]*.01f;
         }
         // Distribute pole setup over six DMA8 jobs. Each section's ramp
@@ -195,14 +226,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         for (unsigned j=0;j<5;++j) x=resonate(&s->pole[j],x);
         float wet=.19f*x+.36f*(x-s->radiation);
         s->radiation=x;
-        if (degrade) {
-            if (!s->hold || s->hold>hold_length) {
-                s->held_wet=pcm24(wet)&mask;
-                s->hold=hold_length;
-            }
-            --s->hold;
-            wet=s->held_wet;
-        }
+        if (degrade)
+            wet=degrade_sample(s,wet,hold_length,step,inv_step,gate,gate_slope,compensation);
         pcm[0]=pcm24(s->gain*blend(pcm[0],wet,s->mix));
         pcm[1]=pcm24(s->gain*blend(pcm[1],wet,s->mix));
         if (++s->tick==PERIOD) s->tick=0;

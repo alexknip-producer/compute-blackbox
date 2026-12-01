@@ -424,3 +424,9 @@ quadramaschine-test: build/modules/pedal-effects/quadramaschine.llfx
 	mkdir -p build/host
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -Isdk/llfx tests/quadramaschine.c -lm -o build/host/quadramaschine
 	build/host/quadramaschine
+
+.PHONY: stimmaschine-degrade-test
+stimmaschine-degrade-test: build/modules/pedal-effects/stimmaschine.llfx
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/stimmaschine_degrade.c -lm -o build/host/stimmaschine-degrade
+	build/host/stimmaschine-degrade

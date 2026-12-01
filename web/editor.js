@@ -272,20 +272,33 @@ export function startEditor(session) {
         }
         return h("label",{className:"prm"},label,input,value);
       }
+      const formantRate=s.ids[i]===0x53544d56 && p.choices &&
+        ["TALK","SHIFT RATE","AUTO RATE"].includes(p.name);
       const voiceSlider=voiceColumns && /^(?:[A-D] (?:VOL|PITCH|DEGREE|DETUNE|TIME MS|PAN)|LOOP MS|DRY)$/.test(p.name);
-      if (p.pitch || p.level || p.physical || (voiceSlider && p.choices) || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
-        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
+      if (p.pitch || p.level || p.physical || formantRate || (voiceSlider && p.choices) || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+        // The metadata promotion changes presentation order only. USB edits
+        // keep the original wire value, including TALK's AUTO at 201.
+        const promoted=formantRate && p.promoted ? p.min+(p.promoted-1)*p.step : null;
+        const first=p.min+p.step;
+        const position=promoted===null ? p.value :
+          p.value===promoted ? first : p.value>=first && p.value<promoted ? p.value+p.step : p.value;
+        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:position});
+        const readValue=()=>{
+          const n=Number(slider.value);
+          if (promoted===null) return n;
+          return n===first ? promoted : n>first && n<=promoted ? n-p.step : n;
+        };
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});
         slider.oninput=()=>{
-          const n=Number(slider.value);
+          const n=readValue();
           const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
         slider.oninput();
         slider.onchange=()=>{
-          const n=Number(slider.value);
+          const n=readValue();
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
         return h("div",{className:"prm"},h("span",{},p.name),slider,display);

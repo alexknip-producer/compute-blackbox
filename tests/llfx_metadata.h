@@ -44,7 +44,7 @@ static int test_metadata_update(const char *path)
     uint8_t *values=(uint8_t *)legacy.slot[0].parameter;
     values[10]=24;
     llp_restore_controls(first,&legacy,0);
-    assert(fx_get(first,10)==fx_control(first->image,10).initial && fx_get(first,11)==24);
+    assert(fx_get(first,10)==0 && fx_get(first,11)==24);
     fx_put(first->image,first->value,0,2);
     fx_put(first->image,first->value,1,7);
     fx_put(first->image,first->value,3,96);
