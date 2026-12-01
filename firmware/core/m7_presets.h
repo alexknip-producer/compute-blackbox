@@ -431,7 +431,7 @@ static void llp_settings(const LlpPreset *p)
 
 static void llp_empty_defaults(LlpPreset *p)
 {
-    *p=(LlpPreset){.scene_cc=80,.limit=80,.bpm=LLFX_DEFAULT_BPM};
+    *p=(LlpPreset){.scene_cc=80,.limit=80,.bpm=LLFX_DEFAULT_BPM,.long_tap_unmuted=1};
     memcpy(p->scene_color,default_scene_colors,sizeof p->scene_color);
 }
 

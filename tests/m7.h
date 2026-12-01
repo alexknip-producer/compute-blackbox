@@ -326,6 +326,8 @@ static int test_presets(unsigned k)
     assert(!fx_toggle(1));
     assert(!llp_scene(3));
     assert(!fx_toggle(0) && !fx_toggle(1));
+    assert(llp_edit.long_tap_unmuted);
+    assert(!editor_action(ED_LONG_TAP_MUTE,(uint8_t[]){1},1));
     assert(!llp_edit.long_tap_unmuted);
     assert(!editor_action(ED_LONG_TAP_MUTE,(uint8_t[]){0},1));
     llp_edit.channel=2;
