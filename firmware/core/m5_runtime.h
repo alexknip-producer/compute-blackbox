@@ -205,21 +205,33 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
 
 #if COMPUTE_M7
 #include "pitsch_controls.h"
+// Profile 2 STIMMASCHINE v2 reads a synchronous peak sidechain at byte 24.
+static int32_t stimm_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states")));
+static int fx_stimm_sidechain(const FxInstance *inst)
+{
+    return inst->image[33]==2 && fx_u32(inst->image+12)==0x53544d56 && fx_u32(inst->image+16)==2;
+}
 // Inspect the published route before gate or in-place processing can touch RX.
 static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners)
 {
     static float fast,slow;
     static unsigned cooldown;
     static uint8_t armed;
-    int listen=0;
+    int listen=0, capture=0;
     while (listeners) {
         unsigned i=__builtin_ctz(listeners);
         listeners &= listeners-1;
         FxInstance *inst=guitar_route.active[i].state;
-        if (fx_get(inst,inst->retrig_field-1)==1) {
+        if (fx_stimm_sidechain(inst)) capture=1;
+        else if (inst->retrig_field && fx_get(inst,inst->retrig_field-1)==1) {
             listen=1;
-            break;
         }
+    }
+    if (capture) for (unsigned i=0;i<frames;++i) {
+        int l=pcm24(raw[2*i]), r=pcm24(raw[2*i+1]);
+        if (l<0) l=-l;
+        if (r<0) r=-r;
+        stimm_peaks[i]=l>r ? l : r;
     }
     if (!listen && !(auto_tap.mode & AUTO_LISTEN)) {
         input_onset=0;
@@ -624,7 +636,7 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
 #if COMPUTE_M7
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
-        if (inst->retrig_field) route.attack_listeners |= 1u<<i;
+        if (inst->retrig_field || fx_stimm_sidechain(inst)) route.attack_listeners |= 1u<<i;
     }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
@@ -1011,6 +1023,10 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
+    if (fx_stimm_sidechain(fresh)) {
+        const int32_t *peaks=stimm_peaks;
+        memcpy(fresh->value+24,&peaks,sizeof peaks);
+    }
     if (fx_sequence(image)) {
         if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));

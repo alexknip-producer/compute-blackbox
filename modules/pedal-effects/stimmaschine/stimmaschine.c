@@ -5,20 +5,20 @@
 #include "attack.h"
 #include "phones.h"
 
-enum { RANDOM_PHONE=32, PERIOD=48 };
+enum { RANDOM_PHONE=14, PERIOD=48 };
 typedef struct {
     float last, previous, feed, feed_step, radius2, damping_step;
     float target_feed, target_radius2, last_hz, last_width;
 } Resonator;
 typedef struct {
-    Resonator pole[6];
-    float hz[6], nasal, coupling, radiation;
+    Resonator pole[5];
+    float hz[5], radiation;
     float phase, held, progress, fast, slow, gain, mix;
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
     uint8_t armed, moving, a, b, selector_a, selector_b, held_valid;
 } Stimm;
-_Static_assert(sizeof(Stimm)==336,"module state size");
+_Static_assert(sizeof(Stimm)==284,"module state size");
 
 INLINE unsigned draw(uint32_t *state)
 {
@@ -28,7 +28,7 @@ INLINE unsigned draw(uint32_t *state)
 
 INLINE void select_phone(uint8_t *phone,unsigned *grid,unsigned selector,uint32_t *rng)
 {
-    *phone=selector==RANDOM_PHONE ? draw(rng)>>27 : selector;
+    *phone=selector==RANDOM_PHONE ? ((draw(rng)>>16)*RANDOM_PHONE)>>16 : selector;
     *grid=locus(*phone);
 }
 
@@ -74,8 +74,16 @@ INLINE void targets(Stimm *s,const uint8_t *p,int cold)
 {
     float semitones=(int)p[4]-12;
     if (p[6]) {
-        float rate=p[5]*.01f;
-        float hz=llfx_sync_hz(p,.05f+9.95f*rate*rate);
+        unsigned rate=p[5];
+        float hz;
+        if (rate<18) {
+            hz=llfx_master_bpm(p)*(1u<<(rate%6))*(1.f/240.f);
+            if (rate>=12) hz*=2.f/3.f;
+            else if (rate>=6) hz*=1.5f;
+        } else {
+            float knob=(rate-18)*.01f;
+            hz=.05f+9.95f*knob*knob;
+        }
         float phase=s->phase;
         if (p[7]==2 && !s->held_valid)
             s->held=(draw(&s->lfo_rng)>>8)*(2.f/16777216.f)-1.f;
@@ -93,9 +101,7 @@ INLINE void targets(Stimm *s,const uint8_t *p,int cold)
     s->hz[2]=(1967.f+66.25f*blend(a>>10,b>>10,t))*scale;
     s->hz[3]=3400.f*scale;
     s->hz[4]=4250.f*scale;
-    s->hz[5]=270.f*scale;
-    s->nasal=.65f*blend(s->a>=18 && s->a<=22,s->b>=18 && s->b<=22,t);
-    if (cold) s->coupling=s->nasal;
+
     if (s->moving && p[2]) {
         s->progress+=.1f/p[2]; // one millisecond per tick; TALK uses 10 ms units
         if (s->progress>=1.f) { s->progress=1.f; s->moving=0; }
@@ -133,15 +139,13 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     s->selector_a=p[0]; s->selector_b=p[1];
     if (!p[2]) { s->progress=0; s->moving=0; }
     float sens=(100-p[3])*.02f;
-    float threshold=1000.f+11000.f*sens*sens;
+    float threshold=64.f+2200.f*sens*sens*sens;
+    const int32_t *peaks;
+    __builtin_memcpy(&peaks,p+24,sizeof peaks);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         if (p[2] || p[0]==RANDOM_PHONE) {
-            // Native event at stock sensitivity; other settings use the same
-            // detector on this module's input, before the tract or wet mix.
-            int attack=p[3]==50 && p[LLFX_INPUT_ATTACK] ?
-                p[LLFX_INPUT_ATTACK]==i+1 :
-                llfx_attack_threshold(pcm,&s->fast,&s->slow,&s->cooldown,&s->armed,threshold);
-            if (attack) {
+            int32_t side[2]={peaks ? peaks[i] : 0,peaks ? peaks[i] : 0};
+            if (llfx_attack_threshold(side,&s->fast,&s->slow,&s->cooldown,&s->armed,threshold)) {
                 s->armed=0; s->cooldown=LLFX_ATTACK_COOLDOWN;
                 if (p[0]==RANDOM_PHONE) select_phone(&s->a,&s->grid_a,p[0],&s->rng);
                 if (p[2] && p[1]==RANDOM_PHONE) select_phone(&s->b,&s->grid_b,p[1],&s->rng);
@@ -150,20 +154,20 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         }
         if (!s->tick) {
             targets(s,p,cold);
-            s->gain=exp2_control(((int)p[11]-24)*.166096405f);
-            s->mix=p[10]*.01f;
+            s->gain=exp2_control(((int)p[10]-24)*.166096405f);
+            s->mix=p[9]*.01f;
         }
         // Distribute pole setup over six DMA8 jobs. Each section's ramp
         // spans exactly 48 samples regardless of the host block length.
-        if (!(s->tick&7)) {
-            float bandwidth=exp2_control((50-(int)p[9])*.024f);
+        if (!(s->tick&7) && s->tick<40) {
+            float bandwidth=exp2_control((50-(int)p[8])*.024f);
             if (cold) {
-                for (unsigned j=0;j<6;++j) tune_section(s,j,bandwidth,1);
+                for (unsigned j=0;j<5;++j) tune_section(s,j,bandwidth,1);
             } else tune_section(s,s->tick>>3,bandwidth,0);
         }
         float x=llfx_mono(pcm);
-        s->coupling+=.006f*(s->nasal-s->coupling);
-        x+=s->coupling*(resonate(&s->pole[5],x)-x);
+
+
         for (unsigned j=0;j<5;++j) x=resonate(&s->pole[j],x);
         float wet=.19f*x+.36f*(x-s->radiation);
         s->radiation=x;

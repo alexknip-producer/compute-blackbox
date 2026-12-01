@@ -81,14 +81,14 @@ The post-drive treble control uses 1–51 kΩ into 10 nF, followed by the second
 ### STIMMASCHINE
 
 External-input VS-6 formant tract with three moving resonators, two fixed
-resonators and nasal coupling. TALK holds A when off. An attack starts A to B
+resonators and fourteen vowel targets. TALK holds A when off. An attack starts A to B
 over the selected time, then holds B. RANDOM at either selector draws that
 endpoint on an attack. With TALK off, RANDOM A picks a static phone per attack.
-At SENS 50 the module listens to the native chain-input onset event when
-available. Other sensitivities use the STUTTER detector on the module input.
+Firmware m8-stimm-01 supplies physical input peaks before the gate and chain.
+SENS adjusts the attack threshold for each instance.
 
 SHIFT offsets the tract in semitones. TRIANGLE, SQUARE and S&H share SHIFT RATE
-and optional native BPM SYNC. DEPTH zero suspends the LFO. The wet tract runs
+with BPM divisions at the start of its travel, followed by 0.05–10 Hz. DEPTH zero suspends the LFO. The wet tract runs
 once on the mono sum. MIX preserves both original channels on the dry path.
 
 GPL-3.0-only. Acoustic loci and resonator calibration adapted from STIMMVERK

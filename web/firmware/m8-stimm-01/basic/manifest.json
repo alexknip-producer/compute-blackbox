@@ -1,0 +1,169 @@
+{
+  "format": 1,
+  "modules": [
+    {
+      "id": 1381253453,
+      "version": 4,
+      "name": "RITMIK AMP",
+      "category": "Amp",
+      "panelButton": "AMP",
+      "file": "ritmik-amp.llfx",
+      "sha256": "eed58150d1716ec817fadaf62660709d5c0a081ec37efdfcad11d1a72e9c66aa"
+    },
+    {
+      "id": 1128353616,
+      "version": 1,
+      "name": "CAB OPEN",
+      "category": "Cabinet",
+      "panelButton": "CAB",
+      "file": "CAB-OPEN.llfx",
+      "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba"
+    },
+    {
+      "id": 1330860378,
+      "version": 1,
+      "name": "ORANGE SQUEEZER",
+      "category": "Dynamics",
+      "panelButton": "FX",
+      "file": "orange-squeezer.llfx",
+      "sha256": "f60dba267c3b2e4f6429fda1cb0e053af67bad3ae8e296bb4ab07b33d5532f17"
+    },
+    {
+      "id": 1263292238,
+      "version": 6,
+      "name": "KENTAUR",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "KENTAUR.llfx",
+      "sha256": "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825"
+    },
+    {
+      "id": 1095585844,
+      "version": 2,
+      "name": "AMPERE DISTORTION",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "ampere.llfx",
+      "sha256": "0021b0af2c928f380c7144b930dfdc60ae3089580d0208d81162e6835b3d3903"
+    },
+    {
+      "id": 1346720323,
+      "version": 1,
+      "name": "PERCOLATOR",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "percolator.llfx",
+      "sha256": "e75d651176dd5a563d51426ac8391759e8c5b7817efcfdf1daf6063fa3d903f8"
+    },
+    {
+      "id": 1296651092,
+      "version": 3,
+      "name": "MISTRESS",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "MISTRESS.llfx",
+      "sha256": "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e"
+    },
+    {
+      "id": 1128612680,
+      "version": 2,
+      "name": "CE CHORUS",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "ce-chorus.llfx",
+      "sha256": "7a1e8869596001581cd441a7a20f2d2b66146852f50374d5131eebbd3b318445"
+    },
+    {
+      "id": 1347703629,
+      "version": 5,
+      "name": "PITSCHMASCHINE",
+      "category": "Pitch",
+      "panelButton": "FX",
+      "file": "pitschmaschine.llfx",
+      "sha256": "ab47f41143b84bf5f468814c1d941a5d9406da88da8789c2a31fb2d5874954fc"
+    },
+    {
+      "id": 1196181844,
+      "version": 6,
+      "name": "GLITSCHMASCHINE",
+      "category": "Glitch",
+      "panelButton": "FX",
+      "file": "glitschmaschine.llfx",
+      "sha256": "79c53077ba255724978d76f79d829bab5c02bce7aa7ee06dd70bb4e313d922e4"
+    },
+    {
+      "id": 1313161804,
+      "version": 5,
+      "name": "NEBELMASCHINE",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "nebelmaschine.llfx",
+      "sha256": "c205543e5133b4f9abd00c93095a8a9db0a836b46b7a5e69de00c0044d7851a6"
+    },
+    {
+      "id": 1396918362,
+      "version": 5,
+      "name": "SCHWARZLOCH",
+      "category": "Reverb",
+      "panelButton": "REV",
+      "file": "schwarzloch.llfx",
+      "sha256": "a8c3301351f56c3c142499b6053cf783233d1125d07caea0d8936a93b01adcf5",
+      "variant": "CPU1 wet"
+    },
+    {
+      "id": 1398035796,
+      "version": 2,
+      "name": "STUTTER",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "stutter.llfx",
+      "sha256": "a1ff88b1b57807cd088912f3b1d0b67ed538dc3beee74bbae0f53d8abc68b403"
+    },
+    {
+      "id": 1447641669,
+      "version": 2,
+      "name": "UNI-VIBE",
+      "category": "Modulation",
+      "panelButton": "MOD",
+      "file": "uni-vibe.llfx",
+      "sha256": "eb77da25fff02ca8ec5bb7b2c04140c4562882b3f2bd7dc5e34f082b7bdb9cf9"
+    },
+    {
+      "id": 1129271879,
+      "version": 2,
+      "name": "CHURCH ORGAN",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "church-organ.llfx",
+      "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
+    },
+    {
+      "id": 1145326681,
+      "version": 7,
+      "name": "DIGITAL DELAY",
+      "category": "Delay",
+      "panelButton": "DLY",
+      "file": "DIGITAL-DELAY-TEMPO.llfx",
+      "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
+      "variant": "CPU1 wet \u00b7 tempo sync"
+    },
+    {
+      "id": 1297434192,
+      "version": 3,
+      "name": "MUFF PRO",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "muff-pro.llfx",
+      "sha256": "446c36f7b7d6f3c1334d9252230d141bc430e5e83ba3b8dd03f5b6a5fa58cf0d"
+    },
+    {
+      "id": 1414352217,
+      "version": 1,
+      "name": "Tommy Overdrive",
+      "category": "Drive",
+      "panelButton": "FX",
+      "file": "tommy.llfx",
+      "sha256": "4d0668cb789cca8a12a3e000e92f5262187ca865051e46cdbdad0b20220f2b55"
+    }
+  ]
+}
