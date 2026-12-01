@@ -4,7 +4,7 @@
   "name": "STIMMASCHINE",
   "category": "SYN",
   "abi_minor": 4,
-  "state_bytes": 284,
+  "state_bytes": 288,
   "latency_frames": 0,
   "parameters": [
     {
@@ -489,6 +489,14 @@
       "min": 0,
       "max": 100,
       "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DEGRADE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
       "step": 1,
       "bits": 8
     },

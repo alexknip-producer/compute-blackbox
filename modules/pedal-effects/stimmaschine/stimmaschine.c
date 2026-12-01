@@ -16,9 +16,10 @@ typedef struct {
     float phase, held, progress, fast, slow, gain, mix;
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
-    uint8_t armed, moving, a, b, selector_a, selector_b, held_valid;
+    uint8_t armed, moving, a, b, selector_a, selector_b, held_valid, hold;
+    int32_t held_wet;
 } Stimm;
-_Static_assert(sizeof(Stimm)==284,"module state size");
+_Static_assert(sizeof(Stimm)==288,"module state size");
 
 INLINE unsigned draw(uint32_t *state)
 {
@@ -140,6 +141,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if (!p[2]) { s->progress=0; s->moving=0; }
     float sens=(100-p[3])*.02f;
     float threshold=64.f+2200.f*sens*sens*sens;
+    unsigned degrade=p[10];
+    unsigned hold_length=1+degrade*degrade/300;
+    int mask=-(int)(1u<<((degrade*21+99)/100));
+    if (!degrade) s->hold=0;
     const int32_t *peaks;
     __builtin_memcpy(&peaks,p+24,sizeof peaks);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
@@ -154,7 +159,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         }
         if (!s->tick) {
             targets(s,p,cold);
-            s->gain=exp2_control(((int)p[10]-24)*.166096405f);
+            s->gain=exp2_control(((int)p[11]-24)*.166096405f);
             s->mix=p[9]*.01f;
         }
         // Distribute pole setup over six DMA8 jobs. Each section's ramp
@@ -171,6 +176,14 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         for (unsigned j=0;j<5;++j) x=resonate(&s->pole[j],x);
         float wet=.19f*x+.36f*(x-s->radiation);
         s->radiation=x;
+        if (degrade) {
+            if (!s->hold || s->hold>hold_length) {
+                s->held_wet=pcm24(wet)&mask;
+                s->hold=hold_length;
+            }
+            --s->hold;
+            wet=s->held_wet;
+        }
         pcm[0]=pcm24(s->gain*blend(pcm[0],wet,s->mix));
         pcm[1]=pcm24(s->gain*blend(pcm[1],wet,s->mix));
         if (++s->tick==PERIOD) s->tick=0;
