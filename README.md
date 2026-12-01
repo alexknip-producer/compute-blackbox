@@ -4,9 +4,9 @@
 
 *48 kHz · LL Modular Engine · LLFX*
 
-**Analog input-to-output latency as low as 0.8 ms with selected effect chains.**
+**Measured analog input-to-output latency as low as 0.79 ms with three active effects.**
 
-<sub>Preliminary hardware test result reported by the project maintainer; latency depends on the active effects and DMA configuration. Full hardware qualification is ongoing.</sub>
+<sub>Preliminary hardware measurement: 38 samples (0.792 ms) at 48 kHz / DMA8, after subtracting the RME reference offset. All four test impulses returned the same delay. Latency depends on the active effects and DMA configuration; full hardware qualification is ongoing.</sub>
 
 [**Install COMPUTE**](https://alexknip-producer.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
 
