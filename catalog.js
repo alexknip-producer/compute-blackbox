@@ -3,6 +3,8 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-tap-01", title: "Experimental M8 · Single-press Tap Tempo exit", digest: "677fcf66a90f9e70df180d29622e649d02d8b5e43bf77bd39877847caaf42529" },
+  { version: "m8-env-01", title: "Experimental M8 · Chain input retrigger", digest: "cc08814fe634f9ac9d354d9f7f783079796dce6a7f65e77adae1077e613aa0bc" },
   { version: "m8-nam-01", title: "Experimental M8 · NAM Layer Split", digest: "5f0fd5888a0b299bd10885a60cf1a0903c6909e2975b30d782f13f000fa4f18e" },
   { version: "m8-pitsch-03", title: "Experimental M8 · m8-pitsch-03 · PARA tempo adjustment", digest: "d5b7135bfcd1225e724c5c00f250b1a951af2c8ce2c1546e4a906a63df397fb2" },
   { version: "m8-pitsch-02", title: "Experimental M8 · m8-pitsch-02 · Tap Tempo and PITSCHMASCHINE", digest: "6a292637c6b55daa8a623877ef63dfa632d49a6973d3adb6ac66e3df45f1ecb5" },

@@ -71,7 +71,7 @@
       "category": "Amp",
       "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
-      "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
+      "sha256": "eed58150d1716ec817fadaf62660709d5c0a081ec37efdfcad11d1a72e9c66aa"
     },
     {
       "id": 1161954565,
@@ -98,7 +98,7 @@
       "category": "Cabinet",
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
-      "sha256": "7deffc889877c231349ab38016a3e58118e761abecc1487abcc5d2d74eb80e3b"
+      "sha256": "e90084f00b9f974c034af18dfab3fe8a5222bbbb087134f4695c3bd39aac506c"
     },
     {
       "id": 1128353616,
@@ -477,7 +477,7 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/stutter.llfx",
-      "sha256": "2a74dad7749bde22b1d77e19c86a86fd4f8f14b8ac9bec267f48c92ec4cac10e"
+      "sha256": "a1ff88b1b57807cd088912f3b1d0b67ed538dc3beee74bbae0f53d8abc68b403"
     },
     {
       "id": 1447641669,
@@ -531,7 +531,7 @@
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "cf9eb41789e1fa6d5e0696c02a73a69f59cbe3116f9775bc584e5c0516e6a50f"
+      "sha256": "003396ae33f93a781fba52b83d1451b0e0f9de77ff43f239b08d64dc9e35bb12"
     },
     {
       "id": 1347371860,
