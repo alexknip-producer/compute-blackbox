@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {transferMicroBank, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-raw-input-01";
-import {downloadModule,checkModule} from "./module-library.js";
+import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-snapshot32-01";
+import {downloadModule,checkModule} from "./module-library.js?v=m8-snapshot32-01";
 import {sha256hex} from "./pxpkg.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
@@ -55,13 +55,14 @@ export async function makeBackup(link,status) {
       const module=checkModule(bytes);
       if (module.id!==e.id || module.version!==e.version) throw Error("Module directory changed: "+e.name);
     }
-    files.push(await entry(e.kind,e.id,e.version,bytes));
+    const version=e.kind==="micro" && word(bytes,0)===0x3255504d ? 2 : e.version;
+    files.push(await entry(e.kind,e.id,version,bytes));
   }
   for (const slot of bank.occupied) {
     status("Reading preset "+slot);
     const bytes=await readPreset(link,slot,bank.generation,45);
-    await request(link,46,0,bytes);
-    files.push(await entry("preset",slot,3,bytes));
+    await validatePreset(link,bytes);
+    files.push(await entry("preset",slot,bytes.length===712 ? 4 : 3,bytes));
   }
   const end=await info(link), last=await presetBank(link);
   if (end.revision!==device.revision || end.prefs!==device.prefs || JSON.stringify(bank)!==JSON.stringify(last))
@@ -70,6 +71,20 @@ export async function makeBackup(link,status) {
     prefs:device.prefs,active:bank.active,files};
   return new Blob([JSON.stringify({content,sha256:await digest(content)})],{type:"application/json"});
 }
+function validMicroBank(bytes,version) {
+  if (![1,2].includes(version) || bytes.length<68 || bytes.length>3084 ||
+      word(bytes,0)!==(version===2 ? 0x3255504d : 0x3155504d)) return false;
+  const count=word(bytes,4);
+  if (!count || count>48) return false;
+  let offset=8;
+  for (let i=0;i<count;++i) {
+    const wide=bytes[offset+15];
+    if (wide!==0 && (wide!==1 || version!==2)) return false;
+    offset+=wide ? 64 : 56;
+  }
+  return offset===bytes.length-4;
+}
+
 export async function parseBackup(file) {
   if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
@@ -91,11 +106,10 @@ export async function parseBackup(file) {
       const m=checkModule(f.bytes);
       if (m.id!==f.id || m.version!==f.version) throw Error("Module identity mismatch.");
     } else if (f.kind==="micro") {
-      if(f.id!==1 || f.version!==1 || f.bytes.length<68 || f.bytes.length>2700 ||
-         word(f.bytes,0)!==0x3155504d || 12+56*word(f.bytes,4)!==f.bytes.length) throw Error("Invalid Micro Preset library");
+      if (f.id!==1 || !validMicroBank(f.bytes,f.version)) throw Error("Invalid Micro Preset library");
     } else if (f.kind==="ir") {
       if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
-    } else if (f.kind!=="preset" || f.version!==3 || f.id<1 || f.id>40 || f.bytes.length!==584)
+    } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
       throw Error("Invalid preset record.");
   }
   if (b.active!==null && (!Number.isInteger(b.active) || !keys.has("preset/"+b.active))) throw Error("Missing active preset.");
@@ -111,6 +125,7 @@ async function preflight(link,files,available,status,instances=new Map()) {
       await transferMicroBank(link,f.bytes,true);
       continue;
     }
+    if (f.kind==="fx" && (f.bytes[4]&64)) await requireSnapshot32(link);
     await validateResource(link,f.bytes,f.kind==="ir",f.kind==="fx" ? instances.get(f.id) : undefined);
   }
 }
@@ -118,8 +133,8 @@ export async function prepareRestore(link,b,status) {
   const d=await info(link);
   const instances=new Map();
   for (const f of b.files.filter(f=>f.kind==="preset")) {
-    await request(link,46,0,f.bytes);
-    // LLP3 file header (8), MIDI assignments (32), then 16 instance records.
+    await validatePreset(link,f.bytes);
+    // LLP file header (8), MIDI assignments (32), then 16 instance records.
     for (let i=0;i<16;++i) {
       const slot=f.bytes.subarray(40+i*24,40+(i+1)*24), id=word(slot,0);
       if (!id) continue;

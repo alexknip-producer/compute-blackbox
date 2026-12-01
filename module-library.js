@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -56,7 +56,9 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (b[33]===6 && !classicPitch) throw new Error("Update firmware to m8-classic-01 or later for PITSCHMASCHINE.");
   if (sequencePort && !sequence)
     throw new Error("PITSCHMASCHINE requires firmware m8-pitsch-02 or later.");
-  const hasMetadata=!!(b[4]&128), container=b[4]&127;
+  const hasMetadata=!!(b[4]&128), wideSnapshot=!!(b[4]&64), container=b[4]&63;
+  if (wideSnapshot && (!snapshot32 || b[6]!==4 || b[33]===5))
+    throw new Error("Module requires firmware with 32-byte LLFX snapshots.");
   if (hasMetadata && (!metadata || b[6]!==4)) throw new Error("Module requires firmware with LLFX metadata support.");
   if ((container!==1 && !(microPresets && container===2)) || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
       v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || b[34]!==1 || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
@@ -66,7 +68,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   const state=v.getUint16(26,true)+65536*v.getUint16(38,true);
   const packed=b[6]===4, stride=packed ? 24 : 16, start=packed ? 68 : 64;
   const labels=start+stride*b[32];
-  if (b[32]>(packed ? 128 : 8) || labels>b.length-4) throw new Error("Invalid LLFX descriptors");
+  if (b[32]>(packed ? (wideSnapshot ? 255 : 128) : 8) || labels>b.length-4) throw new Error("Invalid LLFX descriptors");
   const labelBytes=packed ? v.getUint32(64,true) : 0;
   const end=labels+labelBytes;
   if (end>b.length-4) throw new Error("Invalid LLFX label length");
@@ -87,7 +89,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       throw new Error("Invalid SPL1 controls");
     extra=16+constants;
   }
-  const bank=payload+extra+code, width=sequencePort ? 24 : b[6]===1 ? 8 : 16;
+  const bank=payload+extra+code, width=wideSnapshot ? 32 : sequencePort ? 24 : b[6]===1 ? 8 : 16;
   const bankBytes=container===2 ? v.getUint16(b.length-6,true) : 0;
   if (container===2 && (bank+10>b.length-4 || v.getUint32(bank)!==0x4d505231 ||
       b[bank+4]!==1 || !b[bank+5] || b[bank+5]>32 || b[bank+6]!==width ||
@@ -142,10 +144,10 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       levels|=flag;
     }
     if (packed) {
-      const width=b[offset+21], names=v.getUint16(offset+22,true);
-      if (b[offset+20]!==bit || !width || width>16 || bit+width>(sequencePort ? 192 : 128) || max>=2**width)
+      const bits=b[offset+21], names=v.getUint16(offset+22,true);
+      if (b[offset+20]!==bit || !bits || bits>16 || bit+bits>8*width || max>=2**bits)
         throw new Error("Invalid LLFX bit field");
-      bit+=width;
+      bit+=bits;
       if (names) {
         const count=1+(max-min)/step;
         if (names!==1+usedLabels || count>255 || usedLabels+(numericTable ? 2 : 12)*count>labelBytes)
@@ -164,7 +166,21 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (hasMetadata) {
     const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
-        size!==base+2+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+        size!==base+2+(wideSnapshot ? 1+b[32] : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    if (wideSnapshot) {
+      const schema=b[start+base], occupied=new Uint8Array(256), ranks=new Uint8Array(255);
+      for (let i=0;i<b[32];++i) {
+        const d=start+10+14*i, offset=b[d], bits=b[d+1], rank=b[d+2];
+        const max=v.getUint16(68+24*i+14,true), introduced=b[start+base+1+i];
+        if (rank>=b[32] || ranks[rank]++ || Boolean(bits)!==Boolean(schema) ||
+            Boolean(introduced)!==Boolean(schema) || introduced>schema ||
+            bits>16 || offset+bits>256 || (bits && max>=2**bits))
+          throw new Error("Invalid 32-byte LLFX stable layout");
+        for (let bit=offset;bit<offset+bits;++bit)
+          if (occupied[bit]++) throw new Error("Overlapping LLFX stable coordinates");
+      }
+      if (!b[32] && schema) throw new Error("Invalid empty stable layout");
+    }
     if (b[start+9]&2) {
       if (!rawInput) throw new Error("Module requires firmware with LLFX RAW INPUT support.");
       if (b[35] || b[33]===5) throw new Error("LLFX RAW INPUT requires a synchronous CPU0 module.");
