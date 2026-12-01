@@ -5,10 +5,10 @@ import {readCapture,localModule} from "../web/nam.js";
 import {checkModule} from "../web/module-library.js";
 
 const input=await readFile(new URL("../modules/nam/reference.namb",import.meta.url));
-const stock=await readFile(new URL("../web/modules/pedal-effects-v1/NAM.llfx",import.meta.url));
+const stock=await readFile(new URL("../web/modules/pedal-effects-v1/NAM-DUAL.llfx",import.meta.url));
 const binary=new File([input],"Reference.namb");
 globalThis.fetch=async url=>{
-  assert(url.pathname.endsWith("/modules/pedal-effects-v1/NAM.llfx"));
+  assert(url.pathname.endsWith("/modules/pedal-effects-v1/NAM-DUAL.llfx"));
   return new Response(stock);
 };
 const reference=readCapture(input,binary.name);
@@ -34,6 +34,11 @@ assert.throws(()=>readCapture(damaged,"x.namb"),/checksum/);
 assert.throws(()=>readCapture(input.subarray(0,-4),"x.namb"));
 await assert.rejects(localModule(Array(8).fill(binary)));
 assert.doesNotThrow(()=>checkModule(stock));
+assert.throws(()=>checkModule(stock,true,true,true,true,true,true,true,true,true,true,false),/profile/);
+assert.equal(stock.readUInt16LE(36),8);
+const archived=await readFile(new URL("../archive/nam-legacy/NAM.llfx",import.meta.url));
+assert.notEqual(checkModule(stock).id,checkModule(archived).id);
+assert.equal(checkModule(single).id>>>28,3);
 checkModule(await localModule(Array(7).fill(binary)));
 
 // A second capture implements y = input + 0.125 over the fixture range.

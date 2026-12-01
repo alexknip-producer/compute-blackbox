@@ -84,6 +84,13 @@ static void split_service(void)
     }
 
     unsigned want=fx_get(inst,d[13]) && spl.bound && spl.ir_slot==slot;
+    if (want && nam_requested(&fx_live)) {
+        fm1_irq_off();
+        fx_put(inst->image,inst->value,d[13],0);
+        fm1_irq_on();
+        adaptive_notice("NAM needs CPU1");
+        want=0;
+    }
     if (want && (!worker_online() || spl.strikes>=3 || spl.late_phases>=3)) {
         adaptive_notice(worker_online() ? "CAB short: deadline" : "CAB short: CPU1 off");
         fm1_irq_off();

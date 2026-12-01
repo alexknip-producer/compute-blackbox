@@ -362,7 +362,8 @@ static int chain_present(unsigned slot)
 
 static int library_choice(unsigned i)
 {
-    return i<STORE_SLOTS && store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i];
+    return i<STORE_SLOTS && store_ready && library.entries[i].id && !library.entries[i].kind && !store_damaged[i] &&
+        library.entries[i].id!=0x4e414d32 && !((library.entries[i].id>>31) && !memcmp(library.entries[i].name,"NAM ",4));
 }
 
 // One bit for the first installed module in each nonempty category.

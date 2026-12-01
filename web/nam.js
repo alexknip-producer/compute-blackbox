@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A2-Lite shape and row layout adapted from OpenPocket (see NOTICE.md).
-import {checkModule} from "./module-library.js";
+import {checkModule} from "./module-library.js?v=nam-dual-01";
 import {sha256hex} from "./pxpkg.js";
 
 const GROUP=[1,3,7,17,41,101,239];
@@ -9,7 +9,7 @@ const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
 const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
   "activation_post","layer1x1_post","head1x1_post"];
 const WORDS=1871, STRIDE=1872*4;
-const FACTORY_HASH="81c5976056c35eaba24813e5fdd01682579fb8f06e48c518345294eef6908422";
+const FACTORY_HASH="1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01";
 const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
 const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
 const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
@@ -147,7 +147,7 @@ export function packNamBank(template,models,{factory=false}={}) {
   if (!factory) {
     // Stable per ordered bank. Installing another capture leaves saved presets
     // attached to the bank and model indices they were created with.
-    v.setUint32(12,crc32(out.subarray(labelStart,payload+prefix)) | 0x80000000,true);
+    v.setUint32(12,(crc32(out.subarray(labelStart,payload+prefix)) & 0x0fffffff) | 0x30000000,true);
     out.fill(0,40,60);
     out.set(new TextEncoder().encode("NAM "+models[0].name+"\0AMP"),40);
   }
@@ -162,7 +162,7 @@ export async function localModule(files) {
   }
   if (!files.length || files.length>7 || !files.every(f=>/\.namb?$/i.test(f.name)))
     throw new Error("Select one LLFX file or up to seven NAM captures.");
-  const response=await fetch(new URL("./modules/pedal-effects-v1/NAM.llfx",import.meta.url));
+  const response=await fetch(new URL("./modules/pedal-effects-v1/NAM-DUAL.llfx",import.meta.url));
   if (!response.ok) throw new Error("Could not load the NAM A2-Lite engine.");
   const template=new Uint8Array(await response.arrayBuffer());
   if (await sha256hex(template)!==FACTORY_HASH) throw new Error("NAM engine checksum mismatch.");

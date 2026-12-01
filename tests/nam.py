@@ -39,6 +39,41 @@ def run(folder, module, dma, extra):
     return out, report
 
 
+def live_add(folder):
+    # Install the production image in library flash while A1 remains empty.
+    sys.path.insert(0, str(ROOT/"tools/compumulator"))
+    from fixture import prepare, LIBRARY, PRESETS
+    module = ROOT/"web/modules/pedal-effects-v1/NAM-DUAL.llfx"
+    nor = prepare([], "minimal")
+    end = PRESETS - LIBRARY
+    nor[:end] = prepare([module], "minimal")[:end]
+    (folder/"library.nor").write_bytes(nor)
+    # LLFX ACTIVATE, token 01 02 03 04, factory ID, generation 1, serial slot 0.
+    activate = "f00032210a0100400301040c20000000224d02390a0000000000003406f7"
+    scenario = {"require_cpu1_jobs": True, "allow_dma_gap_frames": 320,
+                "transitions": [{"start": 512, "end": 2048, "allow": ["amp"]}],
+                "events": [{"frame": 32, "expect": {"fx_live.enabled": 0}},
+                           {"frame": 512, "midi": activate},
+                           {"frame": 8192, "expect": {"fx_live.enabled": 1, "clock_domain": 360,
+                                                       "nam_lane.misses": 0}}]}
+    script = folder/"activate.json"
+    script.write_text(json.dumps(scenario))
+    out = folder/"live-add"
+    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", FIRMWARE,
+                    "--nor", folder/"library.nor", "--input", folder/"di.wav", "--scenario", script,
+                    "--out", out], check=True)
+    report = json.loads((out/"report.json").read_text())
+    assert report["last_dma_frames"] == 8
+    # NOR reads park the old route. All gaps must belong to that activation.
+    end = 0
+    for line in (out/"blocks.jsonl").read_text().splitlines():
+        block = json.loads(line)
+        start = block["end"] - block["frames"]
+        if start > end:
+            assert 512 <= end < start <= 2048
+        end = block["end"]
+
+
 audio = [round(x*2**23) for x in floats(GOLD/"input.f32")]
 golden = floats(GOLD/"output.f32")
 def main():
@@ -58,7 +93,7 @@ def main():
                        {"frame": 8200, "expect": {"fx_live.enabled": 0}}]}
         out, report = run(folder, bank, dma, extra)
         assert report["before"]["fx_live.enabled"] == 1
-        delay = report["last_dma_frames"] * 2
+        delay = report["last_dma_frames"] * 2 + 8
         y = pcm(out/"output.wav")
         error = sum((y[i+delay]/2**23-v)**2 for i, v in enumerate(golden))
         esr = 10*math.log10(error/sum(v*v for v in golden))
@@ -69,11 +104,12 @@ def main():
                 assert abs(y[i] - (2**20 + audio[(i-delay)%len(audio)])) < 8, "Model control"
             assert all(v == 2**20 for v in y[5400:5700]), "Input Gain"
             assert all(v == 0 for v in y[6600:6900]), "Output Level"
-            assert y[8300:9000] == [audio[(i-delay)%len(audio)] for i in range(8300,9000)], "bypass PCM"
+            assert y[8300:9000] == [audio[(i-delay+8)%len(audio)] for i in range(8300,9000)], "bypass PCM"
             blocks = [json.loads(line) for line in (out/"blocks.jsonl").read_text().splitlines()]
             def peak(a,b):
                 return max(row["previous_irq_ticks"] for row in blocks if a < row["end"] < b)
             assert peak(8300,9000) < .15*peak(200,2800), "inference still running in bypass"
+    live_add(folder)
     print(f"COMPUMULATOR reports: {folder}")
 
 

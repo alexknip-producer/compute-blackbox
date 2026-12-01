@@ -161,9 +161,10 @@ m8: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx
+m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
+	build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
 	build/host/wet --clock-upgrade web/firmware/m8-cab-02/quick-loader/DIGITAL-DELAY-TEMPO.llfx build/modules/DIGITAL-DELAY-TEMPO.llfx
 	build/host/wet --reverse-tails build/modules/pedal-effects/reverse-delay.llfx
 	build/host/wet --levels build/modules/DIGITAL-DELAY-TEMPO.llfx build/modules/pedal-effects/room.llfx
@@ -385,10 +386,10 @@ build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_S
 	python3 sdk/llfx/build.py $< $(STUTTER_SRC)/stutter.c $@
 
 .PHONY: nam
-nam: web/modules/pedal-effects-v1/NAM.llfx
+nam: web/modules/pedal-effects-v1/NAM-DUAL.llfx
 build/modules/nam-engine.bin: modules/nam/module.json modules/nam/nam.c modules/nam/kernels.inc sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/volume.h
 	python3 sdk/llfx/build.py modules/nam/module.json modules/nam/nam.c $@
-web/modules/pedal-effects-v1/NAM.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
+web/modules/pedal-effects-v1/NAM-DUAL.llfx: build/modules/nam-engine.bin modules/nam/reference.namb modules/nam/build.mjs web/nam.js
 	node modules/nam/build.mjs $< $@
 
 .PHONY: nam-test

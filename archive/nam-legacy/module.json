@@ -1,0 +1,15 @@
+{
+  "id": "0x4e414d32",
+  "version": 1,
+  "name": "NAM",
+  "category": "AMP",
+  "abi_minor": 4,
+  "sample_rate": 48000,
+  "latency_frames": 0,
+  "state_bytes": 89236,
+  "parameters": [
+    {"name":"Model", "min":0, "max":0, "default":0, "step":1, "bits":8, "choices":["Model"]},
+    {"name":"Input Gain", "min":0, "max":100, "default":50, "step":1, "bits":8},
+    {"name":"Output Lvl", "min":0, "max":100, "default":50, "step":1, "bits":8}
+  ]
+}

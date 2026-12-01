@@ -899,6 +899,14 @@ static void panel_render(int diagnostics)
             char gap[24] = "Gap est ";
             panel_time(gap+8, sample.gap / FM1_TICKS_PER_US, sample.have_gap);
 #if COMPUTE_WET
+#if COMPUTE_M7
+            if (nam_lane.owner || nam_lane.misses) {
+                memcpy(gap,"NAM C1 ",7);
+                char *end=number(gap+7,nam_lane.tail_ticks/40);
+                memcpy(end,"% miss ",7);
+                number(end+7,nam_lane.misses%10000);
+            } else
+#endif
             if (wet.misses) {
                 memcpy(gap, "Wet misses ", 11);
                 number(gap+11, wet.misses);

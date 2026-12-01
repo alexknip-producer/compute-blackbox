@@ -1,11 +1,32 @@
 # NAM
 
-NAM runs mono A2-Lite captures at 48 kHz on COMPUTE with LLFX 1.4. Install the supplied module through the Amp library, or choose **Add FX → Local LLFX / NAM** and select one to seven `.nam` or `.namb` files together. The library's local install button accepts the same files. In a combined JSON capture the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz, directly or through its container. [Installable NAM with reference capture](../../web/modules/pedal-effects-v1/NAM.llfx)
+NAM runs mono A2-Lite captures at 48 kHz on COMPUTE firmware m8-nam-01 and later. Install the supplied module through the Amp library, or choose **Add FX → Local LLFX / NAM** and select one to seven `.nam` or `.namb` files together. The library's local install button accepts the same files. In a combined JSON capture the editor selects the 3-channel Lite submodel. A capture must specify 48 kHz, directly or through its container. [Installable NAM with reference capture](../../web/modules/pedal-effects-v1/NAM-DUAL.llfx)
 
 **Model** selects a named capture in the installed bank. **Input Gain** and **Output Level** use COMPUTE's linear gain scale, with 0 for zero gain, 50 for unity and 100 for twice the amplitude. The pedal abbreviates Output Level to “Output Lvl”. Add CAB after NAM when the capture needs a cabinet. Each imported bank gets an ID based on its models, names and order, so installing another bank preserves preset references.
 
-The editor checks the graph, sample rate, weight count and coefficient ranges, verifies the NAMB checksum and packs the convolution rows before transfer. The LLFX processes the current 8 or 16 frames synchronously. JieLi multiply-accumulate instructions operate directly on Q20 history with Q24 convolution weights and 64-bit accumulators. The LL host handles bypass, admission, DMA selection and Dynamic Overclock. CPU1 remains available to other modules. Switching models invalidates history by age within the callback.
+## Layer split
 
-Each live instance reserves 89,236 bytes of state. The supplied one-model image occupies 16,748 bytes and each additional capture adds 7,488 bytes of coefficients plus its padded choice label. The block size follows the LL callback with zero extra latency frames. OpenPocket supplied the short-block kernels. The Onyx/Juice-Box accelerator path uses gathered blocks and its Black Box port reports a voltage dependency. TONE3000's implementation supplies the independent reference for the correctness check. [OpenPocket](https://github.com/isod89/openpocket/blob/995c84b5df53aace5d83478e66e85b37d0fa4372/docs/NAM.md) · [Onyx](https://github.com/28spawn/m-vave-pocket-amp-onyx/tree/main/custom-fw/src/nam) · [Juice-Box Black Box measurements](https://github.com/JPMViana/juicebox-nam-player/blob/main/docs/09-onyx-analysis.md) · [TONE3000 Embedded](https://github.com/tone-3000/embedded/tree/b84b60c652cb386ea341be50b8c665ae8a489cff)
+CPU0 runs the input and a prefix of the 23 residual layers. CPU1 finishes the preceding block and the output head. Each layer has one history ring. Two packets hold the input, skip sum and boundary activations. The split starts after layer 12 and moves one layer at a time according to measured suffix time and the cost of the CPU0 audio route. Only a completed suffix releases a layer to CPU0. The return adds 8 samples (0.167 ms) inside NAM. The bypass path has zero additional buffering.
 
-Build with `make nam`. Run `make nam-test` with the JieLi toolchain and COMPUMULATOR dependencies to check editor import, compare codec PCM against NAMCore, switch Model over MIDI and verify bypass PCM and IRQ cost. Fixed DMA8 and MINIMAL use the preset's Auto overclock policy. Each report includes the actual DMA, clock and observed deadline margin. [Toolchain setup](../../docs/BUILDING.md) · [Emulator](../../docs/COMPUMULATOR.md) · [Licenses](../../NOTICE.md)
+The LLFX 1.4 image uses execution profile 5 and declares its latency in the header. Each entry handles eight stereo frames. The first three parameter bytes hold the model and gains. Bytes 3–6 carry packet index, prefix layer count, suffix flag and history reset. The same Q20 history, Q24 weights and assembly kernels run on both cores. State per instance occupies 89,452 bytes (+216 versus Legacy). The single-model image occupies 17,002 bytes. [EttoreBox v40.5 Layer Split](https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c)
+
+One active NAM reserves CPU1. USB MIDI, ordinary synchronous LLFX and short CAB can run with it subject to the route budget. A second active NAM, a wet worker or ringing wet tail, Long CAB and USB audio streaming compete for that reservation. A late worker cannot overwrite the next packet. A missed deadline latches bypass and the foreground reports the failure. Disable and re-enable NAM after correcting the load.
+
+**Existing presets.** Legacy's factory ID and imported bank IDs remain valid. New firmware advertises the dual-core execution capability. Update All never migrates an installed Legacy bank. To migrate a preset, save a copy, add the new NAM, then import the original captures through Local or Browse TONE3000. [Legacy sources and reproducible binary](../../archive/nam-legacy/)
+
+## Verification
+
+Run `make nam-test` for PCM against NAMCore, model changes, both gains and bypass. Run `python3 tests/nam_compare.py build/m8-nam-01/*fwsc` for Legacy/Layer Split at DMA8 and DMA16, 360 and 396 MHz. The latter compares time-aligned codec output for each clean Legacy run. Reports retain the actual clock, route state, IRQ duty, worker samples and late blocks. [COMPUMULATOR](../../docs/COMPUMULATOR.md)
+
+On the 4,608-frame comparison fixture, COMPUMULATOR measured the following percentages of capture time. CPU0 includes the whole audio IRQ. CPU1 is sampled time outside its dispatcher.
+
+| DMA | MHz | Legacy CPU0 | Layer Split CPU0 | Layer Split CPU1 | Late blocks, Legacy / Layer Split |
+| --- | --- | --- | --- | --- | --- |
+| 8 | 360 | 90.6% | 46.0% | 46.7% | 3 / 0 |
+| 8 | 396 | 82.2% | 41.8% | 42.4% | 0 / 0 |
+| 16 | 360 | 81.8% | 46.7% | 46.4% | 0 / 0 |
+| 16 | 396 | 74.3% | 42.5% | 42.2% | 0 / 0 |
+
+Aligned output matched Legacy sample for sample in its three clean runs. The separate NAMCore reference test measured −92.63 dB error-to-signal ratio. The live-add test starts from an empty MINIMAL preset at 360 MHz, activates the factory model over USB MIDI and checks that DMA8 continues with zero NAM misses after the library read.
+
+On a physical Black Box use an empty preset with Overclock Off. Select MINIMAL, add NAM while audio is running and confirm the actual DMA. Play the same DI with NAM active and bypassed. In CPU Usage record the DSP peak, free time, Run err, NAM C1 (last suffix as a percentage of eight sample periods) and miss count. Repeat at fixed DMA8/16 and with Overclock On after saving and recalling the preset. Switch model, toggle bypass, recall the saved preset and repeat with short CAB. Verify the CPU1 reservation by attempting Long CAB and USB audio in both activation orders. Keep the pedal and its clock setting with each hardware result.

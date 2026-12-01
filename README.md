@@ -6,7 +6,7 @@ Standalone digital RAW THRU firmware for the M-VAVE Black Box with AC791N and th
 
 NEBELMASCHINE is an eight-voice granular effect for COMPUTE. In the editor, choose **+ ADD FX → GitHub → NEBELMASCHINE → Install and add**. The pedal displays **NEBEL** in the **SFX** category. [Download nebelmaschine.llfx](https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/m3-development-48k/web/modules/pedal-effects-v1/nebelmaschine.llfx) · [Controls and source](modules/pedal-effects/nebelmaschine/) · [Open the editor](https://alexknip-producer.github.io/compute-blackbox/editor.html)
 
-**NAM** runs mono A2-Lite at 48 kHz. Import captures from **Add FX → Local LLFX / NAM**, then select a capture with Model. [Installable NAM](web/modules/pedal-effects-v1/NAM.llfx) · [Controls, import and emulator test](modules/nam/)
+**NAM** runs mono A2-Lite at 48 kHz. Import captures from **Add FX → Local LLFX / NAM**, then select a capture with Model. [Installable NAM](web/modules/pedal-effects-v1/NAM-DUAL.llfx) · [Controls, import and emulator test](modules/nam/)
 
 ## Build and test
 

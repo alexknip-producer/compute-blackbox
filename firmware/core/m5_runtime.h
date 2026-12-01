@@ -354,7 +354,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==4 && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (p[33]==4 && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -442,7 +442,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
-    if (p[33]>=3 && !native) return FX_FORMAT;
+    if ((p[33]==3 || p[33]==4) && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
@@ -450,6 +450,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #if COMPUTE_WET
 #if COMPUTE_M7
 #include "split_lane.h"
+#include "nam_lane.h"
 #endif
 #include "wet_lane.h"
 #endif
@@ -457,6 +458,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 {
     FxInstance *inst = opaque;
 #if COMPUTE_M7
+    if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
     if (inst->image[33]>=3) fx_clock_snapshot(inst);
 #endif
 #if COMPUTE_WET
@@ -475,6 +477,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 }
 
 #if COMPUTE_ADAPTIVE
+static unsigned fx_publish(const FxSetup *next);
 #include "adaptive_dma.h"
 #endif
 
@@ -579,8 +582,9 @@ static FxInstance *fx_reserved(const FxSetup *next, unsigned i)
     if (i==2*FX_SLOTS+1) return wet.inflight ? wet_banks[wet.work].instance : 0;
 #if COMPUTE_M7
     if (i==2*FX_SLOTS+2) return spl.job_owner;
+    if (i==2*FX_SLOTS+3) return !nam_lane.done && worker_busy() ? nam_lane.job : 0;
 #endif
-    unsigned bank=i-(2*FX_SLOTS+2+COMPUTE_M7);
+    unsigned bank=i-(2*FX_SLOTS+2+2*COMPUTE_M7);
     return (sync_tails.ringing & (1u<<bank)) ? fx_instances+bank : 0;
 #else
     return 0;
@@ -590,7 +594,7 @@ static FxInstance *fx_reserved(const FxSetup *next, unsigned i)
 static unsigned fx_reserved_count(void)
 {
 #if COMPUTE_WET
-    return 2*FX_SLOTS+2+COMPUTE_M7+(sync_tails.ringing ? FX_BANKS : 0);
+    return 2*FX_SLOTS+2+2*COMPUTE_M7+(sync_tails.ringing ? FX_BANKS : 0);
 #else
     return 2*FX_SLOTS;
 #endif
@@ -753,6 +757,25 @@ static int fx_profile_pitch(FxInstance *inst)
 
 static void fx_profile_sync(FxInstance *fresh)
 {
+#if COMPUTE_M7
+    if (nam_effect(fresh)) {
+        uint8_t p[]={fresh->value[0],fresh->value[1],fresh->value[2],0,12,0,1};
+        int32_t pcm[16]={0};
+        memset(fresh->state,0,fx_state_bytes(fresh->image));
+        unsigned peak=0;
+        for (unsigned block=0;block<8;++block) {
+            for (p[5]=0;p[5]<2;++p[5]) {
+                unsigned ticks=fx_time_call(fresh,p,pcm,8);
+                if (ticks>peak) peak=ticks;
+            }
+            p[6]=0;
+            p[3]^=1;
+        }
+        fresh->ticks8=peak+6*FM1_TICKS_PER_US;
+        fresh->ticks16=2*fresh->ticks8;
+        return;
+    }
+#endif
     if (fx_profile_pitch(fresh)) return;
     const uint8_t *image = fresh->image;
     unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;

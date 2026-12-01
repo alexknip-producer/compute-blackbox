@@ -8,6 +8,7 @@ from pathlib import Path
 
 WATCH = """
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
+nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
 adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected

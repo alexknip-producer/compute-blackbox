@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=pitsch-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=pitsch-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=nam-dual-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=nam-dual-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js";
+import {localModule} from "./nam.js?v=nam-dual-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -54,7 +54,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -344,7 +344,8 @@ export function startEditor(session) {
               await uploadImpulse(link,bytes);
               entry=(await installedEffects(link,true,12)).find(e=>e.id===slot);
             } else {
-              const {id}=checkModule(bytes,device.wet,device.split,device.extended);
+              if (!device.namDual) throw Error("NAM Layer Split requires compatible firmware.");
+              const {id}=checkModule(bytes);
               await upload(link,bytes,i+1,s.parallel,true);
               entry=(await installedEffects(link)).find(e=>e.id===id);
               const current=await editorState(link);
@@ -549,7 +550,7 @@ export function startEditor(session) {
   let addState;
   const addSource=()=>$("add-source").value;
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || !e.damaged).map(e=>[
+    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))).map(e=>[
       (e.damaged?"Damaged · ":"")+e.name+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]);
   }
   function paintInstalled() {
@@ -589,7 +590,7 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -671,7 +672,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual);
       await upload(link,bytes,1,false,true);
     });
   };

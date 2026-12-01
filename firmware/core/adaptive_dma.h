@@ -137,6 +137,26 @@ static int usb_observed_budget(const GraphTiming *sample, const GraphKey *target
 static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
+#if COMPUTE_M7
+    FxInstance *nam=nam_requested(graph);
+    if (nam) {
+        unsigned count=0;
+        int long_cab=0;
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *other=graph->slot[i];
+            if (!(graph->enabled & (1u<<i))) continue;
+            count+=nam_effect(other);
+            if (split_effect(other) && fx_get(other,split_desc(other)[13])) long_cab=1;
+        }
+        if (count>1 || long_cab || wet_requested(graph) || wet.owner || spl.running || spl.long_on ||
+            (services & (LOAD_IN|LOAD_OUT)) || !worker_online() ||
+            (nam_lane.owner==nam && nam_lane.failed)) {
+            d.mode=-1;
+            d.reason=nam_lane.owner==nam && nam_lane.failed ? "NAM deadline" : "NAM needs CPU1";
+            return d;
+        }
+    }
+#endif
     GraphTiming *record = find_timing(&d.key);
     // Engineering allowances in TIMER4 ticks. The M5 DMA16 empty peak was
     // 70 us. Reserve 20 us once per IRQ and 50 us per internal slice.
@@ -222,6 +242,13 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         if (pressure_from >= 0 && pinned < 0 && larger_trial < 0 && frames > modes[pressure_from].frames)
             larger_trial = i;
     }
+#if COMPUTE_M7
+    if (nam && fixed>=0 && work.worst_ticks[fixed]>work.shortest_ticks[fixed]*98/100) {
+        d.mode=-1;
+        d.reason="NAM DMA budget";
+        return d;
+    }
+#endif
     if (fixed >= 0 && (work.compatible & (1u << fixed))) {
         d.mode = fixed;
         d.reason = "Fixed size";
@@ -305,6 +332,12 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
     if (fault || timed > window * limit / 100) {
         clean_blocks = 0;
         if (++strikes >= 3) {
+#if COMPUTE_M7
+            if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
+                ++nam_lane.misses;
+                nam_lane.failed=1;
+            }
+#endif
             if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
             if (fault) observing->faults |= bit;
             else if (fixed_mode < 0) observing->budget |= bit;
@@ -457,6 +490,9 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     sync_tail_commit(next);
     wet_commit(next);
 #if COMPUTE_M7
+    if (nam_lane.owner!=nam_requested(next)) nam_detach();
+#endif
+#if COMPUTE_M7
     split_commit(next,restart || ((services^old_services)&LOAD_REAMP));
 #endif
 #endif
@@ -493,6 +529,9 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
 rollback:
     // The driver is stopped and masked here. Restore the old graph before
     // its first callback. A failed rollback leaves the amp muted.
+#if COMPUTE_M7
+    if (nam_lane.owner!=nam_requested(&fx_live)) nam_detach();
+#endif
     guitar_route = old_route;
     adaptive_services = old_services;
     staged_graph = 0;
@@ -518,6 +557,15 @@ static unsigned set_latency(int mode, unsigned limit)
 static void adaptive_service(void)
 {
     if (resume_mode >= 0 && active_mode < 0) return;
+#if COMPUTE_M7
+    if (nam_lane.failed && nam_lane.owner) {
+        FxSetup safe=fx_live;
+        for (unsigned i=0;i<FX_SLOTS;++i)
+            if (safe.slot[i]==nam_lane.owner) safe.enabled &= ~(1u<<i);
+        if (!fx_publish(&safe)) adaptive_notice("NAM deadline: bypass");
+        return;
+    }
+#endif
     unsigned services = requested_services();
     if (!adaptive_pending && services == adaptive_services) {
         retry_services = 0;

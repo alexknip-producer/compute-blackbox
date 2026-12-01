@@ -99,3 +99,5 @@ SOFTWARE.
 
 TONE3000 branding in tone3000.svg is from the official tone-3000/api web example.
 TONE3000 retains its trademark rights. See the upstream example license in LICENSES/TONE3000-API.txt.
+
+The NAM Layer Split hand-off and moving layer boundary adapt EttoreBox v40.5 pxn_lp_a and pxn_lp_b (GPL-3.0). https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c

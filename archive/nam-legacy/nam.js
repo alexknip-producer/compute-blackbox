@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A2-Lite shape and row layout adapted from OpenPocket (see NOTICE.md).
+import {checkModule} from "../../web/module-library.js";
+import {sha256hex} from "../../web/pxpkg.js";
+
+const GROUP=[1,3,7,17,41,101,239];
+const D=[...GROUP,...GROUP,1,13,...GROUP];
+const K=D.map((_,i)=>i===14 || i===15 ? 15 : 6);
+const FILM=["conv_pre","conv_post","input_mixin_pre","input_mixin_post","activation_pre",
+  "activation_post","layer1x1_post","head1x1_post"];
+const WORDS=1871, STRIDE=1872*4;
+const FACTORY_HASH="81c5976056c35eaba24813e5fdd01682579fb8f06e48c518345294eef6908422";
+const shapeError=()=>new Error("This capture requires a mono NAM A2-Lite submodel at 48 kHz.");
+const equal=(a,b)=>Array.isArray(a) && a.length===b.length && b.every((v,i)=>a[i]===v);
+const everyLayer=(value,test)=>Array.isArray(value) ? value.length===23 && value.every(test) : test(value);
+
+function isLite(m) {
+  const c=m?.config, l=c?.layers?.[0];
+  return m?.architecture==="WaveNet" && c?.layers?.length===1 && l &&
+    (c.in_channels??1)===1 && c.head==null && c.condition_dsp==null &&
+    l.channels===3 && (l.bottleneck??3)===3 && l.input_size===1 && l.condition_size===1 &&
+    equal(l.dilations,D) && equal(l.kernel_sizes,K) && l.head?.kernel_size===16 &&
+    l.head.out_channels===1 && l.head.bias===true && (l.groups_input??1)===1 &&
+    (l.groups_input_mixin??1)===1 && (l.layer1x1?.active??true)===true &&
+    (l.layer1x1?.groups??1)===1 && !l.head1x1?.active && !l.gated && l.slimmable==null &&
+    everyLayer(l.gating_mode??"none",g=>g==="none") &&
+    everyLayer(l.activation,a=>a==="LeakyReLU" || (a?.type==="LeakyReLU" &&
+      Math.fround(a.negative_slope??0.01)===Math.fround(0.01))) &&
+    FILM.every(key=>{const f=l[key+"_film"]; return f==null || f===false || f.active===false;});
+}
+
+function crc32(bytes,skipChecksum=false) {
+  let crc=-1;
+  for (let i=0;i<bytes.length;i++) {
+    if (skipChecksum && i>=24 && i<28) continue;
+    crc^=bytes[i];
+    for (let bit=0;bit<8;bit++) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  }
+  return ~crc>>>0;
+}
+
+// NAMB v1, as serialized by TONE3000 nam2namb. Walk the variable-length
+// activation records as well as the layer geometry before accepting the weights.
+function binaryWeights(bytes) {
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const u16=i=>v.getUint16(i,true), u32=i=>v.getUint32(i,true);
+  if (bytes.length<84 || u32(0)!==0x4e414d42 || u16(4)!==1 ||
+      u32(8)!==bytes.length || u32(16)!==WORDS || v.getFloat64(36,true)!==48000 ||
+      u32(12)%4 || u32(12)+4*WORDS!==bytes.length || u32(20)+80>u32(12) ||
+      u32(20)!==4+u16(82) || bytes[80]!==3) throw shapeError();
+  if (crc32(bytes,true)!==u32(24)) throw new Error("NAMB checksum mismatch.");
+  let p=84;
+  function expect(actual,wanted) {if (actual!==wanted) throw shapeError();}
+  const byte=()=>v.getUint8(p++);
+  function word() {p+=2; return u16(p-2);}
+  for (const n of [1,0,1,0]) expect(byte(),n);
+  for (const n of [1,1,1,3,3,16]) expect(word(),n);
+  expect(byte(),1); expect(byte(),23);
+  expect(word(),1); expect(word(),1);
+  expect(byte(),1); expect(word(),1); p++;
+  expect(byte(),0); p+=5; // disabled head 1x1
+  for (let i=0;i<8;i++) {expect(byte()&1,0); p+=3;}
+  for (const d of D) {expect(u32(p),d); p+=4;}
+  for (const k of K) expect(word(),k);
+  for (let i=0;i<23;i++) {
+    expect(byte(),4);
+    const params=byte();
+    if (params===1) {expect(v.getFloat32(p,true),Math.fround(.01)); p+=4;}
+    else expect(params,0); // NAMCore's default LeakyReLU slope is 0.01
+  }
+  for (let i=0;i<23;i++) expect(byte(),0);
+  for (let i=0;i<23;i++) {byte(); expect(byte(),0);}
+  expect(p,80+u32(20));
+  return Array.from({length:WORDS},(_,i)=>v.getFloat32(u32(12)+4*i,true));
+}
+
+export function readCapture(bytes,fileName) {
+  let weights, name=fileName.replace(/\.namb?$/i,"");
+  if (/\.namb$/i.test(fileName)) weights=binaryWeights(bytes);
+  else {
+    const j=JSON.parse(new TextDecoder().decode(bytes));
+    const models=j?.architecture==="SlimmableContainer" ? j.config?.submodels?.map(s=>s.model) : [j];
+    const m=models?.find(m=>isLite(m) && (m.sample_rate??j.sample_rate)===48000);
+    if (!m) throw shapeError();
+    weights=m.weights;
+    name=m.metadata?.name || j.metadata?.name || name;
+  }
+  if (!Array.isArray(weights) || weights.length!==WORDS || !weights.every(Number.isFinite))
+    throw new Error("Expected 1871 finite A2-Lite weights.");
+  return {name:String(name).replace(/[^ -~]/g," ").trim().slice(0,11)||"Model",weights};
+}
+
+// OpenPocket's rdm rows start with input mix and bias, then [tap][in].
+// post5 takes its residual matrix by input channel and its three biases in Q20.
+function packWeights(weights,v,offset) {
+  let i=0, p=offset;
+  function put(x,bits=24) {
+    const q=Math.round(Math.fround(x)*2**bits);
+    if (q< -2147483648 || q>2147483647 || !Number.isFinite(q))
+      throw new Error("Coefficient outside the fixed-point range.");
+    v.setInt32(p,q,true); p+=4;
+  }
+  for (let c=0;c<3;c++) put(weights[i++]);
+  for (const k of K) {
+    const conv=i, bias=i+9*k, mix=bias+3, residual=mix+3;
+    for (let o=0;o<3;o++) {
+      put(weights[mix+o]); put(weights[bias+o]);
+      for (let t=0;t<k;t++) for (let c=0;c<3;c++) put(weights[conv+(3*o+c)*k+t]);
+    }
+    for (let c=0;c<3;c++) for (let o=0;o<3;o++) put(weights[residual+3*o+c]);
+    i=residual+9;
+    for (let o=0;o<3;o++) put(weights[i++],20);
+  }
+  put(0); put(weights[i+48]);
+  for (let t=0;t<16;t++) for (let c=0;c<3;c++) put(weights[i+16*c+t]);
+  const scale=Math.fround(weights[i+49]);
+  if (!Number.isFinite(scale)) throw new Error("Invalid output scale.");
+  v.setFloat32(p,scale,true);
+}
+
+export function packNamBank(template,models,{factory=false}={}) {
+  checkModule(template);
+  const header=new DataView(template.buffer,template.byteOffset,template.byteLength);
+  // The factory compiler supplies bare code. The downloadable factory LLFX
+  // has one packed capture and its geometry before that same code.
+  const codeBytes=header.getUint16(28,true)-(factory ? 0 : STRIDE+32);
+  const code=template.subarray(-4-codeBytes,-4);
+  const entry=header.getUint16(30,true)-(factory ? 0 : STRIDE+32);
+  const labelStart=68+3*24, count=models.length;
+  const payload=Math.ceil((labelStart+12*count)/16)*16;
+  const prefix=STRIDE*count+32;
+  const size=payload+prefix+code.length+4;
+  if (!count || size>65534) throw new Error("Select between one and seven A2-Lite models.");
+  const out=new Uint8Array(size), v=new DataView(out.buffer);
+  out.set(template.subarray(0,labelStart));
+  v.setUint32(8,size,true);
+  v.setUint16(28,prefix+code.length,true);
+  v.setUint16(30,prefix+entry,true);
+  v.setUint32(64,12*count,true);
+  v.setUint16(68+14,count-1,true);
+  models.forEach(({name,weights},i)=>{
+    out.set(new TextEncoder().encode(name),labelStart+12*i);
+    packWeights(weights,v,payload+STRIDE*(count-1-i));
+  });
+  out.set([...D,1,count],payload+STRIDE*count);
+  out.set(code,payload+prefix);
+  if (!factory) {
+    // Stable per ordered bank. Installing another capture leaves saved presets
+    // attached to the bank and model indices they were created with.
+    v.setUint32(12,crc32(out.subarray(labelStart,payload+prefix)) | 0x80000000,true);
+    out.fill(0,40,60);
+    out.set(new TextEncoder().encode("NAM "+models[0].name+"\0AMP"),40);
+  }
+  v.setUint32(size-4,crc32(out.subarray(0,-4)),true);
+  return out;
+}
+
+export async function localModule(files) {
+  if (files.length===1 && /\.llfx$/i.test(files[0].name)) {
+    if (files[0].size>65534) throw new Error("LLFX file exceeds 65534 bytes.");
+    return new Uint8Array(await files[0].arrayBuffer());
+  }
+  if (!files.length || files.length>7 || !files.every(f=>/\.namb?$/i.test(f.name)))
+    throw new Error("Select one LLFX file or up to seven NAM captures.");
+  const response=await fetch(new URL("./modules/pedal-effects-v1/NAM.llfx",import.meta.url));
+  if (!response.ok) throw new Error("Could not load the NAM A2-Lite engine.");
+  const template=new Uint8Array(await response.arrayBuffer());
+  if (await sha256hex(template)!==FACTORY_HASH) throw new Error("NAM engine checksum mismatch.");
+  const models=[];
+  for (const file of files) models.push(readCapture(new Uint8Array(await file.arrayBuffer()),file.name));
+  return packNamBank(template,models);
+}

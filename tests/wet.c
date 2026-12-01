@@ -69,9 +69,53 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #ifdef TEST_NEBEL
 #include "nebelmaschine_host.h"
 #endif
+#if COMPUTE_M7
+static void nam_test_process(void *state,const uint8_t *params,int32_t *pcm,unsigned frames)
+{
+    (void)state; (void)params; (void)pcm;
+    assert(frames==8);
+}
+
+static void test_nam_lane(const char *file)
+{
+    unsigned size=read_file(file,fx_transfer,sizeof fx_transfer);
+    assert(!fx_validate(fx_transfer,size));
+    FxInstance *inst=&fx_instances[0];
+    inst->image=fx_transfer;
+    inst->process=nam_test_process;
+    FxSetup g={.slot={inst},.enabled=1};
+    assert(plan_graph(&g,0,-1,90).mode>=0);
+    assert(plan_graph(&g,LOAD_IN,-1,90).mode<0);
+    assert(plan_graph(&g,LOAD_OUT,DMA48_16,90).mode<0);
+    wet.owner=inst;
+    assert(plan_graph(&g,0,-1,90).mode<0);
+    wet.owner=0;
+    spl.long_on=1;
+    assert(plan_graph(&g,0,-1,90).mode<0);
+    spl.long_on=0;
+    g.slot[1]=inst;
+    g.enabled=3;
+    assert(plan_graph(&g,0,-1,90).mode<0);
+    int32_t pcm[16]={0};
+    nam_process(inst,pcm,8);
+    assert(worker_busy() && nam_lane.jobs==1);
+    // Keep CPU1 busy past its deadline. IRQ must return without recycling
+    // the suffix's packet, including if the user removes the module now.
+    nam_process(inst,pcm,8);
+    assert(nam_lane.failed && nam_lane.misses==1 && nam_lane.jobs==1);
+    nam_detach();
+    assert(fx_reserved(&g,2*FX_SLOTS+3)==inst);
+    run_job();
+    assert(!fx_reserved(&g,2*FX_SLOTS+3));
+    nam_process(inst,pcm,8);
+    assert(!nam_lane.failed && nam_lane.jobs==2);
+    puts("PASS NAM admission, bounded IRQ wait, worker pin and recovery");
+}
+#endif
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==3 && !strcmp(argv[1],"--nam-lane")) { test_nam_lane(argv[2]); return 0; }
     if (argc==4 && !strcmp(argv[1],"--clock-upgrade")) {
         uint8_t old[4096];
         unsigned old_size=read_file(argv[2],old,sizeof old);

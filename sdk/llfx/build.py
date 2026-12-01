@@ -107,6 +107,9 @@ def build(module, source, output, defines, version):
         defines = [*defines, f"LLFX_WET_FRAMES={wet['block_frames']}"]
     minor = spec.get("abi_minor", 1)
     split = spec.get("split")
+    if spec.get("nam_layer_split") and (minor!=4 or rate!=48000 or host or wet or split or
+            patterns or spec.get("sync_tail_ms") or spec["latency_frames"]!=8):
+        raise ValueError("NAM Layer Split requires packed controls and an 8-frame return")
     if minor not in (1, 2, 3, 4) or (minor == 3 and split is None) or (split is not None and minor < 3):
         raise ValueError("ABI 1.3 requires the split execution descriptor")
     if split is not None and not isinstance(split, dict):
@@ -213,7 +216,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(spec["category"], 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, 4 if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else 4 if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1
