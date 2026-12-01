@@ -26,7 +26,10 @@ SECTIONS {
        and all other data/BSS. Both stacks live in separate address ranges. */
     _effect_storage = ALIGN(_bss_end, 8);
     _effect_storage_end = ORIGIN(RAM) + LENGTH(RAM);
-    .noinit (NOLOAD) : { *(.noinit*) } > NOINIT
+    .noinit (NOLOAD) : {
+        *(.noinit*) . = ALIGN(4);
+        _cpu1_diag_start = .; *(.cpu1_diag) . = ALIGN(4); _cpu1_diag_end = .;
+    } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
     _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;
     ASSERT(_etext - ORIGIN(RAMTEXT) < 0x400000, "XIP outside pi32v2 RAM call range")

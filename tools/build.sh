@@ -19,7 +19,7 @@ slot=0x9D740
 package_flags=
 release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
 test -n "$release"
-m8_id=m8-pitsch-05
+m8_id=m8-nam-diag-01
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
@@ -67,7 +67,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"

@@ -103,7 +103,7 @@ static GraphTiming *timing_for(const GraphKey *key)
 typedef struct {
     GraphKey key;
     int mode;
-    unsigned headroom, warning;
+    unsigned headroom, warning, hard_refusal;
     const char *reason;
 } DmaDecision;
 
@@ -148,11 +148,18 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
             count+=nam_effect(other);
             if (split_effect(other) && fx_get(other,split_desc(other)[13])) long_cab=1;
         }
-        if (count>1 || long_cab || wet_requested(graph) || wet.owner || spl.running || spl.long_on ||
-            (services & (LOAD_IN|LOAD_OUT)) || !worker_online() ||
-            (nam_lane.owner==nam && nam_lane.failed)) {
+        const char *reason=0;
+        if (!worker_online()) reason=worker_unavailable_reason();
+        else if (nam_lane.owner==nam && nam_lane.failed) reason=nam_lane.failed;
+        else if (count>1) reason="Second NAM active";
+        else if (long_cab || spl.long_on || spl.running) reason="CPU1: Long CAB";
+        else if (wet_requested(graph)) reason="CPU1: wet effect";
+        else if (wet.owner) reason="CPU1: wet tail";
+        else if (services & (LOAD_IN|LOAD_OUT)) reason="CPU1: USB audio";
+        if (reason) {
             d.mode=-1;
-            d.reason=nam_lane.owner==nam && nam_lane.failed ? "NAM deadline" : "NAM needs CPU1";
+            d.hard_refusal=1;
+            d.reason=reason;
             return d;
         }
     }
@@ -245,6 +252,7 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
 #if COMPUTE_M7
     if (nam && fixed>=0 && work.worst_ticks[fixed]>work.shortest_ticks[fixed]*98/100) {
         d.mode=-1;
+        d.hard_refusal=1;
         d.reason="NAM DMA budget";
         return d;
     }
@@ -334,8 +342,7 @@ static void adaptive_observe(unsigned ticks, int paired, int fault)
         if (++strikes >= 3) {
 #if COMPUTE_M7
             if (nam_lane.owner && !nam_lane.failed && (fault || timed>=window)) {
-                ++nam_lane.misses;
-                nam_lane.failed=1;
+                nam_fail(fault ? "NAM DMA fault" : "NAM IRQ deadline");
             }
 #endif
             if (trial_size(active_mode) && (fault || fixed_mode < 0)) observing->clean[active_mode] = 0;
@@ -379,7 +386,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     // A peak between ACK and foreground publication is running-stream
     // pressure. Leaving the old service mask here would silently drop PCM.
     unsigned io = services & (LOAD_IN | LOAD_OUT);
-    if (transition == DMA_SERVICES && d.mode < 0 && active_mode >= 0 && io &&
+    if (transition == DMA_SERVICES && d.mode < 0 && !d.hard_refusal && active_mode >= 0 && io &&
         services != adaptive_services && !((services ^ adaptive_services) & ~(LOAD_IN | LOAD_OUT)) &&
         (m3_load() & io) == io) {
         d.mode = active_mode;
@@ -435,7 +442,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
                 if (window && (!record->window[d.mode] || window < record->window[d.mode]))
                     record->window[d.mode] = window;
                 d = plan_graph(next, services, fixed, limit);
-                if (transition == DMA_PRESSURE && d.mode < 0) {
+                if (transition == DMA_PRESSURE && d.mode < 0 && !d.hard_refusal) {
                     // Both banks passed startup. Resume this measured trial
                     // and let actual callbacks decide whether to step again.
                     d.mode = active_mode;
@@ -562,7 +569,8 @@ static void adaptive_service(void)
         FxSetup safe=fx_live;
         for (unsigned i=0;i<FX_SLOTS;++i)
             if (safe.slot[i]==nam_lane.owner) safe.enabled &= ~(1u<<i);
-        if (!fx_publish(&safe)) adaptive_notice("NAM deadline: bypass");
+        const char *reason=nam_lane.failed;
+        if (!fx_publish(&safe)) adaptive_notice(reason);
         return;
     }
 #endif

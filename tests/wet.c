@@ -7,6 +7,7 @@ static void (*pending)(uint32_t);
 static unsigned argument, online = 1, completed;
 static void worker_sync(void) { __asm__ volatile("" ::: "memory"); }
 static int worker_online(void) { return online; }
+static const char *worker_unavailable_reason(void) { return "CPU1 offline"; }
 static int worker_busy(void) { return pending != 0; }
 static int worker_submit(void (*fn)(uint32_t), unsigned arg)
 {
@@ -93,17 +94,31 @@ static void test_nam_lane(const char *file)
     assert(micro_apply(inst,&capture)==FX_NOT_INSTALLED);
     FxSetup g={.slot={inst},.enabled=1};
     assert(plan_graph(&g,0,-1,90).mode>=0);
-    assert(plan_graph(&g,LOAD_IN,-1,90).mode<0);
+    online=0;
+    DmaDecision denied=plan_graph(&g,0,-1,90);
+    assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1 offline"));
+    online=1;
+    denied=plan_graph(&g,LOAD_IN,-1,90);
+    assert(denied.mode<0 && denied.hard_refusal && !strcmp(denied.reason,"CPU1: USB audio"));
     assert(plan_graph(&g,LOAD_OUT,DMA48_16,90).mode<0);
+    // Even an acknowledged stream cannot override a hard resource conflict.
+    active_mode=DMA48_16;
+    adaptive_usb_request=LOAD_IN;
+    usb_audio.capture.enabled=1;
+    assert(commit_latency(&g,&guitar_route,-1,90,DMA_SERVICES)==FX_MODE);
+    assert(!fx_live.enabled && !strcmp(adaptive_reason,"CPU1: USB audio"));
+    usb_audio.capture.enabled=adaptive_usb_request=0;
+    active_mode=-1;
     wet.owner=inst;
-    assert(plan_graph(&g,0,-1,90).mode<0);
+    assert(!strcmp(plan_graph(&g,0,-1,90).reason,"CPU1: wet tail"));
     wet.owner=0;
     spl.long_on=1;
-    assert(plan_graph(&g,0,-1,90).mode<0);
+    assert(!strcmp(plan_graph(&g,0,-1,90).reason,"CPU1: Long CAB"));
     spl.long_on=0;
     g.slot[1]=inst;
     g.enabled=3;
-    assert(plan_graph(&g,0,-1,90).mode<0);
+    assert(!strcmp(plan_graph(&g,0,-1,90).reason,"Second NAM active"));
+    g.enabled=1;
     int32_t pcm[16]={0};
     nam_process(inst,pcm,8);
     assert(worker_busy() && nam_lane.jobs==1);
@@ -111,13 +126,29 @@ static void test_nam_lane(const char *file)
     // the suffix's packet, including if the user removes the module now.
     nam_process(inst,pcm,8);
     assert(nam_lane.failed && nam_lane.misses==1 && nam_lane.jobs==1);
+    assert(!strcmp(plan_graph(&g,0,-1,90).reason,"NAM suffix timeout"));
     nam_detach();
     assert(fx_reserved(&g,2*FX_SLOTS+3)==inst);
     run_job();
     assert(!fx_reserved(&g,2*FX_SLOTS+3));
     nam_process(inst,pcm,8);
     assert(!nam_lane.failed && nam_lane.jobs==2);
-    puts("PASS NAM admission, bounded IRQ wait, worker pin and recovery");
+    // Inject asymmetric measured work at the existing balance interval.
+    run_job();
+    nam_lane.balance=15; nam_lane.prefix_ticks=3000; nam_lane.tail_ticks=1000;
+    nam_process(inst,pcm,8);
+    assert(nam_lane.split==11 && nam_lane.params[4]==11);
+    run_job();
+    nam_lane.balance=15; nam_lane.prefix_ticks=1000; nam_lane.tail_ticks=3000;
+    nam_process(inst,pcm,8);
+    assert(nam_lane.split==12 && nam_lane.params[4]==12);
+    run_job();
+    nam_detach();
+    assert(worker_submit(generic_job,42));
+    nam_process(inst,pcm,8);
+    assert(!strcmp(nam_lane.failed,"NAM mailbox busy") && !nam_lane.job);
+    run_job();
+    puts("PASS NAM admission reasons, bounded IRQ wait, worker pin, recovery and layer balance");
 }
 #endif
 int main(int argc, char **argv)

@@ -936,6 +936,10 @@ static void about_view(void)
     panel_dirty=0;
 }
 
+#if FM1_CPU1_RECORD
+#include "cpu1_view.h"
+#endif
+
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
@@ -947,6 +951,9 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==TUNER ? 9 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
+#if FM1_CPU1_RECORD
+    if (page==CPU_VIEW && cpu_diag_page) screen=13;
+#endif
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
@@ -963,6 +970,9 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
                 line(5,"PARA: presets",SMALL,WHT,BLK);
             } else play_view(position,clipped,faults);
         }
+#if FM1_CPU1_RECORD
+        if (screen==13) cpu1_view();
+#endif
         if (screen==2) chain_view();
         if (screen==3) edit_view();
         if (screen==4) presets_view();

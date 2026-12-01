@@ -597,7 +597,7 @@ static unsigned fx_publish(const FxSetup *next);
 static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
 #endif
 
-static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
+static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
@@ -677,6 +677,40 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     fm1_irq_on();
 #endif
     return FX_OK;
+}
+
+#if FM1_CPU1_RECORD
+static void nam_trace_attempt(const uint8_t *image, const FxInstance *inst)
+{
+    nam_image_bytes=fx_u32(image+8);
+    nam_image_crc=fx_u32(image+nam_image_bytes-4);
+    nam_state_size=fx_state_bytes(image);
+    nam_entry_addr=inst ? (uintptr_t)inst->process : 0;
+    nam_state_addr=inst ? (uintptr_t)inst->state : 0;
+    nam_model_index=inst ? inst->value[0] : 0;
+    fm1_irq_off();
+    cpu1_before=cpu1_snapshot();
+    fm1_irq_on();
+}
+#endif
+
+static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
+{
+#if FM1_CPU1_RECORD
+    FxInstance *nam=nam_requested(next);
+    if (nam) nam_trace_attempt(nam->image,nam);
+#endif
+    unsigned rc=fx_apply_route(next,hold_dma);
+#if FM1_CPU1_RECORD
+    if (nam) {
+        fm1_irq_off();
+        cpu1_after=cpu1_snapshot();
+        nam_activation=!rc ? "Route accepted" : rc==FX_MODE ? adaptive_reason :
+                       rc==FX_PARALLEL ? "Parallel slots" : rc==FX_STATE_RAM ? "No CAB workspace" : "Route bounds";
+        fm1_irq_on();
+    }
+#endif
+    return rc;
 }
 
 static unsigned fx_publish(const FxSetup *next)
@@ -971,6 +1005,13 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
         if (!(used & (1u << i))) { fresh = fx_instances+i; break; }
     uint8_t *state = fx_room(next, fx_state_bytes(file), 1);
     if (!image) free_bank = fx_room(next, len, 0);
+#if FM1_CPU1_RECORD
+    if (file[33]==5 && (!fresh || !state || (!image && !free_bank))) {
+        nam_trace_attempt(file,0);
+        cpu1_after=cpu1_before;
+        nam_activation=!fresh ? "No free FX instance" : !state ? "No state SRAM" : "No code SRAM";
+    }
+#endif
     if (!fresh) return FX_INSTANCES;
     if (!state) return FX_STATE_RAM;
     if (!image && !free_bank) return FX_CODE_RAM;

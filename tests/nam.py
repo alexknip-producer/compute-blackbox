@@ -63,6 +63,10 @@ def live_add(folder):
                     "--nor", folder/"library.nor", "--input", folder/"di.wav", "--scenario", script,
                     "--out", out], check=True)
     report = json.loads((out/"report.json").read_text())
+    if "cpu1_boot.ready" in report["after"]:
+        for name in ("cpu1_boot.ready", "cpu1_before.ready", "cpu1_after.ready"):
+            assert report["after"][name] == 1, name
+        assert report["after"]["cpu1_after.barred"] == report["after"]["cpu1_trip.status"] == 0
     assert report["last_dma_frames"] == 8
     # NOR reads park the old route. All gaps must belong to that activation.
     end = 0

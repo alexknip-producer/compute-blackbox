@@ -88,7 +88,7 @@ static void split_service(void)
         fm1_irq_off();
         fx_put(inst->image,inst->value,d[13],0);
         fm1_irq_on();
-        adaptive_notice("NAM needs CPU1");
+        adaptive_notice("Long CAB: NAM active");
         want=0;
     }
     if (want && (!worker_online() || spl.strikes>=3 || spl.late_phases>=3)) {

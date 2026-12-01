@@ -3,7 +3,8 @@
 // writes the return bank. Never reuse it, the image or state before completion.
 static struct {
     FxInstance *owner, *job;
-    uint8_t params[7], split, bank, valid, failed, reset;
+    uint8_t params[7], split, bank, valid, reset;
+    const char *volatile failed;
     int32_t pcm[16];
     volatile unsigned tail_ticks, done;
     unsigned prefix_ticks, quantum_ticks, jobs, misses, balance;
@@ -16,6 +17,24 @@ static FxInstance *nam_requested(const FxSetup *g)
     for (unsigned i=0;i<FX_SLOTS;++i)
         if ((g->enabled & (1u<<i)) && nam_effect(g->slot[i])) return g->slot[i];
     return 0;
+}
+
+static void nam_fail(const char *reason)
+{
+    if (nam_lane.failed) return;
+    nam_lane.failed=reason;
+    ++nam_lane.misses;
+    nam_lane.valid=0;
+#if FM1_CPU1_RECORD
+    cpu1_trip=cpu1_snapshot();
+    cpu1_trip_reason=reason;
+    nam_trip.split=nam_lane.split;
+    nam_trip.model=nam_lane.owner->value[0];
+    nam_trip.prefix=nam_lane.prefix_ticks;
+    nam_trip.suffix=nam_lane.tail_ticks; // Last completed suffix.
+    nam_trip.crc=nam_lane.owner->crc;
+    nam_trip.jobs=nam_lane.jobs;
+#endif
 }
 
 static void nam_worker(unsigned ignored)
@@ -44,7 +63,8 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         nam_lane.owner=inst;
         nam_lane.job=0;
         nam_lane.split=12;
-        nam_lane.failed=nam_lane.valid=nam_lane.balance=0;
+        nam_lane.failed=0;
+        nam_lane.valid=nam_lane.balance=0;
         nam_lane.reset=1;
     }
     if (nam_lane.failed) return;
@@ -70,7 +90,8 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         nam_lane.prefix_ticks=fm1_ticks()-start;
         // Bound total work and waiting for this quantum to one codec period.
         while (nam_lane.job && worker_busy() && fm1_ticks()-start<8*500u-240u) {}
-        if ((nam_lane.job && worker_busy()) || !worker_online()) goto fault;
+        if (!worker_online()) { nam_fail(worker_unavailable_reason()); return; }
+        if (nam_lane.job && worker_busy()) { nam_fail("NAM suffix timeout"); return; }
         worker_sync();
         if (nam_lane.valid) memcpy(block,nam_lane.pcm,sizeof nam_lane.pcm);
         else memset(block,0,sizeof nam_lane.pcm);
@@ -78,16 +99,15 @@ static void nam_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         memcpy(nam_lane.params,p,sizeof p);
         nam_lane.job=inst;
         nam_lane.done=0;
-        if (!worker_submit(nam_worker,0)) goto fault;
+        if (!worker_submit(nam_worker,0)) {
+            nam_lane.job=0; // No suffix was accepted.
+            nam_fail(worker_online() ? "NAM mailbox busy" : worker_unavailable_reason());
+            return;
+        }
         nam_lane.bank^=1;
         nam_lane.valid=1;
         nam_lane.reset=0;
         ++nam_lane.jobs;
         nam_lane.quantum_ticks=fm1_ticks()-start;
     }
-    return;
-fault:
-    ++nam_lane.misses;
-    nam_lane.failed=1;
-    nam_lane.valid=0;
 }

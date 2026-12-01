@@ -127,11 +127,16 @@ static struct {
     volatile uint32_t t_in;
     uint32_t e[2], epc;
 #endif
-} fm1_cpu1_fault;
+} fm1_cpu1_fault
+#ifdef FM1_CPU1_DIAG_STORAGE
+    FM1_CPU1_DIAG_STORAGE
+#endif
+    ;
 #if FM1_CPU1_ECHO
 static uint32_t fm1_cpu1_held_t;                /* when CPU0 last held a running CPU1 (fm1_ticks() | 1), 0 = never */
 #endif
 #if FM1_CPU1_RECORD
+static uint32_t fm1_cpu1_retired_req, fm1_cpu1_retired_cmp;
 static uint32_t fm1_cpu1_gave_ms;               /* when it was retired (fm1_uptime_ms | 1), 0 = it was not */
 #endif
 
@@ -243,6 +248,8 @@ static void fm1_cpu1_retire(uint32_t why)
     fm1_cpu1_on = 0;
     fm1_cpu1_gave_up = (uint8_t)why;
 #if FM1_CPU1_RECORD
+    fm1_cpu1_retired_req = fm1_cpu1_mb.request;
+    fm1_cpu1_retired_cmp = fm1_cpu1_mb.complete;
     fm1_cpu1_gave_ms = fm1_uptime_ms() | 1u;
 #endif
     fm1_cpu1_mb.complete = fm1_cpu1_mb.request;

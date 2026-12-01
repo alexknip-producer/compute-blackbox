@@ -9,6 +9,7 @@ from pathlib import Path
 WATCH = """
 auto_tap.mode auto_tap.attenuation tap_mode preset_bpm
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
+cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.status
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
 adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks

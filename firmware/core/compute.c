@@ -15,10 +15,16 @@
 #include "m5_cpu.h"
 #endif
 #if COMPUTE_WET
+#if FM1_CPU1_RECORD
+#define FM1_CPU1_DIAG_STORAGE __attribute__((section(".cpu1_diag")))
+#endif
 #include "fm1_cpu1.h"
 static unsigned worker_started;
 #define worker_sync fm1_cpu1_sync
 static int worker_online(void) { return fm1_cpu1_on && !fm1_cpu1_fault.count && !fm1_cpu1_mb.rejected; }
+#if COMPUTE_M7
+#include "cpu1_diagnostics.h"
+#endif
 static int worker_busy(void)
 {
     fm1_cpu1_sync();
@@ -415,7 +421,7 @@ static void run(void)
             panel_dirty=1;
             panel_lights(now);
         }
-        if ((configured || tap_mode) && ui_graphic(position,clipped,faults,now)) {
+        if ((configured || tap_mode || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }
@@ -554,8 +560,17 @@ void fm1_cstart(void)
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
 #if COMPUTE_WET
+#if COMPUTE_M7
+    extern uint32_t _cpu1_diag_start[], _cpu1_diag_end[];
+    for (dest=_cpu1_diag_start; dest<_cpu1_diag_end;) *dest++=0;
+    fm1_cpu1_bar_build(fx_crc32((const uint8_t *)BUILD_ID,sizeof BUILD_ID-1));
+#else
     fm1_cpu1_bar_build(0x57455431u);
+#endif
     fm1_cpu1_start();
+#if FM1_CPU1_RECORD
+    cpu1_boot=cpu1_snapshot();
+#endif
 #endif
     run();
 }

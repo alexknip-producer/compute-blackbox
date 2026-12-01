@@ -391,7 +391,13 @@ static void panel_adjust(int step, int shifted)
     if (page == CHAIN_VIEW) { chain_panel_turn(step); panel_dirty=1; return; }
     if (page == LLP_VIEW) { llp_panel_turn(step, shifted); panel_dirty=1; return; }
 #endif
-    if (page == CPU_VIEW) return;
+    if (page == CPU_VIEW) {
+#if FM1_CPU1_RECORD
+        cpu_diag_page=wrapped(cpu_diag_page,step,CPU_DIAG_PAGES);
+        panel_dirty=1;
+#endif
+        return;
+    }
     if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);
     else if (page == PLAY) {
         do service = wrapped(service, step, SERVICE_COUNT);
@@ -1029,7 +1035,13 @@ static void panel_render(int diagnostics)
     else
 #endif
     if (adaptive_warning) panel_line(218, adaptive_reason);
-    else if (page == CPU_VIEW) panel_line(218, "Push: reset peaks");
+    else if (page == CPU_VIEW) panel_line(218,
+#if FM1_CPU1_RECORD
+        "Turn: CPU1  Push: peaks"
+#else
+        "Push: reset peaks"
+#endif
+    );
     else
 #endif
     if (page != PLAY)
