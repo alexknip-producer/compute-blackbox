@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-classic-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-classic-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-autotap-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-autotap-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -401,6 +401,8 @@ export function startEditor(session) {
         opt.style.backgroundColor="#10131a";
       }
     }
+    $("long-tap-mute").disabled=s.longTapMute===undefined;
+    $("long-tap-mute").checked=s.longTapMute!==0;
     $("live-midi-bpm").disabled=s.midiBpm===undefined;
     $("live-midi-bpm").checked=!!s.midiBpm;
     $("live-bpm").disabled=s.bpm===undefined;
@@ -426,7 +428,7 @@ export function startEditor(session) {
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
-    const s=await editorState(link,device.presetColors,device.overclock);
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute);
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library) {
       const entries=await installedEffects(link);
@@ -555,6 +557,7 @@ export function startEditor(session) {
       ["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
     options($("live-"+key),labels.map((x,i)=>[x,i]),0);
   }
+  $("long-tap-mute").onchange=()=>send(edit.longTapMute,[+$("long-tap-mute").checked]);
   $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
   $("live-bpm").onchange=()=>{
     const input=$("live-bpm");
