@@ -1086,7 +1086,7 @@ static void confirm_open(unsigned kind,unsigned slot)
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=kind==ASK_REPLACE;
+    confirm_choice=0;
     confirm_save=kind<=ASK_CREATE && sound_changed();
     confirm_revision=confirmation_revision();
     llp_message=0;

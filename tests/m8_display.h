@@ -253,8 +253,8 @@ static void test_direct_access(void)
     assert(direct_level==DIRECT_REPLACE);
     while (library.entries[direct_choice].id!=fx_u32(mistress_file+12)) panel_turn(1);
     panel_push();
-    assert(page==CONFIRM_VIEW && confirm_choice==1 && slot_id(4)!=fx_u32(mistress_file+12));
-    panel_turn(1); panel_push();
+    assert(page==CONFIRM_VIEW && confirm_choice==0 && slot_id(4)!=fx_u32(mistress_file+12));
+    panel_push();
     assert(page==FX_VIEW && fx_selected==4 && slot_id(4)==fx_u32(mistress_file+12));
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
