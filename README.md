@@ -6,6 +6,12 @@
 
 [**Install COMPUTE**](https://alexknip-producer.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
 
+<p align="center">
+  <a href="docs/LLP.md"><img src="docs/pedal-ui.png" width="880" alt="COMPUTE M8 pedal interface: performance, Live scenes, preset selection, signal chain and effect editing" /></a>
+</p>
+
+<p align="center"><sub>COMPUTE on the pedal — Main, Live, presets, signal chain and LLFX controls. Earlier M8 interface; current screens may differ.</sub></p>
+
 COMPUTE is independent, open-source firmware for guitarists, bassists and sound designers who want to build their own instrument rather than choose from a fixed collection of effects. It replaces the supported Black Box's factory firmware with a modular audio engine, a live performance interface and a library of independently installable DSP modules.
 
 The idea is simple: keep the fundamental audio path as short as practical, load only the effects you need, and make the same hardware useful for everything from a conventional amp-and-cab rig to experimental pitch, glitch, granular and formant processing.
