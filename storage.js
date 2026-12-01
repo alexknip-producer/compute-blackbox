@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-snapshot32-01";
-import {downloadModule,checkModule} from "./module-library.js?v=m8-snapshot32-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-snapshot32-02";
+import {downloadModule,checkModule} from "./module-library.js?v=m8-snapshot32-02";
 import {sha256hex} from "./pxpkg.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
