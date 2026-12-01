@@ -14,8 +14,10 @@ const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
 globalThis.fetch=async path=>new Response(await bytes(path));
 const build=await loadBuild("m8-storage-01");
 await assert.rejects(basicFiles("m8-storage-01","bad"),/SHA-256/);
-const kit=await basicFiles("m8-storage-01",build.basicDigest);
-assert.equal(kit.length,15);
+assert.equal((await basicFiles("m8-storage-01",build.basicDigest)).length,15);
+const kit=await basicFiles("m8-micro-01",(await loadBuild("m8-micro-01")).basicDigest);
+assert.equal(kit.length,18);
+for (const name of ["DIGITAL DELAY","MUFF PRO","Tommy Overdrive"]) assert(kit.some(e=>e.name===name));
 const model=spawn("build/host/wet",["--storage"],{stdio:["pipe","pipe","inherit"]});
 const chunks=model.stdout[Symbol.asyncIterator]();
 let pending=Buffer.alloc(0);
@@ -84,7 +86,7 @@ try {
   assert.deepEqual(signature(await snapshot()),signature(original));
   await replaceBasic(link,kit,status,"storage-model");
   const afterKit=await snapshot();
-  assert.equal(afterKit.files.length,18);
+  assert.equal(afterKit.files.length,kit.length+3);
   for (const f of original.files) assert(afterKit.files.some(e=>e.sha256===f.sha256));
   await clear(link,status);
   const empty=await snapshot();
@@ -124,7 +126,7 @@ try {
   await prepareRestore(link,withMicro,status);
   await restore(link,withMicro,status);
   assert.deepEqual(signature(await snapshot()),signature(withMicro));
-  console.log("PASS storage NOR round trip, 15-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
+  console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {
   model.stdin.end();
 }
