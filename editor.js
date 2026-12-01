@@ -251,7 +251,7 @@ export function startEditor(session) {
     const steps=[];
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
-      if (p.hidden) return null;
+      if (p.hidden || (p.name==="AUTO RATE" && params[2]?.value!==201)) return null;
       if (sequencer && mode!==2 && (/^STEP [0-9]+$/.test(p.name) || ["PATTERN","DIRECTION","STEPS"].includes(p.name))) return null;
       if (sequencer && p.name==="MOM RETRIG" && mode!==1 && mode!==2) return null;
       if (p.semitones) {
@@ -292,7 +292,9 @@ export function startEditor(session) {
           ? p.choices.map(label=>label==="1x12 USOPEN" ? "1x12 US OPEN" : label)
           : p.choices;
         const text=(label,j)=>sequencer && p.name==="RETRIG" && j===1 ? "ON · Attack + Tap" : label;
-        options(pick,labels.map((label,j)=>[text(label,j),p.min+j*p.step]),p.value);
+        const entries=labels.map((label,j)=>[text(label,j),p.min+j*p.step]);
+        if (p.name==="TALK" && labels[201]==="AUTO") entries.splice(1,0,entries.pop());
+        options(pick,entries,p.value);
         pick.onchange=()=>{
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
