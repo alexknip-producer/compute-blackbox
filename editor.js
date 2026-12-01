@@ -247,10 +247,13 @@ export function startEditor(session) {
     block.style.setProperty("--c",categoryColor(selected.category));
     const sequencer=s.ids[i]===0x5054534d;
     const isPitschClassic=s.ids[i]===0x5054534d && params[33]?.name==="ALGORITHM";
+    const mode=params[0]?.value;
     const steps=[];
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
       if (p.hidden) return null;
+      if (sequencer && mode!==2 && (/^STEP [0-9]+$/.test(p.name) || ["PATTERN","DIRECTION","STEPS"].includes(p.name))) return null;
+      if (sequencer && p.name==="MOM RETRIG" && mode!==1 && mode!==2) return null;
       if (p.semitones) {
         const label=p.name;
         const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
@@ -266,7 +269,7 @@ export function startEditor(session) {
         return h("label",{className:"prm"},label,input,value);
       }
       const cab=s.ids[i]===0x43414231;
-      if (p.pitch || p.level || p.physical || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+      if (p.pitch || p.level || p.physical || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});

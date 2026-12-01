@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-pitsch-05", title: "Experimental M8 · PITSCHMASCHINE mode controls", digest: "6d4ae8283b4ce7a328822fd94f60c1762fb98a7637187e9d23f1267c4484b485" },
   { version: "m8-stimm-01", title: "Experimental M8 · STIMMASCHINE input sidechain", digest: "608254fbfd9462002bad961701e089c2672425fd058da79d92a1ad5fc6e82da9", basicDigest: "8b2d8f9442a15510a87cae416a8bd31d79ad726be21144be4aa4e06bea7f8b14" },
   { version: "m8-micro-01", title: "Experimental M8 · LLFX Micro Presets", digest: "abc775c900c8d788668a2f591ba5cdefe83f472c187c7c11c04f0f22474e20ba", basicDigest: "8b2d8f9442a15510a87cae416a8bd31d79ad726be21144be4aa4e06bea7f8b14" },
   { version: "m8-storage-01", title: "Experimental M8 · m8-storage-01 · Installer and storage management", digest: "307409746a00012a01713b487f1d109794e9c1d546ec90db1ce3285de94fa4b0", basicDigest: "d19307c31059818b9588abc0f8cba39ab9f2aa595d747a12078f9b8c0ae5f3d5" },
