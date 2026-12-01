@@ -134,7 +134,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     }
     ramp_to(&s->gate,enabled,first ? 0 : 64);
     for (unsigned i=0;i<frames;++i) {
-        int attack=attack_on && llfx_attack(audio+2*i,&s->fast,&s->slow,&s->cooldown,&s->armed);
+        int attack=attack_on && llfx_input_attack(p,i,audio+2*i,&s->fast,&s->slow,&s->cooldown,&s->armed);
         if (attack) {
             s->armed=0;
             s->cooldown=LLFX_ATTACK_COOLDOWN;

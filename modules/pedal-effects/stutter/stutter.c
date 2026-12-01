@@ -30,7 +30,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     }
     llfx_volume_set(&s->volume,p[3]);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
-        if (mode==1 && llfx_attack(pcm,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
+        if (mode==1 && llfx_input_attack(p,i,pcm,&s->fast,&s->slow,&s->cooldown,&s->armed)) {
             s->phase=0;
             s->armed=0;
             s->cooldown=LLFX_ATTACK_COOLDOWN;

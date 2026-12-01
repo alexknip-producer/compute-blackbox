@@ -125,7 +125,12 @@ static void attack_chord(unsigned size)
         memset(pcm,0,sizeof pcm); run(dma);
     }
     assert(machine.position==5);
-    pcm[0]=1000000; run(1); assert(machine.position==0);
+    port[LLFX_INPUT_ATTACK]=255;
+    pcm[0]=1000000; run(1); assert(machine.position==6); // hot upstream effect, quiet guitar
+    memset(pcm,0,sizeof pcm);
+    port[LLFX_INPUT_ATTACK]=dma;
+    run(dma); assert(machine.position==0 && machine.remaining==2999);
+    port[LLFX_INPUT_ATTACK]=0;
     set(5,2); // TAP only
     for (unsigned i=0;i<6000;i+=dma) { memset(pcm,0,sizeof pcm); run(dma); }
     pcm[1]=1000000; run(1); assert(machine.position==2);

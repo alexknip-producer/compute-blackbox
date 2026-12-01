@@ -3,6 +3,7 @@
 #include "llfx.h"
 #if COMPUTE_M7
 #include "split.h"
+#include "attack.h"
 static unsigned clock_actual_mhz, clock_domain=360;
 static const char *clock_notice;
 static void preset_clock_set(unsigned target);
@@ -202,6 +203,41 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
 
 #if COMPUTE_M7
 #include "pitsch_controls.h"
+// Inspect the published route before gate or in-place processing can touch RX.
+static uint8_t input_onset;
+static void fx_input_attack(const int32_t *raw,unsigned frames,int routed)
+{
+    static float fast,slow;
+    static unsigned cooldown;
+    static uint8_t armed=1;
+    int listen=0;
+    unsigned listeners=routed ? guitar_route.attack_listeners : 0;
+    while (listeners) {
+        unsigned i=__builtin_ctz(listeners);
+        listeners &= listeners-1;
+        FxInstance *inst=guitar_route.active[i].state;
+        if (fx_get(inst,inst->retrig_field-1)==1) {
+            listen=1;
+            break;
+        }
+    }
+    input_onset=255;
+    if (!listen) {
+        fast=slow=0;
+        armed=1;
+        cooldown=0;
+        return;
+    }
+    for (unsigned i=0;i<frames;++i) {
+        int32_t pcm[2]={pcm24(raw[2*i]),pcm24(raw[2*i+1])};
+        if (llfx_attack(pcm,&fast,&slow,&cooldown,&armed)) {
+            input_onset=i+1;
+            armed=0;
+            cooldown=LLFX_ATTACK_COOLDOWN;
+        }
+    }
+}
+
 // Refresh only timing-dependent instances. Slow control math runs once per
 // division/BPM change. Worker jobs take their own immutable host snapshot.
 static void fx_clock_snapshot(FxInstance *inst)
@@ -459,7 +495,10 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     FxInstance *inst = opaque;
 #if COMPUTE_M7
     if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
-    if (inst->image[33]>=3) fx_clock_snapshot(inst);
+    if (inst->image[33]>=3) {
+        fx_clock_snapshot(inst);
+        inst->value[LLFX_INPUT_ATTACK]=input_onset;
+    }
 #endif
 #if COMPUTE_WET
 #if COMPUTE_M7
@@ -522,6 +561,10 @@ static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
+    for (unsigned i=0;i<route.count;++i) {
+        FxInstance *inst=route.active[i].state;
+        if (inst->retrig_field) route.attack_listeners |= 1u<<i;
+    }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
     int claim=resident && !spl.buffers;

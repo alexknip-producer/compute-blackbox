@@ -16,6 +16,18 @@ static int test_pitsch_host(const char *path)
     mode_is(8);
     FxInstance *inst=fx_live.slot[0];
     assert(fx_pitsch(inst) && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
+    ps_edit(PS_RETRIG,1);
+    Master unity={.gain=GAIN_ONE,.position=50};
+    for (unsigned frames=8;frames<=16;frames+=8) {
+        fx_input_attack(NULL,0,0); // begin with a rearmed detector
+        int32_t in[32]={0}, out[32]={0};
+        in[2*(frames-2)+1]=0xf00000; // negative 24-bit right-only input
+        m3_transfer(&unity,in,out,frames*2);
+        assert(inst->value[LLFX_INPUT_ATTACK]==frames-1);
+        memset(in,0,sizeof in);
+        m3_transfer(&unity,in,out,frames*2);
+        assert(inst->value[LLFX_INPUT_ATTACK]==255);
+    }
     panel_effect_open(0);
     edit_view();
     assert(!strcmp(target[0][0].text,"PITSCHMASCHINE") && target[0][0].shape==FX_TITLE);

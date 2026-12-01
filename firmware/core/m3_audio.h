@@ -13,6 +13,7 @@ enum { LOAD_EFFECTS = 0 };
 
 #if COMPUTE_M7
 #include "llfx.h"
+static void fx_input_attack(const int32_t *raw,unsigned frames,int routed);
 enum { CLOCK_BEAT = 60 * 48000 };
 static unsigned master_bpm=LLFX_DEFAULT_BPM;
 static volatile uint32_t clock_frame, clock_phase;
@@ -170,6 +171,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     if (guitar_route.count) processed_load |= LOAD_EFFECTS;
 #else
     processed_load = m3_available() ? m3_load() : 0;
+#endif
+#if COMPUTE_M7
+    fx_input_attack(raw,frames,(processed_load & (LOAD_EFFECTS|LOAD_REAMP))==LOAD_EFFECTS);
 #endif
     int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
     int step = (target > tuner_level) - (target < tuner_level);

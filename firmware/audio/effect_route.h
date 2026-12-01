@@ -28,6 +28,9 @@ typedef struct {
     size_t count, split; // Branch B starts at split.
     unsigned gain[2];
     int32_t *scratch;
+#if COMPUTE_M7
+    unsigned attack_listeners; // Bit per active LLFX with a Retrig control.
+#endif
 } EffectRoute;
 
 // Foreground only. Two branches share one post-gate input. A serial route
