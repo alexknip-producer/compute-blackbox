@@ -176,3 +176,20 @@ ACTIVATE (7, BlackBox_972) takes argument zero followed by the LE32 ID and gener
 ## Reproduce acceptance
 
 `make m5-accept` builds the core, the KENTAUR module and a three-control loader fixture. It runs the native programs from the model's SRAM, checks parameter migration and compares the complex response against an independent AC circuit calculation. [Results](../../docs/DEVELOPMENT-STATE.md#kentaur)
+
+## Module metadata and compatible revisions
+
+A Module ID identifies one effect across releases. The module version identifies a release and sorts catalog updates. The ABI and port profile describe the actual DSP calling convention. The Flash generation is a concurrency token for the installed entry. A new version or generation alone cannot make a preset reference missing.
+
+Packed ABI 1.4 modules can opt into `metadata` in their manifest. Firmware advertises support in capability reply byte 4, bit 2. The SDK sets bit 7 of the container byte and appends an `LMD1` record to the packed label area. The DSP ABI remains the same. Older firmware rejects the flagged container before executing it.
+
+- `order` is a permutation of the parameter names. `hidden` contains controls omitted from the generic UI. `visible` takes up to two conditions per control. For example, `"AUTO RATE": [["TALK", 201]]` shows the rate only at value 201. A list of values in the second position means any of those values, each in 0–15. Both conditions must pass.
+- `promote` moves one declared choice immediately after the minimum in the pedal and editor. The control still stores and sends its original value.
+- `stable` maps each parameter name to `[bit offset, width]` in the saved snapshot. These coordinates identify the control, independent of its name and DSP packing. Allocate nonoverlapping widths early and leave holes for removed controls. Keep their coordinates reserved across versions. Zero means absent and the stored value is the raw value plus one. The snapshot has 128 bits, or 192 in the sequence port. MIDI mappings use the stable bit offset when available. Factory rows stay in DSP layout. User micro presets and LLP use the stable layout when the module declares it.
+- `legacy` describes old packed layouts using the LLP tag (`P` by default, `N` or `W` otherwise), field count, micro preset schema hash and each compatible field's old bit offset and width. Old LLP snapshots have no layout hash, so choose at most one interpretation for a tag and count. Do not describe an ambiguous layout. Keep immutable legacy adapters for already published port quirks.
+- `sequence_controls` selects the existing sequence-port editor controls for a module with the standard sequencer port layout.
+- `input_peak` requests the same pre-graph input peak used by all requesting synchronous profile-2 modules. Read it with `llfx_input_peak(p)`. An empty object requests all blocks. `{"except": ["TALK", 201]}` suppresses capture in AUTO. The pointer is available for the current CPU0 callback. Do not read it while the request is suppressed. Native clock modules continue to declare the attack detector via their retrigger control.
+
+Settings with a known stable coordinate carry forward and back, including controls that move in the DSP descriptor. The host rounds or clamps to the current range and retains the saved raw value until the control is edited. Standalone legacy binaries retain their original ABI. When a saved layout cannot be decoded, recall uses safe defaults and keeps the original snapshot for a later compatible revision. Parameter identity across arbitrary historical layouts cannot be recovered from a positional snapshot alone.
+
+A successful library update refreshes every matching active instance, including bypassed and previously unresolved slots. The engine stages all copies before writing Flash. If the new route fails admission after the file is written, the playing graph is retained and the device reports the rejection. Reinstalling retries the active update. Available runtime SRAM and DMA admission can limit live replacement of a large chain.

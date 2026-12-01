@@ -16,6 +16,73 @@ def label(value, width):
     return raw.ljust(width, b"\0")
 
 
+def module_metadata(spec):
+    meta = spec.get("metadata")
+    if meta is None:
+        return b""
+    params = spec["parameters"]
+    names = [p["name"] for p in params]
+    order = meta.get("order", names)
+    if spec["abi_minor"] != 4 or len(set(names)) != len(names) or sorted(names) != sorted(order):
+        raise ValueError("metadata requires packed controls and a unique display order")
+
+    def condition(rule):
+        if not rule:
+            return 0, 0, 0
+        field, match = rule
+        if isinstance(match, list):
+            if not all(isinstance(n, int) and 0 <= n < 16 for n in match):
+                raise ValueError("conditional value masks support values 0..15")
+            return 1+names.index(field), 1, sum(1 << n for n in set(match))
+        return 1+names.index(field), 0, match
+
+    peak = meta.get("input_peak")
+    field, kind, value = condition(peak.get("except") if peak is not None else None)
+    if kind or (peak is not None and (not spec.get("host_controls") or spec.get("async_wet") or
+                                     spec.get("split") or spec.get("factory_patterns"))):
+        raise ValueError("input peak requires synchronous host controls and an optional single skip value")
+    layouts = meta.get("legacy", [])
+    sequence_controls = meta.get("sequence_controls", False)
+    if sequence_controls and not spec.get("factory_patterns"):
+        raise ValueError("sequence controls require a sequence port")
+    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls)))
+    stable = meta.get("stable", {})
+    if stable and set(stable) != set(names):
+        raise ValueError("give every control a stable bit offset and width")
+    bits = set()
+    limit = 192 if spec.get("factory_patterns") else 128
+    for p in params:
+        name = p["name"]
+        offset, width = stable.get(name, (0, 0))
+        if stable and (not 1 <= width <= 16 or p["max"]+1 >= 1 << width or not 0 <= offset <= limit-width
+                       or bits.intersection(range(offset, offset+width))):
+            raise ValueError("invalid or overlapping stable snapshot field")
+        bits.update(range(offset, offset+width))
+        rules = meta.get("visible", {}).get(name, [])
+        if len(rules) > 2:
+            raise ValueError("each control supports up to two visibility conditions")
+        a, amask, avalue = condition(rules[0] if rules else None)
+        b, bmask, bvalue = condition(rules[1] if len(rules)>1 else None)
+        promoted = meta.get("promote", {}).get(name, 0)
+        if promoted and (not p.get("choices") or not p["min"] < promoted <= p["max"]
+                         or (promoted-p["min"]) % p["step"]):
+            raise ValueError("promoted value must be a selectable choice after minimum")
+        result += struct.pack("<4B2H4BH", offset, width, order.index(name), a, avalue, promoted,
+                              name in meta.get("hidden", []), amask, b, bmask, bvalue)
+    for old in layouts:
+        tag = old.get("tag", "P")
+        count = old["count"]
+        if tag not in ("P", "N", "W") or not 1 <= count <= 128:
+            raise ValueError("invalid source layout")
+        result += struct.pack("<cBI", tag.encode(), count, int(old["schema"], 0))
+        for name in names:
+            offset, width = old["fields"].get(name, (0, 0))
+            if not 0 <= width <= 16 or not 0 <= offset <= (192 if tag=="W" else 128)-width:
+                raise ValueError("invalid legacy snapshot field")
+            result += bytes((offset, width))
+    return result + struct.pack("<H",len(result)+2)
+
+
 def display_table(spec, low, high, step):
     unit, curve, points = spec["unit"], spec["curve"], spec["points"]
     if unit not in ("Hz", "ms") or not 1 <= (high-low)//step < 255:
@@ -230,6 +297,8 @@ def build(module, source, output, defines, version):
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
+    metadata = module_metadata(spec)
+    labels += metadata
     control_header = struct.pack("<I", len(labels)) if minor == 4 else b""
     controls = control_header + params + labels
     if minor == 4:
@@ -247,7 +316,7 @@ def build(module, source, output, defines, version):
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)
-    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 2 if bank else 1, 1, minor, 1,
+    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0), 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
                          len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:

@@ -219,13 +219,17 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         }
         return FX_OK;
     }
-    if (p[0]==ED_SLOT && (n==12 || (n==13 && p[12]==1)) && index<FX_SLOTS) {
+    if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2))) && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned first=p[11];
         if (!inst || (first%4 || (first && first>=inst->image[32]))) return FX_BOUNDS;
         memcpy(out,inst->image+40,20);
         out[20]=inst->image[32];
         *size=21;
+        if (n==13 && p[12]==2) {
+            out[(*size)++]=fx_pitsch(inst) | ((inst->image[35]==2)<<1) |
+                           ((inst->image[33]==5)<<2);
+        }
         for (unsigned i=first; i<out[20] && i<first+4; ++i) {
             const uint8_t *param=fx_param(inst->image,i);
             uint8_t *d=out+*size;
@@ -236,13 +240,19 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;
             if (n==13 && fx_pitsch(inst)) {
-                if (!ps_visible(inst,i)) d[20]|=32;
                 if (!fx_writable(inst,i)) d[20]|=64;
                 if (ps_signed(i)) d[20]|=128;
             }
-            if (n==13 && fx_stimm_auto(inst) && i==STIMM_AUTO_RATE && fx_get(inst,STIMM_TALK)!=STIMM_TALK_AUTO) d[20]|=32;
+            if (n==13 && !fx_field_visible(inst,i)) d[20]|=32;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
+            if (n==13 && p[12]==2) {
+                const uint8_t *meta=fx_metadata_control(inst->image,i);
+                unsigned special=fx_meta_promoted(inst,i);
+                d[22]=meta ? meta[2] : 255;
+                d[23]=special ? 1+(special-c.min)/c.step : 0;
+                *size+=2;
+            }
         }
         return FX_OK;
     }

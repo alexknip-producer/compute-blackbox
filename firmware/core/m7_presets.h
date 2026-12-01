@@ -150,6 +150,32 @@ static void llp_bind_defaults(LlpPreset *p)
 
 static void llp_bind_chain(void) { llp_bind_defaults(&llp_edit); }
 
+static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image);
+
+static void llp_stabilize_midi(LlpPreset *p,unsigned slot,const FxInstance *inst,const uint8_t *layout)
+{
+    for (unsigned i=0;i<8;++i) {
+        LlpMapping *m=&p->midi[i];
+        if (m->used!=1 || m->slot!=slot || m->control==LLP_BYPASS_CONTROL) continue;
+        unsigned field=m->control-(m->control>LLP_BYPASS_CONTROL);
+        if (layout) {
+            unsigned old_count=0,index=inst->image[32];
+            for (unsigned k=0;k<inst->image[32];++k) old_count+=!!layout[k*2+1];
+            if (old_count!=p->slot[slot].count) continue;
+            for (unsigned k=0;k<inst->image[32];++k) {
+                if (!layout[k*2+1]) continue;
+                unsigned rank=0;
+                for (unsigned j=0;j<inst->image[32];++j)
+                    rank+=layout[j*2+1] && layout[j*2]<layout[k*2];
+                if (rank==field) {index=k; break;}
+            }
+            field=index;
+        }
+        const uint8_t *d=fx_metadata_control(inst->image,field);
+        if (d && d[1]) {m->used=2; m->control=d[0];}
+    }
+}
+
 static void llp_capture(LlpPreset *p)
 {
     llp_bind_defaults(p);
@@ -169,6 +195,29 @@ static void llp_capture(LlpPreset *p)
         LlpInstance *s=&p->slot[i];
         int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
+        unsigned tag=s->reserved[0];
+        int stable=tag=='S' || tag=='Q';
+        const uint8_t *layout=inst ? fx_legacy_layout(inst->image,tag,s->count,0) : NULL;
+        if (inst && s->id==fx_u32(inst->image+12) && !stable && !layout &&
+            (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) {
+            llp_missing &= ~(1u<<i);
+            mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
+            continue;
+        }
+        if (inst && s->id==fx_u32(inst->image+12) && stable) {
+            llp_missing &= ~(1u<<i);
+            mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
+            if (!fx_has_stable(inst->image)) continue; // Do not erase an unreadable snapshot.
+            uint8_t bytes[LLFX_SEQUENCE_BYTES];
+            memcpy(bytes,s->parameter,FX_CONTROL_BYTES);
+            memcpy(bytes+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
+            fx_stable_pack(inst,bytes,1);
+            memcpy(s->parameter,bytes,FX_CONTROL_BYTES);
+            memcpy(p->extra[i],bytes+FX_CONTROL_BYTES,sizeof p->extra[i]);
+            continue;
+        }
+        if (inst && fx_has_stable(inst->image))
+            llp_stabilize_midi(p,i,inst,layout);
         memset(p->extra[i],0,sizeof p->extra[i]);
         *s=(LlpInstance){.name_char=s->name_char};
         if (!inst) {
@@ -180,7 +229,14 @@ static void llp_capture(LlpPreset *p)
         mask |= fx_live.enabled & (1u<<i);
         s->id=fx_u32(inst->image+12);
         s->count=inst->image[32];
-        if (inst->image[6]==4) {
+        if (fx_has_stable(inst->image)) {
+            uint8_t bytes[LLFX_SEQUENCE_BYTES]={0};
+            s->reserved[0]=fx_sequence(inst->image) ? 'Q' : 'S';
+            s->reserved[1]='4';
+            fx_stable_pack(inst,bytes,0);
+            memcpy(s->parameter,bytes,FX_CONTROL_BYTES);
+            memcpy(p->extra[i],bytes+FX_CONTROL_BYTES,sizeof p->extra[i]);
+        } else if (inst->image[6]==4) {
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
             const uint8_t *values=inst->value;
             if (fx_sequence(inst->image)) {
@@ -303,7 +359,6 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
     uint32_t id=slot->id;
     // Packed snapshots require their schema. An older installed module cannot decode them.
     if ((slot->reserved[0]=='W') != fx_sequence(image)) return FX_ABI;
-    if (id==0x5054534d && slot->count==PS_NEW_COUNT && image[33]==4) return FX_ABI;
     if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
     if (llp_packed(slot) && image[6]!=4 &&
         !(id==FX_RITMIK_ID && image[6]==1 && fx_u32(image+16)==1 &&
@@ -317,11 +372,22 @@ static unsigned llp_check_snapshots(const uint8_t *image,const uint8_t *data,uns
     while (n) {
         LlpInstance slot;
         memcpy(&slot,data,sizeof slot);
-        if (slot.id!=fx_u32(image+12) || llp_slot_schema(&slot,image)) return FX_ABI;
+        if (slot.id!=fx_u32(image+12)) return FX_ABI;
         n-=sizeof slot;
         data+=sizeof slot;
     }
     return FX_OK;
+}
+
+static const char *llp_unavailable(unsigned slot)
+{
+    for (unsigned i=0;i<STORE_SLOTS;++i)
+        if (!library.entries[i].kind && library.entries[i].id && library.entries[i].id==llp_edit.slot[slot].id) {
+            if (store_damaged[i]==2) return "Incompatible LLFX";
+            if (store_damaged[i]) return "Damaged LLFX";
+            return "LLFX not loaded";
+        }
+    return "Missing LLFX";
 }
 
 static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
@@ -334,9 +400,10 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         unsigned entry=0;
         while (entry<STORE_SLOTS && (library.entries[entry].kind || library.entries[entry].id!=id)) ++entry;
         unsigned rc=entry==STORE_SLOTS ? FX_DAMAGED : store_file(entry,fx_transfer,0);
-        if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
-        if (rc) return rc;
-        rc=llp_slot_schema(&p->slot[i],fx_transfer);
+        if (rc==FX_DAMAGED || rc==FX_ABI) {
+            if (entry<STORE_SLOTS) store_damaged[entry]=rc==FX_ABI ? 2 : 1;
+            *missing|=1u<<i; continue;
+        }
         if (rc) return rc;
         rc=fx_stage(next,fx_transfer,library.entries[entry].size,i,p->parallel);
         if (rc) return rc;
@@ -484,6 +551,99 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
     return 360;
 }
 
+static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
+{
+    uint8_t packed[LLFX_SEQUENCE_BYTES];
+    memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);
+    memcpy(packed+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
+    const LlpInstance *saved=&p->slot[i];
+    unsigned tag=saved->reserved[0];
+    int stable=tag=='S' || tag=='Q';
+    const uint8_t *layout=fx_legacy_layout(inst->image,tag,saved->count,0);
+    int readable=!(fx_has_stable(inst->image) && !layout) && !llp_slot_schema(saved,inst->image);
+    for (unsigned k=0;k<inst->image[32];++k) {
+        FxControl c=fx_control(inst->image,k);
+        unsigned v=c.initial;
+        if (stable || layout)
+            v=fx_snapshot_value(inst,packed,k,stable,layout);
+        else if (!readable) v=c.initial;
+        else if (inst->image[33]==4 && saved->count==PS_NEW_COUNT && fx_pitsch(inst)) {
+            const uint8_t *d=fx_param(inst->image,k);
+            v=llfx_bits(packed,d[20]+(k>PS_RATE),d[21]+(k==PS_RATE));
+            v=fx_saved_value(c,v);
+        } else if (inst->image[33]==6 && saved->count==PS_COUNT && fx_pitsch(inst)) {
+            // The new RATE high bit shifted subsequent fields by one.
+            const uint8_t *d=fx_param(inst->image,k);
+            if (k<PS_COUNT) v=llfx_bits(packed,d[20]-(k>PS_RATE),d[21]-(k==PS_RATE));
+            if (k==PS_FALL) v=0; // original GLISS TIME for both ramps
+        } else if (llp_packed(saved)) {
+            if (inst->image[6]==4 && k<saved->count)
+                v=inst->image[33]==3 && saved->reserved[0]!='N' ?
+                    llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
+            else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
+                const uint8_t *bytes=(const uint8_t *)saved->parameter;
+                v=k ? bytes[k] : 2*bytes[0]+bytes[8];
+            }
+        } else if (saved->id==FX_RITMIK_ID && inst->image[6]==4 && saved->count==8 && (k==0 || k==8))
+            v=k==0 ? saved->parameter[0]>>1 : saved->parameter[0]&1;
+        else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
+            v=saved->parameter[0]*10u/101u;
+        else if (k<saved->count) v=saved->parameter[k];
+        if (!stable && !layout && readable && inst->image[33]==3 && saved->reserved[0]!='N' && k<saved->count)
+            v=fx_migrate_clock(saved->id,k,v);
+        fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
+    }
+    ps_unpack_factory(inst);
+    if (!stable && !layout && readable && saved->reserved[0]!='N' && saved->count>=5 && saved->id==0x474c4954)
+        fx_migrate_glitch_grid(inst->image,inst->value,fx_get(inst,4));
+}
+
+// Stage every copy as a unit. The old graph and its controls survive a
+// rejected candidate, including when old and new need SRAM simultaneously.
+static unsigned llp_stage_update(FxSetup *next,const uint8_t *file,unsigned size,unsigned *affected)
+{
+    unsigned id=fx_u32(file+12);
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *old=fx_live.slot[i];
+        if ((old ? fx_u32(old->image+12) : llp_edit.slot[i].id)!=id) continue;
+        if (old && fx_u32(old->image+8)==size && old->crc==fx_u32(file+size-4) &&
+            !memcmp(old->image,file,size)) continue;
+        unsigned rc=fx_stage(next,file,size,i,fx_live.parallel);
+        if (rc) return rc;
+        FxInstance *fresh=next->slot[i];
+        unsigned bit=1u<<i;
+        if (!old || fx_has_stable(fresh->image))
+            llp_restore_controls(fresh,&llp_edit,i);
+        next->enabled=(next->enabled&~bit) | (llp_edit.enabled[llp_edit.scene]&bit);
+        *affected|=bit;
+    }
+    return FX_OK;
+}
+
+static unsigned llp_module_update(uint8_t *file,unsigned size)
+{
+    unsigned rc=fx_validate(file,size);
+    if (rc) return rc;
+    FxSetup next=fx_live;
+    unsigned affected=0;
+    llp_capture(&llp_edit);
+    rc=llp_stage_update(&next,file,size,&affected);
+    if (rc) return rc;
+    int mode=store_pause_audio();
+    if (mode==-2) return FX_AUDIO_BUSY;
+    rc=store_ready ? FX_OK : store_mount();
+    if (!rc) rc=store_change(fx_u32(file+12),file,size,0);
+    if (!store_resume_audio(mode)) return FX_MODE;
+    if (rc || !affected) return rc;
+    rc=fx_publish(&next);
+    if (rc) return FX_UPDATE_PENDING;
+    llp_missing &= ~affected;
+    llp_capture(&llp_edit);
+    ++preset_epoch;
+    panel_dirty=1;
+    return FX_OK;
+}
+
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
 static unsigned llp_load(unsigned slot, int create_empty)
@@ -512,41 +672,7 @@ static unsigned llp_load(unsigned slot, int create_empty)
             FxInstance *inst=next.slot[i];
             if (!inst) continue;
             memcpy(backup[i],inst->value,sizeof backup[i]);
-            uint8_t packed[LLFX_SEQUENCE_BYTES];
-            memcpy(packed,p.slot[i].parameter,FX_CONTROL_BYTES);
-            memcpy(packed+FX_CONTROL_BYTES,p.extra[i],sizeof p.extra[i]);
-            for (unsigned k=0;k<inst->image[32];++k) {
-                FxControl c=fx_control(inst->image,k);
-                const LlpInstance *saved=&p.slot[i];
-                unsigned v=c.initial;
-                if (inst->image[33]==6 && saved->count==PS_COUNT && fx_pitsch(inst)) {
-                    // The new RATE high bit shifted subsequent fields by one.
-                    const uint8_t *d=fx_param(inst->image,k);
-                    if (k<PS_COUNT) v=llfx_bits(packed,d[20]-(k>PS_RATE),d[21]-(k==PS_RATE));
-                    if (k==PS_FALL) v=0; // original GLISS TIME for both ramps
-                } else if (llp_packed(saved)) {
-                    if (inst->image[6]==4 && k<saved->count)
-                        v=inst->image[33]==3 && saved->reserved[0]!='N' ?
-                            llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);
-                    else if (saved->id==FX_RITMIK_ID && inst->image[6]==1 && saved->count==9) {
-                        const uint8_t *bytes=(const uint8_t *)saved->parameter;
-                        v=k ? bytes[k] : 2*bytes[0]+bytes[8];
-                    }
-                } else if (saved->id==FX_RITMIK_ID && inst->image[6]==4 && saved->count==8 && (k==0 || k==8))
-                    v=k==0 ? saved->parameter[0]>>1 : saved->parameter[0]&1;
-                else if (!k && saved->id==0x4841524d && inst->image[6]==4 && saved->count==2)
-                    v=saved->parameter[0]*10u/101u;
-                else if (k<saved->count) v=saved->parameter[k];
-                if (fx_stimm_auto(inst) && saved->count==11 && (k==10 || k==11))
-                    v=k==10 ? c.initial : packed[10]; // Before DEGRADE, byte 10 was Volume.
-                if (inst->image[33]==3 && saved->reserved[0]!='N' && k<saved->count)
-                    v=fx_migrate_clock(saved->id,k,v);
-                fx_put(inst->image,inst->value,k,v>=c.min && v<=c.max && (v-c.min)%c.step==0 ? v : c.initial);
-            }
-            ps_unpack_factory(inst);
-            const LlpInstance *saved=&p.slot[i];
-            if (saved->reserved[0]!='N' && saved->count>=5 && saved->id==0x474c4954)
-                fx_migrate_glitch_grid(inst->image,inst->value,fx_get(inst,4));
+            llp_restore_controls(inst,&p,i);
         }
         // Persist while both cores are already quiescent, then start exactly
         // one new audio epoch. A rejected route restores the previous cursor.
@@ -653,15 +779,21 @@ static void llp_learn(unsigned slot, unsigned control)
 static unsigned llp_bind(unsigned cc)
 {
     if (cc==llp_edit.scene_cc) return FX_ORDER;
+    unsigned control=llp_learn_control, kind=1;
+    FxInstance *inst=fx_live.slot[llp_learn_slot];
+    if (inst && control!=LLP_BYPASS_CONTROL) {
+        const uint8_t *d=fx_metadata_control(inst->image,control-(control>LLP_BYPASS_CONTROL));
+        if (d && d[1]) {kind=2; control=d[0];}
+    }
     LlpMapping *chosen=0;
     for (unsigned i=0;i<8;++i) {
         LlpMapping *m=&llp_edit.midi[i];
-        if (m->used && (m->cc==cc || (m->slot==llp_learn_slot && m->control==llp_learn_control)))
+        if (m->used && (m->cc==cc || (m->slot==llp_learn_slot && m->used==kind && m->control==control)))
             m->used=0;
         if (!m->used && !chosen) chosen=m;
     }
     if (!chosen) return FX_FULL;
-    *chosen=(LlpMapping){1,cc,llp_learn_slot,llp_learn_control};
+    *chosen=(LlpMapping){kind,cc,llp_learn_slot,control};
     return FX_OK;
 }
 
@@ -688,7 +820,13 @@ static void llp_midi(unsigned pkt)
             FxInstance *inst=fx_live.slot[m.slot];
             if (!inst) return;
             unsigned field=m.control-(m.control>LLP_BYPASS_CONTROL); // LLP1 reserves index 8 for bypass.
-            if (m.control==LLP_BYPASS_CONTROL) {
+            if (m.used==2) {
+                for (field=0;field<inst->image[32];++field) {
+                    const uint8_t *d=fx_metadata_control(inst->image,field);
+                    if (d && d[1] && d[0]==m.control) break;
+                }
+            }
+            if (m.used==1 && m.control==LLP_BYPASS_CONTROL) {
                 if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
             } else if (field<inst->image[32] && fx_writable(inst,field)) {
                 FxControl c=fx_control(inst->image,field);

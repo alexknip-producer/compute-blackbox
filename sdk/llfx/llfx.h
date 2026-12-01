@@ -29,6 +29,15 @@ static inline unsigned llfx_foot_held(const uint8_t *p,unsigned foot)
 static inline uint8_t llfx_foot_presses(const uint8_t *p,unsigned foot)
 { return p[LLFX_FOOT_PRESSES+foot]; }
 
+// Synchronous profile-2 modules declaring input_peak get the pre-graph
+// absolute maximum of L/R for each frame. Read only while the request is active.
+static inline const int32_t *llfx_input_peak(const uint8_t *p)
+{
+    const int32_t *peak;
+    __builtin_memcpy(&peak,p+24,sizeof peak);
+    return peak;
+}
+
 // ABI 1.4 fields are unsigned absolute values, least-significant bit first.
 static inline unsigned llfx_bits(const uint8_t *values, unsigned bit, unsigned width)
 {

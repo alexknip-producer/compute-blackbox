@@ -120,6 +120,7 @@ static const char *module_result(unsigned rc)
     case FX_INSTANCES: return "No free FX instances";
     case FX_SLOT_USED: return "Slot already occupied";
     case FX_PARALLEL: return "Parallel: slots 1-2";
+    case FX_UPDATE_PENDING: return "Installed; route rejected";
     case FX_NOT_INSTALLED: return "Module missing/changed";
     case FX_AUDIO_BUSY: return "Audio did not stop";
     default: return "Unknown load error";
@@ -1033,7 +1034,7 @@ static void direct_execute(void)
                 llp_missing &= ~(1u<<direct_slot);
                 for (unsigned i=0;i<8;++i) {
                     LlpMapping *m=&llp_edit.midi[i];
-                    if (m->slot==direct_slot && m->control!=LLP_BYPASS_CONTROL) m->used=0;
+                    if (m->slot==direct_slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) m->used=0;
                 }
                 if (llp_learn_slot==direct_slot) llp_learning=0;
                 llp_capture(&llp_edit);

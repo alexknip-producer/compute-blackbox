@@ -23,7 +23,7 @@ enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * F
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE,
        // 7..9 are the original Flash protocol errors (m6_store.h).
        FX_STATE_RAM=10, FX_CODE_RAM, FX_INSTANCES, FX_SLOT_USED, FX_PARALLEL,
-       FX_NOT_INSTALLED, FX_AUDIO_BUSY };
+       FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
@@ -39,6 +39,8 @@ typedef struct {
     uint8_t sync_field, retrig_field, hold_field; // one-based descriptor indices
     uint8_t clock_division, clock_bpm;
     uint8_t claimed_contacts;
+    uint8_t peak_request, peak_field;
+    uint16_t peak_skip;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
 #else
@@ -204,17 +206,28 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
 }
 
 #if COMPUTE_M7
+static const uint8_t *fx_metadata(const uint8_t *p);
 #include "pitsch_controls.h"
-// Profile 2 STIMMASCHINE v2 reads a synchronous peak sidechain at byte 24.
-static int32_t stimm_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states")));
-enum { STIMM_TALK=2, STIMM_AUTO_RATE=12, STIMM_TALK_AUTO=201 };
-static int fx_stimm_auto(const FxInstance *inst)
+#include "llfx_metadata.h"
+static int32_t sidechain_peaks[EFFECT_FRAMES] __attribute__((section(".fx_states")));
+
+// Compatibility for already released binaries with an undocumented port.
+static void fx_bind_sidechain(FxInstance *inst)
 {
-    return fx_u32(inst->image+12)==0x53544d56 && fx_u32(inst->image+16)==3;
-}
-static int fx_stimm_sidechain(const FxInstance *inst)
-{
-    return inst->image[33]==2 && fx_u32(inst->image+12)==0x53544d56 && (fx_u32(inst->image+16)==2 || fx_stimm_auto(inst));
+    const uint8_t *image=inst->image, *meta=fx_metadata(image);
+    if (meta) {
+        inst->peak_request=meta[4];
+        inst->peak_field=meta[5];
+        inst->peak_skip=fx_u16(meta+6);
+    } else if (image[33]==2 && fx_u32(image+12)==0x53544d56) {
+        unsigned version=fx_u32(image+16);
+        inst->peak_request=version==2 || version==3;
+        if (version==3) {inst->peak_field=3; inst->peak_skip=201;}
+    }
+    if (inst->peak_request) {
+        const int32_t *peaks=sidechain_peaks;
+        memcpy(inst->value+24,&peaks,sizeof peaks);
+    }
 }
 // Inspect the published route before gate or in-place processing can touch RX.
 static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners)
@@ -227,8 +240,8 @@ static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigne
         unsigned i=__builtin_ctz(listeners);
         listeners &= listeners-1;
         FxInstance *inst=guitar_route.active[i].state;
-        if (fx_stimm_sidechain(inst)) capture |= !fx_stimm_auto(inst) || fx_get(inst,STIMM_TALK)!=STIMM_TALK_AUTO;
-        else if (inst->retrig_field && fx_get(inst,inst->retrig_field-1)==1) {
+        if (inst->peak_request) capture |= !inst->peak_field || fx_get(inst,inst->peak_field-1)!=inst->peak_skip;
+        if (inst->retrig_field && fx_get(inst,inst->retrig_field-1)==1) {
             listen=1;
         }
     }
@@ -236,7 +249,7 @@ static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigne
         int l=pcm24(raw[2*i]), r=pcm24(raw[2*i+1]);
         if (l<0) l=-l;
         if (r<0) r=-r;
-        stimm_peaks[i]=l>r ? l : r;
+        sidechain_peaks[i]=l>r ? l : r;
     }
     if (!listen && !(auto_tap.mode & AUTO_LISTEN)) {
         input_onset=0;
@@ -418,7 +431,7 @@ static unsigned micro_value(const uint8_t *p,const uint8_t *snapshot,unsigned fi
 
 static const uint8_t *micro_factory(const uint8_t *image)
 {
-    if (image[4]!=2) return NULL;
+    if ((image[4]&127)!=2) return NULL;
     unsigned n=fx_u32(image+8);
     return image+n-4-fx_u16(image+n-6);
 }
@@ -440,7 +453,9 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
         fx_u32(p+8) != n) return FX_FORMAT;
     if (!fx_crc_ok(p,n)) return FX_CRC;
-    if ((p[4] != 1 && !(COMPUTE_M7 && p[4]==2)) || p[5] != 1 ||
+    unsigned container=p[4]&127u;
+    if ((p[4]&128) && (!COMPUTE_M7 || p[6]!=4)) return FX_ABI;
+    if ((container != 1 && !(COMPUTE_M7 && container==2)) || p[5] != 1 ||
 #if COMPUTE_ADAPTIVE
         (p[6] != 1 && p[6] != 2
 #if COMPUTE_M7
@@ -492,8 +507,8 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         extra=16+fx_u16(d+8);
     }
 #endif
-    unsigned bank_bytes=p[4]==2 ? fx_u16(p+n-6) : 0;
-    if (p[4]==2 && bank_bytes<10) return FX_FORMAT;
+    unsigned bank_bytes=container==2 ? fx_u16(p+n-6) : 0;
+    if (container==2 && bank_bytes<10) return FX_FORMAT;
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + bank_bytes + 4 != n) return FX_BOUNDS;
     if (fx_sequence(p)) {
@@ -539,7 +554,15 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
             }
         }
     }
-    if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
+    if (p[6]==4) {
+#if COMPUTE_M7
+        if (p[4]&FX_METADATA) {
+            unsigned rc=fx_metadata_validate(p,labels,fx_u32(p+64)-labels);
+            if (rc) return rc;
+        } else
+#endif
+        if (labels!=fx_u32(p+64)) return FX_FORMAT;
+    }
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
     if ((p[33]==3 || fx_sequence(p)) && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
@@ -641,7 +664,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
 #if COMPUTE_M7
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
-        if (inst->retrig_field || fx_stimm_sidechain(inst)) route.attack_listeners |= 1u<<i;
+        if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
     }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
@@ -1069,10 +1092,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
-    if (fx_stimm_sidechain(fresh)) {
-        const int32_t *peaks=stimm_peaks;
-        memcpy(fresh->value+24,&peaks,sizeof peaks);
-    }
+    fx_bind_sidechain(fresh);
     if (fx_sequence(image)) {
         if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
@@ -1115,14 +1135,6 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     // A revision that appends controls keeps compatible positional values.
     // New controls retain their declared defaults (KENTAUR MIX starts at 100).
     FxInstance *old = fx_live.slot[slot];
-#if COMPUTE_M7
-    if (old && fx_stimm_auto(fresh) && fx_stimm_sidechain(old) && !fx_stimm_auto(old)) {
-        for (unsigned i=0;i<STIMM_AUTO_RATE;++i) {
-            if (i==10 && old->image[32]==11) continue;
-            fx_put(image,fresh->value,i,fx_get(old,i==11 && old->image[32]==11 ? 10 : i));
-        }
-    } else
-#endif
     if (old && fx_u32(old->image+12) == fx_u32(image+12) &&
         fx_u32(old->image+16) < fx_u32(image+16) && (old->image[32] < image[32] || (old->image[33]<3 && image[33]==3 && old->image[32]==image[32]))) {
         for (unsigned i = 0; i < old->image[32]; ++i) {
@@ -1148,6 +1160,27 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
             }
         }
     }
+#if COMPUTE_M7
+    if (old && fx_u32(old->image+12)==fx_u32(image+12)) {
+        int legacy=old->image[6]==1 || (old->image[33]<3 && image[33]==3) ||
+                   (old->image[33]==4 && image[33]==6);
+        if (!legacy || fx_metadata(image)) {
+            for (unsigned i=0;i<image[32];++i) {
+                const uint8_t *d=fx_metadata_control(image,i);
+                for (unsigned j=0;j<old->image[32];++j) {
+                    const uint8_t *previous=fx_metadata_control(old->image,j);
+                    unsigned a=old->image[6]==2 || old->image[6]==3 ? 8 : 12;
+                    unsigned b=image[6]==2 || image[6]==3 ? 8 : 12;
+                    if (d && previous ? d[0]!=previous[0] || d[1]!=previous[1] :
+                        memcmp(fx_param(image,i),fx_param(old->image,j),a<b?a:b)!=0 ||
+                        fx_control(image,i).unit!=fx_control(old->image,j).unit) continue;
+                    fx_put(image,fresh->value,i,fx_saved_value(fx_control(image,i),fx_get(old,j)));
+                    break;
+                }
+            }
+        }
+    }
+#endif
 #if COMPUTE_ADAPTIVE
     // Time the actual entry at each call size, first with cold state and
     // again while all controls slew. The published instance stays pristine.

@@ -70,7 +70,9 @@ static unsigned micro_resource(FxInstance *inst,MicroRecord *r)
 {
     const uint8_t *p=inst->image;
     if (p[35]==2) {
-        unsigned slot=micro_value(p,r->values,fx_payload(p)[12]);
+        unsigned field=fx_payload(p)[12];
+        unsigned slot=r->reserved[0] ? fx_snapshot_value(inst,r->values,field,1,NULL) :
+                      micro_value(p,r->values,field);
         r->resource_kind=1;
         for (unsigned i=0;i<STORE_SLOTS;++i) {
             StoreEntry *e=&library.entries[i];
@@ -93,7 +95,11 @@ static void micro_capture(FxInstance *inst,MicroRecord *r)
 {
     const uint8_t *p=inst->image;
     *r=(MicroRecord){.id=fx_u32(p+12),.count=p[32],.schema=micro_schema(p,p[32])};
-    memcpy(r->values,inst->value+(fx_sequence(p)?LLFX_SEQUENCE_VALUES:0),micro_width(p));
+    if (fx_has_stable(p)) {
+        r->reserved[0]=1;
+        r->schema=0x31444d4c; // LMD1 stable coordinates
+        fx_stable_pack(inst,r->values,0);
+    } else memcpy(r->values,inst->value+(fx_sequence(p)?LLFX_SEQUENCE_VALUES:0),micro_width(p));
 }
 
 static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
@@ -109,30 +115,50 @@ static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
     if (!b || index>=b[5]) return FX_BOUNDS;
     const uint8_t *row=b+8+index*(16+b[6]);
     micro_capture(inst,r);
+    r->reserved[0]=0; r->schema=micro_schema(p,p[32]);
     memcpy(r->name,row,16);
     memcpy(r->values,row+16,b[6]);
     return micro_resource(inst,r);
 }
 
-// Published ABI 1.4 STIMMASCHINE schemas before AUTO TALK.
-static int micro_stimm_legacy(const FxInstance *inst,const MicroRecord *r)
+static const uint8_t *micro_legacy_layout(const uint8_t *p,const MicroRecord *r)
 {
-    return fx_stimm_auto(inst) && ((r->count==12 && r->schema==0xf9ad4caf) ||
-                                  (r->count==11 && r->schema==0x1c1196c0));
+    if (r->reserved[0]) return NULL;
+    const uint8_t *d=fx_legacy_layout(p,'P',r->count,r->schema);
+    if (!d) d=fx_legacy_layout(p,'N',r->count,r->schema);
+    return d ? d : fx_legacy_layout(p,'W',r->count,r->schema);
+}
+
+static unsigned micro_control(const FxInstance *inst,const MicroRecord *r,const uint8_t *layout,unsigned i)
+{
+    FxControl c=fx_control(inst->image,i);
+    if (r->reserved[0] || layout)
+        return fx_snapshot_value(inst,r->values,i,r->reserved[0],layout);
+    return i<r->count ? micro_value(inst->image,r->values,i) : c.initial;
 }
 
 static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
 {
-    const uint8_t *p=inst->image;
-    int legacy=micro_stimm_legacy(inst,r);
-    if (r->id!=fx_u32(p+12) || r->count>p[32] || (!legacy && r->schema!=micro_schema(p,r->count))) return FX_ABI;
-    for (unsigned i=0;i<r->count;++i) {
-        FxControl c=fx_control(p,legacy && r->count==11 && i==10 ? 11 : i);
-        unsigned v=micro_value(p,r->values,i);
-        if (v<c.min || v>c.max || (v-c.min)%c.step) return FX_BOUNDS;
+    const uint8_t *p=inst->image,*layout=micro_legacy_layout(p,r);
+    if (r->id!=fx_u32(p+12)) return FX_ABI;
+    if (r->reserved[0] ? r->schema!=0x31444d4c || !fx_has_stable(p) :
+        !layout && (r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
+    if (!r->reserved[0] && !layout) {
+        for (unsigned i=0;i<r->count;++i) {
+            FxControl c=fx_control(p,i);
+            unsigned v=micro_value(p,r->values,i);
+            if (v<c.min || v>c.max || (v-c.min)%c.step) return FX_BOUNDS;
+        }
     }
     MicroRecord ref=*r;
     ref.resource_kind=0; ref.resource=0;
+    if (p[35]==2 && (r->reserved[0] || layout)) {
+        uint8_t controls[LLFX_SEQUENCE_BYTES]={0};
+        unsigned field=fx_payload(p)[12];
+        fx_put(p,controls,field,micro_control(inst,r,layout,field));
+        memcpy(ref.values,controls,sizeof controls);
+        ref.reserved[0]=0;
+    }
     unsigned rc=micro_resource(inst,&ref);
     if (rc) return rc;
     return ref.resource_kind==r->resource_kind && ref.resource==r->resource ? FX_OK : FX_NOT_INSTALLED;
@@ -144,12 +170,10 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     if (rc) return rc;
     const uint8_t *p=inst->image;
     uint8_t port[LLFX_SEQUENCE_VALUES+LLFX_SEQUENCE_BYTES]={0};
+    const uint8_t *layout=micro_legacy_layout(p,r);
     for (unsigned i=0;i<p[32];++i) {
         FxControl c=fx_control(p,i);
-        unsigned v=i<r->count ? micro_value(p,r->values,i) : c.initial;
-        if (micro_stimm_legacy(inst,r)) {
-            if (r->count==11 && (i==10 || i==11)) v=i==10 ? c.initial : r->values[10];
-        }
+        unsigned v=micro_control(inst,r,layout,i);
         if (c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
             (fx_pitsch(inst) && (i==PS_MOM_RETRIG || i==PS_MOMENTARY))) v=fx_get(inst,i);
         fx_put(p,port,i,v);
@@ -229,7 +253,7 @@ static unsigned micro_exchange(FxInstance *inst,const uint8_t *p,unsigned n,uint
     }
     if (op==MP_IMPORT && n==2+sizeof r) {
         memcpy(&r,p+2,sizeof r);
-        if (r.reserved[0] || r.reserved[1] || !fx_label((const uint8_t *)r.name,16)) return FX_FORMAT;
+        if (r.reserved[0]>1 || r.reserved[1] || !fx_label((const uint8_t *)r.name,16)) return FX_FORMAT;
         rc=micro_check(inst,&r);
         return rc ? rc : micro_write(micro_bank.count,&r);
     }

@@ -48,7 +48,7 @@ enum { LLP2_PRESET_BYTES=444, LLP2_BANK_BYTES=20+LLP_PER_GROUP*LLP2_PRESET_BYTES
        LLP_LOG=(LLP2_BANK_BYTES+15)&~15u, LLP3_MAGIC=0x33504c4c, LLP_EXT_TAG=0x335842 };
 static int llp_extended(const LlpPreset *p)
 {
-    for (unsigned i=0;i<FX_SLOTS;++i) if (p->slot[i].reserved[0]=='W') return 1;
+    for (unsigned i=0;i<FX_SLOTS;++i) if ((p->slot[i].reserved[0]=='W' || p->slot[i].reserved[0]=='Q')) return 1;
     return 0;
 }
 static unsigned llp_extension(uint32_t magic)
@@ -101,7 +101,7 @@ static unsigned llp_crc(const void *p, unsigned n)
 
 static int llp_packed(const LlpInstance *s)
 {
-    return (s->reserved[0]=='P' || s->reserved[0]=='N' || s->reserved[0]=='W') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
+    return (s->reserved[0]=='P' || s->reserved[0]=='N' || s->reserved[0]=='W' || s->reserved[0]=='S' || s->reserved[0]=='Q') && (s->reserved[1]=='4' || (s->reserved[1]&0xc0)==0x80);
 }
 
 // Old LLP1 slots have zero or the literal P4 here. A tagged second byte
@@ -130,14 +130,14 @@ static int llp_valid(const LlpPreset *p)
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
         if (!m->used) continue;
-        if (m->used != 1 || m->cc > 127 || m->cc == p->scene_cc ||
-            m->slot >= FX_SLOTS || m->control > FX_CONTROL_BITS) return 0;
+        if (m->used > 2 || m->cc > 127 || m->cc == p->scene_cc ||
+            m->slot >= FX_SLOTS || m->control >= (m->used==2 ? 192 : FX_CONTROL_BITS+1)) return 0;
         for (unsigned j=0;j<i;++j)
             if (p->midi[j].used && p->midi[j].cc==m->cc) return 0;
     }
     unsigned occupied = 0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (p->slot[i].reserved[0]=='W') {
+        if (p->slot[i].reserved[0]=='W' || p->slot[i].reserved[0]=='Q') {
             if (!p->slot[i].id || !llp_packed(&p->slot[i])) return 0;
         } else {
             for (unsigned j=0;j<sizeof p->extra[i];++j) if (p->extra[i][j]) return 0;

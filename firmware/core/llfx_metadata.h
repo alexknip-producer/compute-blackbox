@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Optional metadata in the packed descriptor area. The DSP port is unchanged.
+enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
+static const uint8_t *fx_metadata(const uint8_t *p)
+{
+    if (!(p[4]&FX_METADATA)) return NULL;
+    const uint8_t *end=fx_param(p,p[32])+fx_u32(p+64);
+    return end-fx_u16(end-2);
+}
+
+static const uint8_t *fx_metadata_control(const uint8_t *p,unsigned field)
+{
+    const uint8_t *m=fx_metadata(p);
+    return m && field<p[32] ? m+META_HEADER+META_CONTROL*field : NULL;
+}
+
+static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
+{
+    const uint8_t *m=fx_param(p,p[32])+labels;
+    unsigned row=META_LAYOUT+2*p[32], base=META_HEADER+META_CONTROL*p[32];
+    if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
+        m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) || m[9]>1 || (m[9] && !fx_sequence(p)) || size!=base+row*m[8]+2)
+        return FX_FORMAT;
+    uint8_t used[192]={0}, order[128]={0};
+    unsigned limit=fx_sequence(p) ? 192 : 128;
+    for (unsigned i=0;i<p[32];++i) {
+        const uint8_t *d=m+META_HEADER+META_CONTROL*i;
+        FxControl c=fx_control(p,i);
+        if (d[1]>16 || d[0]+d[1]>limit || (d[1] && c.max+1u>=(1u<<d[1])) ||
+            !!d[1]!=!!m[META_HEADER+1] || d[2]>=p[32] || order[d[2]]++ ||
+            d[3]>p[32] || d[8]>1 || d[9]>1 || d[10]>p[32] || d[11]>1) return FX_FORMAT;
+        for (unsigned bit=d[0];bit<d[0]+d[1];++bit) if (used[bit]++) return FX_FORMAT;
+        unsigned special=fx_u16(d+6);
+        if (special && (special<=c.min || special>c.max || (special-c.min)%c.step ||
+                        !fx_u16(fx_param(p,i)+22) || (special-c.min)/c.step>=255)) return FX_FORMAT;
+    }
+    for (unsigned i=0;i<m[8];++i) {
+        const uint8_t *d=m+base+i*row;
+        if ((d[0]!='P' && d[0]!='N' && d[0]!='W') || !d[1] || !fx_u32(d+2)) return FX_FORMAT;
+        unsigned old_limit=d[0]=='W' ? 192 : 128;
+        for (unsigned k=0;k<p[32];++k) {
+            const uint8_t *bits=d+META_LAYOUT+2*k;
+            if (bits[1]>16 || bits[0]+bits[1]>old_limit) return FX_FORMAT;
+        }
+    }
+    return FX_OK;
+}
+
+static int fx_meta_condition(const FxInstance *inst,unsigned field,int mask,unsigned value)
+{
+    if (!field) return 1;
+    unsigned v=fx_get(inst,field-1);
+    return mask ? v<16 && (value & (1u<<v)) : v==value;
+}
+
+static int fx_meta_visible(const FxInstance *inst,unsigned field)
+{
+    const uint8_t *d=fx_metadata_control(inst->image,field);
+    return !d || (!d[8] && fx_meta_condition(inst,d[3],d[9],fx_u16(d+4)) &&
+                         fx_meta_condition(inst,d[10],d[11],fx_u16(d+12)));
+}
+
+static int fx_has_stable(const uint8_t *image)
+{
+    const uint8_t *d=fx_metadata_control(image,0);
+    return d && d[1];
+}
+
+static unsigned fx_meta_order(const FxInstance *inst,unsigned rank)
+{
+    const uint8_t *m=fx_metadata(inst->image);
+    if (m)
+        for (unsigned i=0;i<inst->image[32];++i)
+            if (m[META_HEADER+META_CONTROL*i+2]==rank) return i;
+    return rank;
+}
+
+static unsigned fx_field_order(const FxInstance *inst,unsigned rank)
+{
+    if (fx_metadata(inst->image)) return fx_meta_order(inst,rank);
+    return fx_pitsch(inst) ? ps_order(inst,rank) : rank;
+}
+
+static int fx_field_visible(const FxInstance *inst,unsigned field)
+{
+    if (fx_metadata(inst->image)) return fx_meta_visible(inst,field);
+    return !fx_pitsch(inst) || ps_visible(inst,field);
+}
+
+static unsigned fx_meta_promoted(const FxInstance *inst,unsigned field)
+{
+    const uint8_t *d=fx_metadata_control(inst->image,field);
+    return d ? fx_u16(d+6) : 0;
+}
+
+// Stable snapshot fields use zero as absent. An existing out-of-range value
+// remains available to a later rollback if the user leaves the knob untouched.
+static unsigned fx_saved_value(FxControl c,unsigned value)
+{
+    if (value<c.min) return c.min;
+    if (value>c.max) return c.max;
+    return c.min+((value-c.min+c.step/2)/c.step)*c.step;
+}
+
+static void fx_stable_bits(uint8_t *bytes,unsigned bit,unsigned width,unsigned value)
+{
+    for (unsigned i=0;i<width;++i,++bit) {
+        unsigned mask=1u<<(bit&7);
+        bytes[bit/8]=(bytes[bit/8]&~mask) | ((value&1) ? mask : 0);
+        value>>=1;
+    }
+}
+
+static void fx_stable_pack(const FxInstance *inst,uint8_t *bytes,int preserve)
+{
+    for (unsigned i=0;i<inst->image[32];++i) {
+        const uint8_t *d=fx_metadata_control(inst->image,i);
+        unsigned value=fx_get(inst,i), prev=llfx_bits(bytes,d[0],d[1]);
+        if (!preserve || !prev || value!=fx_saved_value(fx_control(inst->image,i),prev-1))
+            fx_stable_bits(bytes,d[0],d[1],value+1);
+    }
+}
+
+static const uint8_t *fx_legacy_layout(const uint8_t *p,unsigned tag,unsigned count,uint32_t hash)
+{
+    const uint8_t *m=fx_metadata(p);
+    if (!m) return NULL;
+    const uint8_t *d=m+META_HEADER+META_CONTROL*p[32];
+    for (unsigned i=0;i<m[8];++i,d+=META_LAYOUT+2*p[32])
+        if (d[0]==tag && d[1]==count && (!hash || hash==fx_u32(d+2))) return d+META_LAYOUT;
+    return NULL;
+}
+
+static unsigned fx_snapshot_value(const FxInstance *inst,const uint8_t *bytes,unsigned field,
+                                  int stable,const uint8_t *layout)
+{
+    FxControl c=fx_control(inst->image,field);
+    const uint8_t *d=stable ? fx_metadata_control(inst->image,field) : layout ? layout+2*field : NULL;
+    if (!d || !d[1]) return c.initial;
+    unsigned v=llfx_bits(bytes,d[0],d[1]);
+    return stable && !v ? c.initial : fx_saved_value(c,v-stable);
+}

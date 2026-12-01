@@ -148,7 +148,7 @@ static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const Ui
 static const char *slot_title(unsigned i)
 {
     return fx_live.slot[i] ? (const char *)fx_live.slot[i]->image+40 :
-           llp_missing & (1u<<i) ? "Missing LLFX" : "Empty slot";
+           llp_missing & (1u<<i) ? llp_unavailable(i) : "Empty slot";
 }
 static uint16_t category_color(const char *cat)
 {
@@ -535,18 +535,19 @@ static void edit_view(void)
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
     if (fx_field>total) fx_field=0;
-    unsigned order[PS_NEW_COUNT+1], visible=total+1, cursor=fx_field;
+    unsigned order[FX_CONTROL_BITS+1], visible=total+1, cursor=fx_field;
     int pitch=fx_pitsch(inst);
-    if (pitch) {
+    int custom=fx_metadata(inst->image)!=NULL || pitch;
+    if (custom) {
         visible=0;
         for (unsigned j=0;j<=total;++j) {
-            unsigned k=ps_order(inst,j);
-            if (!ps_visible(inst,k)) continue;
+            unsigned k=fx_field_order(inst,j);
+            if (!fx_field_visible(inst,k)) continue;
             order[visible]=k;
             if (k==fx_field) cursor=visible;
             ++visible;
         }
-        if (!ps_visible(inst,fx_field)) { fx_field=0; cursor=0; page=FX_VIEW; }
+        if (!fx_field_visible(inst,fx_field)) { fx_field=order[0]; cursor=0; page=FX_VIEW; }
         if (!fx_writable(inst,fx_field) && fx_field<total) page=FX_VIEW;
     }
     char cat[21]={0},val[18],scene[]="Scene A";
@@ -585,7 +586,7 @@ static void edit_view(void)
     }
     unsigned first=cursor/3*3;
     for (unsigned i=0;i<3;++i) {
-        unsigned k=first+i<visible && pitch ? order[first+i] : first+i>=visible ? total+1 : first+i;
+        unsigned k=first+i<visible && custom ? order[first+i] : first+i>=visible ? total+1 : first+i;
         if (k==total) {
             uint16_t bg=k==fx_field ? UI_CARD : BLK;
             cell(2+i,0,122,scene,MEDIUM,k==fx_field?color:WHT,bg,FLAT);

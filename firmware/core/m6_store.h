@@ -103,7 +103,7 @@ static unsigned micro_validate_bank(const uint8_t *p,unsigned n)
         (n-12)%MICRO_RECORD_BYTES || fx_u32(p+4)!=(n-12)/MICRO_RECORD_BYTES) return FX_FORMAT;
     for (unsigned offset=8;offset<n-4;offset+=MICRO_RECORD_BYTES) {
         const uint8_t *r=p+offset;
-        if (!fx_u32(r) || r[12]>128 || r[13]>3 || r[14] || r[15] || !fx_label(r+16,16)) return FX_FORMAT;
+        if (!fx_u32(r) || r[12]>128 || r[13]>3 || r[14]>1 || r[15] || !fx_label(r+16,16)) return FX_FORMAT;
     }
     return fx_crc_ok(p,n) ? FX_OK : FX_CRC;
 }
@@ -154,8 +154,14 @@ static unsigned store_file(unsigned slot, uint8_t *dest, const uint8_t *compare)
 #endif
         return FX_DAMAGED;
     }
-    if (!compare && (fx_validate(dest,pos) || fx_u32(dest+12) != e->id ||
-        fx_u32(dest+16) != e->version || fx_u32(dest+pos-4) != e->file_crc)) return FX_DAMAGED;
+    if (!compare) {
+        unsigned rc=fx_validate(dest,pos);
+        if (rc!=FX_ABI && rc) {store_damaged[slot]=1; return FX_DAMAGED;}
+        if (fx_u32(dest+12)!=e->id || fx_u32(dest+16)!=e->version ||
+            fx_u32(dest+pos-4)!=e->file_crc) return FX_DAMAGED;
+        if (rc) {store_damaged[slot]=2; return rc;}
+        store_damaged[slot]=0;
+    }
     return FX_OK;
 }
 

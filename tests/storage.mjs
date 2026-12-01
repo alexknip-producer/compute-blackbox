@@ -67,7 +67,7 @@ try {
   const invalid=original.files.find(f=>f.kind==="preset").bytes.slice();
   invalid[0]^=1;
   await assert.rejects(prepareRestore(link,{...original,files:[{kind:"preset",bytes:invalid}]},status));
-  // Point a valid saved sequencer record at a drive with an incompatible schema.
+  // Keep an unknown parameter layout in a structurally valid backup.
   const presetFile=original.files.find(f=>f.kind==="preset");
   const incompatible=presetFile.bytes.slice(), view=new DataView(incompatible.buffer);
   view.setUint32(40+3*24,kentaur.id,true);
@@ -77,8 +77,8 @@ try {
     for (let i=0;i<8;i++) crc=((crc<<1)^((crc&0x8000)?0x1021:0))&65535;
   }
   view.setUint32(incompatible.length-4,crc,true);
-  await assert.rejects(prepareRestore(link,{...original,files:original.files.map(f=>
-    f===presetFile ? {...f,bytes:incompatible} : f)},status),/ABI/);
+  await prepareRestore(link,{...original,files:original.files.map(f=>
+    f===presetFile ? {...f,bytes:incompatible} : f)},status);
   assert.deepEqual(signature(await snapshot()),signature(original));
   await replaceBasic(link,kit,status,"storage-model");
   const afterKit=await snapshot();

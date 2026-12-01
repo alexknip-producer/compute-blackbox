@@ -4,6 +4,7 @@
 #if COMPUTE_M7
 static void llp_removing(unsigned id);
 static void llp_bind_chain(void);
+static unsigned llp_module_update(uint8_t *file,unsigned size);
 #endif
 static int store_supported;
 static int store_pause_audio(void);
@@ -18,7 +19,7 @@ static unsigned store_boot_read(void)
         unsigned rc = store_file(i, fx_transfer, NULL);
         if (!rc) return library.entries[i].size;
         if (rc == FX_IO) { store_ready = 0; return 0; }
-        store_damaged[i] = 1;
+        store_damaged[i] = rc==FX_ABI ? 2 : 1;
     }
     return 0;
 }
@@ -63,6 +64,9 @@ static unsigned store_edit_ir(unsigned slot, const uint8_t *file, unsigned size,
 static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
 {
     if (!store_supported) return FX_IO;
+#if COMPUTE_M7
+    if (file) return llp_module_update(file,size);
+#endif
     if (file) {
         unsigned rc = fx_validate(file, size);
         if (rc) return rc;

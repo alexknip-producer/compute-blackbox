@@ -165,8 +165,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     unsigned hold_length=1+degrade*degrade/300;
     int mask=-(int)(1u<<((degrade*21+99)/100));
     if (!degrade) s->hold=0;
-    const int32_t *peaks;
-    __builtin_memcpy(&peaks,p+24,sizeof peaks);
+    const int32_t *peaks=llfx_input_peak(p);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
         if (!automatic && (p[2] || p[0]==RANDOM_PHONE)) {
             int32_t side[2]={peaks ? peaks[i] : 0,peaks ? peaks[i] : 0};

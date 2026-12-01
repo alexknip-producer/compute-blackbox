@@ -1,6 +1,6 @@
 {
   "id": "0x53544d56",
-  "version": 3,
+  "version": 4,
   "name": "STIMMASCHINE",
   "category": "SYN",
   "abi_minor": 4,
@@ -672,5 +672,6 @@
       ]
     }
   ],
-  "host_controls": true
+  "host_controls": true,
+  "metadata": {"stable": {"PHON A": [0,8],"PHON B": [8,8],"TALK": [16,8],"SENS": [24,8],"SHIFT": [32,8],"SHIFT RATE": [40,8],"SHIFT DEPTH": [48,8],"LFO WAVE": [56,8],"Q": [64,8],"MIX": [72,8],"DEGRADE": [80,8],"VOLUME": [88,8],"AUTO RATE": [96,8]},"legacy": [{"count": 11,"schema": "0x1c1196c0","fields": {"PHON A": [0,8],"PHON B": [8,8],"TALK": [16,8],"SENS": [24,8],"SHIFT": [32,8],"SHIFT RATE": [40,8],"SHIFT DEPTH": [48,8],"LFO WAVE": [56,8],"Q": [64,8],"MIX": [72,8],"VOLUME": [80,8]}},{"count": 12,"schema": "0xf9ad4caf","fields": {"PHON A": [0,8],"PHON B": [8,8],"TALK": [16,8],"SENS": [24,8],"SHIFT": [32,8],"SHIFT RATE": [40,8],"SHIFT DEPTH": [48,8],"LFO WAVE": [56,8],"Q": [64,8],"MIX": [72,8],"DEGRADE": [80,8],"VOLUME": [88,8]}},{"count": 13,"schema": "0x7cb09efc","fields": {"PHON A": [0,8],"PHON B": [8,8],"TALK": [16,8],"SENS": [24,8],"SHIFT": [32,8],"SHIFT RATE": [40,8],"SHIFT DEPTH": [48,8],"LFO WAVE": [56,8],"Q": [64,8],"MIX": [72,8],"DEGRADE": [80,8],"VOLUME": [88,8],"AUTO RATE": [96,8]}}],"visible": {"AUTO RATE": [["TALK",201]]},"promote": {"TALK": 201},"input_peak": {"except": ["TALK",201]}}
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-micro-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-micro-01";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-llfx-meta-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-llfx-meta-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -54,7 +54,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -113,7 +113,7 @@ export function startEditor(session) {
       box.indeterminate=!libraryReady || needsUpdate(row,saved) || box.getAttribute("aria-busy")==="true";
       box.disabled=!libraryReady || locked || working;
       updateButton.hidden=!needsUpdate(row,saved);
-      updateButton.textContent=saved?.damaged ? "Repair" : "Update";
+      updateButton.textContent=saved?.damaged ? "Repair" : "Update available";
       updateButton.disabled=box.disabled;
     }
     const count=availableUpdates(online,installed).length;
@@ -210,7 +210,7 @@ export function startEditor(session) {
         }
       };
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>send(edit.enable,[i,+!on],s.rev)},
-        h("i",{}),missing?"Missing":on?"On":"Bypassed");
+        h("i",{}),missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.style.setProperty("--c",categoryColor(category));
@@ -245,14 +245,15 @@ export function startEditor(session) {
     const category=online.find(row=>row.id===s.ids[i])?.category || selected.category;
     const groupInfo=selected.missing && !category ? "" : " · "+(category || "Effect")+" · Panel "+panelButton(selected.category || category);
     block.style.setProperty("--c",categoryColor(selected.category));
-    const sequencer=s.ids[i]===0x5054534d;
-    const isPitschClassic=s.ids[i]===0x5054534d && params[33]?.name==="ALGORITHM";
+    const sequencer=selected.features===undefined ? s.ids[i]===0x5054534d : !!(selected.features&1);
+    const cab=selected.features===undefined ? s.ids[i]===0x43414231 : !!(selected.features&2);
+    const isPitschClassic=sequencer && params[33]?.name==="ALGORITHM";
     const mode=params[0]?.value;
     const steps=[];
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
-      if (p.hidden || (p.name==="AUTO RATE" && params[2]?.value!==201)) return null;
-      if (sequencer && mode!==2 && (/^STEP [0-9]+$/.test(p.name) || ["PATTERN","DIRECTION","STEPS"].includes(p.name))) return null;
+      if (p.hidden) return null;
+      if (selected.features===undefined && sequencer && mode!==2 && (/^STEP [0-9]+$/.test(p.name) || ["PATTERN","DIRECTION","STEPS"].includes(p.name))) return null;
       if (sequencer && p.name==="MOM RETRIG" && mode!==1 && mode!==2) return null;
       if (p.semitones) {
         const label=p.name;
@@ -268,7 +269,6 @@ export function startEditor(session) {
         }
         return h("label",{className:"prm"},label,input,value);
       }
-      const cab=s.ids[i]===0x43414231;
       if (p.pitch || p.level || p.physical || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
         slider.setAttribute("aria-label",p.name);
@@ -293,7 +293,7 @@ export function startEditor(session) {
           : p.choices;
         const text=(label,j)=>sequencer && p.name==="RETRIG" && j===1 ? "ON · Attack + Tap" : label;
         const entries=labels.map((label,j)=>[text(label,j),p.min+j*p.step]);
-        if (p.name==="TALK" && labels[201]==="AUTO") entries.splice(1,0,entries.pop());
+        if (p.promoted) entries.splice(1,0,entries.splice(p.promoted-1,1)[0]);
         options(pick,entries,p.value);
         pick.onchange=()=>{
           const n=Number(pick.value);
@@ -323,11 +323,10 @@ export function startEditor(session) {
       };
       return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
-    const cab=s.ids[i]===0x43414231;
-    const nam=params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM "));
+    const nam=!!(selected.features&4) || (params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM ")));
     if(cab || nam) {
-      const slot=cab ? params.find(p=>p.name==="Cabinet").value : i;
-      const long=cab && !!params.find(p=>p.name==="Long").value;
+      const slot=cab ? params.find(p=>p.name==="Cabinet")?.value : i;
+      const long=cab && !!params.find(p=>p.name==="Long")?.value;
       const device=selectedDevice;
       const sourceKey=(id,gen)=>"compute-tone-source/"+(cab?"ir/":"nam/")+id+"/"+gen;
       const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
@@ -373,7 +372,10 @@ export function startEditor(session) {
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
-    if (isPitschClassic) {
+    if (params[0]?.order!==undefined) {
+      const ordered=params.map((p,index)=>[p.order,widgets[index]]).sort((a,b)=>a[0]-b[0]);
+      widgets.splice(0,params.length,...ordered.map(([,widget])=>widget));
+    } else if (isPitschClassic) {
       const fall=widgets.pop(); // Stable parameter IDs keep old MIDI assignments valid.
       const selector=widgets.pop();
       widgets.splice(1,0,selector);
@@ -497,14 +499,14 @@ export function startEditor(session) {
     $("live-limit").value=s.limit;
     paintChain(s,slots);
     paintInstalled();
-    options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
+    options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute);
     if (selectedDevice!==device) return;
-    if (libraryRevision!==s.library) {
+    if (libraryRevision!==s.library || (s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
       installed=entries;
@@ -526,10 +528,14 @@ export function startEditor(session) {
     const slots=[];
     for (const [i,id] of s.ids.entries()) {
       if (!id) continue;
-      if (s.missing & (1<<i)) slots.push({i,name:"Missing LLFX "+id.toString(16),params:[],missing:true});
+      if (s.missing & (1<<i)) {
+        const file=installed.find(m=>m.id===id);
+        const detail=file?.incompatible ? "Incompatible" : file?.damaged ? "Damaged" : file ? "Unloaded" : "Missing";
+        slots.push({i,name:detail+" LLFX "+(file?.name || id.toString(16)),params:[],missing:true});
+      }
       else {
-        const slot=await editorSlot(link,i,s.rev,device.sequence);
-        if (id===0x5054534d) slot.name="PITSCHMASCHINE";
+        const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
+        if (id===0x5054534d && slot.features===undefined) slot.name="PITSCHMASCHINE";
         slots.push({i,...slot});
       }
     }
@@ -644,8 +650,8 @@ export function startEditor(session) {
   let addState;
   const addSource=()=>$("add-source").value;
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))).map(e=>[
-      (e.damaged?"Damaged · ":"")+e.name+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]);
+    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && !e.incompatible && e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))).map(e=>[
+      (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]);
   }
   function paintInstalled() {
     options($("library-installed"),installedRows(true),$("library-installed").value);
@@ -684,7 +690,7 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -696,7 +702,7 @@ export function startEditor(session) {
         effect=(await installedEffects(link)).find(e=>e.id===id);
       }
       if (!effect) throw new Error("Module missing from the pedal library");
-      if (effect.damaged) throw new Error("Damaged installed module");
+      if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
       await editorEdit(link,rev,edit.add,[...le32(effect.id),...le32(effect.generation),slot]);
       focusSlot=slot;
       $("tab-sound").click();
@@ -779,7 +785,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata);
       await upload(link,bytes,1,false,true);
     });
   };

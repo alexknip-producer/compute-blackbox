@@ -5,7 +5,9 @@ enum { PS_MODE, PS_A, PS_B, PS_RATE, PS_SYNC, PS_RETRIG, PS_MOMENTARY, PS_MOM_RE
        PS_GLISS_PITCH, PS_GLISS_TIME, PS_FIRST_STEP, PS_COUNT=PS_FIRST_STEP+16, PS_ALGORITHM=PS_COUNT, PS_FALL, PS_NEW_COUNT };
 static int fx_pitsch(const FxInstance *inst)
 {
-    return ((inst->image[33]==4 && inst->image[32]==PS_COUNT) || (inst->image[33]==6 && inst->image[32]==PS_NEW_COUNT)) && fx_u32(inst->image+12)==0x5054534d;
+    const uint8_t *p=inst->image,*m=fx_metadata(p);
+    if (m ? !(m[9]&1) : fx_u32(p+12)!=0x5054534d) return 0;
+    return (p[33]==4 && p[32]==PS_COUNT) || (p[33]==6 && p[32]==PS_NEW_COUNT);
 }
 // Keep MIDI/LLP field IDs stable, while the panel presents related controls together.
 static unsigned ps_order(const FxInstance *inst,unsigned index)
