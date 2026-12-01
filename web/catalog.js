@@ -3,7 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
-  { version: "m8-nam-diag-01", title: "Diagnostic M8 · NAM CPU1", digest: "1f86729bb36e8f0da2af786ef7ff47cfba4ece6c1f40e28c82716d7ef0301b64", linkOnly: true },
+  { version: "m8-nam-diag-01", title: "Diagnostic M8 · NAM CPU1", digest: "1f86729bb36e8f0da2af786ef7ff47cfba4ece6c1f40e28c82716d7ef0301b64" },
   { version: "m8-pitsch-05", title: "Experimental M8 · PITSCHMASCHINE mode controls", digest: "6d4ae8283b4ce7a328822fd94f60c1762fb98a7637187e9d23f1267c4484b485" },
   { version: "m8-stimm-01", title: "Experimental M8 · STIMMASCHINE input sidechain", digest: "608254fbfd9462002bad961701e089c2672425fd058da79d92a1ad5fc6e82da9" },
   { version: "m8-micro-01", title: "Experimental M8 · LLFX Micro Presets", digest: "abc775c900c8d788668a2f591ba5cdefe83f472c187c7c11c04f0f22474e20ba" },
