@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -69,7 +69,7 @@ enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP };
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, ABOUT_SETTING=-4 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -85,7 +85,7 @@ static const SetupItem preset_items[]={
 };
 static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"}
+    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},{ABOUT_SETTING,0,"About"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS"};
@@ -383,6 +383,7 @@ static void panel_adjust(int step, int shifted)
         panel_dirty=1; return;
     }
     if (page==SETTINGS_HUB) {setup_group^=1; panel_dirty=1; return;}
+    if (page==ABOUT_VIEW) return;
     if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
     if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
     if ((page==SETTINGS || page==EDIT_VALUE) && service==BUTTON_SERVICE) { button_assign_turn(step); panel_dirty=1; return; }
@@ -460,6 +461,7 @@ static void panel_push(void)
     }
     else if (page==SETTINGS_HUB) {setup_cursor=0; page=SETTINGS_GROUP;}
     else if (page==SETTINGS_GROUP) setup_open_item();
+    else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==SETTING_PICK) setup_pick_apply();
     else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
         unsigned is_logo=service==LOGO_SERVICE;

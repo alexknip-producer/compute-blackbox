@@ -642,6 +642,11 @@ static void test_display(void)
     panel_turn(1); panel_push(); panel_push();
     assert(page==EDIT_VALUE && service==LOGO_SERVICE);
     chain_panel_back(); assert(page==SETTINGS_GROUP && setup_group==GLOBAL_GROUP);
+    while (setup_item(setup_cursor)->service!=ABOUT_SETTING) panel_turn(1);
+    panel_push(); assert(page==ABOUT_VIEW);
+    for (unsigned i=0;i<16;++i) ui_graphic(50,0,0,1900+i);
+    assert(ui_screen==ABOUT_SCREEN);
+    panel_push(); assert(page==SETTINGS_GROUP && setup_item(setup_cursor)->service==ABOUT_SETTING);
     chain_panel_back(); assert(page==SETTINGS_HUB);
     frame(1940,50); check_frame(2000,50);
     keys_at(KEY_HOME,2300); keys_at(0,2340); keys_at(0,2620);

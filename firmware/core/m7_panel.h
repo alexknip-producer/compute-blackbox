@@ -558,6 +558,7 @@ static void setup_open_item(void)
 {
     const SetupItem *item=setup_item(setup_cursor);
     llp_message=0;
+    if (item->service==ABOUT_SETTING) {page=ABOUT_VIEW; panel_dirty=1; return;}
     if (item->service==BACK_SETTING) {chain_panel_back(); return;}
     if (item->service==LLP_SETTING || item->service==ROUTE_SETTING) {
         page=SETTING_PICK;
@@ -615,6 +616,7 @@ static void chain_panel_back(void)
     } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
     else if (page==DIRECT_VIEW) direct_back();
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
+    else if (page==ABOUT_VIEW) {page=SETTINGS_GROUP; panel_dirty=1;}
     else if (page==SETTINGS_GROUP) {page=SETTINGS_HUB; service=SETUP_SERVICE; panel_dirty=1;}
     else if (page==EDIT_VALUE) {
         page=in_setup && service!=GATE_SERVICE && service!=BUTTON_SERVICE ? SETTINGS_GROUP : SETTINGS;

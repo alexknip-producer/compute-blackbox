@@ -17,7 +17,9 @@ m7=0
 version=70
 slot=0x9D740
 package_flags=
-m8_id=m8-autotap-01
+release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
+test -n "$release"
+m8_id=m8-about-01
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
@@ -95,7 +97,7 @@ fi
 for section in text ram_text data; do
     "$oc" -O binary -j ".$section" "$b/compute.elf" "$b/$section.bin"
 done
-cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.2.bin"
+cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 # Match the reference loader compilation independently of the app's CPU/FPU flags.
 "$cc" -target pi32v2 -c firmware/loader/crt0_ldr.S -o "$b/loader-start.o"
 "$cc" -target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function \
@@ -106,4 +108,4 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-0.2.2.bin"
 "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
 python3 tools/check_layout.py "$b" "$slot"
 python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
-python3 tools/pxpkg.py "$b/COMPUTE-0.2.2.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --label "COMPUTE 0.2.2 $id" --name "COMPUTE-0.2.2-$id" --sdk-files "$sdk/packager"
+python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"

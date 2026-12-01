@@ -2,6 +2,7 @@
 // EttoreBox ui.h: draw_play_top, draw_tile, draw_info, draw_band, draw_row,
 // draw_bar and the preset browser. Shared strips let HOME reuse the LCD image.
 #include "ettore/ui_text.h"
+#include "../core/version.h"
 
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
@@ -884,11 +885,46 @@ static void tap_view(void)
     panel_dirty=0;
 }
 
+enum { ABOUT_SCREEN=12 };
+static void about_view(void)
+{
+    static const struct { const char *text; uint8_t y,face; uint16_t color; } lines[]={
+        {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
+        {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
+        {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD 1.4",119,SMALL,YEL},
+        {"Native 48 kHz",134,SMALL,WHT},{"Elements from",150,SMALL,UI_DIM},
+        {"Open Black Box / EttoreBox",165,SMALL,WHT},{"GNU General Public License",180,SMALL,WHT},
+        {"Version 3",195,SMALL,UI_DIM},{"2026 Volgastimme",210,SMALL,WHT},{"/ Alex Knip",225,SMALL,WHT}
+    };
+    static unsigned row;
+    if (ui_screen!=ABOUT_SCREEN) {row=0; ui_screen=ABOUT_SCREEN;}
+    if (row>=sizeof lines/sizeof *lines) return;
+    unsigned y=lines[row].y;
+    const op_font *font=faces[lines[row].face];
+    unsigned end=row+1<sizeof lines/sizeof *lines ? lines[row+1].y : 240;
+    unsigned mark=y==210 ? 12 : 0;
+    ft_box(mark,y,240-mark,lines[row].text,font,lines[row].color,BLK,1);
+    if (mark) {
+        // The panel font is ASCII. Draw the copyright glyph before the credit.
+        static const uint8_t glyph[]={60,66,153,161,161,153,66,60};
+        unsigned x=(240-mark-ft_width(font,lines[row].text))/2;
+        lcd_rect(0,y,mark,font->h,BLK);
+        lcd_win(x,y+3,8,8);
+        for (unsigned i=0;i<8;i++) for (unsigned bit=128;bit;bit>>=1)
+            lcd_px(glyph[i]&bit ? WHT : BLK);
+        lcd_end();
+    }
+    ++row;
+    if (end>y+font->h) lcd_rect(0,y+font->h,240,end-y-font->h,BLK);
+    panel_dirty=0;
+}
+
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
     static uint32_t updated;
     if (tap_mode) { tap_view(); return 1; }
+    if (page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
     if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
@@ -899,7 +935,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
     if (screen!=ui_screen || panel_dirty || now-updated>=100) {
-        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN) memset(glass,0,sizeof glass);
+        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {
