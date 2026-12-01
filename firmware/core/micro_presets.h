@@ -5,13 +5,18 @@ typedef struct {
     uint32_t id, schema, resource;
     uint8_t count, resource_kind, reserved[2];
     char name[16];
-    uint8_t values[24];
+    uint8_t values[32];
 } MicroRecord;
-typedef struct { uint32_t magic, count; MicroRecord rows[MICRO_USERS]; uint32_t crc; } MicroBank;
-_Static_assert(sizeof(MicroRecord)==MICRO_RECORD_BYTES && sizeof(MicroBank)<=STORE_PAYLOAD,"single library block");
+typedef struct { unsigned count; MicroRecord rows[MICRO_USERS]; } MicroBank;
+_Static_assert(sizeof(MicroRecord)==MICRO2_RECORD_BYTES && 12+MICRO_USERS*MICRO2_RECORD_BYTES<=STORE_PAYLOAD,"single library block");
 static MicroBank micro_bank __attribute__((section(".fx_states")));
 static uint32_t micro_generation;
 static int micro_cached;
+
+static unsigned micro_record_bytes(const MicroRecord *r)
+{
+    return r->reserved[1] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+}
 
 static unsigned micro_open(void)
 {
@@ -19,23 +24,29 @@ static unsigned micro_open(void)
     unsigned slot=0;
     while (slot<STORE_SLOTS && library.entries[slot].kind!=STORE_MICRO) ++slot;
     if (slot==STORE_SLOTS) {
-        micro_bank.magic=MICRO_MAGIC; micro_bank.count=0;
+        micro_bank.count=0;
         micro_cached=0;
         return FX_OK;
     }
     const StoreEntry *e=&library.entries[slot];
     if (micro_cached && micro_generation==e->generation) return FX_OK;
     micro_cached=0;
-    if (e->size>sizeof micro_bank) return FX_DAMAGED;
+    if (e->size>12+MICRO_USERS*MICRO2_RECORD_BYTES) return FX_DAMAGED;
     int mode=store_pause_audio();
     if (mode==-2) return FX_AUDIO_BUSY;
-    unsigned rc=store_file(slot,(uint8_t *)&micro_bank,NULL);
+    fx_upload.id=0;
+    unsigned rc=store_file(slot,fx_transfer,NULL);
     if (!store_resume_audio(mode)) return FX_MODE;
     if (rc) return rc;
-    if (micro_bank.magic!=MICRO_MAGIC || micro_bank.count>MICRO_USERS ||
-        e->size!=12+micro_bank.count*sizeof(MicroRecord)) return FX_DAMAGED;
-    for (unsigned i=0;i<micro_bank.count;++i)
-        if (!fx_label((uint8_t *)micro_bank.rows[i].name,16)) return FX_DAMAGED;
+    micro_bank.count=fx_u32(fx_transfer+4);
+    unsigned offset=8;
+    for (unsigned i=0;i<micro_bank.count;++i) {
+        MicroRecord *r=&micro_bank.rows[i];
+        *r=(MicroRecord){0};
+        unsigned n=fx_transfer[offset+15] ? MICRO2_RECORD_BYTES : MICRO_RECORD_BYTES;
+        memcpy(r,fx_transfer+offset,n);
+        offset+=n;
+    }
     micro_generation=e->generation;
     micro_cached=1;
     return FX_OK;
@@ -71,7 +82,7 @@ static unsigned micro_resource(FxInstance *inst,MicroRecord *r)
     const uint8_t *p=inst->image;
     if (p[35]==2) {
         unsigned field=fx_payload(p)[12];
-        unsigned slot=r->reserved[0] ? fx_snapshot_value(inst,r->values,field,1,NULL) :
+        unsigned slot=r->reserved[0] ? fx_snapshot_value(inst,r->values,field,1,NULL,r->reserved[1] ? r->count : 0) :
                       micro_value(p,r->values,field);
         r->resource_kind=1;
         for (unsigned i=0;i<STORE_SLOTS;++i) {
@@ -91,15 +102,27 @@ static unsigned micro_resource(FxInstance *inst,MicroRecord *r)
     return FX_OK;
 }
 
-static void micro_capture(FxInstance *inst,MicroRecord *r)
+static void micro_capture_native(FxInstance *inst,MicroRecord *r)
 {
     const uint8_t *p=inst->image;
     *r=(MicroRecord){.id=fx_u32(p+12),.count=p[32],.schema=micro_schema(p,p[32])};
+    r->reserved[1]=fx_wide(p);
+    memcpy(r->values,inst->value+fx_parameter_offset(p),micro_width(p));
+}
+
+static void micro_capture(FxInstance *inst,MicroRecord *r)
+{
+    micro_capture_native(inst,r);
+    const uint8_t *p=inst->image;
     if (fx_has_stable(p)) {
+        memset(r->values,0,sizeof r->values);
         r->reserved[0]=1;
         r->schema=0x31444d4c; // LMD1 stable coordinates
-        fx_stable_pack(inst,r->values,0);
-    } else memcpy(r->values,inst->value+(fx_sequence(p)?LLFX_SEQUENCE_VALUES:0),micro_width(p));
+        if (r->reserved[1]) {
+            r->count=fx_stable_schema(p);
+            fx_stable_pack_wide(inst,r->values,0);
+        } else fx_stable_pack(inst,r->values,0);
+    }
 }
 
 static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
@@ -114,8 +137,7 @@ static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
     const uint8_t *b=micro_factory(p);
     if (!b || index>=b[5]) return FX_BOUNDS;
     const uint8_t *row=b+8+index*(16+b[6]);
-    micro_capture(inst,r);
-    r->reserved[0]=0; r->schema=micro_schema(p,p[32]);
+    micro_capture_native(inst,r);
     memcpy(r->name,row,16);
     memcpy(r->values,row+16,b[6]);
     return micro_resource(inst,r);
@@ -124,6 +146,7 @@ static unsigned micro_row(FxInstance *inst,unsigned index,MicroRecord *r)
 static const uint8_t *micro_legacy_layout(const uint8_t *p,const MicroRecord *r)
 {
     if (r->reserved[0]) return NULL;
+    if (r->reserved[1]) return fx_legacy_layout(p,'X',r->count,r->schema);
     const uint8_t *d=fx_legacy_layout(p,'P',r->count,r->schema);
     if (!d) d=fx_legacy_layout(p,'N',r->count,r->schema);
     return d ? d : fx_legacy_layout(p,'W',r->count,r->schema);
@@ -133,7 +156,7 @@ static unsigned micro_control(const FxInstance *inst,const MicroRecord *r,const 
 {
     FxControl c=fx_control(inst->image,i);
     if (r->reserved[0] || layout)
-        return fx_snapshot_value(inst,r->values,i,r->reserved[0],layout);
+        return fx_snapshot_value(inst,r->values,i,r->reserved[0],layout,r->reserved[0] && r->reserved[1] ? r->count : 0);
     return i<r->count ? micro_value(inst->image,r->values,i) : c.initial;
 }
 
@@ -142,7 +165,7 @@ static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
     const uint8_t *p=inst->image,*layout=micro_legacy_layout(p,r);
     if (r->id!=fx_u32(p+12)) return FX_ABI;
     if (r->reserved[0] ? r->schema!=0x31444d4c || !fx_has_stable(p) :
-        !layout && (r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
+        !layout && (r->reserved[1]!=fx_wide(p) || r->count>p[32] || r->schema!=micro_schema(p,r->count))) return FX_ABI;
     if (!r->reserved[0] && !layout) {
         for (unsigned i=0;i<r->count;++i) {
             FxControl c=fx_control(p,i);
@@ -153,10 +176,10 @@ static unsigned micro_check(FxInstance *inst,const MicroRecord *r)
     MicroRecord ref=*r;
     ref.resource_kind=0; ref.resource=0;
     if (p[35]==2 && (r->reserved[0] || layout)) {
-        uint8_t controls[LLFX_SEQUENCE_BYTES]={0};
+        uint8_t controls[LLFX_SNAPSHOT32_PATTERNS]={0};
         unsigned field=fx_payload(p)[12];
         fx_put(p,controls,field,micro_control(inst,r,layout,field));
-        memcpy(ref.values,controls,sizeof controls);
+        memcpy(ref.values,controls+fx_parameter_offset(p),micro_width(p));
         ref.reserved[0]=0;
     }
     unsigned rc=micro_resource(inst,&ref);
@@ -169,7 +192,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     unsigned rc=micro_check(inst,r);
     if (rc) return rc;
     const uint8_t *p=inst->image;
-    uint8_t port[LLFX_SEQUENCE_VALUES+LLFX_SEQUENCE_BYTES]={0};
+    uint8_t port[LLFX_SNAPSHOT32_PATTERNS]={0};
     const uint8_t *layout=micro_legacy_layout(p,r);
     for (unsigned i=0;i<p[32];++i) {
         FxControl c=fx_control(p,i);
@@ -178,7 +201,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
             (fx_pitsch(inst) && (i==PS_MOM_RETRIG || i==PS_MOMENTARY))) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }
-    unsigned offset=fx_sequence(p)?LLFX_SEQUENCE_VALUES:0;
+    unsigned offset=fx_parameter_offset(p);
     fm1_irq_off();
     memcpy(inst->value+offset,port+offset,micro_width(p));
     ps_unpack_factory(inst);
@@ -203,8 +226,19 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
         micro_bank.rows[index]=*r;
         micro_bank.count+=index==count;
     }
-    uint8_t *data=(uint8_t *)&micro_bank;
-    unsigned bytes=8+micro_bank.count*sizeof *r;
+    fx_upload.id=0;
+    uint8_t *data=fx_transfer;
+    uint32_t magic=MICRO_MAGIC;
+    unsigned bytes=8;
+    for (unsigned i=0;i<micro_bank.count;++i) {
+        const MicroRecord *row=&micro_bank.rows[i];
+        unsigned n=micro_record_bytes(row);
+        if (n==MICRO2_RECORD_BYTES) magic=MICRO2_MAGIC;
+        memcpy(data+bytes,row,n);
+        bytes+=n;
+    }
+    memcpy(data,&magic,4);
+    memcpy(data+4,&micro_bank.count,4);
     uint32_t crc=fx_crc32(data,bytes);
     memcpy(data+bytes,&crc,4);
     unsigned rc=store_change_kind(1,micro_bank.count ? data : NULL,micro_bank.count ? bytes+4 : 0,micro_generation,STORE_MICRO);
@@ -251,9 +285,10 @@ static unsigned micro_exchange(FxInstance *inst,const uint8_t *p,unsigned n,uint
         }
         return FX_OK;
     }
-    if (op==MP_IMPORT && n==2+sizeof r) {
-        memcpy(&r,p+2,sizeof r);
-        if (r.reserved[0]>1 || r.reserved[1] || !fx_label((const uint8_t *)r.name,16)) return FX_FORMAT;
+    if (op==MP_IMPORT) {
+        if (micro_validate_record(p+2,n-2)) return FX_FORMAT;
+        r=(MicroRecord){0};
+        memcpy(&r,p+2,n-2);
         rc=micro_check(inst,&r);
         return rc ? rc : micro_write(micro_bank.count,&r);
     }
@@ -261,7 +296,7 @@ static unsigned micro_exchange(FxInstance *inst,const uint8_t *p,unsigned n,uint
         rc=micro_row(inst,index,&r);
         if (rc) return rc;
     }
-    if (op==MP_EXPORT && n==2) {memcpy(out,&r,sizeof r); *size=sizeof r; return FX_OK;}
+    if (op==MP_EXPORT && n==2) {*size=micro_record_bytes(&r); memcpy(out,&r,*size); return FX_OK;}
     if (op==MP_LOAD && n==2) return micro_apply(inst,&r);
     if (op!=MP_SAVE && index<MICRO_USER) return FX_ORDER;
     if (op==MP_DELETE && n==2) return micro_write(index-MICRO_USER,NULL);

@@ -1,6 +1,6 @@
 # LLFX 1.4 controls
 
-Set `abi_minor` to 4 in the module manifest. An optional `lcd_name` supplies the short display name in the package header. The manifest’s `name` identifies the effect in the catalog. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The total must fit 128 bits, allowing up to 128 switches or eight full-width u16 controls.
+Set `abi_minor` to 4 in the module manifest. An optional `lcd_name` supplies the short display name in the package header. The manifest’s `name` identifies the effect in the catalog. Declare parameters in DSP order. The SDK assigns consecutive fields in a 16-byte control snapshot. A field stores an unsigned absolute value in 1–16 bits. By default the SDK uses the smallest width that can hold the declared maximum. Set `bits` explicitly to reserve range or to byte-align a frequently read control. The default fits up to 128 bits, allowing up to 128 switches or eight full-width u16 controls. Sequence profiles already use 24 bytes. Use the existing widths unless the module needs more space.
 
 ```json
 [
@@ -42,3 +42,14 @@ An optional final request byte of 1 enables presentation flags in operation 36. 
 On m8-env-01 and later, synchronous profile 3/4 modules with Retrig set to ON can read byte 23 (`LLFX_INPUT_ATTACK`). Values 1–16 identify the one-based sample position of an attack in this slice. A value of 255 means no attack. Older firmware supplies zero and the SDK helper falls back to local detection. The detector follows both guitar input channels before the gate and the first effect. Serial and parallel effects receive the same event.
 
 Port profile 6 uses the profile 4 sequence snapshot and pattern pointer. The firmware advertises it in bit 7 of the fourth capability byte. PITSCHMASCHINE keeps the original parameter IDs for MIDI assignments and appends ALGORITHM and GLISS FALL on the wire. The panel and editor present each selector next to its related control.
+
+
+## 32-byte snapshots
+
+Set `"snapshot_bytes": 32` in a packed ABI 1.4 manifest to opt in. The packager sets bit 6 in header byte 4 and defines `LLFX_SNAPSHOT_BYTES=32` at compile time. Use `llfx_parameter_data(p)` as the base for `llfx_bits`. Its offset is 44 for the new layout. Clock and pedal fields retain their offsets. The SDK helpers also locate sequence tables and RAW INPUT pointers when the module requests those services. CPU1 wet and split jobs receive an immutable copy of the controls. The dedicated dual-core NAM profile retains its existing layout.
+
+A 32-byte module can use up to 255 descriptors and 256 bits. The one-byte descriptor count and the one-byte bit offset are independent limits. Positions are 0–255. For example, 247 bits leave nine bits available in the snapshot. MIDI learn still offers eight assignments per LLP and can address stable coordinates through bit 255.
+
+For a stable layout, declare `metadata.stable` as before and set `metadata.stable_schema` to an integer from 1 to 255. It defaults to 1. Values use their full unsigned range, including zero. The schema revision distinguishes absent fields without reserving a bit pattern in every field. Keep published coordinates and widths reserved. When adding fields, increment the schema revision and set `metadata.stable_since` for the new names. Recall uses their current defaults when the saved revision predates them. Changing implementation version alone does not require changing the schema revision. Legacy stable snapshots continue to use zero for absence and store each present value plus one.
+
+Capability query operation 9 reports this extension in reply byte 4, bit 4. Check it before offering a 32-byte module or restoring extended data. Firmware without the extension rejects the flagged module before execution. [LLP and SysEx format](../../docs/LLP.md)

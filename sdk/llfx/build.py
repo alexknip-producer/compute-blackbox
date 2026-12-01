@@ -16,6 +16,15 @@ def label(value, width):
     return raw.ljust(width, b"\0")
 
 
+def snapshot_size(spec):
+    minor = spec.get("abi_minor", 1)
+    legacy = 24 if spec.get("factory_patterns") else 8 if minor == 1 else 16
+    size = spec.get("snapshot_bytes", legacy)
+    if type(size) is not int or (size != legacy and (size != 32 or minor != 4 or spec.get("nam_layer_split"))):
+        raise ValueError("unsupported snapshot size for this LLFX port")
+    return size
+
+
 def module_metadata(spec):
     raw_input = spec.get("raw_input", False)
     if type(raw_input) is not bool:
@@ -58,11 +67,12 @@ def module_metadata(spec):
     if stable and set(stable) != set(names):
         raise ValueError("give every control a stable bit offset and width")
     bits = set()
-    limit = 192 if spec.get("factory_patterns") else 128
+    wide = snapshot_size(spec) == 32
+    limit = 8 * snapshot_size(spec)
     for p in params:
         name = p["name"]
         offset, width = stable.get(name, (0, 0))
-        if stable and (not 1 <= width <= 16 or p["max"]+1 >= 1 << width or not 0 <= offset <= limit-width
+        if stable and (not 1 <= width <= 16 or p["max"]+int(not wide) >= 1 << width or not 0 <= offset <= limit-width
                        or bits.intersection(range(offset, offset+width))):
             raise ValueError("invalid or overlapping stable snapshot field")
         bits.update(range(offset, offset+width))
@@ -77,15 +87,23 @@ def module_metadata(spec):
             raise ValueError("promoted value must be a selectable choice after minimum")
         result += struct.pack("<4B2H4BH", offset, width, order.index(name), a, avalue, promoted,
                               name in meta.get("hidden", []), amask, b, bmask, bvalue)
+    if wide:
+        since = meta.get("stable_since", {})
+        schema = meta.get("stable_schema", 1 if stable else 0)
+        if (type(schema) is not int or not int(bool(stable)) <= schema <= 255 or
+                (not stable and (schema or since)) or not set(since) <= set(stable) or
+                any(type(v) is not int or not 1 <= v <= schema for v in since.values())):
+            raise ValueError("invalid stable schema revision or introduction revision")
+        result += bytes([schema, *(since.get(name,1 if stable else 0) for name in names)])
     for old in layouts:
         tag = old.get("tag", "P")
         count = old["count"]
-        if tag not in ("P", "N", "W") or not 1 <= count <= 128:
+        if tag not in ("P", "N", "W", "X") or not 1 <= count <= (255 if tag=="X" else 128):
             raise ValueError("invalid source layout")
         result += struct.pack("<cBI", tag.encode(), count, int(old["schema"], 0))
         for name in names:
             offset, width = old["fields"].get(name, (0, 0))
-            if not 0 <= width <= 16 or not 0 <= offset <= (192 if tag=="W" else 128)-width:
+            if not 0 <= width <= 16 or not 0 <= offset <= ({"W":192,"X":256}.get(tag,128))-width:
                 raise ValueError("invalid legacy snapshot field")
             result += bytes((offset, width))
     return result + struct.pack("<H",len(result)+2)
@@ -155,7 +173,7 @@ def micro_bank(spec):
         return b""
     params = spec["parameters"]
     minor = spec.get("abi_minor", 1)
-    size = 24 if spec.get("factory_patterns") else 8 if minor == 1 else 16
+    size = snapshot_size(spec)
     bank = bytearray(struct.pack("<4s4B", b"MPR1", 1, len(rows), size, len(params)))
     names = set()
     for row in rows:
@@ -182,6 +200,9 @@ def build(module, source, output, defines, version):
     if rate not in (48000, 96000):
         raise ValueError("unsupported LLFX build rate")
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain"))
+    snapshot = snapshot_size(spec)
+    if snapshot != 16:
+        defines = [*defines, f"LLFX_SNAPSHOT_BYTES={snapshot}"]
     host = spec.get("host_controls", False)
     if not isinstance(host, bool):
         raise ValueError("host_controls must be boolean")
@@ -283,7 +304,7 @@ def build(module, source, output, defines, version):
             raise ValueError("physical display requires a native packed numeric field")
         if minor == 4:
             width = param.get("bits", max(1, hi.bit_length()))
-            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > (192 if patterns is not None else 128):
+            if not 1 <= width <= 16 or hi >= 1 << width or bit + width > 8 * snapshot:
                 raise ValueError("control does not fit ABI 1.4 parameter snapshot")
             choices = param.get("choices")
             offset = 0
@@ -317,14 +338,14 @@ def build(module, source, output, defines, version):
     total = len(bank) + 64 + len(controls) + len(extension) + len(code) + len(constants) + 4
     ident = int(spec["id"], 0)
     version = spec["version"] if version is None else version
-    if (total > 65534 or len(spec["parameters"]) > (128 if minor == 4 else 8) or not ident or not version or
+    if (total > 65534 or len(spec["parameters"]) > (255 if snapshot==32 else 128 if minor==4 else 8) or not ident or not version or
             not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec.get("lcd_name", spec["name"]), 20)
     if spec.get("category"):
         name_end = display.index(0) + 1
         display = display[:name_end] + label(spec["category"], 20-name_end)
-    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0), 1, minor, 1,
+    header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0) | (64 if snapshot==32 else 0), 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
                          len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-raw-input-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-raw-input-01";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-snapshot32-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-snapshot32-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -54,7 +54,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -410,7 +410,7 @@ export function startEditor(session) {
           const file=importFile.files[0]; if (!file) return;
           if (file.size>4096) throw Error("Invalid Micro Preset file");
           const obj=JSON.parse(await file.text());
-          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || obj.record.length!==56 ||
+          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64].includes(obj.record.length) ||
               obj.record.some(x=>!Number.isInteger(x)||x<0||x>255)) throw Error("Invalid Micro Preset file");
           transact(link=>request(link,7,obj.record));
         } catch(e) {status(e.message);}
@@ -618,7 +618,7 @@ export function startEditor(session) {
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
-    if (![448,456,584].includes(file?.size)) {status("Select an LLP preset file.");return;}
+    if (![448,456,584,712].includes(file?.size)) {status("Select an LLP preset file.");return;}
     if (names[slot]!==null && !confirm("Replace saved preset "+(slot+1)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
   };
@@ -690,7 +690,7 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -785,7 +785,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32);
       await upload(link,bytes,1,false,true);
     });
   };

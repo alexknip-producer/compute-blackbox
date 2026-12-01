@@ -139,8 +139,8 @@ def capture(args):
                 raise ValueError(
                     "--nor supplies the complete fixture; choose it without --dma/--module/--reamp"
                 )
-            if args.nor.stat().st_size != 0x5B000:
-                raise ValueError("expected 0x5b000 bytes of M6/LLP/panel NOR data")
+            if args.nor.stat().st_size not in (0x5B000,0x61000):
+                raise ValueError("expected 0x5b000 or 0x61000 bytes of M6/LLP/panel NOR data")
             job["fixture"] = str(args.nor.resolve())
         if args.save_nor:
             job["save_nor"] = str(out / "settings.nor")

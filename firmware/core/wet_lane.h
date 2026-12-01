@@ -9,7 +9,7 @@ typedef struct {
     unsigned frames, ticks;
     unsigned split;
     volatile unsigned done;
-    uint8_t params[LLFX_PROCESS_BYTES]; // byte 16 requests a discontinuity reset
+    uint8_t params[FX_WORKER_PORT_BYTES]; // byte 16 requests a discontinuity reset
     int32_t pcm[2*WET_MAX];
 } WetBank;
 static WetBank wet_banks[WET_BANKS] __attribute__((aligned(32), section(".fx_states")));
@@ -17,7 +17,7 @@ static struct {
     FxInstance *volatile owner; // pinned through tail playback and final worker completion
     unsigned frames, offset;
     uint8_t capture, work, play, inflight, playable, sent;
-    uint8_t tail_params[LLFX_PROCESS_BYTES];
+    uint8_t tail_params[FX_WORKER_PORT_BYTES];
     uint8_t dry_field, wet_field; // one-based, zero for additive wet-only modules
     LlfxLevels levels;
 #if COMPUTE_M7
@@ -70,7 +70,7 @@ static void wet_commit(const FxSetup *g)
     FxInstance *inst = wet_requested(g);
     if (wet.owner && !wet.cut && wet.owner!=inst && !fx_tails_on(wet.owner)) wet_cut();
     if (!inst) {
-        if (wet.active) memcpy(wet.tail_params, wet.owner->value, sizeof wet.tail_params);
+        if (wet.active) memcpy(wet.tail_params, wet.owner->value, fx_worker_port_bytes(wet.owner->image));
         wet.tail_params[LLFX_FOOT_HELD]=0;
         wet.active = 0;
         return;
@@ -162,7 +162,7 @@ static void wet_boundary(void)
         job->state = wet.owner->state;
         job->frames = wet.frames;
         job->done = 0;
-        memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, sizeof job->params);
+        memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, fx_worker_port_bytes(wet.owner->image));
         job->params[FX_CONTROL_BYTES] = wet.reset;
 #if COMPUTE_M7
         if (wet.owner->image[33]==3) {

@@ -99,3 +99,12 @@ The AC791N transaction follows the [TBBR Black Box PLL2 observations](https://gi
 LLP3 adds eight packed parameter bytes per instance after the 444-byte LLP2 preset. Its portable file is 584 bytes. Slots tagged W use these bytes with their 16-byte base snapshot. Exports of presets using earlier profiles retain the LLP2 encoding. The firmware reads LLP1, LLP2 and LLP3.
 
 A group containing W slots writes the first 3572 bytes of its expanded bank at its regular checkpoint address. The remaining 1024 bytes, including the CRC over the joined bank, occupy one sector in [0x9B000, 0xA1000). The sealed primary header identifies that sector. Five groups share six sectors. The writer verifies the new extension before sealing the inactive primary copy and keeps each currently selected extension until the commit succeeds. The existing scene journal still starts at the same address.
+
+
+## LLP4 parameter snapshots
+
+A preset that contains a 32-byte snapshot uses LLP4, a 712-byte file. It retains the 444-byte LLP2 body and adds 16 bytes per instance. The first 16 parameter bytes stay in their original slot. An `X` slot stores a native snapshot and descriptor count. A `Y` slot stores a stable snapshot and schema revision. An LLP4 may also contain any older slot format. LLP1–3 files remain readable and legacy-only exports keep their previous sizes.
+
+The on-device store keeps LLP4 groups in the existing rotating extension sectors. The existing two-copy seal and CRC cover the full group. Only groups that need LLP4 use the new tag. A preserved snapshot of an unavailable module is included in exports and backups.
+
+Read the file using the existing 128-byte pages. To upload, use the standard LLFX BEGIN and WRITE with slot 0 and parallel 0. Finalize with operation 52. Put 712 in the request header's offset and send the zero-based destination slot and the expected bank generation (little-endian u32) as the five-byte payload. Operation 53 validates the same complete upload with no payload. Legacy PUT and validation operations retain their original framing. The editor and installer query snapshot capability before sending an extended file.

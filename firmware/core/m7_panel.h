@@ -52,7 +52,8 @@ static uint8_t quick_replace;
 static const char *direct_message;
 
 static void micro_panel_save(void);
-static MicroRecord micro_original, micro_last;
+static MicroRecord micro_original __attribute__((section(".fx_states")));
+static MicroRecord micro_last __attribute__((section(".fx_states")));
 static uint8_t micro_ids[32+MICRO_USERS];
 static unsigned micro_count;
 static FxInstance *micro_target;
@@ -873,7 +874,7 @@ static int micro_panel_current(void)
 {
     FxInstance *inst=fx_live.slot[direct_slot];
     return inst && inst==micro_target && inst->crc==micro_target_crc &&
-        !memcmp(inst->value+(fx_sequence(inst->image)?LLFX_SEQUENCE_VALUES:0),
+        !memcmp(inst->value+fx_parameter_offset(inst->image),
                 micro_last.values,micro_width(inst->image));
 }
 
@@ -885,7 +886,7 @@ static unsigned micro_preview(unsigned choice)
     MicroRecord next=micro_original;
     unsigned rc=choice==micro_count ? FX_OK : micro_row(micro_target,micro_ids[choice],&next);
     if (!rc) rc=micro_apply(micro_target,&next);
-    if (!rc) micro_capture(micro_target,&micro_last);
+    if (!rc) micro_capture_native(micro_target,&micro_last);
     return rc;
 }
 
@@ -896,7 +897,7 @@ static void micro_panel_open(void)
     unsigned rc=micro_open();
     if (rc) {direct_message=module_result(rc); return;}
     micro_target_crc=micro_target->crc;
-    micro_capture(micro_target,&micro_original);
+    micro_capture_native(micro_target,&micro_original);
     micro_resource(micro_target,&micro_original);
     micro_last=micro_original;
     direct_revision=library.revision;
@@ -913,7 +914,9 @@ static void micro_panel_save(void)
 {
     if (!micro_panel_current() || direct_revision!=library.revision) {direct_message="Slot changed"; return;}
     if (!fx_label((const uint8_t *)name_draft,16)) {direct_message="Enter name";return;}
-    MicroRecord r=micro_original;
+    MicroRecord r;
+    micro_capture(micro_target,&r);
+    micro_resource(micro_target,&r);
     memcpy(r.name,name_draft,16);
     unsigned rc=micro_open();
     if (!rc) rc=micro_check(micro_target,&r);
@@ -953,9 +956,10 @@ static void direct_back(void)
 {
     if (direct_level==DIRECT_MICRO || direct_level==DIRECT_MICRO_NAME) {
         if (micro_panel_current()) {
-            unsigned off=fx_sequence(micro_target->image)?LLFX_SEQUENCE_VALUES:0;
+            unsigned off=fx_parameter_offset(micro_target->image);
             fm1_irq_off();
             memcpy(micro_target->value+off,micro_original.values,micro_width(micro_target->image));
+            ps_unpack_factory(micro_target);
             fm1_irq_on();
         }
         direct_page(DIRECT_MANAGE); return;

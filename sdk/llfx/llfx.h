@@ -45,10 +45,33 @@ enum {
     LLFX_RAW_INPUT_PORT_BYTES=LLFX_RAW_INPUT_OFFSET+sizeof(const int32_t *),
     LLFX_RAW_INPUT_CHANNELS=2, LLFX_RAW_INPUT_RATE=48000, LLFX_RAW_INPUT_BITS=24
 };
+// A module declaring snapshot_bytes:32 is compiled with LLFX_SNAPSHOT_BYTES=32.
+#ifndef LLFX_SNAPSHOT_BYTES
+#define LLFX_SNAPSHOT_BYTES 16
+#endif
+enum {
+    LLFX_SNAPSHOT32_BYTES=32, LLFX_SNAPSHOT32_VALUES=LLFX_PROCESS_BYTES,
+    LLFX_SNAPSHOT32_PATTERNS=LLFX_SNAPSHOT32_VALUES+LLFX_SNAPSHOT32_BYTES,
+    LLFX_SNAPSHOT32_RAW=LLFX_SNAPSHOT32_PATTERNS+sizeof(const int8_t *),
+    LLFX_SNAPSHOT32_PORT_BYTES=LLFX_SNAPSHOT32_RAW+sizeof(const int32_t *)
+};
+static inline const uint8_t *llfx_parameter_data(const uint8_t *p)
+{
+    return p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_VALUES :
+              LLFX_SNAPSHOT_BYTES==24 ? LLFX_SEQUENCE_VALUES : 0);
+}
+
+static inline const int8_t *llfx_sequence_patterns(const uint8_t *p)
+{
+    const int8_t *bank;
+    __builtin_memcpy(&bank,p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_PATTERNS :
+                             LLFX_SEQUENCE_PATTERNS),sizeof bank);
+    return bank;
+}
 static inline const int32_t *llfx_raw_input(const uint8_t *p)
 {
     const int32_t *pcm;
-    __builtin_memcpy(&pcm,p+LLFX_RAW_INPUT_OFFSET,sizeof pcm);
+    __builtin_memcpy(&pcm,p+(LLFX_SNAPSHOT_BYTES==32 ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),sizeof pcm);
     return pcm;
 }
 

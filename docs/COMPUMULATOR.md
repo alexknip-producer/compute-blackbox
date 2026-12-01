@@ -134,3 +134,12 @@ tools/compumulator.sh compare build/profile-16/report.json build/profile-8/repor
 Пики и запас до дедлайна — модельные оценки. Для калибровки нужны синхронные трассы LRCK, границ IRQ и реального выхода Black Box. Остаются неопределённости в стоимости инструкций и арбитраже шин, фазе RX относительно TX, пересылке mailbox между квантами CPU1 и задержках аналоговых преобразователей. Чтение GPIO, позиция Master и LCD воспроизводят цифровой интерфейс. Акустический шум, аналоговая АЧХ и механический дребезг потребуют отдельных измерений. Стенд входит в приложение с параметрами SPL из пакета.
 
 Версия upstream закреплена в `tools/compumulator/build.py`. Адаптация платы находится в `blackbox.patch`, лицензия upstream — в `FM1-LICENSE`. Для локального источника задайте `FM1_EMU_SRC=/путь/к/fm1-emu`. Сборка извлекает закреплённый коммит в собственный каталог, применяет патч и собирает только ISA, core, SoC и headless CLI. Для обновления поменяйте коммит, перебазируйте патч и повторите `make compumulator-test`.
+
+
+Сценарий `snapshot32.json` загружает тестовый LLFX с 247 битами параметров из LLP4. В `mappings` четвёртое поле `"stable"` задаёт стабильную битовую координату. Сценарий проверяет исполнение модуля и изменение PCM по CC, назначенному на координату 248. Для запуска сначала выполните `make m8 build/host/fixtures/snapshot32.llfx`.
+
+```sh
+tools/compumulator.sh run --mode strict \
+  --firmware build/m8-snapshot32-01/*-BlackBox.fwsc \
+  --scenario tools/compumulator/scenarios/snapshot32.json
+```

@@ -196,10 +196,10 @@ static void llp_capture(LlpPreset *p)
         int bound=slot_has_binding(s);
         unsigned buttons=slot_buttons(s);
         unsigned tag=s->reserved[0];
-        int stable=tag=='S' || tag=='Q';
+        int stable=tag=='S' || tag=='Q' || tag=='Y';
         const uint8_t *layout=inst ? fx_legacy_layout(inst->image,tag,s->count,0) : NULL;
         if (inst && s->id==fx_u32(inst->image+12) && !stable && !layout &&
-            (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) {
+            ((fx_has_stable(inst->image) && tag!='X') || llp_slot_schema(s,inst->image))) {
             llp_missing &= ~(1u<<i);
             mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
             continue;
@@ -208,10 +208,22 @@ static void llp_capture(LlpPreset *p)
             llp_missing &= ~(1u<<i);
             mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
             if (!fx_has_stable(inst->image)) continue; // Do not erase an unreadable snapshot.
-            uint8_t bytes[LLFX_SEQUENCE_BYTES];
+            uint8_t bytes[LLFX_SNAPSHOT32_BYTES];
             memcpy(bytes,s->parameter,FX_CONTROL_BYTES);
             memcpy(bytes+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
-            fx_stable_pack(inst,bytes,1);
+            unsigned schema=fx_stable_schema(inst->image);
+            if (tag=='Y' || schema) {
+                unsigned previous=tag=='Y' ? s->count : 0;
+                if (tag=='Y') fx_stable_pack_wide(inst,bytes,previous);
+                else {
+                    uint8_t legacy[sizeof bytes];
+                    memcpy(legacy,bytes,sizeof legacy);
+                    memset(bytes,0,sizeof bytes);
+                    fx_stable_expand(inst,bytes,legacy,tag=='Q' ? 192 : FX_CONTROL_BITS);
+                }
+                s->reserved[0]='Y';
+                if (schema>previous) s->count=schema;
+            } else fx_stable_pack(inst,bytes,1);
             memcpy(s->parameter,bytes,FX_CONTROL_BYTES);
             memcpy(p->extra[i],bytes+FX_CONTROL_BYTES,sizeof p->extra[i]);
             continue;
@@ -230,21 +242,22 @@ static void llp_capture(LlpPreset *p)
         s->id=fx_u32(inst->image+12);
         s->count=inst->image[32];
         if (fx_has_stable(inst->image)) {
-            uint8_t bytes[LLFX_SEQUENCE_BYTES]={0};
-            s->reserved[0]=fx_sequence(inst->image) ? 'Q' : 'S';
+            uint8_t bytes[LLFX_SNAPSHOT32_BYTES]={0};
+            unsigned schema=fx_stable_schema(inst->image);
+            s->reserved[0]=schema ? 'Y' : fx_sequence(inst->image) ? 'Q' : 'S';
             s->reserved[1]='4';
-            fx_stable_pack(inst,bytes,0);
+            if (schema) {s->count=schema; fx_stable_pack_wide(inst,bytes,0);}
+            else fx_stable_pack(inst,bytes,0);
             memcpy(s->parameter,bytes,FX_CONTROL_BYTES);
             memcpy(p->extra[i],bytes+FX_CONTROL_BYTES,sizeof p->extra[i]);
         } else if (inst->image[6]==4) {
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
-            const uint8_t *values=inst->value;
-            if (fx_sequence(inst->image)) {
-                s->reserved[0]='W';
-                values+=LLFX_SEQUENCE_VALUES;
-                memcpy(p->extra[i],values+FX_CONTROL_BYTES,sizeof p->extra[i]);
-            }
+            const uint8_t *values=inst->value+fx_parameter_offset(inst->image);
+            unsigned width=fx_snapshot_bytes(inst->image);
+            if (fx_wide(inst->image)) s->reserved[0]='X';
+            else if (fx_sequence(inst->image)) s->reserved[0]='W';
             memcpy(s->parameter,values,sizeof s->parameter);
+            if (width>FX_CONTROL_BYTES) memcpy(p->extra[i],values+FX_CONTROL_BYTES,width-FX_CONTROL_BYTES);
         } else for (unsigned k=0;k<s->count;++k) s->parameter[k]=fx_get(inst,k);
         if (bound) slot_set_buttons(s,buttons);
     }
@@ -358,7 +371,8 @@ static unsigned llp_slot_schema(const LlpInstance *slot,const uint8_t *image)
 {
     uint32_t id=slot->id;
     // Packed snapshots require their schema. An older installed module cannot decode them.
-    if ((slot->reserved[0]=='W') != fx_sequence(image)) return FX_ABI;
+    if ((slot->reserved[0]=='X') != fx_wide(image) ||
+        (!fx_wide(image) && (slot->reserved[0]=='W') != fx_sequence(image))) return FX_ABI;
     if (slot->reserved[0]=='N' && image[33]!=3) return FX_ABI;
     if (llp_packed(slot) && image[6]!=4 &&
         !(id==FX_RITMIK_ID && image[6]==1 && fx_u32(image+16)==1 &&
@@ -553,19 +567,19 @@ static unsigned recall_clock(const LlpPreset *p,const FxSetup *next)
 
 static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 {
-    uint8_t packed[LLFX_SEQUENCE_BYTES];
+    uint8_t packed[LLFX_SNAPSHOT32_BYTES];
     memcpy(packed,p->slot[i].parameter,FX_CONTROL_BYTES);
     memcpy(packed+FX_CONTROL_BYTES,p->extra[i],sizeof p->extra[i]);
     const LlpInstance *saved=&p->slot[i];
     unsigned tag=saved->reserved[0];
-    int stable=tag=='S' || tag=='Q';
+    int stable=tag=='S' || tag=='Q' || tag=='Y';
     const uint8_t *layout=fx_legacy_layout(inst->image,tag,saved->count,0);
-    int readable=!(fx_has_stable(inst->image) && !layout) && !llp_slot_schema(saved,inst->image);
+    int readable=!(fx_has_stable(inst->image) && !layout && tag!='X') && !llp_slot_schema(saved,inst->image);
     for (unsigned k=0;k<inst->image[32];++k) {
         FxControl c=fx_control(inst->image,k);
         unsigned v=c.initial;
         if (stable || layout)
-            v=fx_snapshot_value(inst,packed,k,stable,layout);
+            v=fx_snapshot_value(inst,packed,k,stable,layout,tag=='Y' ? saved->count : 0);
         else if (!readable) v=c.initial;
         else if (inst->image[33]==4 && saved->count==PS_NEW_COUNT && fx_pitsch(inst)) {
             const uint8_t *d=fx_param(inst->image,k);

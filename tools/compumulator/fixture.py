@@ -83,11 +83,14 @@ def prepare(
     if len(mappings) > 8:
         raise ValueError("LLP2 supports eight MIDI mappings")
     cc_seen = {80}
-    for i, (cc, slot, control) in enumerate(mappings):
-        if cc in cc_seen or not 0 <= cc <= 127 or not 0 <= slot < len(paths) or not 0 <= control <= 128:
+    for i, mapping in enumerate(mappings):
+        cc, slot, control, *flags = mapping
+        kind = 2 if flags == ["stable"] else 1
+        if (flags not in ([], ["stable"]) or cc in cc_seen or not 0 <= cc <= 127
+                or not 0 <= slot < len(paths) or not 0 <= control <= (255 if slot_files[slot][4]&64 else 191 if kind==2 else 128)):
             raise ValueError("invalid or duplicate CC mapping")
         cc_seen.add(cc)
-        struct.pack_into("4B", preset, 4 * i, 1, cc, slot, control)
+        struct.pack_into("4B", preset, 4 * i, kind, cc, slot, control)
     struct.pack_into(
         "<4H12B4H",
         preset,
@@ -110,11 +113,12 @@ def prepare(
         0x8FE0,
         0xC31F,
     )
-    wide_slots = {i: {} for i, data in enumerate(slot_files) if data[33] in (4,6)}
+    expanded = any(data[4]&64 for data in slot_files)
+    wide_slots = {i: {} for i, data in enumerate(slot_files) if data[4]&64 or data[33] in (4,6)}
     if wide_slots:
         if legacy:
-            raise ValueError("sequence controls require LLP3")
-        preset.extend(bytes(128))
+            raise ValueError("extended snapshots require LLP3 or LLP4")
+        preset.extend(bytes(256 if expanded else 128))
         flash.extend(bytes([255]) * (0xa1000 - 0x9b000))
     set_parameters(preset, slot_files, {**wide_slots, **{int(k): v for k, v in (parameters or {}).items()}})
     entries = {0: preset}
@@ -135,7 +139,7 @@ def prepare(
         set_parameters(next_preset, slot_files, entry.get("parameters", {}))
         entries[index] = next_preset
     records = [(directory, 0)]
-    size = 572 if wide_slots else 436 if legacy else 444
+    size = 700 if expanded else 572 if wide_slots else 436 if legacy else 444
     for group in sorted({index // 8 for index in entries}):
         bank = bytearray(20 + 8 * size)
         mask = 0
@@ -149,7 +153,7 @@ def prepare(
             "<4I",
             bank,
             0,
-            ((group + 1) << 24 | 0x335842) if wide_slots else 0x31504C4C if legacy else 0x32504C4C,
+            ((group + 1) << 24 | (0x345842 if expanded else 0x335842)) if wide_slots else 0x31504C4C if legacy else 0x32504C4C,
             2 if group == 0 else 1,
             mask,
             min(i for i in entries if i // 8 == group),
@@ -181,6 +185,14 @@ def set_parameters(preset, files, params):
         offset = 32 + 24 * slot
         count = data[32]
         packed = data[6] == 4
+        wide = bool(data[4] & 64)
+        sequence = data[33] in (4, 6)
+        snapshot = 32 if wide else 24 if sequence else 16
+        meta = schema = 0
+        if wide and data[4]&128:
+            end = 68 + 24*count + struct.unpack_from("<I",data,64)[0]
+            meta = end - struct.unpack_from("<H",data,end-2)[0]
+            schema = data[meta+10+14*count]
         if (packed and 68 + 24 * count > len(data) - 4) or (
             not packed and (count > 8 or 64 + 16 * count > len(data) - 4)
         ):
@@ -203,19 +215,22 @@ def set_parameters(preset, files, params):
             if type(value) != int or not low <= value <= high or not step or (value - low) % step:
                 raise ValueError(f"invalid {name} value {value}")
             if packed:
-                if not 0 < d[21] <= 16 or d[20] + d[21] > (192 if data[33] in (4,6) else 128) or value >= (1 << d[21]):
+                bit, width = data[meta+10+14*i:meta+12+14*i] if schema else d[20:22]
+                if not 0 < width <= 16 or bit + width > 8*snapshot or value >= (1 << width):
                     raise ValueError("invalid packed parameter")
-                bits |= value << d[20]
+                bits |= value << bit
             else:
                 struct.pack_into("<H", preset, offset + 4 + 2 * i, value)
         if set(overrides) - labels:
             raise ValueError(f"unknown module controls: {set(overrides)-labels}")
-        preset[offset + 20] = count
+        preset[offset + 20] = schema or count
         if packed:
-            encoded = bits.to_bytes(24 if data[33] in (4,6) else 16, "little")
+            encoded = bits.to_bytes(snapshot, "little")
             preset[offset + 4 : offset + 20] = encoded[:16]
-            if data[33] in (4,6):
-                preset[444 + slot * 8:452 + slot * 8] = encoded[16:]
-            preset[offset + 22] = ord("W" if data[33] in (4,6) else "N" if data[33]==3 else "P")
+            if snapshot > 16:
+                stride = 16 if len(preset)==700 else 8
+                extra = 444 + slot*stride
+                preset[extra:extra+snapshot-16] = encoded[16:]
+            preset[offset + 22] = ord("Y" if schema else "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")

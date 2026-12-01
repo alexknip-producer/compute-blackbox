@@ -5,7 +5,8 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,restoreImpulse,microRequest,microList,editorState} from "../web/llfx.js";
+import {upload,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities} from "../web/llfx.js";
+import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 
 const root=new URL("../web/",import.meta.url);
@@ -122,6 +123,55 @@ try {
   await prepareRestore(link,withMicro,status);
   await restore(link,withMicro,status);
   assert.deepEqual(signature(await snapshot()),signature(withMicro));
+  const probe=new Uint8Array(await readFile("build/host/fixtures/snapshot32.llfx"));
+  const probeId=checkModule(probe).id;
+  assert((await effectCapabilities(link)).snapshot32);
+  assert.throws(()=>checkModule(probe,...Array(15).fill(true),false),/32-byte/);
+  await upload(link,probe,1,false,true);
+  await upload(link,probe,1,false);
+  const apply=(op,data)=>revision().then(rev=>editorEdit(link,rev,op,data));
+  const controls=async()=> (await editorSlot(link,0,await revision(),false,true)).params;
+  const values=async()=> (await controls()).map(p=>p.value);
+  const describe=await controls();
+  assert.equal(describe.length,226);
+  assert.equal(describe[225].order,0);
+  assert.deepEqual(describe.map(p=>p.value),Array(226).fill(0));
+  const factory=await action(1,0);
+  assert.equal(factory.length,64);
+  await action(2,0);
+  assert.deepEqual(await values(),describe.map(p=>p.max));
+  const edited=describe.map(({max},i)=>(i*13+1)%(max+1));
+  for (const [i,v] of edited.entries()) await apply(edit.param,[0,i,v,0]);
+  assert.deepEqual(await values(),edited);
+  await action(3,0,name);
+  const userIndex=(await microList(link,0,await revision())).find(([,id])=>id>=128)[1];
+  const user=await action(1,userIndex);
+  assert.equal(user[15],1);
+  assert.equal(user.length,64);
+  await action(7,0,user);
+  await action(2,0);
+  await action(2,userIndex+1);
+  assert.deepEqual(await values(),edited);
+  // Slot 40 already has a legacy W snapshot with a missing module.
+  await apply(edit.save,[39]);
+  const wide=await readPreset(link,40,(await presetBank(link)).generation);
+  assert.equal(wide.length,712);
+  assert.equal(wide[40+22],89); // Y
+  assert.equal(wide[40+24*3+22],87); // W
+  assert.equal(wide[8+444+16*3],17);
+  await action(2,0);
+  await writePreset(link,40,(await presetBank(link)).generation,wide);
+  await apply(edit.load,[39]);
+  assert.deepEqual(await values(),edited);
+  const extended=await snapshot();
+  assert.equal(extended.files.find(f=>f.kind==="micro").version,2);
+  assert.equal(extended.files.find(f=>f.kind==="preset").version,4);
+  assert(extended.files.some(f=>f.kind==="fx" && f.id===probeId));
+  await prepareRestore(link,extended,status);
+  await restore(link,extended,status);
+  assert.deepEqual(signature(await snapshot()),signature(extended));
+  assert.deepEqual(await values(),edited);
+  console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
   console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {
   model.stdin.end();

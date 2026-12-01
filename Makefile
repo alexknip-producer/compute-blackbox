@@ -168,9 +168,18 @@ m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/mod
 	build/host/wet --metadata build/modules/pedal-effects/stimmaschine.llfx
 	build/host/wet --raw-input build/host/fixtures/raw-input.llfx
 	node tests/raw_input.mjs
+	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
 
 build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+SNAPSHOT32_FIXTURE = build/host/fixtures/snapshot32.llfx
+m8-test: $(SNAPSHOT32_FIXTURE)
+
+$(SNAPSHOT32_FIXTURE): tests/fixtures/snapshot32/manifest.py tests/fixtures/snapshot32/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
+	mkdir -p $(@D)
+	python3 $< > $(@:.llfx=.json)
+	python3 sdk/llfx/build.py $(@:.llfx=.json) $(word 2,$^) $@
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test

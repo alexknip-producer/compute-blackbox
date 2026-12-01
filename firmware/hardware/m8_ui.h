@@ -535,7 +535,8 @@ static void edit_view(void)
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
     if (fx_field>total) fx_field=0;
-    unsigned order[FX_CONTROL_BITS+1], visible=total+1, cursor=fx_field;
+    uint8_t order[256];
+    unsigned visible=total+1, cursor=fx_field;
     int pitch=fx_pitsch(inst);
     int custom=fx_metadata(inst->image)!=NULL || pitch;
     if (custom) {

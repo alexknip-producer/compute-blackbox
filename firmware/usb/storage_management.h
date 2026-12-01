@@ -58,11 +58,9 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         }
         return FX_ORDER;
     }
-    if (p[0]==STORAGE_CHECK_PRESET && n==7+sizeof(LlpFile)) {
-        LlpFile f;
-        memcpy(&f,p+7,sizeof f);
-        return f.magic==LLP3_MAGIC && f.size==sizeof f && f.crc==llp_crc(&f,sizeof f) &&
-               llp_valid(&f.preset) ? FX_OK : FX_FORMAT;
+    if (p[0]==STORAGE_CHECK_PRESET && n>=7 && n<=7+LLP3_FILE_BYTES) {
+        LlpPreset preset;
+        return llp_decode(p+7,n-7,&preset);
     }
     if (p[0]==STORAGE_CLEAR && n==7 && !offset) {
         FxSetup empty={.enabled=0};

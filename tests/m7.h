@@ -66,16 +66,15 @@ static void test_old_scene_colors(const LlpPreset *preset)
 
 static void test_full_bank(const uint8_t *bytes)
 {
-    LlpFile file={.magic=LLP3_MAGIC,.size=sizeof file};
-    memcpy(&file.preset,bytes+8,LLP2_PRESET_BYTES);
-    test_old_scene_colors(&file.preset);
-    assert(preset_clock_mode(&file.preset)==OC_OFF);
+    LlpPreset file={0};
+    memcpy(&file,bytes+8,LLP2_PRESET_BYTES);
+    test_old_scene_colors(&file);
+    assert(preset_clock_mode(&file)==OC_OFF);
     for (unsigned slot=0; slot<40; ++slot) {
-        set_preset_clock_mode(&file.preset,slot%3);
-        set_preset_color(&file.preset,slot%8);
-        file.preset.slot[0].parameter[0] = slot+1;
-        file.preset.scene = slot%4;
-        file.crc = llp_crc(&file,sizeof file);
+        set_preset_clock_mode(&file,slot%3);
+        set_preset_color(&file,slot%8);
+        file.slot[0].parameter[0] = slot+1;
+        file.scene = slot%4;
         assert(!llp_import(slot,llp_generation,&file));
     }
     uint8_t info[7]={LLP_INFO,1}, reply[132];

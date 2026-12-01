@@ -22,7 +22,7 @@ typedef struct {
     unsigned work_epoch, work_block, pending, running, phase, phases, block, delay;
     unsigned misses, drops, strikes, peak, due_ticks, offered_at, overruns, late_phases;
     uint32_t first_frame, first_phase;
-    uint8_t params[LLFX_PROCESS_BYTES];
+    uint8_t params[FX_WORKER_PORT_BYTES];
     LlfxTailJob job;
     volatile unsigned done, elapsed, finished;
 } SplitLane;
@@ -166,7 +166,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (spl.pending) { ++spl.drops; spl.tail_reset=1; continue; }
         bank=seq%SPL_RETURNS;
         spl.ready_epoch[bank]=0;
-        memcpy(spl.params,inst->value,sizeof spl.params);
+        memcpy(spl.params,inst->value,fx_worker_port_bytes(inst->image));
         if (inst->image[33]==3) {
             memcpy(spl.params+LLFX_AUDIO_FRAME,&spl.first_frame,4);
             memcpy(spl.params+LLFX_BEAT_PHASE,&spl.first_phase,4);

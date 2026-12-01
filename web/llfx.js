@@ -14,7 +14,7 @@ async function exchange(link, header, data, attempts=3) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < attempts; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,11,34,38,47,50,51].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38,47,50,51,52].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
@@ -45,18 +45,18 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
-async function transfer(link, file, slot, parallel, commit, snapshots=[]) {
+async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[]) {
   if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
   const header = transaction();
   await exchange(link, header(1, file.length), [slot-1, Number(parallel)]);
   for (let pos = 0; pos < file.length; pos += 256)
     await exchange(link, header(2, pos), file.subarray(pos, pos+256));
-  if (!snapshots.length) return exchange(link,header(commit,file.length),[]);
+  if (!snapshots.length) return exchange(link,header(commit,file.length),payload);
   // Sixteen LLP3 instance records fit inside a single SysEx frame.
   for (let i=0;i<snapshots.length;i+=16)
     await exchange(link,header(commit,i),snapshots.slice(i,i+16).flatMap(slot=>[...slot]));
@@ -185,7 +185,7 @@ export async function readPreset(link, slot, generation, op=33) {
     const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
-      if (size!==448 && size!==456 && size!==584) throw new Error("Invalid LLP size");
+      if (![448,456,584,712].includes(size)) throw new Error("Invalid LLP size");
       file=new Uint8Array(size);
     }
     if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
@@ -196,8 +196,25 @@ export async function readPreset(link, slot, generation, op=33) {
 
 export async function writePreset(link, slot, generation, file) {
   const base = presetBase(slot, generation);
-  if (file.length !== 448 && file.length !== 456 && file.length !== 584) throw new Error("Invalid LLP file size");
+  if (file.length===712) {
+    await requireSnapshot32(link);
+    await transfer(link,file,1,false,52,[],[slot-1,...base]);
+    return;
+  }
+  if (![448,456,584].includes(file.length)) throw new Error("Invalid LLP file size");
   await exchange(link, transaction()(34, slot-1), [...base, ...file]);
+}
+
+export async function requireSnapshot32(link) {
+  if (!(await effectCapabilities(link)).snapshot32) throw Error("Firmware requires 32-byte LLFX snapshot support.");
+}
+
+export async function validatePreset(link,file) {
+  if (file.length===712) {
+    await requireSnapshot32(link);
+    return transfer(link,file,1,false,53);
+  }
+  return storageRequest(link,46,0,file);
 }
 
 export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
@@ -233,7 +250,7 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false) {
     const stride=metadata ? 24 : 22;
     const base=metadata ? 22 : 21;
     if (metadata) features=b[21];
-    if (count>128 || b.length!==base+stride*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
+    if (b.length!==base+stride*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
     const labels=new TextDecoder().decode(b.slice(0,20)).split("\0");
     [name,category=""]=labels;
     const v=new DataView(b.buffer);
@@ -336,6 +353,8 @@ export async function microList(link,slot,rev) {
   throw Error("Invalid Micro Preset count");
 }
 
-export function transferMicroBank(link,file,validate=false) {
+export async function transferMicroBank(link,file,validate=false) {
+  if (new DataView(file.buffer,file.byteOffset,file.byteLength).getUint32(0,true)===0x3255504d)
+    await requireSnapshot32(link);
   return transfer(link,file,3,false,validate ? 48 : 51);
 }

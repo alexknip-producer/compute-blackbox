@@ -1,0 +1,12 @@
+{
+  "modules": ["../../../build/host/fixtures/snapshot32.llfx"],
+  "dma": 8,
+  "parameters": {"0":{"CTRL000":1,"CTRL225":255}},
+  "mappings": [[21,0,248,"stable"]],
+  "events": [
+    {"frame":64,"expect":{"fx_live.enabled":1}},
+    {"frame":5000,"cc":21,"value":0}
+  ],
+  "require_execution":["snapshot32.llfx"],
+  "pcm":[{"start":300,"end":3900,"min_rms":50},{"start":6000,"end":8500,"max_rms":0}]
+}
