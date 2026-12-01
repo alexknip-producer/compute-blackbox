@@ -39,6 +39,9 @@ static __attribute__((noinline)) void auto_tap_fade(const int32_t *src,int32_t *
     auto_tap.attenuation=attenuation;
     if (!attenuation && !target) auto_tap.mode=0;
 }
+// Scoped to the CPU0 route invocation in this IRQ.
+// The validated RX half stays disjoint from all Gate and LLFX output buffers.
+static const int32_t *raw_input_slice;
 static uint8_t input_onset;
 static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners);
 enum { CLOCK_BEAT = 60 * 48000 };
@@ -249,6 +252,13 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
 #if COMPUTE_M4
     else if (processed_load & LOAD_EFFECTS) {
+#if COMPUTE_M7
+        if (guitar_route.raw_input) {
+            raw_input_slice=raw;
+            effect_route_process(&guitar_route,rx,tx,frames);
+            raw_input_slice=NULL;
+        } else
+#endif
         effect_route_process(&guitar_route, rx, tx, frames);
         rx = tx;
     }

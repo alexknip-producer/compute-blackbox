@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
+enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2 };
 static const uint8_t *fx_metadata(const uint8_t *p)
 {
     if (!(p[4]&FX_METADATA)) return NULL;
     const uint8_t *end=fx_param(p,p[32])+fx_u32(p+64);
     return end-fx_u16(end-2);
+}
+
+static int fx_raw_input_requested(const uint8_t *p)
+{
+    const uint8_t *meta=fx_metadata(p);
+    return meta && (meta[9]&META_RAW_INPUT);
 }
 
 static const uint8_t *fx_metadata_control(const uint8_t *p,unsigned field)
@@ -20,8 +27,10 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
     unsigned row=META_LAYOUT+2*p[32], base=META_HEADER+META_CONTROL*p[32];
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || m[9]>1 || (m[9] && !fx_sequence(p)) || size!=base+row*m[8]+2)
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT)) ||
+        ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)) || size!=base+row*m[8]+2)
         return FX_FORMAT;
+    if ((m[9]&META_RAW_INPUT) && (p[35] || p[33]==5)) return FX_ABI;
     uint8_t used[192]={0}, order[128]={0};
     unsigned limit=fx_sequence(p) ? 192 : 128;
     for (unsigned i=0;i<p[32];++i) {

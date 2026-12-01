@@ -42,7 +42,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -165,6 +165,10 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size ||
         size!==base+2+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    if (b[start+9]&2) {
+      if (!rawInput) throw new Error("Module requires firmware with LLFX RAW INPUT support.");
+      if (b[35] || b[33]===5) throw new Error("LLFX RAW INPUT requires a synchronous CPU0 module.");
+    }
   } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
 }

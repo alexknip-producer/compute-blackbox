@@ -193,3 +193,21 @@ Packed ABI 1.4 modules can opt into `metadata` in their manifest. Firmware adver
 Settings with a known stable coordinate carry forward and back, including controls that move in the DSP descriptor. The host rounds or clamps to the current range and retains the saved raw value until the control is edited. Standalone legacy binaries retain their original ABI. When a saved layout cannot be decoded, recall uses safe defaults and keeps the original snapshot for a later compatible revision. Parameter identity across arbitrary historical layouts cannot be recovered from a positional snapshot alone.
 
 A successful library update refreshes every matching active instance, including bypassed and previously unresolved slots. The engine stages all copies before writing Flash. If the new route fails admission after the file is written, the playing graph is retained and the device reports the rejection. Reinstalling retries the active update. Available runtime SRAM and DMA admission can limit live replacement of a large chain.
+
+## RAW INPUT sidechain
+
+Set `"raw_input": true` in a packed ABI 1.4 manifest to borrow the original physical input for a synchronous CPU0 callback. The SDK sets bit 1 in the LMD1 flags byte. Device capability reply byte 4 advertises RAW INPUT in bit 3. Firmware and the editor reject the request on unsupported firmware and on wet, split and dual-core NAM execution ports. Existing modules keep their current port layout and need no rebuild.
+
+```c
+const int32_t *raw = llfx_raw_input(p);
+unsigned count = llfx_raw_input_frames(p, frames);
+for (unsigned i = 0; i < count; ++i) {
+    int32_t left = llfx_raw_input_sample(raw, i, 0);
+    int32_t right = llfx_raw_input_sample(raw, i, 1);
+    /* Use these as a detector input. Process pcm[] as usual. */
+}
+```
+
+The pointer is read-only and valid only until the synchronous callback returns. It points at the current slice of the completed I2S RX bank before the Gate, auto-tap fade or effects. All requesting callbacks in both branches see the same slice. Samples are interleaved stereo at 48 kHz, with signed PCM24 right-justified in native 32-bit words. Bits 24–31 are unspecified. Use the accessor to sign-extend. The SDK exports `LLFX_RAW_INPUT_RATE`, `LLFX_RAW_INPUT_CHANNELS` and `LLFX_RAW_INPUT_BITS`. The available count equals the current DSP callback length when the pointer is present. It is zero and the pointer is null when a detached synchronous spillover tail is running on silence. Do not retain or pass the pointer to a worker.
+
+The pointer occupies one native word after the sequence pattern pointer in the existing parameter port. It is separate from the pre-graph `llfx_input_peak()` and attack/retrigger fields. The current USB reamp route bypasses the guitar graph. The foreground admission profiler supplies a synthetic input slice to exercise raw-reading modules.

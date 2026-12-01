@@ -29,7 +29,8 @@ typedef struct {
     unsigned gain[2];
     int32_t *scratch;
 #if COMPUTE_M7
-    unsigned attack_listeners; // Bit per active LLFX with a Retrig control.
+    unsigned attack_listeners; // Active LLFX requiring input peaks or attack events.
+    unsigned raw_input; // At least one active synchronous LLFX borrows RX.
 #endif
 } EffectRoute;
 

@@ -338,6 +338,12 @@ Build KENTAUR as a separate `.llfx` with the SDK. Load it into the M4 guitar sig
 
 The effect screen reads names, controls and values from LLFX metadata so later modules can use the same screen. Show the selected effect, its active or bypassed state, and the selected parameter and value. Use the familiar PARA turn/push interaction to select and edit a parameter. A footswitch toggles bypass for the selected effect while retaining its settings. The two-footswitch tuner gesture remains available.
 
+### RAW INPUT sidechain for LLFX
+
+The synchronous CPU0 route borrows the completed I2S receive half before the Gate and effect chain. For each DSP slice, modules declaring RAW INPUT receive a read-only pointer to the corresponding stereo PCM24 words. The serial route and both parallel branches share that pointer. Gate and LLFX write to the separate transmit and route scratch buffers. The host sets up the borrowed slice only when the published route has a consumer. There is no PCM copy, additional audio buffer or new audio period.
+
+The host expires the pointer when the synchronous call returns. CPU1 wet and split jobs cannot request it. Reamping follows the existing USB route. The input peak, attack and tuner services continue to read the physical input at their existing tap points. [LLFX manifest and SDK API](../sdk/llfx/README.md#raw-input-sidechain)
+
 ## Third-party SDK
 
 Publish:

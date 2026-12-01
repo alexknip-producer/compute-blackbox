@@ -38,6 +38,31 @@ static inline const int32_t *llfx_input_peak(const uint8_t *p)
     return peak;
 }
 
+// Packed modules declaring raw_input borrow this slice of the CPU0 receive
+// bank. Each native int32 word carries signed PCM24 in its low 24 bits.
+enum {
+    LLFX_RAW_INPUT_OFFSET=LLFX_SEQUENCE_PATTERNS+sizeof(const int8_t *),
+    LLFX_RAW_INPUT_PORT_BYTES=LLFX_RAW_INPUT_OFFSET+sizeof(const int32_t *),
+    LLFX_RAW_INPUT_CHANNELS=2, LLFX_RAW_INPUT_RATE=48000, LLFX_RAW_INPUT_BITS=24
+};
+static inline const int32_t *llfx_raw_input(const uint8_t *p)
+{
+    const int32_t *pcm;
+    __builtin_memcpy(&pcm,p+LLFX_RAW_INPUT_OFFSET,sizeof pcm);
+    return pcm;
+}
+
+static inline unsigned llfx_raw_input_frames(const uint8_t *p,unsigned frames)
+{
+    return llfx_raw_input(p) ? frames : 0;
+}
+
+static inline int32_t llfx_raw_input_sample(const int32_t *pcm,unsigned frame,unsigned channel)
+{
+    uint32_t bits=(uint32_t)pcm[frame*LLFX_RAW_INPUT_CHANNELS+channel] & 0xffffffu;
+    return (int32_t)(bits ^ 0x800000u)-0x800000;
+}
+
 // ABI 1.4 fields are unsigned absolute values, least-significant bit first.
 static inline unsigned llfx_bits(const uint8_t *values, unsigned bit, unsigned width)
 {

@@ -17,9 +17,17 @@ def label(value, width):
 
 
 def module_metadata(spec):
+    raw_input = spec.get("raw_input", False)
+    if type(raw_input) is not bool:
+        raise ValueError("raw_input must be boolean")
+    if raw_input and (spec.get("abi_minor") != 4 or spec.get("sample_rate", 48000) != 48000 or
+                      spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split")):
+        raise ValueError("raw_input requires a synchronous CPU0 48 kHz ABI 1.4 module")
     meta = spec.get("metadata")
     if meta is None:
-        return b""
+        if not raw_input:
+            return b""
+        meta = {}
     params = spec["parameters"]
     names = [p["name"] for p in params]
     order = meta.get("order", names)
@@ -45,7 +53,7 @@ def module_metadata(spec):
     sequence_controls = meta.get("sequence_controls", False)
     if sequence_controls and not spec.get("factory_patterns"):
         raise ValueError("sequence controls require a sequence port")
-    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls)))
+    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1)))
     stable = meta.get("stable", {})
     if stable and set(stable) != set(names):
         raise ValueError("give every control a stable bit offset and width")

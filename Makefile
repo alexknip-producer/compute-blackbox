@@ -155,7 +155,7 @@ m8: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx
+m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
 	build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx
@@ -166,6 +166,11 @@ m8-test: nam m7-test tempo-delay build/modules/pedal-effects/room.llfx build/mod
 	node tests/editor.mjs
 	node tests/storage.mjs
 	build/host/wet --metadata build/modules/pedal-effects/stimmaschine.llfx
+	build/host/wet --raw-input build/host/fixtures/raw-input.llfx
+	node tests/raw_input.mjs
+
+build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1
 m7-test: wet-test

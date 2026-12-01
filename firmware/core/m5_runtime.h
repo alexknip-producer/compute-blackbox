@@ -34,7 +34,11 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
+#if COMPUTE_M7
+    uint8_t value[LLFX_RAW_INPUT_PORT_BYTES];
+#else
     uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
+#endif
 #if COMPUTE_M7
     uint8_t sync_field, retrig_field, hold_field; // one-based descriptor indices
     uint8_t clock_division, clock_bpm;
@@ -616,6 +620,22 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
 #endif
 }
 
+#if COMPUTE_M7
+static void fx_raw_input_port(uint8_t *params,const int32_t *raw)
+{
+    __builtin_memcpy(params+LLFX_RAW_INPUT_OFFSET,&raw,sizeof raw);
+}
+
+static void fx_process_raw(void *opaque,int32_t *stereo,unsigned frames)
+{
+    FxInstance *inst=opaque;
+    fx_raw_input_port(inst->value,raw_input_slice);
+    fx_process(inst,stereo,frames);
+    // Detached synchronous tails may run later with a zero-input block.
+    fx_raw_input_port(inst->value,NULL);
+}
+#endif
+
 #if COMPUTE_ADAPTIVE
 static unsigned fx_publish(const FxSetup *next);
 #include "adaptive_dma.h"
@@ -650,6 +670,10 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
+#if COMPUTE_M7
+        if (slots[i].enabled && fx_raw_input_requested(next->slot[i]->image))
+            slots[i].instance.process=fx_process_raw;
+#endif
     }
     if (next->parallel)
         for (unsigned i = 2; i < FX_SLOTS; ++i)
@@ -665,6 +689,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
         if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
+        route.raw_input |= route.active[i].process==fx_process_raw;
     }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
@@ -840,8 +865,17 @@ static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 }
 #endif
 #if COMPUTE_ADAPTIVE
-static unsigned fx_time_call(FxInstance *inst, const uint8_t *params, int32_t *signal, unsigned frames)
+static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal, unsigned frames)
 {
+#if COMPUTE_M7
+    // Exercise raw-reading modules during admission, with a scratch input
+    // independent of the writable profiling signal and the live DMA banks.
+    int32_t input[EFFECT_FRAMES*SLOTS];
+    if (fx_raw_input_requested(inst->image)) {
+        memcpy(input,signal,frames*SLOTS*sizeof *input);
+        fx_raw_input_port(params,input);
+    }
+#endif
     CpuStamp begin = cpu_stamp();
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();

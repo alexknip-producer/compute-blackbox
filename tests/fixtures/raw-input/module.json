@@ -1,0 +1,14 @@
+{
+  "id": "0x54495257",
+  "version": 1,
+  "name": "RAW INPUT PROBE",
+  "category": "SFX",
+  "abi_minor": 4,
+  "raw_input": true,
+  "state_bytes": 0,
+  "latency_frames": 0,
+  "parameters": [
+    {"name": "MODE", "min": 0, "max": 2, "default": 0, "step": 1,
+     "choices": ["RAW", "MUTE", "PASS"]}
+  ]
+}
