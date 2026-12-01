@@ -176,6 +176,38 @@ static void test_home_with_effects(void)
 #define fm1_adc_read(ch) (620)
 #include "../firmware/hardware/m8_screen.h"
 
+static void test_tuner_screen(void)
+{
+    panel_open_tuner();
+    assert(tuning);
+    tuner.note=69; tuner.cents=0;
+    memset(framebuffer,0xa5,sizeof framebuffer);
+    for (unsigned i=0;i<2;++i) {
+        status_bar(80,DMA48_8,1,50,100);
+        assert(frame(100,50)<=12000);
+    }
+    assert(framebuffer[169][120]==GRN && framebuffer[4][4]==BLK);
+    ui_pixels=0;
+    frame(300,50);
+    assert(!ui_pixels);
+    tuner.cents=24;
+    frame(400,50);
+    assert(framebuffer[169][168]==YEL && framebuffer[169][120]==WHT);
+    ui_pixels=0;
+    tuner.cents=25;
+    frame(500,50);
+    assert(ui_pixels<9000);
+    tuner.note=70;
+    frame(600,50);
+    tuner.note=-1;
+    frame(700,50);
+    assert(framebuffer[169][170]==UI_DIM && framebuffer[169][120]==WHT);
+    panel_home();
+    status_bar(80,DMA48_8,0,50,800);
+    frame(800,50);
+    assert(ui_screen!=TUNER_SCREEN);
+}
+
 static void test_para_shift(void)
 {
     panel_effect_open(0);
@@ -183,12 +215,12 @@ static void test_para_shift(void)
     keys_at(0,219);
     assert(page==FX_EDIT);
     keys_at(KEY_PUSH,300);
-    keys_at(KEY_PUSH,419); assert(!panel_shift(KEY_PUSH,0));
-    keys_at(KEY_PUSH,420); assert(panel_shift(KEY_PUSH,0));
-    keys_at(0,420); assert(page==FX_EDIT);
-    keys_at(KEY_PUSH,500);
-    keys_at(KEY_PUSH,1199);
-    keys_at(0,1199); assert(page==FX_EDIT);
+    keys_at(KEY_PUSH,499); assert(!panel_shift(KEY_PUSH,0));
+    keys_at(KEY_PUSH,500); assert(panel_shift(KEY_PUSH,0));
+    keys_at(0,500); assert(page==FX_VIEW);
+    keys_at(KEY_PUSH,600);
+    keys_at(KEY_PUSH,1299);
+    keys_at(0,1299); assert(page==FX_EDIT);
     keys_at(KEY_PUSH,1300);
     keys_at(KEY_PUSH,2000); assert(page==FX_EDIT);
     keys_at(0,2000); assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE);
@@ -211,7 +243,7 @@ static void test_para_shift(void)
     unsigned current=page;
     keys_at(0,2850); assert(page==current && !para_used);
 
-    // PARA first, MIDI learn before 120 ms, both release orders.
+    // PARA first, MIDI learn before 200 ms, both release orders.
     for (unsigned i=0;i<2;++i) {
         unsigned t=3000+i*1000;
         keys_at(KEY_PUSH,t);
@@ -227,9 +259,7 @@ static void test_para_shift(void)
 
     chain_panel_open();
     unsigned mask=fx_live.enabled;
-    keys_at(KEY_PUSH,5000); keys_at(0,5120);
-    assert(chain_level==CH_BLOCKS && fx_live.enabled==mask);
-    keys_at(KEY_PUSH,5200); keys_at(0,5240);
+    keys_at(KEY_PUSH,5000); keys_at(0,5250);
     assert(chain_level==CH_BLOCKS && fx_live.enabled==(mask^1));
     keys_at(KEY_PUSH,5300); keys_at(0,5340);
     assert(fx_live.enabled==mask);
@@ -238,7 +268,17 @@ static void test_para_shift(void)
     assert(chain_level==CH_ACTION);
 
     page=SETTINGS_HUB; setup_group=PRESET_GROUP;
-    keys_at(KEY_PUSH,6200); keys_at(0,6320); assert(page==SETTINGS_HUB);
+    // Bounce on both edges and vary another contact between stable PARA samples.
+    uint32_t t=6200000u*FM1_TICKS_PER_US;
+    panel_buttons(KEY_PUSH,t); panel_buttons(0,t);
+    assert(page==SETTINGS_HUB);
+    panel_buttons(KEY_PUSH,t); panel_buttons(KEY_PUSH|KEY_MOD,t);
+    panel_buttons(0,t+1000); panel_buttons(KEY_PUSH,t+2000);
+    panel_buttons(0,t+3000); panel_buttons(KEY_MOD,t+4000);
+    assert(page==SETTINGS_GROUP && !para_used && !para_shift);
+    keys_at(0,6350);
+    assert(page==SETTINGS_GROUP);
+    page=SETTINGS_HUB;
     keys_at(KEY_PUSH,6400); keys_at(0,7100); assert(page==SETTINGS_HUB);
     keys_at(KEY_PUSH,7200); keys_at(0,7240); assert(page==SETTINGS_GROUP);
 
@@ -879,6 +919,7 @@ static void test_display(void)
     FM1_PR(FM1_PH,FM1_IN)=idle_ph;
     panel_buttons(0,1000); panel_buttons(0,1000);
     assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
+    test_tuner_screen();
     test_para_shift();
     test_direct_access();
     test_preset_review();

@@ -48,13 +48,14 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     static const char *last_title;
     static char last_middle[12], last_right[16];
     static int last_mode=-2;
-    if (tap_mode) {
-        if (ui_screen!=TAP_SCREEN) lcd_rect(0,0,240,24,BLK);
+    if (tap_mode || page==TUNER) {
+        if (tap_mode && ui_screen!=TAP_SCREEN) lcd_rect(0,0,240,24,BLK);
         last_title=0;
         last_middle[0]=last_right[0]=0;
         last_mode=-2;
         return;
     }
+    if (ui_screen==TUNER_SCREEN && !last_title) lcd_rect(0,0,240,24,BLK);
     if (panel_dirty || now-checked>=200) {
         ui_unsaved=sound_changed();
         checked=now;
@@ -66,7 +67,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     const char *title=page==PLAY ? (live_mode?"LIVE":"MAIN") :
         page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
         page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
-        page==TUNER?"TUNER":page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
+        page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
         ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);

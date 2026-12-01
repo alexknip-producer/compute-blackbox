@@ -421,7 +421,7 @@ static void run(void)
             panel_dirty=1;
             panel_lights(now);
         }
-        if ((configured || tap_mode || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
+        if ((configured || tap_mode || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }

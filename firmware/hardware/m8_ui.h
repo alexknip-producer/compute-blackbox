@@ -7,7 +7,7 @@
 enum { UI_CARD=0x2104, UI_TRACK=0x4208, UI_BYPASS=0x738e, UI_DIM=0xad55 };
 enum { SMALL, MEDIUM, NAME, DIGITS };
 static const op_font *const faces[]={&FT_SM,&FT_MD,&FT_NM,&FT_XL};
-enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, CENT_METER, FX_TITLE };
+enum { FLAT, WRAPPED, PATH_TILE, PATH_LANE, FX_TITLE };
 static int ui_unsaved;
 typedef struct {
     char text[40];
@@ -74,16 +74,6 @@ static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const Ui
         ft_box_rows(x+6,y+pad,w-12,c->text,f,c->fg,c->bg,0,top,end);
         lcd_rect(x+w-6,y+pad,6,height,c->bg);
         lcd_rect(x,y+pad+height,w,h-pad-height,c->bg);
-        return;
-    }
-    if (c->shape==CENT_METER) {
-        // Redraw a small fixed scale only when the signed pitch or page changes.
-        if (old->shape!=CENT_METER) lcd_rect(x,y,c->width,h,BLK);
-        unsigned cy=y+h/2;
-        lcd_rect(12,cy-5,216,11,BLK);
-        lcd_rect(12,cy-1,216,3,UI_TRACK);
-        lcd_rect(119,cy-5,2,11,WHT);
-        if (c->bar) lcd_rect(c->bar-3,cy-4,7,9,c->bar_color);
         return;
     }
     if (c->shape>=PATH_TILE && c->shape<=PATH_LANE) {paint_path(x,y,h,c); return;}
@@ -826,33 +816,132 @@ static void settings_view(void)
          "Push: apply  2xHOME back":"Push: open   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
+// The TAP number and tuner note share the XL bitmap and the same 2x scaling.
+static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
+{
+    while (*text) {
+        unsigned glyph=ft_glyph(&FT_XL,*text++);
+        unsigned width=FT_XL.adv[glyph];
+        const uint8_t *bits=FT_XL.bits+FT_XL.off[glyph];
+        for (unsigned x=0;x<width;++x) {
+            unsigned bit=(y/scale)*width+x;
+            uint16_t color=y/scale<FT_XL.h && (bits[bit/8] & (128u>>(bit%8))) ? fg : BLK;
+            lcd_px(color);
+            if (scale==2) lcd_px(color);
+        }
+    }
+}
+
+static void xl_strip(unsigned x,unsigned y,unsigned w,const char *label,int sharp,
+                     unsigned first,uint16_t fg)
+{
+    unsigned width=2*ft_width(&FT_XL,label), accent=sharp ? ft_width(&FT_XL,"#") : 0;
+    unsigned left=(w-width-accent)/2;
+    lcd_win(x,y+first,w,FT_XL.h);
+    for (unsigned row=first;row<first+FT_XL.h;++row) {
+        for (unsigned i=0;i<left;++i) lcd_px(BLK);
+        xl_row(label,row,2,fg);
+        if (sharp) xl_row("#",row>=8 ? row-8 : FT_XL.h,1,fg);
+        for (unsigned i=left+width+accent;i<w;++i) lcd_px(BLK);
+    }
+    lcd_end();
+}
+
+enum { TUNER_SCREEN=9, SCALE_LEFT=20, SCALE_RIGHT=220, MARKER_HALF=6 };
+
+static void tuner_draw_scale(unsigned left,unsigned right,int marker,uint16_t ink)
+{
+    lcd_win(left,152,right-left,34);
+    for (unsigned y=0;y<34;++y)
+        for (unsigned x=left;x<right;++x) {
+            uint16_t color=BLK;
+            if (x>=SCALE_LEFT && x<=SCALE_RIGHT && y>=15 && y<=18) color=UI_DIM;
+            if (x>=SCALE_LEFT && x<=SCALE_RIGHT && (x-SCALE_LEFT)%20==0 && y>=10 && y<=23) color=WHT;
+            if ((x==119 || x==120 || x==121) && y>=2 && y<=31) color=WHT;
+            if (marker>=0 && (int)x>=marker-MARKER_HALF && (int)x<marker+MARKER_HALF && y>=3 && y<=30) color=ink;
+            lcd_px(color);
+        }
+    lcd_end();
+}
+
 static void tuner_view(void)
 {
-    static const char *const pitches[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
-    int active=tuning && m3_available();
-    int note=active ? tuner.note : -1, cents=tuner.cents;
-    shown_note=note; shown_cents=cents;
-    line(0,active?"MUTED":m3_available()?"Load limit":"Mode limit",NAME,active?GRN:YEL,BLK);
-    char ref[16]="A4 = ";
-    char *end=number(ref+5,TUNE_A4_DEFAULT+tuner.reference_offset); memcpy(end," Hz",4);
-    line(1,ref,MEDIUM,UI_DIM,BLK);
-    char pitch[12]="--", offset[16]="Listening";
-    if (note>=0) {
-        end=pitch;
-        const char *n=pitches[note%12];
-        while (*n) *end++=*n++;
-        number(end,note/12-1);
-        offset[0]=cents<0 ? '-' : '+';
-        end=number(offset+1,cents<0 ? -cents : cents); memcpy(end," cents",7);
+    static struct {
+        unsigned cleared, strip, scale_ready;
+        int ref, pitch, error, cents, in_tune, marker, has_note;
+        uint16_t marker_ink;
+    } paint __attribute__((section(".noinit")));
+    static const char pitches[]="CCDDEFFGGAAB";
+    if (ui_screen!=TUNER_SCREEN) {
+        ui_screen=TUNER_SCREEN;
+        paint.cleared=paint.strip=paint.scale_ready=0;
+        paint.ref=0;
+        paint.pitch=paint.error=paint.cents=-999;
+        paint.marker=-1;
     }
-    line(2,pitch,NAME,WHT,BLK);
-    line(3,active?offset:"Tuner unavailable",MEDIUM,WHT,BLK);
-    line(4,"",SMALL,WHT,BLK);
-    target[4][0].shape=CENT_METER;
+    int available=m3_available(), active=tuning && available;
+    int note=active ? tuner.note : -1;
+    int cents=note<0 ? 0 : tuner.cents;
+    int pitch=note<0 ? -1 : note%12;
+    int in_tune=note>=0 && cents> -5 && cents<5;
+    int error=active ? 0 : available ? 1 : 2;
+    shown_note=note; shown_cents=tuner.cents;
+    if (paint.cleared<5) {
+        lcd_rect(0,48*paint.cleared++,240,48,BLK);
+        return;
+    }
+    int ref=TUNE_A4_DEFAULT+tuner.reference_offset;
+    if (paint.ref!=ref) {
+        char label[12];
+        memcpy(number(label,ref)," Hz",4);
+        ft_box(0,11,240,label,&FT_NM,UI_DIM,BLK,1);
+        paint.ref=ref;
+        return;
+    }
+    if (paint.pitch!=pitch || paint.in_tune!=in_tune) {
+        paint.pitch=pitch;
+        paint.in_tune=in_tune;
+        paint.strip=0;
+    }
+    if (paint.strip<2) {
+        char label[]={pitch<0 ? '-' : pitches[pitch],0};
+        int sharp=pitch>=0 && ((1u<<pitch)&0x54a);
+        xl_strip(56,48,128,label,sharp,paint.strip++*FT_XL.h,in_tune ? GRN : WHT);
+        return;
+    }
     int clamped=cents< -50 ? -50 : cents>50 ? 50 : cents;
-    target[4][0].bar=note<0 ? 0 : 120+2*clamped;
-    target[4][0].bar_color=cents> -5 && cents<5 ? GRN:YEL;
-    line(5,"Turn: A4   Foot: exit",SMALL,UI_DIM,BLK);
+    int marker=note<0 ? -1 : 120+2*clamped;
+    uint16_t ink=in_tune ? GRN : YEL;
+    if (!paint.scale_ready) {
+        tuner_draw_scale(SCALE_LEFT-MARKER_HALF,SCALE_RIGHT+MARKER_HALF,marker,ink);
+        paint.scale_ready=1;
+        paint.marker=marker;
+        paint.marker_ink=ink;
+        return;
+    }
+    if (paint.marker!=marker || (marker>=0 && paint.marker_ink!=ink)) {
+        int old=paint.marker;
+        if (old>=0 && marker>=0 && marker-old<2*MARKER_HALF && old-marker<2*MARKER_HALF)
+            tuner_draw_scale((old<marker?old:marker)-MARKER_HALF,(old>marker?old:marker)+MARKER_HALF,marker,ink);
+        else {
+            if (old>=0) tuner_draw_scale(old-MARKER_HALF,old+MARKER_HALF,-1,ink);
+            if (marker>=0) tuner_draw_scale(marker-MARKER_HALF,marker+MARKER_HALF,marker,ink);
+        }
+    }
+    paint.marker=marker;
+    paint.marker_ink=ink;
+    if (paint.cents!=cents || paint.error!=error || paint.has_note!=(note>=0)) {
+        char label[16]="";
+        if (note>=0) {
+            label[0]=cents<0 ? '-' : cents>0 ? '+' : ' ';
+            memcpy(number(label+1,cents<0?-cents:cents)," cents",7);
+        }
+        ft_box(0,195,240,error==1 ? "Load limit" : error==2 ? "Mode limit" : label,
+               &FT_NM,error ? YEL : WHT,BLK,1);
+        paint.cents=cents;
+        paint.error=error;
+        paint.has_note=note>=0;
+    }
 }
 
 enum { TAP_SCREEN=11 };
@@ -873,24 +962,7 @@ static void tap_view(void)
     if (paint.strip<2) {
         char label[4];
         number(label,paint.bpm);
-        unsigned padding=120-ft_width(&FT_XL,label);
-        unsigned first=paint.strip++*FT_XL.h;
-        lcd_win(0,top+first,240,FT_XL.h);
-        for (unsigned y=first;y<first+FT_XL.h;++y) {
-            for (unsigned x=0;x<padding;++x) lcd_px(BLK);
-            for (const char *s=label;*s;++s) {
-                unsigned digit=*s-'0', width=FT_XL.adv[digit];
-                const uint8_t *bits=FT_XL.bits+FT_XL.off[digit];
-                for (unsigned x=0;x<width;++x) {
-                    unsigned bit=(y/2)*width+x;
-                    uint16_t color=bits[bit/8] & (128u>>(bit%8)) ? WHT : BLK;
-                    lcd_px(color);
-                    lcd_px(color);
-                }
-            }
-            for (unsigned x=0;x<padding;++x) lcd_px(BLK);
-        }
-        lcd_end();
+        xl_strip(0,top,240,label,0,paint.strip++*FT_XL.h,WHT);
     } else if (paint.cleared<4) {
         unsigned part=paint.cleared++;
         unsigned start=part<2 ? 24 : 240-top;
@@ -947,12 +1019,13 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     static unsigned due;
     static uint32_t updated;
     if (tap_mode) { tap_view(); return 1; }
+    if (page==TUNER) {tuner_view(); return 1;}
     if (page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
     if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==TUNER ? 9 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
+        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
     if (page==CPU_VIEW && cpu_diag_page) screen=13;
 #endif
@@ -961,7 +1034,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
     if (screen!=ui_screen || panel_dirty || now-updated>=100) {
-        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
+        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==TUNER_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {
@@ -981,7 +1054,6 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==5) settings_view();
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
-        if (screen==9) tuner_view();
         if (screen==10) {
             int slot=shortcut_target(2);
             line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);

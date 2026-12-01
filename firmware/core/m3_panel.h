@@ -43,7 +43,7 @@ static int shown_note = -2, shown_cents;
 enum { KEY_AMP=32, KEY_MOD=64, KEY_CAB=128, KEY_DLY=256, KEY_REV=512, PH_AMP=1u<<9 };
 static volatile unsigned mod_used, para_used;
 static volatile unsigned para_shift;
-enum { PARA_SHIFT_TICKS=120000u*FM1_TICKS_PER_US };
+enum { PARA_SHIFT_TICKS=200000u*FM1_TICKS_PER_US };
 enum { PARA_WAIT, PARA_CLICK, PARA_LONG };
 
 static int panel_shift(unsigned keys,int use)
@@ -592,12 +592,21 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (cycle && was_live) chain_panel_open();
     }
 #endif
+#if COMPUTE_M7
+    // Qualify PARA independently so a bouncing shortcut cannot discard its edge.
+    unsigned raw=keys, changes=keys^previous;
+    previous=keys;
+    unsigned unsettled=(changes & KEY_PUSH) | (changes & ~KEY_PUSH ? ~(unsigned)KEY_PUSH : 0u);
+    keys=(keys & ~unsettled) | (stable & unsettled);
+#else
     if (keys != previous) { previous = keys; return 0; }
+#endif
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
-    unsigned para_consumed=para_used;
-    if (!(keys & KEY_PUSH)) para_shift=para_used=0;
+    unsigned para_consumed=para_used, mod_consumed=mod_used;
+    if (!((keys|raw) & KEY_PUSH)) para_shift=para_used=0;
+    if (!((keys|raw) & KEY_MOD)) mod_used=0;
     int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (!tap_mode && (keys & FEET)==FEET);
     if (chord) {
         push_pending=0;
@@ -716,8 +725,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (up & KEY_PUSH) {
         if (push_pending && !para_consumed) {
             uint32_t duration=ticks-push_since;
-            unsigned gesture=duration>=PANEL_HOLD_TICKS ? PARA_LONG :
-                             duration<PARA_SHIFT_TICKS ? PARA_CLICK : PARA_WAIT;
+            unsigned gesture=duration>=PANEL_HOLD_TICKS ? PARA_LONG : PARA_CLICK;
             if (!chain_para_gesture(0,gesture)) {
                 if (gesture==PARA_CLICK) panel_push();
                 else if (gesture==PARA_LONG) {
@@ -740,7 +748,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
             else shortcut_hold(i);
         }
         if (up & bit) {
-            if (bit==KEY_MOD && mod_used) {shortcut_cancel(); continue;}
+            if (bit==KEY_MOD && mod_consumed) {shortcut_cancel(); continue;}
             if ((held & bit) || ticks-key_since[i]>=PANEL_HOLD_TICKS) {
                 if (!(held & bit) || bit==KEY_MOD) shortcut_hold(i);
                 shortcut_cancel();
@@ -748,7 +756,6 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         }
     }
     if (mod_used || !(keys & KEY_MOD)) mod_replace_preview=0;
-    if (!(keys & KEY_MOD)) mod_used=0;
 #else
     if (down & KEY_PUSH) panel_push();
     if (up & KEY_FX) {
