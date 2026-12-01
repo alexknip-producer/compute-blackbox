@@ -24,9 +24,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if (mode==2 && s->sequence!=p[LLFX_RETRIG_SEQ]) tap=llfx_retrig_offset(p,frames);
     s->sequence=p[LLFX_RETRIG_SEQ];
     float depth=p[1]*(.01f/4294967296.f);
+    uint32_t reverse_mask=p[4]&1 ? UINT32_MAX : 0;
     if (!s->volume.phase) {
         s->armed=1;
-        s->envelope=1.f;
+        s->envelope=1.f-depth*reverse_mask;
     }
     llfx_volume_set(&s->volume,p[3]);
     for (unsigned i=0;i<frames;++i,pcm+=2) {
@@ -39,7 +40,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // Limit gain discontinuities on wrap, retrigger and Depth edits.
         // The fastest supported descending ramp stays below this slope.
         const float slew=1.f/96.f;
-        float delta=(1.f-depth*s->phase)-s->envelope;
+        float delta=(1.f-depth*(s->phase ^ reverse_mask))-s->envelope;
         s->envelope+=delta>slew ? slew : delta< -slew ? -slew : delta;
         float gain=s->envelope*llfx_volume_tick(&s->volume);
         pcm[0]=pcm24(pcm[0]*gain);
