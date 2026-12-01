@@ -20,13 +20,15 @@ The idea is simple: keep the fundamental audio path as short as practical, load 
 
 > **Important — not yet release-ready:** Reliable NAM playback, USB MIDI, BLE MIDI and USB Audio are still under development and have not completed end-to-end testing and stabilization on physical hardware. Some of these features are already implemented and usable in development builds, but their presence does not imply stable support. Do not rely on them for critical live or recording work yet.
 
+> **Editor status:** The browser editor and Copilot are still works in progress. Their workflows, interface and reliability are not finalized; expect incomplete features, UI changes and occasional issues in development builds.
+
 ## Designed for playing
 
 - **Build your own pedal.** Install individual LLFX effects, combine them in a serial chain of up to 16 slot addresses or a two-slot parallel route, and edit them on the hardware. Available DSP and memory determine actual chain capacity.
 - **Play without a computer.** Save 40 named, color-coded presets with four performance scenes (A/B/C/D). Scenes share routing and parameter settings but independently enable or bypass effects. Recall them with the footswitches, MIDI or Copilot.
 - **Make effects part of the performance.** Use preset BPM, tap tempo, attack-based Auto Tap, external USB MIDI Clock, rhythmic divisions, attack/retrigger behavior and momentary footswitch gestures supported by individual modules.
 - **Find a sound and reuse it.** LLFX micro presets recall module settings inside any compatible instance; LLP presets save the complete rig independently.
-- **Use it as a connected instrument.** The browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view. USB Audio, reamping and MIDI connectivity remain experimental; Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
+- **Use it as a connected instrument.** The developing browser editor handles chains, presets, modules, IR and compatible NAM resources. Copilot is a dedicated live control view; both are unfinished. USB Audio, reamping and MIDI connectivity remain experimental; Smart Gate, Master volume, a silent tuner and diagnostics are part of the platform.
 
 [Player's guide: controls, presets, scenes and MIDI](docs/LLP.md)
 
