@@ -769,7 +769,7 @@ static void settings_view(void)
 #ifdef BUILD_ID
         line(1,"0.2.2  " BUILD_ID,SMALL,UI_DIM,BLK);
 #endif
-        for (unsigned i=0;i<2;++i)
+        for (unsigned i=0;i<HUB_COUNT;++i)
             line(i+2,group_names[i],MEDIUM,i==setup_group?BLK:WHT,i==setup_group?YEL:UI_CARD);
     } else if (group) {
         char scope[16]="Preset ";
@@ -910,8 +910,8 @@ static void about_view(void)
         {"LL MODULAR CORE",73,SMALL,YEL},{"Adaptive Block-Synchronous",88,SMALL,WHT},
         {"Real-Time DSP Engine",103,SMALL,WHT},{"LLFX MODULE STANDARD 1.4",119,SMALL,YEL},
         {"Native 48 kHz",134,SMALL,WHT},{"Elements from",150,SMALL,UI_DIM},
-        {"Open Black Box / EttoreBox",165,SMALL,WHT},{"GNU General Public License",180,SMALL,WHT},
-        {"Version 3",195,SMALL,UI_DIM},{"2026 Volgastimme",210,SMALL,WHT},{"/ Alex Knip",225,SMALL,WHT}
+        {"Open Black Box / EttoreBox",165,SMALL,WHT},{"GNU GPL V3",186,SMALL,WHT},
+        {"2026 Volgastimme",210,SMALL,WHT},{"/ Alex Knip",225,SMALL,WHT}
     };
     static unsigned row;
     if (ui_screen!=ABOUT_SCREEN) {row=0; ui_screen=ABOUT_SCREEN;}

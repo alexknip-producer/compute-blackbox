@@ -68,8 +68,8 @@ static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
-enum { PRESET_GROUP, GLOBAL_GROUP };
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, ABOUT_SETTING=-4 };
+enum { PRESET_GROUP, GLOBAL_GROUP, ABOUT_ENTRY, HUB_COUNT };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -85,10 +85,10 @@ static const SetupItem preset_items[]={
 };
 static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},{ABOUT_SETTING,0,"About"}
+    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"}
 };
 static unsigned setup_group;
-static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS"};
+static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","ABOUT"};
 static unsigned setup_count(void)
 {
     if (setup_group==GLOBAL_GROUP) return 1+sizeof global_items/sizeof *global_items;
@@ -382,7 +382,7 @@ static void panel_adjust(int step, int shifted)
         if (page==EDIT_VALUE) pref_edit^=1;
         panel_dirty=1; return;
     }
-    if (page==SETTINGS_HUB) {setup_group^=1; panel_dirty=1; return;}
+    if (page==SETTINGS_HUB) {setup_group=wrapped(setup_group,step,HUB_COUNT); panel_dirty=1; return;}
     if (page==ABOUT_VIEW) return;
     if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
     if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
@@ -459,7 +459,7 @@ static void panel_push(void)
     else if (page==PLAY && service==SETUP_SERVICE) {
         page=SETTINGS_HUB; in_setup=1; setup_group=PRESET_GROUP;
     }
-    else if (page==SETTINGS_HUB) {setup_cursor=0; page=SETTINGS_GROUP;}
+    else if (page==SETTINGS_HUB) {setup_cursor=0; page=setup_group==ABOUT_ENTRY ? ABOUT_VIEW : SETTINGS_GROUP;}
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==SETTING_PICK) setup_pick_apply();
