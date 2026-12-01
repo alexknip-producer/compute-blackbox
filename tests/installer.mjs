@@ -73,7 +73,11 @@ assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
 assert.equal(picker.value, "m8-pitsch-05");
 assert.deepEqual(picker.options.map(option => option.value), ["m8-pitsch-05", "m8-stimm-01", "m8-micro-01", "m8-storage-01", "m8-about-01", "m8-autotap-01", "m8-classic-01", "m8-pitsch-04", "m8-tap-01", "m8-env-01", "m8-nam-01", "m8-pitsch-03", "m8-pitsch-02", "m8-sram-01", "m8-stutter-01", "m8-sync-01", "m8-cab-02", "m8-usb-01", "m8-category-01", "m8-asrc-01", "m8-reliable-01", "m8-keys-01", "m8-polyharm-01", "m8-clock-01", "m8-tails-01", "m8-wet-01", "m8-freeze-01", "m8-bypass-04", "m8-bypass-03", "m8-bypass-02", "m8-bypass-01", "m8-copilot-01", "m8-groups-01", "m8-ir-01", "m8-stage-01", "m8-pitch-01", "m8-preset-01", "m8-move-01", "m8-dma-02", "m8-load-01", "m8-live-11", "m8-live-10", "m8-live-09", "m8-live-08", "m8-live-07", "m8-live-06", "m8-live-05", "m8-live-04", "m8-live-03", "m8-live-02", "m8-tempo-01", "m8-direct-01", "m8-live-01", "m8-slots-01", "m8-panel-03", "m8-panel-02", "m8-panel-01", "m8-dma-01", "m8-llfx-04", "m8-ui-03", "m8-ui-02", "m8-cab-01", "m8-ui-01", "m6-usb-01", "m6-wet-02", "m6-wet-01", "m6-chain-01", "m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01", "m5-dma64-01", "m5-kentaur-01", "m4-route-02", "m4-chain-01", "m3-core-04", "m3-core-03", "m3-core-02", "m3-core-01", "0.2.2", "0.2.1", "0.2.0", "0.1.0"]);
+assert.equal(el("basic-modules").disabled,false);
+el("basic-modules").checked=true;
 await el("firmware-version").onchange();
+assert.equal(el("basic-modules").checked,true);
+el("basic-modules").checked=false;
 assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m8-pitsch-05");
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);

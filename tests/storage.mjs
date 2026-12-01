@@ -6,16 +6,12 @@ import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
 import {upload,restoreImpulse,microRequest,microList,editorState} from "../web/llfx.js";
-import {loadBuild} from "../web/catalog.js";
 import {packNamBank} from "../web/nam.js";
 
 const root=new URL("../web/",import.meta.url);
 const bytes=async path=>new Uint8Array(await readFile(new URL(path,root)));
 globalThis.fetch=async path=>new Response(await bytes(path));
-const build=await loadBuild("m8-storage-01");
-await assert.rejects(basicFiles("m8-storage-01","bad"),/SHA-256/);
-assert.equal((await basicFiles("m8-storage-01",build.basicDigest)).length,15);
-const kit=await basicFiles("m8-micro-01",(await loadBuild("m8-micro-01")).basicDigest);
+const kit=await basicFiles();
 assert.equal(kit.length,18);
 for (const name of ["DIGITAL DELAY","MUFF PRO","Tommy Overdrive"]) assert(kit.some(e=>e.name===name));
 const model=spawn("build/host/wet",["--storage"],{stdio:["pipe","pipe","inherit"]});
