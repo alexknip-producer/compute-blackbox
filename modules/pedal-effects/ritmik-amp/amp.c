@@ -74,6 +74,7 @@ INLINE void configure(Amp *s, unsigned tone_changed)
     // The clean channel has more useful output in the middle of the pot.
     if (model==CLEAN) k->level *= 1.7f-.7f*k->level;
     else k->level *= k->level;
+    k->level *= .5f; // 6 dB output trim on all channels.
 }
 
 INLINE float lp(float x, float coeff, float *z)

@@ -71,7 +71,7 @@
       "category": "Amp",
       "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
-      "sha256": "cde4c34c4e59b901e91ff02fa5894f037cb48620f868b022c59a21eec8a1feb4"
+      "sha256": "eed58150d1716ec817fadaf62660709d5c0a081ec37efdfcad11d1a72e9c66aa"
     },
     {
       "id": 1161954565,
@@ -98,7 +98,7 @@
       "category": "Cabinet",
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
-      "sha256": "7deffc889877c231349ab38016a3e58118e761abecc1487abcc5d2d74eb80e3b"
+      "sha256": "19c0b41bbbd4b7a86d7fa9de25405e9b0506b5944cdf14ff4df2cf8d90249b38"
     },
     {
       "id": 1128353616,

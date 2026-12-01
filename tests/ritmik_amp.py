@@ -109,12 +109,12 @@ def check_pickup_level(proc, state_type):
         controls = DEFAULT.copy()
         controls[0] = channel
         gain, _ = response(proc, state_type, controls, 234.375, .001)
-        assert 20*math.log10(gain) > old_db + increase
+        assert 20*math.log10(gain) > old_db + increase - 6.021
     for stomp in (0, 1):
         controls = DEFAULT.copy()
         controls[8] = stomp
         gain, distortion = response(proc, state_type, controls, 234.375, .25)
-        assert gain > 1.8 and distortion < .02
+        assert gain > .9 and distortion < .02
 
 
 def check_lead_drive(proc, state_type):
@@ -127,9 +127,9 @@ def check_lead_drive(proc, state_type):
         small_gain, _ = response(proc, state_type, controls, 234.375, .001)
         _, distortion = response(proc, state_type, controls, 234.375, .005)
         loud_gain, _ = response(proc, state_type, controls, 234.375, .25)
-        assert 20*math.log10(small_gain) > 45 and distortion > .15
+        assert 20*math.log10(small_gain) > 38.979 and distortion > .15
         # The fundamental on a hard attack stays within 1 dB of v2.
-        assert abs(20*math.log10(loud_gain) - (7.75 if stomp else 6.77)) < 1
+        assert abs(20*math.log10(loud_gain) - (1.73 if stomp else .75)) < 1
         controls[1] = 5
         _, low = response(proc, state_type, controls, 234.375, .005)
         controls[1] = 100

@@ -178,7 +178,7 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
     const uint8_t *p = ctx->parameters;
     unsigned hz = p[4]+256u*p[5];
     float w = hz*(6.28318530718f/48000.f), alpha = w/(1.f+w);
-    float gain = (p[2]*.01f)*s->ir_gain;
+    float gain = (p[2]*.02f)*s->ir_gain;
     unsigned count = ir.taps < IR_DIRECT ? ir.taps : IR_DIRECT;
     if (!hz) s->low = 0;
     for (unsigned i=0; i<frames;) {
