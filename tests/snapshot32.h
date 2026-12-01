@@ -31,6 +31,22 @@ static int test_snapshot32(const char *file)
     assert(store_resume_audio(mode) && !llp_apply(0));
     inst=fx_live.slot[0];
     assert(fx_get(inst,225)==mapped);
+    // A positional snapshot from a different layout needs an explicit
+    // legacy map. Preserve its bytes and use defaults without that map.
+    LlpPreset positional=llp_edit;
+    LlpInstance *slot=&positional.slot[0];
+    const uint8_t *native=inst->value+fx_parameter_offset(inst->image);
+    slot->reserved[0]='X';
+    slot->count=226;
+    memcpy(slot->parameter,native,16);
+    memcpy(positional.extra[0],native+16,16);
+    LlpPreset original=positional;
+    llp_restore_controls(inst,&positional,0);
+    assert(fx_get(inst,225)==0);
+    llp_capture(&positional);
+    assert(!memcmp(positional.slot[0].parameter,original.slot[0].parameter,16));
+    assert(!memcmp(positional.extra[0],original.extra[0],16) && slot->reserved[0]=='X');
+    llp_restore_controls(inst,&llp_edit,0);
     // A newer schema introduces a field. An earlier snapshot uses the new
     // default, while loading it on the earlier version keeps all other bits.
     uint8_t *schema=bytes+(fx_metadata(bytes)-bytes)+META_HEADER+META_CONTROL*bytes[32];

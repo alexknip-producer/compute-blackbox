@@ -199,7 +199,7 @@ static void llp_capture(LlpPreset *p)
         int stable=tag=='S' || tag=='Q' || tag=='Y';
         const uint8_t *layout=inst ? fx_legacy_layout(inst->image,tag,s->count,0) : NULL;
         if (inst && s->id==fx_u32(inst->image+12) && !stable && !layout &&
-            ((fx_has_stable(inst->image) && tag!='X') || llp_slot_schema(s,inst->image))) {
+            (fx_has_stable(inst->image) || llp_slot_schema(s,inst->image))) {
             llp_missing &= ~(1u<<i);
             mask=(mask&~(1u<<i)) | (fx_live.enabled&(1u<<i));
             continue;
@@ -574,7 +574,7 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
     unsigned tag=saved->reserved[0];
     int stable=tag=='S' || tag=='Q' || tag=='Y';
     const uint8_t *layout=fx_legacy_layout(inst->image,tag,saved->count,0);
-    int readable=!(fx_has_stable(inst->image) && !layout && tag!='X') && !llp_slot_schema(saved,inst->image);
+    int readable=!(fx_has_stable(inst->image) && !layout) && !llp_slot_schema(saved,inst->image);
     for (unsigned k=0;k<inst->image[32];++k) {
         FxControl c=fx_control(inst->image,k);
         unsigned v=c.initial;

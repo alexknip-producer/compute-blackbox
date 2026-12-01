@@ -140,6 +140,6 @@ tools/compumulator.sh compare build/profile-16/report.json build/profile-8/repor
 
 ```sh
 tools/compumulator.sh run --mode strict \
-  --firmware build/m8-snapshot32-01/*-BlackBox.fwsc \
+  --firmware build/m8-snapshot32-02/*-BlackBox.fwsc \
   --scenario tools/compumulator/scenarios/snapshot32.json
 ```
