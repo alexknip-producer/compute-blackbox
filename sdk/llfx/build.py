@@ -95,6 +95,9 @@ def build(module, source, output, defines, version):
     if host:
         defines = [*defines, "LLFX_HOST_CONTROLS=1"]
     patterns = spec.get("factory_patterns")
+    sequence_profile = spec.get("sequence_profile", 4)
+    if sequence_profile not in (4, 6) or ("sequence_profile" in spec and patterns is None):
+        raise ValueError("invalid sequence port profile")
     if patterns is not None and (not native or spec.get("abi_minor") != 4 or
             spec.get("async_wet") or spec.get("split") or spec.get("sync_tail_ms") or
             len(patterns) != 4 or any(len(row) != 16 or any(not -24 <= x <= 24 for x in row) for row in patterns)):
@@ -216,7 +219,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(spec["category"], 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", 1, 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else 4 if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1

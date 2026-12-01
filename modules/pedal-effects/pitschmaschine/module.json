@@ -2,7 +2,8 @@
   "id": "0x5054534d",
   "name": "PITSCHMASCHINE",
   "category": "PIT",
-  "version": 3,
+  "version": 4,
+  "sequence_profile": 6,
   "abi_minor": 4,
   "state_bytes": 33536,
   "latency_frames": 0,
@@ -16,7 +17,7 @@
     {"name": "MODE", "min": 0, "max": 3, "default": 2, "step": 1, "bits": 2, "choices": ["STATIC", "ALTERNATE", "SEQUENCE", "RANDOM"]},
     {"name": "PITCH A", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6},
     {"name": "PITCH B", "min": 0, "max": 48, "default": 36, "step": 1, "bits": 6},
-    {"name": "RATE", "min": 0, "max": 127, "default": 0, "step": 1, "bits": 7, "display": {"unit": "Hz", "curve": "piecewise_exponential", "points": [0.25, 100, 16, 128], "sync_at_min": true}},
+    {"name": "RATE", "min": 0, "max": 145, "default": 0, "step": 1, "bits": 8, "display": {"unit": "Hz", "curve": "piecewise_exponential", "points": [0.25, 100, 16, 512], "sync_at_min": true}},
     {"name": "SYNC", "min": 1, "max": 18, "default": 5, "step": 1, "bits": 5, "unit": "sync"},
     {"name": "RETRIG", "min": 0, "max": 2, "default": 1, "step": 1, "bits": 2, "unit": "retrig"},
     {"name": "MOMENTARY", "min": 0, "max": 2, "default": 0, "step": 1, "bits": 2, "choices": ["OFF", "ON", "GLISS"]},
@@ -29,7 +30,7 @@
     {"name": "DIRECTION", "min": 0, "max": 3, "default": 0, "step": 1, "bits": 2, "choices": ["FORWARD", "REVERSE", "PENDULUM", "RANDOM"]},
     {"name": "STEPS", "min": 2, "max": 16, "default": 16, "step": 1, "bits": 5},
     {"name": "GLISS PITCH", "min": 0, "max": 48, "default": 36, "step": 1, "bits": 6},
-    {"name": "GLISS TIME", "min": 0, "max": 5000, "default": 350, "step": 1, "bits": 13, "unit": "ms"},
+    {"name": "GLISS RISE", "min": 0, "max": 5000, "default": 350, "step": 1, "bits": 13, "unit": "ms"},
     {"name": "STEP 01", "min": 0, "max": 48, "default": 12, "step": 1, "bits": 6},
     {"name": "STEP 02", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6},
     {"name": "STEP 03", "min": 0, "max": 48, "default": 36, "step": 1, "bits": 6},
@@ -45,6 +46,8 @@
     {"name": "STEP 13", "min": 0, "max": 48, "default": 12, "step": 1, "bits": 6},
     {"name": "STEP 14", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6},
     {"name": "STEP 15", "min": 0, "max": 48, "default": 36, "step": 1, "bits": 6},
-    {"name": "STEP 16", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6}
+    {"name": "STEP 16", "min": 0, "max": 48, "default": 24, "step": 1, "bits": 6},
+    {"name": "ALGORITHM", "min": 0, "max": 1, "default": 0, "step": 1, "bits": 1, "choices": ["POLY", "CLASSIC"]},
+    {"name": "GLISS FALL", "min": 0, "max": 15, "default": 8, "step": 1, "bits": 4, "choices": ["Use rise", "0 ms", "10 ms", "20 ms", "40 ms", "80 ms", "160 ms", "250 ms", "350 ms", "500 ms", "750 ms", "1000 ms", "1500 ms", "2000 ms", "3000 ms", "5000 ms"]}
   ]
 }

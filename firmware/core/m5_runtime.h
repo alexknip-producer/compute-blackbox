@@ -166,6 +166,8 @@ static const char *fx_physical_label(unsigned unit,unsigned value)
     return label;
 }
 
+static int fx_sequence(const uint8_t *image) { return image[33]==4 || image[33]==6; }
+
 static const char *fx_choice(const uint8_t *image, unsigned field, unsigned value)
 {
     static const char tail_names[2][12]={"Off","On"};
@@ -183,7 +185,7 @@ static const char *fx_choice(const uint8_t *image, unsigned field, unsigned valu
     if (unit>=LLFX_UNIT_HZ_TABLE) {
         unsigned physical=fx_u16(table+2*index);
         static const char sync_label[12]="SYNC";
-        if (image[33]==4 && unit==LLFX_UNIT_HZ_TABLE && !index && !physical) return sync_label;
+        if (fx_sequence(image) && unit==LLFX_UNIT_HZ_TABLE && !index && !physical) return sync_label;
         return fx_physical_label(unit,physical);
     }
     return (const char *)table+12*index;
@@ -197,7 +199,7 @@ static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsig
 
 static unsigned fx_get(const FxInstance *inst, unsigned field)
 {
-    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value+(inst->image[33]==4 ? LLFX_SEQUENCE_VALUES : 0),field);
+    if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value+(fx_sequence(inst->image) ? LLFX_SEQUENCE_VALUES : 0),field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
 }
 
@@ -289,11 +291,10 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             inst->value[LLFX_FOOT_HELD]|=mask;
             ++inst->value[LLFX_FOOT_PRESSES+foot];
             int pitsch=fx_pitsch(inst);
-            if ((pitsch && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
+            if ((pitsch && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_display_value(inst,inst->hold_field-1)) ||
                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
                 inst->claimed_contacts|=mask;
-                // PITSCHMASCHINE responds immediately and honors chord cancel.
-                // Its momentary controls share short releases with navigation.
+                // Short releases still navigate; a held effect responds on press.
                 if (!pitsch) claimed=1;
             } else inst->claimed_contacts&=~mask;
         } else {
@@ -312,7 +313,7 @@ static unsigned fx_foot(unsigned foot, unsigned event)
 static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
     if (image[6]==4) {
-        if (image[33]==4) values+=LLFX_SEQUENCE_VALUES;
+        if (fx_sequence(image)) values+=LLFX_SEQUENCE_VALUES;
         const uint8_t *d=fx_param(image,field);
         unsigned shift=d[20]%8, mask=((1u<<d[21])-1u)<<shift;
         unsigned data=value<<shift;
@@ -393,7 +394,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (p[33]==4 && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -410,7 +411,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
         (p[6] < 2 && fx_u16(p+38))) return FX_ABI;
     unsigned code = fx_u16(p+28), entry = fx_u16(p+30);
-    unsigned extra=p[33]==4 ? 64 : 0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
+    unsigned extra=fx_sequence(p) ? 64 : 0, end=FX_HEADER+p[32]*FX_PARAM_SIZE;
     if (p[6]==4) {
         end=68+24*p[32];
         if (end>n-4 || fx_u32(p+64)>n-4-end || p[32]>FX_CONTROL_BITS) return FX_BOUNDS;
@@ -436,7 +437,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
 #endif
     if (fx_state_bytes(p) > FX_STATE || (entry & 1) || (code & 1) ||
         entry >= code || end + extra + code + 4 != n) return FX_BOUNDS;
-    if (p[33]==4) {
+    if (fx_sequence(p)) {
         const int8_t *patterns=(const int8_t *)(p+end+code);
         for (unsigned i=0;i<64;++i) if (patterns[i]<-24 || patterns[i]>24) return FX_FORMAT;
     }
@@ -451,7 +452,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
             if (tails || p[33]<3 || p[6]!=4 || !fx_u16(v+22)) return FX_FORMAT;
         } else if (c.unit>=LLFX_UNIT_SYNC) {
             unsigned mask=1u<<(c.unit-LLFX_UNIT_SYNC);
-            if (p[33]<3 || (native & mask) || c.min!=(unsigned)(p[33]==4 && c.unit==LLFX_UNIT_SYNC) || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
+            if (p[33]<3 || (native & mask) || c.min!=(unsigned)(fx_sequence(p) && c.unit==LLFX_UNIT_SYNC) || (c.max!=(c.unit==LLFX_UNIT_SYNC ? 18u : 1u) && !(c.unit==LLFX_UNIT_RETRIG && c.max==2)) ||
                 c.step!=1 || (p[6]==4 && fx_u16(v+22))) return FX_FORMAT;
             native|=mask;
         } else if (tails) return FX_FORMAT;
@@ -468,7 +469,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         }
         if (p[6]==4) {
             unsigned width=v[21], offset=fx_u16(v+22);
-            if (!width || width>16 || v[20]!=bits || bits+width>(p[33]==4 ? 192 : FX_CONTROL_BITS) || c.max >= (1u<<width)) return FX_FORMAT;
+            if (!width || width>16 || v[20]!=bits || bits+width>(fx_sequence(p) ? 192 : FX_CONTROL_BITS) || c.max >= (1u<<width)) return FX_FORMAT;
             bits+=width;
             if (offset) {
                 unsigned count=1+(c.max-c.min)/c.step;
@@ -481,7 +482,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     }
     if (p[6]==4 && labels!=fx_u32(p+64)) return FX_FORMAT;
     if (!p[35] && fx_u16(p+62) && !tails) return FX_FORMAT;
-    if ((p[33]==3 || p[33]==4) && !native) return FX_FORMAT;
+    if ((p[33]==3 || fx_sequence(p)) && !native) return FX_FORMAT;
     if (levels && levels!=3) return FX_FORMAT;
     return FX_OK;
 }
@@ -953,7 +954,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     fresh->image = image;
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
-    if (image[33]==4) {
+    if (fx_sequence(image)) {
         if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
         memcpy(fresh->value+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
@@ -1007,6 +1008,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
             if ((migrate || fx_control(old->image,i).unit == c.unit) && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }
+        if (old->image[33]==4 && image[33]==6 && fx_pitsch(fresh))
+            fx_put(image,fresh->value,PS_FALL,0);
         if (old->image[33]<3 && old->image[32]>=5)
             fx_migrate_glitch_grid(image,fresh->value,fx_get(old,4));
         if (fx_u32(image+12)==FX_RITMIK_ID && old->image[6]==1 && old->image[32]==8 &&

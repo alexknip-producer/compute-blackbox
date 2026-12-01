@@ -71,7 +71,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
         return ((fx_live.enabled>>a)&1)==v[1] ? FX_OK : fx_toggle(a);
     if (op==ED_PARAM && n==4 && v[1]<inst->image[32] && fx_writable(inst,v[1])) {
         unsigned value=fx_u16(v+2);
-        FxControl c=fx_control(inst->image,v[1]);
+        FxControl c=fx_view_control(inst,v[1]);
         if (value<c.min || value>c.max || (value-c.min)%c.step) return FX_BOUNDS;
         fm1_irq_off();
         fx_put(inst->image,inst->value,v[1],value);
@@ -198,7 +198,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         FxInstance *inst=fx_live.slot[index];
         unsigned field=p[11], first=p[12];
         if (!inst || field>=inst->image[32]) return FX_BOUNDS;
-        FxControl c=fx_control(inst->image,field);
+        FxControl c=fx_view_control(inst,field);
         unsigned count=1+(c.max-c.min)/c.step;
         if (!fx_choice(inst->image,field,c.min) || first>=count) return FX_BOUNDS;
         for (unsigned i=first; i<count && i<first+8; ++i) {
@@ -219,7 +219,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             uint8_t *d=out+*size;
             memset(d,0,22);
             memcpy(d,param,(inst->image[6]==2 || inst->image[6]==3) ? 8 : 12);
-            FxControl c=fx_control(inst->image,i);
+            FxControl c=fx_view_control(inst,i);
             unsigned value=fx_display_value(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;

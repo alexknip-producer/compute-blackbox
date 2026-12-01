@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Pitschmaschine harm_period, split at lag boundaries. The mirrored history
 // holds the analysis window and the oldest lag until the next hop arrives.
+#ifdef YIN_CLASSIC_RANGE
+enum { YIN_WINDOW=32, YIN_HOP=600, FAST_MAX_LAG=144, BASS_MAX_LAG=76,
+       YIN_SPAN=YIN_WINDOW+FAST_MAX_LAG, DEC_RING=YIN_SPAN+YIN_HOP/12 };
+#else
 enum { YIN_WINDOW=32, YIN_HOP=384, FAST_MAX_LAG=94, BASS_MAX_LAG=76,
        YIN_SPAN=YIN_WINDOW+FAST_MAX_LAG, DEC_RING=YIN_SPAN+YIN_HOP/8 };
+#endif
 typedef struct {
     float history[DEC_RING+YIN_SPAN];
     unsigned head, filled, samples, hop, phase, end, lag, limit;
@@ -26,17 +31,22 @@ INLINE float yin_energy(const float *x)
 // Negative means an estimate is still pending. Zero is a completed unvoiced hop.
 INLINE float yin_feed(Yin *y,float sample,int bass)
 {
+#ifdef YIN_CLASSIC_RANGE
+    unsigned dec=12, minimum=2, maximum=FAST_MAX_LAG, startup=minimum+2;
+#else
     unsigned dec=bass ? 24 : 8, minimum=bass ? 3 : 4, maximum=bass ? BASS_MAX_LAG : FAST_MAX_LAG;
+    unsigned startup=bass ? minimum+2 : maximum;
+#endif
     y->sum+=sample;
     if (++y->samples==dec) {
         y->samples=0;
-        y->lp+=.65f*(y->sum*(bass ? 1.f/24.f : 1.f/8.f)-y->lp);
+        y->lp+=.65f*(y->sum*(1.f/dec)-y->lp);
         y->sum=0.f;
         y->history[y->head]=y->lp;
         if (y->head<YIN_SPAN) y->history[y->head+DEC_RING]=y->lp;
         if (++y->head==DEC_RING) y->head=0;
         if (y->filled<DEC_RING) ++y->filled;
-        if (++y->hop >= YIN_HOP/dec && y->filled>=YIN_WINDOW+(bass ? minimum+2 : maximum)) {
+        if (++y->hop >= YIN_HOP/dec && y->filled>=YIN_WINDOW+startup) {
             y->hop=0;
             y->end=y->head<YIN_SPAN ? DEC_RING+y->head : y->head;
             unsigned available=y->filled-YIN_WINDOW;

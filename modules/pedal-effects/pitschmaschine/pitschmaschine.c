@@ -10,8 +10,22 @@ typedef struct {
     unsigned left;
 } Ramp;
 
+// A momentary release invalidates the feedback history in constant time.
+// During refill, an interpolated head can straddle the last valid sample.
+INLINE float refilling_read(const History *h,unsigned w,float delay,unsigned valid)
+{
+    unsigned n=(unsigned)delay;
+    if (n>=valid) return 0.f;
+    if (n+1==valid) return h->ring[(w-n)&MASK]*(1.f-(delay-n));
+    return pitch_read(h,w,delay);
+}
+
+#include "classic.h"
+
 typedef struct {
-    History channel[2];
+    History left;
+    union { History right; Classic classic; } engine;
+    unsigned algorithm;
     Grain grain;
     float feedback[2], last_wet[2], remaining, period;
     unsigned guide, stale;
@@ -70,31 +84,21 @@ INLINE void advance(Machine *s,unsigned mode,unsigned dir,unsigned steps,int res
     if (mode==RANDOM) s->position=draw(s,65536);
 }
 
-// A momentary release invalidates the feedback history in constant time.
-// During refill, an interpolated head can straddle the last valid sample.
-INLINE float refilling_read(const History *h,unsigned w,float delay,unsigned valid)
-{
-    unsigned n=(unsigned)delay;
-    if (n>=valid) return 0.f;
-    if (n+1==valid) return h->ring[(w-n)&MASK]*(1.f-(delay-n));
-    return pitch_read(h,w,delay);
-}
-
 void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
 {
     Machine *s=state;
     const uint8_t *v=p+LLFX_SEQUENCE_VALUES;
     const int8_t (*patterns)[16];
     __builtin_memcpy(&patterns,p+LLFX_SEQUENCE_PATTERNS,sizeof patterns);
-    unsigned mode=llfx_bits(v,0,2), rate=llfx_bits(v,14,7);
+    unsigned mode=llfx_bits(v,0,2), rate=llfx_bits(v,14,8);
     int a=(int)llfx_bits(v,2,6)-24, b=(int)llfx_bits(v,8,6)-24;
-    unsigned momentary=llfx_bits(v,28,2), glide=48*llfx_bits(v,31,9);
-    float feedback=.0095f*llfx_bits(v,40,7);
-    float dry=.01f*llfx_bits(v,47,7), wet=.01f*llfx_bits(v,54,7);
-    unsigned pattern=llfx_bits(v,61,3), dir=llfx_bits(v,64,2), steps=llfx_bits(v,66,5);
+    unsigned momentary=llfx_bits(v,29,2), glide=48*llfx_bits(v,32,9);
+    float feedback=.0095f*llfx_bits(v,41,7);
+    float dry=.01f*llfx_bits(v,48,7), wet=.01f*llfx_bits(v,55,7);
+    unsigned pattern=llfx_bits(v,62,3), dir=llfx_bits(v,65,2), steps=llfx_bits(v,67,5);
     unsigned presses=llfx_foot_presses(p,LLFX_FOOT_UP), held=llfx_foot_held(p,LLFX_FOOT_UP);
     unsigned cancel=p[LLFX_HOLD_CANCEL], retrig=p[LLFX_RETRIG_SEQ];
-    unsigned retrig_mode=llfx_bits(v,26,2);
+    unsigned retrig_mode=llfx_bits(v,27,2);
     int attack_on=mode!=STATIC && retrig_mode==1;
     if (attack_on && !s->attack_on) {
         s->armed=1;
@@ -105,7 +109,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     int first=!s->started;
     // The host may deliver a press between admission and the first audio block.
     int pressed=presses!=s->presses && cancel==s->cancel && (uint8_t)(presses-s->presses)<128;
-    int restart=first || s->mode!=mode || (pressed && llfx_bits(v,30,1));
+    int restart=first || s->mode!=mode || (pressed && llfx_bits(v,31,1));
     unsigned event=retrig_mode && retrig!=s->retrig ? llfx_retrig_offset(p,frames) : frames;
     s->started=1; s->mode=mode; s->presses=presses; s->cancel=cancel; s->retrig=retrig;
     if (s->speed_key!=rate+1) {
@@ -120,11 +124,27 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         s->period=period;
     }
     if (s->position>=steps && mode==SEQUENCE) s->position=steps-1;
-    unsigned gliss_time=48*llfx_bits(v,77,13);
-    int gliss_pitch=(int)llfx_bits(v,71,6)-24;
-    ramp_to(&s->gliss,momentary==2 && held ? gliss_pitch : 0,gliss_time);
+    unsigned algorithm=llfx_bits(v,187,1);
+    int switched=s->algorithm!=algorithm;
+    unsigned gliss_time=llfx_bits(v,78,13);
+    unsigned fall=llfx_bits(v,188,4);
+    if (!held && fall) {
+        if (fall<=6) gliss_time=fall==1 ? 0 : 10u<<(fall-2);
+        else if (fall<=8) gliss_time=250+100*(fall-7);
+        else if (fall<15) gliss_time=((fall&1) ? 500u : 750u)<<((fall-9)/2);
+        else gliss_time=5000;
+    }
+    if (mode!=STATIC || momentary!=2) gliss_time=0;
+    int gliss_pitch=(int)llfx_bits(v,72,6)-24;
+    ramp_to(&s->gliss,mode==STATIC && momentary==2 && held ? gliss_pitch : 0,48*gliss_time);
     int enabled=momentary!=1 || held;
-    if (!enabled && s->gate.target) {
+    if (switched || (!enabled && s->gate.target)) {
+        s->algorithm=algorithm;
+        if (algorithm) {
+            Classic *c=&s->engine.classic;
+            yin_reset(&c->tracker);
+            c->phase=c->period=c->offset[0]=c->offset[1]=0.f;
+        }
         s->valid=0;
         s->stale=1;
         s->grain.step=s->grain.pending=0;
@@ -148,13 +168,14 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         int target=a;
         if (mode==ALTERNATE && s->position) target=b;
         else if (mode==SEQUENCE) target=pattern<4 ? patterns[pattern][s->position] :
-            (int)llfx_bits(v,90+6*s->position,6)-24;
+            (int)llfx_bits(v,91+6*s->position,6)-24;
         else if (mode==RANDOM) {
             int lo=a<b ? a : b, hi=a<b ? b : a;
             target=lo+(int)((s->position*(unsigned)(hi-lo+1))>>16);
         }
         ramp_to(&s->interval,target,first && !i ? 0 : glide);
         float pitch=tick(&s->interval)+tick(&s->gliss);
+        if (algorithm) pitch=pitch>24.f ? 24.f : pitch< -24.f ? -24.f : pitch;
         float gate=tick(&s->gate);
         if (!enabled) {
             // Fade from the last wet sample. The history is already invalid,
@@ -171,20 +192,29 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         }
         float x[2];
         unsigned w=s->write;
-        for (unsigned ch=0;ch<2;++ch) {
-            History *h=&s->channel[ch];
+        for (unsigned ch=0;ch<2;++ch)
             x[ch]=pcm24(audio[2*i+ch]+feedback*s->feedback[ch]);
-            h->ring[w]=x[ch]*(1.f/8388608.f);
-            if (w<WINDOW) h->ring[RING+w]=h->ring[w];
-        }
         if (s->valid<RING && ++s->valid==RING) s->stale=0;
         ramp_to(&s->shifted,pitch!=0.f,first && !i ? 0 : 64);
         float blend=tick(&s->shifted);
+        float mono=0.f;
         PitchHeads heads={0};
-        if (blend) {
+        if (algorithm) {
+            float input=(x[0]+x[1])*(.5f/8388608.f);
+            s->left.ring[w]=input;
+            mono=classic_voice(&s->engine.classic,&s->left,w,input,s->ratio,
+                               blend,s->valid,s->stale)*8388608.f;
+        } else {
+            for (unsigned ch=0;ch<2;++ch) {
+                History *h=ch ? &s->engine.right : &s->left;
+                h->ring[w]=x[ch]*(1.f/8388608.f);
+                if (w<WINDOW) h->ring[RING+w]=h->ring[w];
+            }
+        }
+        if (blend && !algorithm) {
             // Keep the guide channel fixed for the entire correlation scan.
             if (!s->grain.step) s->guide=__builtin_fabsf(x[1])>__builtin_fabsf(x[0]);
-            const History *guide=s->stale ? 0 : &s->channel[s->guide];
+            const History *guide=s->stale ? 0 : (s->guide ? &s->engine.right : &s->left);
             heads=pitch_heads(&s->grain,guide,w,POLY_PITCH_WIDTH,
                               (1.f-s->ratio)*POLY_PITCH_INV_WIDTH);
         } else {
@@ -193,8 +223,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         for (unsigned ch=0;ch<2;++ch) {
             int32_t *out=audio+2*i+ch;
             float input=*out, y=x[ch];
-            if (blend) {
-                const History *h=&s->channel[ch];
+            if (algorithm) {
+                float unison=(x[0]+x[1])*.5f;
+                y=unison+blend*(mono-unison);
+            } else if (blend) {
+                const History *h=ch ? &s->engine.right : &s->left;
                 float a,b;
                 if (s->stale) {
                     a=refilling_read(h,w,heads.first,s->valid);

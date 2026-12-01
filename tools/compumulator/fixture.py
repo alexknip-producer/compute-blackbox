@@ -107,7 +107,7 @@ def prepare(
         0x8FE0,
         0xC31F,
     )
-    wide_slots = {i: {} for i, data in enumerate(slot_files) if data[33] == 4}
+    wide_slots = {i: {} for i, data in enumerate(slot_files) if data[33] in (4,6)}
     if wide_slots:
         if legacy:
             raise ValueError("sequence controls require LLP3")
@@ -195,7 +195,7 @@ def set_parameters(preset, files, params):
             if type(value) != int or not low <= value <= high or not step or (value - low) % step:
                 raise ValueError(f"invalid {name} value {value}")
             if packed:
-                if not 0 < d[21] <= 16 or d[20] + d[21] > (192 if data[33] == 4 else 128) or value >= (1 << d[21]):
+                if not 0 < d[21] <= 16 or d[20] + d[21] > (192 if data[33] in (4,6) else 128) or value >= (1 << d[21]):
                     raise ValueError("invalid packed parameter")
                 bits |= value << d[20]
             else:
@@ -204,10 +204,10 @@ def set_parameters(preset, files, params):
             raise ValueError(f"unknown module controls: {set(overrides)-labels}")
         preset[offset + 20] = count
         if packed:
-            encoded = bits.to_bytes(24 if data[33] == 4 else 16, "little")
+            encoded = bits.to_bytes(24 if data[33] in (4,6) else 16, "little")
             preset[offset + 4 : offset + 20] = encoded[:16]
-            if data[33] == 4:
+            if data[33] in (4,6):
                 preset[444 + slot * 8:452 + slot * 8] = encoded[16:]
-            preset[offset + 22] = ord("W" if data[33]==4 else "N" if data[33]==3 else "P")
+            preset[offset + 22] = ord("W" if data[33] in (4,6) else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")

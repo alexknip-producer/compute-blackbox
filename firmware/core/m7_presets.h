@@ -159,7 +159,7 @@ static void llp_capture(LlpPreset *p)
         if (inst->image[6]==4) {
             s->reserved[0]=inst->image[33]==3 ? 'N' : 'P'; s->reserved[1]='4';
             const uint8_t *values=inst->value;
-            if (inst->image[33]==4) {
+            if (fx_sequence(inst->image)) {
                 s->reserved[0]='W';
                 values+=LLFX_SEQUENCE_VALUES;
                 memcpy(p->extra[i],values+FX_CONTROL_BYTES,sizeof p->extra[i]);
@@ -287,7 +287,8 @@ static unsigned llp_stage(const LlpPreset *p, FxSetup *next, unsigned *missing)
         if (rc==FX_DAMAGED) { *missing|=1u<<i; continue; }
         if (rc) return rc;
         // Packed snapshots require their schema. An older installed module cannot decode them.
-        if ((p->slot[i].reserved[0]=='W') != (fx_transfer[33]==4)) return FX_ABI;
+        if ((p->slot[i].reserved[0]=='W') != fx_sequence(fx_transfer)) return FX_ABI;
+        if (id==0x5054534d && p->slot[i].count==PS_NEW_COUNT && fx_transfer[33]==4) return FX_ABI;
         if (p->slot[i].reserved[0]=='N' && fx_transfer[33]!=3) return FX_ABI;
         if (llp_packed(&p->slot[i]) && fx_transfer[6]!=4 &&
             !(id==FX_RITMIK_ID && fx_transfer[6]==1 && fx_u32(fx_transfer+16)==1 &&
@@ -473,7 +474,12 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 FxControl c=fx_control(inst->image,k);
                 const LlpInstance *saved=&p.slot[i];
                 unsigned v=c.initial;
-                if (llp_packed(saved)) {
+                if (inst->image[33]==6 && saved->count==PS_COUNT && fx_pitsch(inst)) {
+                    // The new RATE high bit shifted subsequent fields by one.
+                    const uint8_t *d=fx_param(inst->image,k);
+                    if (k<PS_COUNT) v=llfx_bits(packed,d[20]-(k>PS_RATE),d[21]-(k==PS_RATE));
+                    if (k==PS_FALL) v=0; // original GLISS TIME for both ramps
+                } else if (llp_packed(saved)) {
                     if (inst->image[6]==4 && k<saved->count)
                         v=inst->image[33]==3 && saved->reserved[0]!='N' ?
                             llp_clock_value(inst,saved,k) : fx_packed_get(inst->image,packed,k);

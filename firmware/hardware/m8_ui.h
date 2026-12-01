@@ -517,11 +517,13 @@ static void edit_view(void)
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
     if (fx_field>total) fx_field=0;
-    unsigned order[PS_COUNT+1], visible=total+1, cursor=fx_field;
+    unsigned order[PS_NEW_COUNT+1], visible=total+1, cursor=fx_field;
     int pitch=fx_pitsch(inst);
     if (pitch) {
         visible=0;
-        for (unsigned k=0;k<=total;++k) if (ps_visible(inst,k)) {
+        for (unsigned j=0;j<=total;++j) {
+            unsigned k=ps_order(inst,j);
+            if (!ps_visible(inst,k)) continue;
             order[visible]=k;
             if (k==fx_field) cursor=visible;
             ++visible;
@@ -544,8 +546,8 @@ static void edit_view(void)
     int bypass_row=(page==FX_VIEW || fx_field==total) && cursor/3==(visible-1)/3;
     cell(1,2,66,bypass_row ? "" : on ? "ON":"BYP",SMALL,WHT,BLK,FLAT);
     if (page==FX_EDIT && fx_field<total) {
-        FxControl range=fx_control(inst->image,fx_field);
-        unsigned v=fx_get(inst,fx_field);
+        FxControl range=fx_view_control(inst,fx_field);
+        unsigned v=fx_display_value(inst,fx_field);
         const char *choice=fx_choice(inst->image,fx_field,v);
         panel_control_text(val,v,range.unit);
         if (pitch && ps_signed(fx_field)) {
@@ -574,7 +576,7 @@ static void edit_view(void)
         }
         if (k>total) {line(2+i,"",SMALL,UI_DIM,BLK);continue;}
         unsigned v=fx_display_value(inst,k);
-        FxControl range=fx_control(inst->image,k);
+        FxControl range=fx_view_control(inst,k);
         const char *choice=fx_choice(inst->image,k,v);
         panel_control_text(val,v,range.unit);
         if (pitch && ps_signed(k)) {

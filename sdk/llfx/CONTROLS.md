@@ -40,3 +40,5 @@ An optional final request byte of 1 enables presentation flags in operation 36. 
 ### Chain input attack
 
 On m8-env-01 and later, synchronous profile 3/4 modules with Retrig set to ON can read byte 23 (`LLFX_INPUT_ATTACK`). Values 1–16 identify the one-based sample position of an attack in this slice. A value of 255 means no attack. Older firmware supplies zero and the SDK helper falls back to local detection. The detector follows both guitar input channels before the gate and the first effect. Serial and parallel effects receive the same event.
+
+Port profile 6 uses the profile 4 sequence snapshot and pattern pointer. The firmware advertises it in bit 7 of the fourth capability byte. PITSCHMASCHINE keeps the original parameter IDs for MIDI assignments and appends ALGORITHM and GLISS FALL on the wire. The panel and editor present each selector next to its related control.

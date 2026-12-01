@@ -11,7 +11,7 @@
 #undef llfx_process
 
 static Machine machine;
-static uint8_t package[8192], port[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
+static uint8_t package[16384], port[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 static int32_t pcm[32];
 static unsigned dma;
 
@@ -66,11 +66,12 @@ static void check(unsigned size)
     set(5,0); set(7,1); set(3,100); ++port[LLFX_FOOT_PRESSES];
     run(1); assert(!machine.position);
     run(3000); assert(machine.position==1);
-    set(6,2); set(7,0); set(15,48); set(16,100);
+    set(0,0); set(6,2); set(34,2); set(7,0); set(15,48); set(16,100);
     port[LLFX_FOOT_HELD]=1; ++port[LLFX_FOOT_PRESSES]; run(2400);
-    assert(machine.position==1 && machine.gliss.value>11.9f && machine.gliss.value<12.1f);
-    run(2400); assert(machine.gliss.value==24 && machine.position==2);
-    port[LLFX_FOOT_HELD]=0; run(4800); assert(machine.gliss.value==0);
+    assert(machine.gliss.value>11.9f && machine.gliss.value<12.1f);
+    run(2400); assert(machine.gliss.value==24);
+    port[LLFX_FOOT_HELD]=0; run(479); assert(machine.gliss.value>0); run(1); assert(machine.gliss.value==0);
+    set(0,2); port[LLFX_FOOT_HELD]=1; run(4800); assert(machine.gliss.value==0); port[LLFX_FOOT_HELD]=0;
     set(0,1); set(1,0); set(2,48); set(8,10);
     run(480); assert(machine.pitch==-24);
     run(3000); assert(machine.pitch==24);
@@ -142,20 +143,20 @@ static void free_rate(void)
     memset(&machine,0,sizeof machine);
     memset(pcm,0,sizeof pcm);
     set(0,2); set(5,0); set(6,0); set(13,0); set(14,16);
-    const unsigned rates[]={1,100,109,118,127};
-    const unsigned periods[]={192000,3000,1500,750,375};
-    for (unsigned i=0;i<5;++i) {
+    const unsigned rates[]={1,100,109,118,127,145};
+    const float periods[]={192000,3000,1500,750,375,93.75f};
+    for (unsigned i=0;i<6;++i) {
         set(3,rates[i]); run(1);
         assert(machine.period==periods[i]);
     }
-    // A real 128 Hz sequence makes 128 transitions per second at 48 kHz.
+    // A real 512 Hz sequence makes 512 transitions per second at 48 kHz.
     unsigned previous=machine.position, transitions=0;
     for (unsigned i=0;i<48000;++i) {
         run(1);
         if (previous!=machine.position) ++transitions;
         previous=machine.position;
     }
-    assert(transitions==128);
+    assert(transitions==512);
 }
 
 static void poly_pitch_chord(unsigned interval,unsigned shift)
@@ -212,16 +213,41 @@ static void pitched_chord(unsigned interval,double ratio)
         assert(hypot(re[k],im[k])>8*hypot(original_re[k],original_im[k]));
     }
 }
+static void classic_note(double hz,int semitones)
+{
+    memset(&machine,0,sizeof machine);
+    set(33,1); set(0,0); set(1,24+semitones); set(6,0); set(8,0);
+    set(9,0); set(10,0); set(11,100);
+    double target=hz*pow(2.,semitones/12.), re=0.,im=0.,energy=0.;
+    for (unsigned at=0;at<24000;at+=8) {
+        for (unsigned i=0;i<8;i++) {
+            double t=(at+i)*6.28318530718/48000.;
+            pcm[2*i]=(int)(1800000*(sin(hz*t)+.25*sin(2*hz*t)));
+            pcm[2*i+1]=0;
+        }
+        llfx_process(&machine,port,pcm,8);
+        for (unsigned i=0;i<8;i++) {
+            assert(abs(pcm[2*i]-pcm[2*i+1])<=1);
+            if (at<12000) continue;
+            double phase=(at+i)*6.28318530718/48000.*target;
+            re+=pcm[2*i]*cos(phase); im+=pcm[2*i]*sin(phase);
+            energy+=(double)pcm[2*i]*pcm[2*i];
+        }
+    }
+    assert(fabs(machine.engine.classic.period*hz/48000.-1.)<.05);
+    assert(2*(re*re+im*im)>energy*12000*.75);
+}
 int main(int argc,char **argv)
 {
     assert(argc==2);
     FILE *f=fopen(argv[1],"rb"); assert(f);
     size_t n=fread(package,1,sizeof package,f); fclose(f);
-    assert(n>68 && n<sizeof package && package[33]==4);
+    assert(n>68 && n<sizeof package && package[33]==6);
     const int8_t *bank=(const int8_t *)package+n-68;
     memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
     free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);
     pitched_chord(12,.5); pitched_chord(36,2);
-    puts("PASS PITSCHMASCHINE 128 Hz, POLY PITCH chord parity, stereo, sequencer, retrig and bypass");
+    classic_note(30.87,12); classic_note(82.41,-12); classic_note(440,7);
+    puts("PASS CLASSIC bass and guitar, PITSCHMASCHINE 512 Hz, POLY PITCH chord parity, stereo, sequencer, retrig and bypass");
 }
