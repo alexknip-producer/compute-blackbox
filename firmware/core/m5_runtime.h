@@ -288,10 +288,13 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             if (!(fx_live.enabled & (1u<<i))) continue;
             inst->value[LLFX_FOOT_HELD]|=mask;
             ++inst->value[LLFX_FOOT_PRESSES+foot];
-            if ((fx_pitsch(inst) && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
+            int pitsch=fx_pitsch(inst);
+            if ((pitsch && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_get(inst,inst->hold_field-1)) ||
                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
                 inst->claimed_contacts|=mask;
-                claimed=1;
+                // PITSCHMASCHINE responds immediately and honors chord cancel.
+                // Its momentary controls share short releases with navigation.
+                if (!pitsch) claimed=1;
             } else inst->claimed_contacts&=~mask;
         } else {
             // Withdraw this contact's provisional press when a chord owns it.

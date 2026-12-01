@@ -46,8 +46,15 @@ static int test_pitsch_host(const char *path)
     ps_edit(PS_STEPS,2);
     ps_edit(PS_PATTERN,1);
     assert(!ps_visible(inst,PS_FIRST_STEP+2) && fx_display_value(inst,PS_FIRST_STEP+1)==31);
+    for (unsigned mode=0;mode<=2;++mode) {
+        ps_edit(PS_MOMENTARY,mode);
+        ps_edit(PS_MOM_RETRIG,mode==0);
+        assert(!fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+        assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
+        fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
+    }
     ps_edit(PS_MOM_RETRIG,1);
-    assert(fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
+    fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS);
     assert(llfx_foot_held(inst->value,LLFX_FOOT_UP));
     tempo_mode_toggle();
     assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP) && !fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS));
@@ -72,6 +79,23 @@ static int test_pitsch_host(const char *path)
     q[0]=LLP_PUT; q[5]=8;
     memcpy(q+11,fx_transfer,sizeof(LlpFile));
     assert(!llp_exchange(q,sizeof q,reply,&n));
+    assert(!llp_apply(8));
+    panel_home();
+    live_mode=1;
+    unsigned scene=llp_edit.scene;
+    keys_at(FOOT_UP,1000);
+    assert(llfx_foot_held(fx_live.slot[0]->value,LLFX_FOOT_UP) && llp_edit.scene==scene);
+    keys_at(0,1300);
+    assert(!llfx_foot_held(fx_live.slot[0]->value,LLFX_FOOT_UP) && llp_edit.scene==scene);
+    keys_at(FOOT_UP,1400);
+    keys_at(0,1699);
+    assert(llp_edit.scene==(scene+1)%4 && llp_active==8);
+    assert(!llp_scene(scene));
+    live_mode=0;
+    keys_at(FOOT_UP,1800);
+    assert(llp_active==8);
+    keys_at(0,1850);
+    assert(llp_active==0);
     assert(!llp_apply(8));
     inst=fx_live.slot[0];
     ps_edit(PS_PATTERN,4); ps_edit(PS_STEPS,16);
