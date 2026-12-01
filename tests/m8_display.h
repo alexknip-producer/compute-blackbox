@@ -536,6 +536,49 @@ static void test_foot_holds(void)
     assert(ui_pixels);
     frame(2850,50);
     check_frame(2850,50);
+    unsigned saved_unmuted=llp_edit.long_tap_unmuted;
+    for (unsigned mute=0;mute<=1;++mute) {
+        unsigned start=3000+mute*4000;
+        llp_edit.long_tap_unmuted=!mute;
+        keys_at(FOOT_DOWN,start);
+        keys_at(FOOT_DOWN,start+299); assert(!tap_mode);
+        keys_at(FOOT_DOWN,start+300); assert(tap_mode && !(auto_tap.mode & AUTO_LISTEN));
+        keys_at(FOOT_DOWN,start+699); assert(!(auto_tap.mode & AUTO_LISTEN));
+        keys_at(FOOT_DOWN,start+700); assert((auto_tap.mode & AUTO_LISTEN) && !!(auto_tap.mode & AUTO_RAMP)==mute);
+        int32_t src[2]={8388607,-8388608}, dst[2];
+        for (int n=1;n<=AUTO_FADE;++n) {
+            if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
+            assert(dst[1]==-16384*(AUTO_FADE-(mute?n:0)));
+        }
+        unsigned previous=master_bpm;
+        for (unsigned beat=0;beat<3;++beat) {
+            clock_frame=auto_tap.start_frame+4800+beat*28800;
+            fx_input_attack(src,1,0);
+            auto_tap_service();
+            assert(master_bpm==(beat ? 100u : previous));
+            int32_t quiet[2]={0};
+            for (unsigned n=0;n<28800;++n) fx_input_attack(quiet,1,0);
+        }
+        llp_set_midi_bpm(1);
+        for (unsigned i=0;i<=24;++i) {
+            unsigned ms=start+2100+i*500/24;
+            tempo_clock_tick(ms,ms);
+        }
+        clock_frame+=14400;
+        fx_input_attack(src,1,0);
+        auto_tap_service();
+        assert(master_bpm==120 && preset_bpm==100);
+        tempo_clock_idle(start+2900);
+        llp_set_midi_bpm(saved_midi);
+        keys_at(0,start+3000);
+        assert(!(auto_tap.mode & AUTO_LISTEN) && !tap_mode && page==SETTINGS_HUB && master_bpm==100);
+        for (int n=1;n<=AUTO_FADE;++n) {
+            if (auto_tap.mode & AUTO_RAMP) auto_tap_fade(src,dst,1); else memcpy(dst,src,sizeof dst);
+            assert(dst[1]==-16384*(mute?n:AUTO_FADE));
+        }
+    }
+    llp_edit.long_tap_unmuted=saved_unmuted;
+    llp_set_bpm(saved_bpm);
     panel_home();
     fx_live=saved; live_mode=0;
 }

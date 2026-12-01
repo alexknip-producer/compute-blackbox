@@ -147,7 +147,8 @@ const presetLink={
     if (d[6]===35) {
       data=new Uint8Array(128+d[11]);
       if (d[11]>=1) data[128]=5;
-      if (d[11]===2) data[129]=2;
+      if (d[11]>=2) data[129]=2;
+      if (d[11]===3) data[130]=1;
     } else if (d[6]===37) {
       assert.equal(d[11],40);
       data=new Uint8Array(56);
@@ -168,6 +169,8 @@ assert.equal((await editorState(presetLink)).color,undefined);
 assert.equal((await editorState(presetLink,true)).color,5);
 assert.equal((await editorState(presetLink,true)).overclock,undefined);
 assert.equal((await editorState(presetLink,true,true)).overclock,2);
+assert.equal((await editorState(presetLink,true,true)).longTapMute,undefined);
+assert.equal((await editorState(presetLink,true,true,true)).longTapMute,1);
 const bankColors=await editorColors(presetLink,17);
 assert.equal(bankColors.palette[1],"rgb(255,166,0)");
 assert.equal(bankColors.slots[39],7);

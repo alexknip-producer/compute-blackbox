@@ -46,6 +46,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
+        reply[n++] = 1; // long tap mute
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {

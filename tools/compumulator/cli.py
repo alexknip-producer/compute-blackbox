@@ -120,6 +120,7 @@ def capture(args):
                 args.legacy_preset,
                 policy,
                 base / script["ir"] if "ir" in script else None,
+                script.get("long_tap_mute", True),
             )
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")

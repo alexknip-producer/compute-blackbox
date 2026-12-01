@@ -25,7 +25,10 @@ def prepare(
     legacy=False,
     overclock="off",
     ir=None,
+    long_tap_mute=True,
 ):
+    if legacy and not long_tap_mute:
+        raise ValueError("legacy presets default to long tap mute")
     if len(paths) > 16 or (parallel and len(paths) > 2):
         raise ValueError("too many slots for this routing")
     # One working preset in A1. All other sectors retain their erased value.
@@ -151,7 +154,12 @@ def prepare(
             mask,
             min(i for i in entries if i // 8 == group),
         )
-        records.append((bank, PRESETS - LIBRARY + 2 * group * SECTOR))
+        bank_offset = PRESETS - LIBRARY + 2 * group * SECTOR
+        if not long_tap_mute:
+            # First journal entry, after the 3572-byte base bank and palette.
+            body = struct.pack("<II", 2 if group == 0 else 1, mask)
+            struct.pack_into("<I8sI", flash, bank_offset + 3584, 0x3150544c, body, crc_hqx(body, 0))
+        records.append((bank, bank_offset))
     for record, off in records:
         struct.pack_into("<I", record, len(record) - 4, crc_hqx(record[4:-4], 0))
         if off and wide_slots:

@@ -45,6 +45,8 @@ static volatile unsigned mod_used;
 static unsigned mod_replace_preview;
 enum { PANEL_DOUBLE_TICKS=270000u*FM1_TICKS_PER_US, PANEL_HOLD_TICKS=700000u*FM1_TICKS_PER_US };
 static volatile uint32_t usb_ms;
+static void auto_tap_begin(void);
+static void auto_tap_service(void);
 static void tap_reset(void);
 static void tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
@@ -64,7 +66,7 @@ static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
-       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK };
+       LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP };
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
@@ -74,6 +76,7 @@ static const SetupItem preset_items[]={
     {GATE_SERVICE,0,"Smart Gate"},{BUTTON_SERVICE,0,"Panel buttons"},
     {LLP_SETTING,LLP_CHANNEL,"MIDI channel"},{LLP_SETTING,LLP_CC,"Scene CC"},
     {LLP_SETTING,LLP_BPM,"Master BPM"},{LLP_SETTING,LLP_MIDI_BPM,"MIDI BPM"},
+    {LLP_SETTING,LLP_LONG_TAP_MUTE,"LONG TAP MUTE"},
     {ROUTE_SETTING,0,"Chain routing"},{USB_SERVICE,USB_SEND,"USB send"},
     {USB_SERVICE,OUTPUT,"USB output"},
     {LLP_SETTING,LLP_OVERCLOCK,"Overclock"},
@@ -353,7 +356,7 @@ static void panel_effect_turn(int step, int shifted)
 static void panel_adjust(int step, int shifted)
 {
 #if COMPUTE_M7
-    if (tap_mode) { tempo_adjust(step); return; }
+    if (tap_mode) { if (!(auto_tap.mode & AUTO_LISTEN)) tempo_adjust(step); return; }
 #endif
     if (page == TUNER) {
 #if COMPUTE_M7
@@ -583,22 +586,25 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         return 0;
     }
 #if COMPUTE_M7
-    if (single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
-        single_foot=0;
+    if (!tap_mode && single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
         tempo_mode_toggle();
         pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
         shortcut_cancel();
-        return 0;
     }
     if (tap_mode) {
-        if (down & FOOT_DOWN) {
+        int long_hold=single_foot==FOOT_DOWN && ticks-foot_at>=PANEL_HOLD_TICKS;
+        if (long_hold && !(auto_tap.mode & AUTO_LISTEN) && (keys & FOOT_DOWN)) auto_tap_begin();
+        if ((auto_tap.mode & AUTO_LISTEN)) auto_tap_service();
+        if ((down & FOOT_DOWN) || ((long_hold || (auto_tap.mode & AUTO_LISTEN)) && !(keys & FOOT_DOWN))) {
+            single_foot=0;
             tempo_mode_toggle();
             // Contacts already down belong to the overlay until released.
             drain_keys=keys;
             previous=stable=0;
             return 0;
         }
-        if (down & FOOT_UP) tempo_tap(usb_ms);
+        if (!(keys & FOOT_DOWN)) single_foot=0;
+        if (!(auto_tap.mode & AUTO_LISTEN) && (down & FOOT_UP)) tempo_tap(usb_ms);
         return 0;
     }
 #endif

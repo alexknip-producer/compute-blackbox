@@ -720,6 +720,7 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
     if (item->service==LLP_SETTING) {
         if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
         if (item->field==LLP_COLOR) return preset_colors[preset_color(&llp_edit)];
+        if (item->field==LLP_LONG_TAP_MUTE) return llp_edit.long_tap_unmuted?"OFF":"ON";
         if (item->field==LLP_MIDI_BPM) return midi_bpm_on?"ON":"OFF";
         unsigned value=item->field==LLP_BPM?preset_bpm:item->field==LLP_CC?llp_edit.scene_cc:llp_edit.channel+1u;
         number(buf,value); return buf;
@@ -765,7 +766,7 @@ static void settings_view(void)
         line(1,item->name,MEDIUM,WHT,BLK);
         char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
         const char *text=item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
-                         item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : item->field==LLP_MIDI_BPM ? (llp_value?"ON":"OFF") : value;
+                         item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : (item->field==LLP_LONG_TAP_MUTE || item->field==LLP_MIDI_BPM) ? (llp_value?"ON":"OFF") : value;
         if (item->service==LLP_SETTING && item->field==LLP_COLOR) line(3,text,NAME,preset_palette[llp_value],BLK);
         else line(3,text,NAME,BLK,YEL);
         if (llp_message) line(4,llp_message,SMALL,YEL,BLK);
@@ -839,7 +840,7 @@ enum { TAP_SCREEN=11 };
 // Draw the XL digit glyphs at double size, one LCD strip per foreground pass.
 static void tap_view(void)
 {
-    static struct { unsigned bpm, strip, cleared; } paint __attribute__((section(".noinit")));
+    static struct { unsigned bpm, strip, cleared, auto_label; } paint __attribute__((section(".noinit")));
     if (ui_screen!=TAP_SCREEN) {
         memset(&paint,0,sizeof paint);
         ui_screen=TAP_SCREEN;
@@ -876,6 +877,9 @@ static void tap_view(void)
         unsigned height=part<2 ? top-24 : top;
         unsigned half=height/2;
         lcd_rect(0,start+(part%2)*half,240,part%2 ? height-half : half,BLK);
+    } else if ((auto_tap.mode & AUTO_LISTEN) && !paint.auto_label) {
+        ft_box(0,40,240,"AUTO TAP",&FT_MD,WHT,BLK,1);
+        paint.auto_label=1;
     }
     panel_dirty=0;
 }

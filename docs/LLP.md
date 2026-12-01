@@ -6,7 +6,7 @@ Each of 40 user slots holds a single LLP preset with up to 16 ordered module ins
 
 ![Main, Live, preset preview and confirmation above Chain, Move, FX Edit and Parallel. Each screen is rendered at 240 by 240 pixels.](pedal-ui.png)
 
-Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-pitsch-04/`.
+Build the development panel with `make m8`. The Black Box package and its matching `manifest.json` are in `build/m8-autotap-01/`.
 
 When adding a module from CHAIN or Manage FX, the pedal shows the cause of a rejected load. State RAM holds effect history and code RAM holds executable modules. The current route keeps playing after an allocation failure.
 
@@ -30,7 +30,7 @@ Switching scenes publishes the bypass mask at the current DMA size while I2S kee
 
 With MIDI BPM on, USB MIDI Timing Clock (24 pulses per quarter note, channel independent) sets the effective tempo. The pedal measures a complete quarter note and rounds to whole BPM. Before lock, or after a 250 ms gap, modules use the preset's manual BPM. Saving while clocked preserves that manual value. Clock changes are RAM-only. Timing Clock can run independently of MIDI transport.
 
-Hold LEFT for 300 ms to enter **TAP MODE**. Press LEFT once to return to the previous screen. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Turn PARA to fine-tune the manual tempo by 1 BPM per detent when external MIDI Timing Clock is inactive. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. PITSCHMASCHINE shares the right switch with navigation even with MOMENTARY or MOM RETRIG enabled. Holding both switches opens the tuner.
+Hold LEFT for 300 ms to enter **TAP MODE**. Press LEFT once to return to the previous screen. Tap RIGHT to send an immediate audio-timestamped retrigger to listening effects. Turn PARA to fine-tune the manual tempo by 1 BPM per detent when external MIDI Timing Clock is inactive. Two taps within the 30–250 BPM range also set the manual tempo. When external MIDI Timing Clock is active, taps leave its tempo and phase intact. Keep LEFT held for 700 ms from the initial press to enter **AUTO TAP**. Play distinct attacks to set tempo, then release LEFT to return. **LONG TAP MUTE** in Preset Settings and the web editor defaults to ON. It fades new guitar input over 512 frames while effects tails continue. Set it OFF to play through the chain during detection. Save the preset to keep the mute setting and manual BPM. Outside TAP MODE, HOLD assigns the right switch to an enabled module. An unclaimed short press navigates on release. PITSCHMASCHINE shares the right switch with navigation even with MOMENTARY or MOM RETRIG enabled. Holding both switches opens the tuner.
 
 ## MIDI
 
@@ -54,7 +54,7 @@ LLP1 banks and files load with the four default scene colors. Saving an old bank
 
 Preset Settings → Color sets the preset number color independently of all four scene colors. In portable LLP2 files the palette index is stored in bits 3–5 of the USB flags byte. Existing LLP1 and LLP2 records read as yellow (index zero). On the pedal the eight indices occupy the alignment padding after the snapshot CRC. Earlier firmware can recall these sounds and uses its default color. Import colored LLP files with color-aware firmware.
 
-USB flags use bits 0–2 for gated send, reamp and MIDI BPM. Older LLP1 records have a 0 or 1 in the BPM byte for reamp. They recall at 120 BPM with MIDI BPM off.
+Portable presets use bit 7 of the MIDI channel byte to disable long-tap mute. Import these opt-out files with AUTO TAP firmware. Legacy files default to mute on. On the pedal the opt-out mask is stored in a journal entry that earlier firmware skips, keeping the base records readable. USB flags use bits 0–2 for gated send, reamp and MIDI BPM. Older LLP1 records have a 0 or 1 in the BPM byte for reamp. They recall at 120 BPM with MIDI BPM off.
 
 A native clock instance uses `N4` (or N with a tagged button mask). On recall the loader translates older packed Sync and Hold values before applying the current schema. An instance with format bytes `P4` stores its LLFX 1.4 packed parameter snapshot. Earlier instances store up to eight little-endian u16 values. Modules keep their field indices and bit positions stable across compatible revisions. Newly appended controls take their defaults on recall. RITMIK AMP v1 presets also migrate the combined MODE to CHANNEL and STOMP.
 

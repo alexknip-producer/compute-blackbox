@@ -13,7 +13,34 @@ enum { LOAD_EFFECTS = 0 };
 
 #if COMPUTE_M7
 #include "llfx.h"
-static void fx_input_attack(const int32_t *raw,unsigned frames,int routed);
+// Foreground requests listening and an optional fade. The callback owns attenuation and
+// timestamps onsets before any in-place gate or LLFX processing.
+static struct {
+    volatile unsigned mode, pending;
+    uint32_t start_frame;
+    volatile uint32_t onset_ms;
+    unsigned attenuation;
+} auto_tap __attribute__((section(".noinit")));
+
+enum { AUTO_LISTEN=1, AUTO_RAMP=2, AUTO_FADE=512 }; // 10.7 ms at 48 kHz
+static __attribute__((noinline)) void auto_tap_fade(const int32_t *src,int32_t *dst,unsigned frames)
+{
+    unsigned target=(auto_tap.mode & AUTO_LISTEN) ? AUTO_FADE : 0;
+    unsigned attenuation=auto_tap.attenuation;
+    for (unsigned i=0;i<frames;++i) {
+        attenuation+=(attenuation<target)-(attenuation>target);
+        int gain=AUTO_FADE-attenuation;
+        for (unsigned ch=0;ch<2;++ch) {
+            int v=pcm24(src[2*i+ch]);
+            // Split PCM24 before multiplying to keep the product in 32 bits.
+            dst[2*i+ch]=(v>>9)*gain+((v&511)*gain>>9);
+        }
+    }
+    auto_tap.attenuation=attenuation;
+    if (!attenuation && !target) auto_tap.mode=0;
+}
+static uint8_t input_onset;
+static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners);
 enum { CLOCK_BEAT = 60 * 48000 };
 static unsigned master_bpm=LLFX_DEFAULT_BPM;
 static volatile uint32_t clock_frame, clock_phase;
@@ -173,7 +200,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     processed_load = m3_available() ? m3_load() : 0;
 #endif
 #if COMPUTE_M7
-    fx_input_attack(raw,frames,(processed_load & (LOAD_EFFECTS|LOAD_REAMP))==LOAD_EFFECTS);
+    unsigned listeners=(processed_load & LOAD_REAMP) ? 0 : guitar_route.attack_listeners;
+    unsigned auto_mode=auto_tap.mode;
+    if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(raw,frames,listeners);
 #endif
     int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
     int step = (target > tuner_level) - (target < tuner_level);
@@ -203,6 +232,12 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #else
         usb_convert(&usb_audio.playback, packet, frames,
                     usb_audio.playback.rate / usb_audio.clock.core_hz);
+#endif
+#if COMPUTE_M7
+    if ((auto_mode & AUTO_RAMP) && !(processed_load & LOAD_REAMP)) {
+        auto_tap_fade(rx,tx,frames);
+        rx=tx;
+    }
 #endif
     if (processed_load & LOAD_REAMP) {
         for (unsigned i = 0; i < frames; ++i) {

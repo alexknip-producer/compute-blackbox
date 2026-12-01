@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -44,6 +44,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     if (op==ED_LOAD && n==1 && a<LLP_SLOTS) return llp_apply(a);
     if ((op==ED_SAVE || op==ED_CREATE) && n==1 && a<LLP_SLOTS)
         return llp_save(a,op==ED_CREATE);
+    if (op==ED_LONG_TAP_MUTE && n==1 && a<=1) {llp_edit.long_tap_unmuted=!a; return FX_OK;}
     if (op==ED_MIDI_BPM && n==1) return llp_set_midi_bpm(a);
     if (op==ED_BPM && n==1) return llp_set_bpm(a);
     if (op==ED_ROUTE && n==1) return chain_route(a);
@@ -147,7 +148,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
     if (p[0]==ED_EDIT && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && n==7 && index<=2) {
+    if (p[0]==ED_STATE && n==7 && index<=3) {
         memcpy(out,&rev,4);
         memcpy(out+4,&llp_generation,4);
         memcpy(out+8,&library.revision,4);
@@ -173,7 +174,8 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         memcpy(out+120,llp_edit.scene_color,sizeof llp_edit.scene_color);
         *size=120+sizeof llp_edit.scene_color;
         if (index) out[(*size)++]=preset_color(&llp_edit);
-        if (index==2) out[(*size)++]=preset_clock_mode(&llp_edit);
+        if (index>=2) out[(*size)++]=preset_clock_mode(&llp_edit);
+        if (index==3) out[(*size)++]=!llp_edit.long_tap_unmuted;
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;

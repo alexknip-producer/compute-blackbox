@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Little-endian LLP1. Array index identifies an instance, including duplicate IDs.
-enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP1_MAGIC = 0x31504c4c, LLP_MAGIC = 0x32504c4c, LLP_CURSOR = 0x31525543 };
+enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP1_MAGIC = 0x31504c4c, LLP_MAGIC = 0x32504c4c, LLP_CURSOR = 0x31525543, LLP_LONG_TAP_PREFS = 0x3150544c };
 typedef struct {
     uint32_t id;
     uint16_t parameter[FX_LEGACY_PARAMS];
@@ -13,7 +13,10 @@ typedef struct {
     uint16_t enabled[LLP_SCENES];
     uint8_t scene, parallel, latency, limit;
     uint8_t gate_on, threshold, attack, release;
-    uint8_t channel, scene_cc, usb_flags, bpm;
+    // Former channel byte: low nibble MIDI channel, bit 7 opts out of
+    // long-tap mute. All previously valid records have bits 4..7 clear.
+    uint8_t channel:4, channel_reserved:3, long_tap_unmuted:1;
+    uint8_t scene_cc, usb_flags, bpm;
     uint16_t scene_color[LLP_SCENES];
     uint8_t extra[FX_SLOTS][LLFX_SEQUENCE_BYTES-FX_CONTROL_BYTES];
 } LlpPreset;
@@ -122,7 +125,7 @@ static int llp_valid(const LlpPreset *p)
 {
     if (p->scene >= 4 || p->parallel > 1 || p->latency > 5 || p->limit < 50 || p->limit > 90 ||
         p->gate_on > 1 || p->threshold >= GATE_THRESHOLDS || p->attack >= GATE_CHOICES ||
-        p->release >= GATE_CHOICES || p->channel >= 16 || p->scene_cc > 127 ||
+        p->release >= GATE_CHOICES || p->channel_reserved || p->scene_cc > 127 ||
         (p->bpm<=1 ? p->usb_flags>1 : p->bpm<LLFX_MIN_BPM || p->bpm>LLFX_MAX_BPM || preset_clock_mode(p)>OC_ON)) return 0;
     for (unsigned i=0;i<8;++i) {
         const LlpMapping *m=&p->midi[i];
@@ -199,6 +202,14 @@ static unsigned llp_read_side(unsigned group, unsigned side, LlpBank *b, unsigne
         if (llp_read(addr+off, &c, sizeof c)) return FX_IO;
         if ((c.magic & c.generation & c.slot_scene & c.crc) == UINT32_MAX) break;
         *next = off+sizeof c;
+        // A release predating AUTO TAP skips unknown journal entries and
+        // still reads every preset with its original MIDI channel.
+        if (off==LLP_LOG && c.magic==LLP_LONG_TAP_PREFS && c.generation==b->generation &&
+            c.crc==llp_crc(&c,sizeof c)) {
+            for (unsigned i=0;i<LLP_PER_GROUP;++i)
+                b->preset[i].long_tap_unmuted=(c.slot_scene>>i)&1;
+            continue;
+        }
         unsigned slot = c.slot_scene/4, index = slot%LLP_PER_GROUP;
         if (c.magic != LLP_CURSOR || c.crc != llp_crc(&c,sizeof c) || slot/LLP_PER_GROUP != group ||
             !(b->used & (1u<<index)) || (int32_t)(c.generation-b->generation)<=0) continue;
@@ -298,7 +309,10 @@ static unsigned llp_checkpoint(LlpBank *b)
     b->magic=LLP_MAGIC;
     b->generation=llp_generation+1;
     LlpColors meta={.colors=0x43000000};
+    unsigned unmuted=0;
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
+        unmuted|=b->preset[i].long_tap_unmuted<<i;
+        b->preset[i].long_tap_unmuted=0;
         meta.colors|=preset_color(&b->preset[i])<<(3*i);
         meta.clocks|=preset_clock_mode(&b->preset[i])<<(2*i);
         set_preset_color(&b->preset[i],0);
@@ -337,14 +351,22 @@ static unsigned llp_checkpoint(LlpBank *b)
         failed=llp_program(addr+LLP2_BANK_BYTES,&meta,sizeof meta) ||
                llp_read(addr+LLP2_BANK_BYTES,&verify,sizeof verify) || memcmp(&verify,&meta,sizeof meta);
     }
+    unsigned journal=LLP_LOG;
+    if (!failed && unmuted) {
+        LlpCursor pref={LLP_LONG_TAP_PREFS,b->generation,unmuted,0};
+        pref.crc=llp_crc(&pref,sizeof pref);
+        failed=llp_seal(addr+journal,&pref,sizeof pref)!=FX_OK;
+        journal+=sizeof pref;
+    }
     if (!failed) failed=llp_seal(addr,body,LLP2_BANK_BYTES)!=FX_OK;
     for (unsigned i=0;i<LLP_PER_GROUP;++i) {
+        b->preset[i].long_tap_unmuted=(unmuted>>i)&1;
         set_preset_color(&b->preset[i],(meta.colors>>(3*i))&7);
         set_preset_clock_mode(&b->preset[i],(meta.clocks>>(2*i))&3);
     }
     if (failed) {llp_ready=0; return FX_IO;}
     llp_bank=*b;
-    llp_remember(group, side, LLP_LOG);
+    llp_remember(group, side, journal);
     return FX_OK;
 }
 

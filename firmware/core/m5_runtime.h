@@ -206,14 +206,12 @@ static unsigned fx_get(const FxInstance *inst, unsigned field)
 #if COMPUTE_M7
 #include "pitsch_controls.h"
 // Inspect the published route before gate or in-place processing can touch RX.
-static uint8_t input_onset;
-static void fx_input_attack(const int32_t *raw,unsigned frames,int routed)
+static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners)
 {
     static float fast,slow;
     static unsigned cooldown;
-    static uint8_t armed=1;
+    static uint8_t armed;
     int listen=0;
-    unsigned listeners=routed ? guitar_route.attack_listeners : 0;
     while (listeners) {
         unsigned i=__builtin_ctz(listeners);
         listeners &= listeners-1;
@@ -223,17 +221,24 @@ static void fx_input_attack(const int32_t *raw,unsigned frames,int routed)
             break;
         }
     }
-    input_onset=255;
-    if (!listen) {
+    if (!listen && !(auto_tap.mode & AUTO_LISTEN)) {
+        input_onset=0;
+        return;
+    }
+    if (!input_onset) {
         fast=slow=0;
         armed=1;
         cooldown=0;
-        return;
     }
+    input_onset=255;
     for (unsigned i=0;i<frames;++i) {
         int32_t pcm[2]={pcm24(raw[2*i]),pcm24(raw[2*i+1])};
         if (llfx_attack(pcm,&fast,&slow,&cooldown,&armed)) {
-            input_onset=i+1;
+            if (listen) input_onset=i+1;
+            if ((auto_tap.mode & AUTO_LISTEN)) {
+                auto_tap.onset_ms=(clock_frame+i-auto_tap.start_frame)/48u;
+                auto_tap.pending=1;
+            }
             armed=0;
             cooldown=LLFX_ATTACK_COOLDOWN;
         }
@@ -501,7 +506,7 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     if (nam_effect(inst)) { nam_process(inst,stereo,frames); return; }
     if (inst->image[33]>=3) {
         fx_clock_snapshot(inst);
-        inst->value[LLFX_INPUT_ATTACK]=input_onset;
+        inst->value[LLFX_INPUT_ATTACK]=input_onset ? input_onset : 255;
     }
 #endif
 #if COMPUTE_WET

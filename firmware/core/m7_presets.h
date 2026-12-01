@@ -27,6 +27,9 @@ static void tempo_update(void)
 
 static void tempo_mode_toggle(void)
 {
+    fm1_irq_off();
+    auto_tap.mode=auto_tap.attenuation ? AUTO_RAMP : 0;
+    fm1_irq_on();
     tap_mode=!tap_mode;
     tap_reset();
     if (tap_mode) {
@@ -41,6 +44,27 @@ static void tempo_mode_toggle(void)
         fm1_irq_on();
     }
     panel_dirty=1;
+}
+
+static void auto_tap_begin(void)
+{
+    tap_reset();
+    fm1_irq_off();
+    auto_tap.pending=0;
+    auto_tap.start_frame=clock_frame;
+    auto_tap.mode=AUTO_LISTEN | (llp_edit.long_tap_unmuted ? 0 : AUTO_RAMP);
+    fm1_irq_on();
+    panel_dirty=1;
+}
+
+static void auto_tap_service(void)
+{
+    if (!auto_tap.pending) return;
+    fm1_irq_off();
+    uint32_t ms=auto_tap.onset_ms;
+    auto_tap.pending=0;
+    fm1_irq_on();
+    if (midi_bpm_on && tempo_clock.active) tap_reset(); else tap_press(ms);
 }
 
 static void tempo_tap(uint32_t ms)
@@ -575,6 +599,7 @@ static unsigned llp_scene(unsigned scene)
 
 static int llp_boot(void)
 {
+    memset(&auto_tap,0,sizeof auto_tap);
     preset_bpm=LLFX_DEFAULT_BPM;
     fx_set_tempo(preset_bpm);
     midi_bpm_on=0;

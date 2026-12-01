@@ -195,6 +195,8 @@ static void test_full_bank(const uint8_t *bytes)
     assert(fx_u16(reply+124)==0x1234 && before_open==opens && before_write==mutations);
     request[5]=1;
     assert(!editor_exchange(request,7,reply,&n) && n==129 && reply[128]==7);
+    request[5]=3;
+    assert(!editor_exchange(request,7,reply,&n) && n==131 && reply[130]==!llp_edit.long_tap_unmuted);
     request[0]=ED_NAMES; request[5]=LLP_SLOTS;
     memcpy(request+7,&(uint32_t){editor_revision()},4);
     assert(!editor_exchange(request,11,reply,&n) && n==56 && !memcmp(reply,preset_palette,16));
@@ -324,6 +326,8 @@ static int test_presets(unsigned k)
     assert(!fx_toggle(1));
     assert(!llp_scene(3));
     assert(!fx_toggle(0) && !fx_toggle(1));
+    assert(!llp_edit.long_tap_unmuted);
+    assert(!editor_action(ED_LONG_TAP_MUTE,(uint8_t[]){0},1));
     llp_edit.channel=2;
     llp_learn(1,0);
     llp_midi(0x0037b20b);
@@ -394,7 +398,7 @@ static int test_presets(unsigned k)
     memset(&llp_edit,0,sizeof llp_edit);
     llp_active=-1; llp_missing=0; gate=(SmartGate){0};
     assert(llp_boot() && llp_active==0 && llp_edit.scene==3);
-    assert(master_bpm==97 && midi_bpm_on);
+    assert(master_bpm==97 && midi_bpm_on && llp_edit.long_tap_unmuted && llp_edit.channel==2);
     assert(fixed_mode==DMA48_16 && dsp_limit==77 && gate.enabled && gate.threshold==4);
     assert(fx_live.slot[0] && fx_live.slot[1] && !fx_live.slot[2] && llp_missing==4);
     assert(fx_get(fx_live.slot[0],0)==17 && llp_edit.midi[0].cc==55);

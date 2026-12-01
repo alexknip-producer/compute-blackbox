@@ -32,6 +32,53 @@ def run(folder, *args, status=0):
     return json.loads((folder / "report.json").read_text())
 
 
+def auto_tap_test(dest):
+    # A quiet dry signal exposes the fade. Two stronger attacks 600 ms
+    # apart reach the detector even while the pre-FX gain is zero.
+    tap_input = dest / "tap.wav"
+    samples = [4096, -4096] * 90000
+    for start in [40000, 68800]:
+        samples[2*start:2*(start+240)] = [3000000, -3000000] * 240
+    pcm.wav(tap_input, samples)
+    for mute in (True, False):
+        scenario = dest / "auto-tap.json"
+        scenario.write_text(json.dumps({"dma": 16, "long_tap_mute": mute, "events": [
+            {"frame": 1200, "button": "down", "action": "hold", "duration": 75500},
+            {"frame": 22000, "expect": {"tap_mode": 1, "auto_tap.mode": 0}},
+            {"frame": 39000, "expect": {"auto_tap.mode": 3 if mute else 1, "auto_tap.attenuation": 512 if mute else 0}},
+            {"frame": 74000, "expect": {"preset_bpm": 100}},
+            {"frame": 82000, "expect": {"tap_mode": 0, "auto_tap.attenuation": 0, "preset_bpm": 100}}
+        ]}))
+        out = dest / ("tap-muted" if mute else "tap-live")
+        run(out, "--scenario", scenario, "--input", tap_input, "--mode", "strict")
+        left = pcm.read(out / "output.wav")[::2]
+        assert left[30000] == left[85000] > 0
+        if mute:
+            assert not any(left[39000:74000])
+            for transition in [left[30000:39000], left[74000:85000]]:
+                ramp = [x for x in transition if 0 < x < left[30000]]
+                assert 480 <= len(ramp) <= 960
+        else:
+            assert max(left[39000:74000]) > left[30000]
+
+    # A note already in the delay must echo during mute. The later note
+    # reaches USB capture and the onset detector, but never enters delay RAM.
+    delay_input = dest / "tap-delay.wav"
+    samples = [0] * (90000*2)
+    for start in [30000, 50000]:
+        samples[2*start:2*(start+240)] = [2000000,2000000]*240
+    pcm.wav(delay_input, samples)
+    scenario.write_text(json.dumps({"dma": 16, "parameters": {"0": {"TIME": 363, "FDBK": 0}},
+        "events": [{"frame": 1200, "button": "down", "action": "hold", "duration": 75500}]}))
+    out = dest / "tap-delay"
+    run(out, "--scenario", scenario, "--input", delay_input, "--module", DELAY,
+        "--usb-capture", "--mode", "strict")
+    left = pcm.read(out / "output.wav")[::2]
+    assert max(map(abs,left[46500:49000])) > 1000
+    assert max(map(abs,left[49500:70000])) < 256
+    assert max(map(abs,pcm.read(out / "usb.wav")[2*49000:2*51500])) > 1000
+
+
 def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
         dest = Path(tmp)
@@ -56,6 +103,8 @@ def main():
         assert boost["after"]["clock_actual_mhz"] == 396 and boost["irqs"] == ref["irqs"]
         assert boost["output_sha256"] == ref["output_sha256"]
         assert boost["cpu0_irq_percent"] < ref["cpu0_irq_percent"]
+
+        auto_tap_test(dest)
 
         def wet_time(report):
             return next(
