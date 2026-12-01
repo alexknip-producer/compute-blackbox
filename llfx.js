@@ -45,7 +45,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -181,7 +181,7 @@ export async function readPreset(link, slot, generation) {
     const bytes = await exchange(link, transaction()(33, slot-1), [...base, offset & 255, offset >> 8]);
     if (!file) {
       const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
-      if (size!==448 && size!==456) throw new Error("Invalid LLP size");
+      if (size!==448 && size!==456 && size!==584) throw new Error("Invalid LLP size");
       file=new Uint8Array(size);
     }
     if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
@@ -192,12 +192,12 @@ export async function readPreset(link, slot, generation) {
 
 export async function writePreset(link, slot, generation, file) {
   const base = presetBase(slot, generation);
-  if (file.length !== 448 && file.length !== 456) throw new Error("Invalid LLP file size");
+  if (file.length !== 448 && file.length !== 456 && file.length !== 584) throw new Error("Invalid LLP file size");
   await exchange(link, transaction()(34, slot-1), [...base, ...file]);
 }
 
 export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -219,11 +219,11 @@ export async function editorState(link,colors=false,overclock=false) {
     ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
 }
 
-export async function editorSlot(link,slot,rev) {
+export async function editorSlot(link,slot,rev,sequence=false) {
   const params = [];
   let name, category, count;
   for (let first=0; first===0 || first<count; first+=4) {
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first]);
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(sequence ? [1] : [])]);
     if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
     if (count>128 || b.length!==21+22*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
@@ -239,7 +239,7 @@ export async function editorSlot(link,slot,rev) {
       }
       params.push({name:stringAt(b.slice(i,i+12)),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
-      value:v.getUint16(i+18,true),ms:b[i+20]===1,...(b[i+20]>=9 ? {physical:true} : {}),...(b[i+20]===5 ? {pitch:true} : {}),...(b[i+20]===2 || b[i+20]===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
+      value:v.getUint16(i+18,true),ms:b[i+20]===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...(b[i+20]===5 ? {pitch:true} : {}),...(b[i+20]===2 || b[i+20]===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
   return {name,category,params};

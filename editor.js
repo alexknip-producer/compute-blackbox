@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=stutter-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=tone3000-01";
+import {edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=pitsch-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=pitsch-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -54,7 +54,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -243,8 +243,25 @@ export function startEditor(session) {
     const category=online.find(row=>row.id===s.ids[i])?.category || selected.category;
     const groupInfo=selected.missing && !category ? "" : " · "+(category || "Effect")+" · Panel "+panelButton(selected.category || category);
     block.style.setProperty("--c",categoryColor(selected.category));
+    const sequencer=s.ids[i]===0x5054534d;
+    const steps=[];
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
+      if (p.hidden) return null;
+      if (p.semitones) {
+        const label=p.name;
+        const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
+        input.setAttribute("aria-label",label);
+        const value=h("output",{});
+        input.oninput=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
+        input.oninput();
+        input.onchange=()=>send(edit.param,[i,k,Number(input.value)+24,0],s.rev);
+        if (label.startsWith("STEP ")) {
+          steps.push(h("label",{className:"pitch-step"},label.slice(5),input,value));
+          return null;
+        }
+        return h("label",{className:"prm"},label,input,value);
+      }
       const cab=s.ids[i]===0x43414231;
       if (p.pitch || p.level || p.physical || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
         const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
@@ -268,12 +285,13 @@ export function startEditor(session) {
         const labels=s.ids[i]===0x43414f50 && k===0
           ? p.choices.map(label=>label==="1x12 USOPEN" ? "1x12 US OPEN" : label)
           : p.choices;
-        options(pick,labels.map((label,j)=>[label,p.min+j*p.step]),p.value);
+        const text=(label,j)=>sequencer && p.name==="RETRIG" && j===1 ? "ON · Attack + Tap" : label;
+        options(pick,labels.map((label,j)=>[text(label,j),p.min+j*p.step]),p.value);
         pick.onchange=()=>{
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{},p.name,pick);
+        return h("label",{},sequencer && p.name==="MOM RETRIG" ? "MOMENTARY RETRIG" : p.name,pick);
       }
       if (cab && (p.name==="Cabinet" || p.name==="Long")) {
         const pick=h("select",{});
@@ -346,13 +364,19 @@ export function startEditor(session) {
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
+    if (steps.length) {
+      const row=h("div",{className:"pitch-steps"},...steps);
+      if (params.some(p=>p.name==="PATTERN" && p.value<4))
+        row.append(h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)}));
+      widgets.push(row);
+    }
     const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
       h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
       h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
-      h("div",{className:"params"},...widgets));
+      h("div",{className:"params"},...widgets.filter(Boolean)));
   }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
@@ -410,7 +434,11 @@ export function startEditor(session) {
     for (const [i,id] of s.ids.entries()) {
       if (!id) continue;
       if (s.missing & (1<<i)) slots.push({i,name:"Missing LLFX "+id.toString(16),params:[],missing:true});
-      else slots.push({i,...await editorSlot(link,i,s.rev)});
+      else {
+        const slot=await editorSlot(link,i,s.rev,device.sequence);
+        if (id===0x5054534d) slot.name="PITSCHMASCHINE";
+        slots.push({i,...slot});
+      }
     }
     if (device!==selectedDevice || dragSlot) return;
     names=bank; bankColors=colors; installed=lib;
@@ -490,7 +518,7 @@ export function startEditor(session) {
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
-    if (![448,456].includes(file?.size)) {status("Select an LLP preset file.");return;}
+    if (![448,456,584].includes(file?.size)) {status("Select an LLP preset file.");return;}
     if (names[slot]!==null && !confirm("Replace saved preset "+(slot+1)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
   };
@@ -561,7 +589,7 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -643,7 +671,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence);
       await upload(link,bytes,1,false,true);
     });
   };
