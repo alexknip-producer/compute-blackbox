@@ -2,7 +2,11 @@
 
 **A low-latency, modular multi-effects platform for the M-VAVE Black Box.**
 
-*48 kHz · LL Modular Engine · LLFX · It's more fun to compute.*
+*48 kHz · LL Modular Engine · LLFX*
+
+**Analog input-to-output latency as low as 0.8 ms with selected effect chains.**
+
+<sub>Preliminary hardware test result reported by the project maintainer; latency depends on the active effects and DMA configuration. Full hardware qualification is ongoing.</sub>
 
 [**Install COMPUTE**](https://alexknip-producer.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
 

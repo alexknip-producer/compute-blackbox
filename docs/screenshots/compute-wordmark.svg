@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="264" height="64" viewBox="0 0 264 64" role="img" aria-label="COMPUTE">
   <title>COMPUTE</title>
   <rect width="264" height="64" rx="0" fill="#0d0d0b"/>
-  <rect x="15" y="7" width="234" height="4" fill="#ffcf00"/>
   <path fill="#ffcf00" transform="translate(8 8)" shape-rendering="crispEdges" d="M13 13h12v6h-12z M49 13h12v6h-12z M79 13h6v6h-6z M103 13h6v6h-6z M121 13h18v6h-18z M157 13h6v6h-6z M175 13h6v6h-6z M193 13h18v6h-18z M223 13h18v6h-18z M7 19h6v6h-6z M25 19h6v6h-6z M43 19h6v6h-6z M61 19h6v6h-6z M79 19h12v6h-12z M97 19h12v6h-12z M121 19h6v6h-6z M139 19h6v6h-6z M157 19h6v6h-6z M175 19h6v6h-6z M199 19h6v6h-6z M223 19h6v6h-6z M7 25h6v6h-6z M43 25h6v6h-6z M61 25h6v6h-6z M79 25h6v6h-6z M91 25h6v6h-6z M103 25h6v6h-6z M121 25h18v6h-18z M157 25h6v6h-6z M175 25h6v6h-6z M199 25h6v6h-6z M223 25h18v6h-18z M7 31h6v6h-6z M25 31h6v6h-6z M43 31h6v6h-6z M61 31h6v6h-6z M79 31h6v6h-6z M103 31h6v6h-6z M121 31h6v6h-6z M157 31h6v6h-6z M175 31h6v6h-6z M199 31h6v6h-6z M223 31h6v6h-6z M13 37h12v6h-12z M49 37h12v6h-12z M79 37h6v6h-6z M103 37h6v6h-6z M121 37h6v6h-6z M163 37h12v6h-12z M199 37h6v6h-6z M223 37h18v6h-18z"/>
 </svg>
