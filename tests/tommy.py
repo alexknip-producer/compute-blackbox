@@ -7,8 +7,8 @@ from latency_modules import module,call
 
 with tempfile.TemporaryDirectory() as work:
     proc,State=module("web/modules/pedal-effects-v1/tommy.llfx",Path(work)/"model",True)
-    def render(size=8,amp=1500000,hz=220,gain=70,bass=50,treble=70,volume=100,dry=0,clip=0,fb=0):
-        p=(ct.c_uint8*16)(gain,bass,treble,volume,dry,clip,fb)
+    def render(size=8,amp=1500000,hz=220,gain=70,bass=50,treble=70,volume=100,dry=0,clip=0):
+        p=(ct.c_uint8*16)(gain,bass,treble,volume,dry,clip)
         s=State()
         src=[]; out=[]; peak=0
         for at in range(0,16384,size):
@@ -23,15 +23,12 @@ with tempfile.TemporaryDirectory() as work:
     costs=[]
     for gain in (0,50,100):
         for clip in range(3):
-            modes=[]
-            for fb in range(3):
-                args=dict(gain=gain,clip=clip,fb=fb,bass=100,treble=100,amp=8388607)
-                _,out,cost=render(**args)
-                assert render(size=16,**args)[1]==out
-                assert max(map(abs,out))<16777216
-                assert max(map(abs,out[-32:]))<.1*max(map(abs,out))
-                modes.append(out); costs.append(cost)
-            assert all(modes[i]!=modes[j] for i,j in [(0,1),(1,2),(0,2)])
+            args=dict(gain=gain,clip=clip,bass=100,treble=100,amp=8388607)
+            _,out,cost=render(**args)
+            assert render(size=16,**args)[1]==out
+            assert max(map(abs,out))<16777216
+            assert max(map(abs,out[-32:]))<.1*max(map(abs,out))
+            costs.append(cost)
     src,wet,_=render(amp=8388607)
     mix=render(amp=8388607,dry=100)[1]
     assert max(map(abs,mix))>8388607

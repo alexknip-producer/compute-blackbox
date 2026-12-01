@@ -4,7 +4,7 @@
   "name": "Tommy Overdrive",
   "category": "DRIVE",
   "abi_minor": 4,
-  "state_bytes": 60,
+  "state_bytes": 48,
   "latency_frames": 0,
   "parameters": [
     {
@@ -58,19 +58,6 @@
         "Stock",
         "Asym",
         "MOSFET"
-      ]
-    },
-    {
-      "name": "Feedback",
-      "bits": 8,
-      "min": 0,
-      "max": 2,
-      "default": 0,
-      "step": 1,
-      "choices": [
-        "Off",
-        "HF",
-        "Wide"
       ]
     }
   ],

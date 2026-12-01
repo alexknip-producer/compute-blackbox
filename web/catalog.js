@@ -3,7 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
-  { version: "m8-micro-01", title: "Experimental M8 · LLFX Micro Presets", digest: "abc775c900c8d788668a2f591ba5cdefe83f472c187c7c11c04f0f22474e20ba", basicDigest: "7f65adcfc31a0fcd3c95a4fe22a6efcf2922796f3b3271a5b68fcdb96a26f480" },
+  { version: "m8-micro-01", title: "Experimental M8 · LLFX Micro Presets", digest: "abc775c900c8d788668a2f591ba5cdefe83f472c187c7c11c04f0f22474e20ba", basicDigest: "8b2d8f9442a15510a87cae416a8bd31d79ad726be21144be4aa4e06bea7f8b14" },
   { version: "m8-storage-01", title: "Experimental M8 · m8-storage-01 · Installer and storage management", digest: "307409746a00012a01713b487f1d109794e9c1d546ec90db1ce3285de94fa4b0", basicDigest: "d19307c31059818b9588abc0f8cba39ab9f2aa595d747a12078f9b8c0ae5f3d5" },
   { version: "m8-about-01", title: "Experimental M8 · m8-about-01 · Settings About", digest: "3821f19906ee0b0f034f4a342443944d0b940c9280badb58e822de2615e68342" },
   { version: "m8-autotap-01", title: "Experimental M8 · Auto Tap Tempo", digest: "daa7b9f47b70f17e6135ea11a7cc081e3a59585bdf20fff8e429ca3851273550" },
