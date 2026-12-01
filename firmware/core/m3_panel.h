@@ -25,6 +25,7 @@ static unsigned page, service, field, panel_dirty = 1;
 #if COMPUTE_M7
 static void tempo_tap(uint32_t ms);
 static void tempo_mode_toggle(void);
+static void tempo_adjust(int step);
 #endif
 static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
@@ -343,6 +344,9 @@ static void panel_effect_turn(int step, int shifted)
 
 static void panel_adjust(int step, int shifted)
 {
+#if COMPUTE_M7
+    if (tap_mode) { tempo_adjust(step); return; }
+#endif
     if (page == TUNER) {
 #if COMPUTE_M7
         int hz=TUNE_A4_DEFAULT+tuner.reference_offset+step;
@@ -721,9 +725,6 @@ static int panel_poll(void)
     while (encoder_read != encoder_write) {
         int event = encoder_events[encoder_read % ENC_QUEUE];
         ++encoder_read;
-#if COMPUTE_M7
-        if (tap_mode) continue;
-#endif
         panel_adjust(event > 0 ? 1 : -1, event == 2 || event == -2);
     }
     unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ idle_pa) & 15;

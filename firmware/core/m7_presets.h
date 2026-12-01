@@ -321,6 +321,12 @@ static void tap_reset(void)
     memset(&tap,0,sizeof tap);
 }
 
+static void tempo_adjust(int step)
+{
+    if (midi_bpm_on && tempo_clock.active) return;
+    if (llp_set_bpm((int)preset_bpm+step)==FX_OK) tap_reset();
+}
+
 static void tap_press(uint32_t ms)
 {
     unsigned elapsed=ms-tap.last;

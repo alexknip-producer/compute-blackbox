@@ -489,6 +489,14 @@ static void test_foot_holds(void)
     assert(listener.value[LLFX_RETRIG_SEQ]==1 && llfx_clock_word(listener.value,LLFX_RETRIG_FRAME)==3520);
     assert(master_bpm==100 && !listener.value[LLFX_FOOT_HELD] && listener.value[LLFX_FOOT_PRESSES]==1);
     keys_at(0,1420);
+    unsigned group=setup_group;
+    panel_adjust(1,0);
+    assert(preset_bpm==101 && master_bpm==101 && !tap.started && setup_group==group);
+    panel_adjust(-1,0);
+    assert(master_bpm==100);
+    llp_set_bpm(LLFX_MIN_BPM); panel_adjust(-1,0); assert(master_bpm==LLFX_MIN_BPM);
+    llp_set_bpm(LLFX_MAX_BPM); panel_adjust(1,0); assert(master_bpm==LLFX_MAX_BPM);
+    llp_set_bpm(100);
     // Double the reference font bitmap and compare every pixel, including
     // the status bar and all the space previously occupied by the menu.
     memset(framebuffer,0,sizeof framebuffer);
@@ -515,6 +523,8 @@ static void test_foot_holds(void)
     }
     llp_set_midi_bpm(1);
     tempo_clock_tick(2000,2000);
+    panel_adjust(1,0);
+    assert(preset_bpm==100);
     clock_phase=1234;
     keys_at(FOOT_UP,2000); keys_at(0,2040);
     assert(clock_phase==1234 && preset_bpm==100 && listener.value[LLFX_RETRIG_SEQ]==2);
