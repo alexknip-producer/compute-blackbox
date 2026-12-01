@@ -1,7 +1,7 @@
-import { orderedModules } from "./module-library.js?v=library-install-01";
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=nam-dual-01";
+import { orderedModules } from "./module-library.js?v=m8-classic-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-classic-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
-import { startEditor } from "./editor.js?v=library-install-01";
+import { startEditor } from "./editor.js?v=m8-classic-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";

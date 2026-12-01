@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-classic-01", title: "Experimental M8 · PITSCHMASCHINE Classic", digest: "e5c55990ec515cb30e51e41aef849aff128bc51c47299c182976956783d56d70" },
   { version: "m8-pitsch-04", title: "Experimental M8 · m8-pitsch-04 · PITSCHMASCHINE footswitch navigation", digest: "b05825ea2317793c6c3cae789c54385bb680d88d7ee94cc2b0fa3eefbb09850e" },
   { version: "m8-tap-01", title: "Experimental M8 · Single-press Tap Tempo exit", digest: "677fcf66a90f9e70df180d29622e649d02d8b5e43bf77bd39877847caaf42529" },
   { version: "m8-env-01", title: "Experimental M8 · Chain input retrigger", digest: "cc08814fe634f9ac9d354d9f7f783079796dce6a7f65e77adae1077e613aa0bc" },
