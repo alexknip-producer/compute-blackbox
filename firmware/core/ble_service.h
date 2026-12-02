@@ -162,7 +162,7 @@ static const char *bt_menu_label(unsigned item)
 static const char *bt_menu_value(unsigned item)
 {
     switch (item) {
-    case BT_SWITCH: return bt.mode ? "ON" : bt_status();
+    case BT_SWITCH: return bt.mode ? "ON" : "OFF";
     case BT_ROLE: return bt.settings.role==BT_CENTRAL ? "Central" : "Peripheral";
     case BT_NAME: return bt.mode==BT_PERIPHERAL ? bt_radio_local_name() :
                          bt.settings.device.valid ? bt.settings.device.name : "None selected";

@@ -757,7 +757,8 @@ static void bt_view(void)
     }
     char passkey[13];
     const char *key=bt_passkey(passkey);
-    line(5,llp_message ? llp_message : *key ? key : "Push: select  2xHOME back",SMALL,UI_DIM,BLK);
+    const char *help=bt.failure ? bt_status() : *key ? key : "Push: select  2xHOME back";
+    line(5,llp_message ? llp_message : help,SMALL,UI_DIM,BLK);
 }
 #endif
 
