@@ -237,7 +237,8 @@ nebelmaschine-host-test: m8-test nebelmaschine schwarzloch cab-ir build/modules/
 	$(CC) $(M6_MODEL) -Dllfx_process=pitch_process -DLLFX_SAMPLE_RATE=48000 -c $(PEDAL_FX)/poly-pitch.c -o build/host/pitch.o
 	$(CC) $(M6_MODEL) -Dllfx_process=cab_open_process -DLLFX_SAMPLE_RATE=48000 -c $(CAB_OPEN_SRC)/cab.c -o build/host/cab-open.o
 	$(CC) $(M6_MODEL) -Dllfx_process=schwarzloch_process -DLLFX_SAMPLE_RATE=48000 -DLLFX_WET_FRAMES=32 -c $(SCHWARZLOCH_SRC)/schwarzloch.c -o build/host/schwarzloch.o
-	$(CC) $(M6_MODEL) -DTEST_NEBEL -DTEST_PITCH_CHAIN -DTEST_SCHWARZLOCH -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(NEBEL_SRC)/gx_engine.c $(PEDAL_FX)/cab-ir/head.c $(PEDAL_FX)/cab-ir/tail.c build/host/pitch.o build/host/cab-open.o build/host/schwarzloch.o build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/nebelmaschine-host
+	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -DLLFX_SNAPSHOT_BYTES=32 -c $(NEBEL_SRC)/gx_engine.c -o build/host/nebel.o
+	$(CC) $(M6_MODEL) -DTEST_NEBEL -DTEST_PITCH_CHAIN -DTEST_SCHWARZLOCH -DTEST_AMP_CHAIN -DCOMPUTE_CAB_TEST=1 -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) build/host/nebel.o $(PEDAL_FX)/cab-ir/head.c $(PEDAL_FX)/cab-ir/tail.c build/host/pitch.o build/host/cab-open.o build/host/schwarzloch.o build/host/ritmik.o build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/nebelmaschine-host
 	build/host/nebelmaschine-host build/modules/pedal-effects/nebelmaschine.llfx build/modules/pedal-effects/poly-pitch.llfx build/modules/cab/CAB-IR.llfx build/modules/cab/Atlanta.llir build/modules/pedal-effects/schwarzloch.llfx
 
 SCHWARZLOCH_SRC := $(PEDAL_FX)/schwarzloch

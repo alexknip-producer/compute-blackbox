@@ -1,0 +1,31 @@
+{
+  "modules": ["../../../build/modules/pedal-effects/nebelmaschine.llfx"],
+  "parameters": {
+    "0": {"GRAIN SIZE":85,"DENSITY":48,"SIZE VAR":100,"FEEDBACK":100,"HOLD":1,"POSITION":80}
+  },
+  "mappings": [[21, 0, 23, "stable"], [22, 0, 39, "stable"], [23, 0, 92, "stable"], [24, 0, 67, "stable"], [25, 0, 127, "stable"], [26, 0, 16, "stable"], [27, 0, 80, "stable"], [28, 0, 0, "stable"]],
+  "events": [
+    {"frame":16000,"button":"up","action":"hold","duration":16800},
+    {"frame":20000,"expect":{"slot0.held":1,"slot0.press_up":1}},
+    {"frame":34000,"expect":{"slot0.held":0,"slot0.press_up":1}},
+    {"frame":35000,"cc":21,"value":127},
+    {"frame":36000,"cc":22,"value":127},
+    {"frame":37000,"cc":26,"value":127},
+    {"frame":38000,"cc":27,"value":127},
+    {"frame":39000,"cc":23,"value":0},
+    {"frame":41000,"cc":23,"value":127},
+    {"frame":43000,"cc":28,"value":0},
+    {"frame":55000,"cc":24,"value":127},
+    {"frame":61000,"cc":25,"value":0},
+    {"frame":67000,"cc":24,"value":0},
+    {"frame":80000,"cc":21,"value":64},
+    {"frame":84000,"cc":28,"value":127}
+  ],
+  "tail_frames": 84000,
+  "require_execution": ["nebelmaschine.llfx"],
+  "pcm": [
+    {"start":13000,"end":16000,"min_rms":100000},
+    {"start":45000,"end":54000,"min_rms":100000},
+    {"start":90000,"end":96000,"min_rms":100000}
+  ]
+}

@@ -112,6 +112,8 @@ static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned ent
 uint8_t _llfx_banks[FX_POOL_BYTES] __attribute__((aligned(16)));
 #ifdef COMPUTE_CAB_TEST
 #include "split.h"
+extern LlfxHeadProcess llfx_head;
+extern LlfxTailProcess llfx_tail;
 #define FX_BIND_HEAD llfx_head
 #define FX_BIND_TAIL llfx_tail
 #endif
