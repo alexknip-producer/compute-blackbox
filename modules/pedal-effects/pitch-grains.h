@@ -18,21 +18,21 @@ typedef struct {
     float dot, energy;
 } Grain;
 
-INLINE const float *window_end(const History *h, unsigned at)
+INLINE const float *correlation_end(const float *ring, unsigned capacity, unsigned at)
 {
-    at &= MASK;
-    return h->ring + (at < WINDOW ? RING + at : at);
+    at %= capacity;
+    return ring + (at < WINDOW ? capacity + at : at);
 }
 
 // The reference stays in history for the entire search. Mirroring the wrap
 // makes it contiguous for both strides without copying the reference again.
 typedef struct { float dot, energy; } Correlation;
 
-INLINE Correlation correlate(const Grain *s, const History *h, int stride,
+INLINE Correlation correlate(const Grain *s, const float *ring, unsigned capacity, int stride,
                              unsigned first, unsigned count, Correlation c)
 {
-    const float *ref = h->ring + s->ref - first;
-    const float *q = window_end(h, s->candidate - s->scan) - first;
+    const float *ref = ring + s->ref - first;
+    const float *q = correlation_end(ring, capacity, s->candidate - s->scan) - first;
 #define TERM(j) do { float b = q[-(j)*stride]; c.dot += ref[-(j)*stride] * b; c.energy += b*b; } while (0)
 #define FOUR(i) do { TERM(i); TERM(i+1); TERM(i+2); TERM(i+3); } while (0)
     FOUR(0); FOUR(4);
@@ -64,19 +64,19 @@ INLINE void finish_candidate(Grain *s, Correlation c)
 // 65 coarse offsets take 44 frames (alternating the two halves of every
 // third candidate). Up to 15 fine offsets take 30 more. Keep the same
 // 84-frame lookahead and anchors, with at most 24 products per audio frame.
-INLINE void align_work(Grain *s, const History *h)
+INLINE void align_work(Grain *s, const float *ring, unsigned capacity)
 {
     const Correlation empty = {0.f, 1.e-9f};
     if (s->step == 8) {
         if (s->half) {
             Correlation c = {s->dot, s->energy};
-            finish_candidate(s, correlate(s, h, 4, 32, 8, c));
+            finish_candidate(s, correlate(s, ring, capacity, 4, 32, 8, c));
             s->half = 0;
-            if (s->step == 8) finish_candidate(s, correlate(s, h, 4, 0, 16, empty));
+            if (s->step == 8) finish_candidate(s, correlate(s, ring, capacity, 4, 0, 16, empty));
         } else {
-            finish_candidate(s, correlate(s, h, 4, 0, 16, empty));
+            finish_candidate(s, correlate(s, ring, capacity, 4, 0, 16, empty));
             if (s->step == 8) {
-                Correlation c = correlate(s, h, 4, 0, 8, empty);
+                Correlation c = correlate(s, ring, capacity, 4, 0, 8, empty);
                 s->dot = c.dot;
                 s->energy = c.energy;
                 s->half = 1;
@@ -84,10 +84,10 @@ INLINE void align_work(Grain *s, const History *h)
         }
     } else if (s->half) {
         Correlation c = {s->dot, s->energy};
-        finish_candidate(s, correlate(s, h, 2, 32, 16, c));
+        finish_candidate(s, correlate(s, ring, capacity, 2, 32, 16, c));
         s->half = 0;
     } else {
-        Correlation c = correlate(s, h, 2, 0, 16, empty);
+        Correlation c = correlate(s, ring, capacity, 2, 0, 16, empty);
         s->dot = c.dot;
         s->energy = c.energy;
         s->half = 1;
@@ -104,7 +104,7 @@ INLINE float pitch_read(const History *h, unsigned w, float delay)
 typedef struct { float first, second, gain; } PitchHeads;
 
 // One SOLA alignment can drive both channels of a stereo voice.
-INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w,
+INLINE PitchHeads pitch_heads_ring(Grain *s, const float *ring, unsigned capacity, unsigned w,
                               float width, float inc)
 {
     float phase = s->phase;
@@ -117,14 +117,15 @@ INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w,
         }
         s->step = s->pending = 0;
     }
-    if (h && !s->pending && inc != 0.f) {
+    if (ring && !s->pending && inc != 0.f) {
         float half = a >= .5f ? a - .5f : a;
         float left = inc > 0.f ? .5f - half : half;
         if (left <= (OFFSET / 8 + 20) * __builtin_fabsf(inc)) {
             unsigned next = inc > 0.f ? a < .5f : a >= .5f;
-            unsigned ref = w - (unsigned)(3.f + .5f * width + (next ? o0 : o1));
-            s->ref = window_end(h, ref) - h->ring;
-            s->candidate = w - (unsigned)(3.f + (inc < 0.f ? width : 0.f));
+            unsigned anchor = capacity == RING ? w : w + capacity;
+            unsigned ref = anchor - (unsigned)(3.f + .5f * width + (next ? o0 : o1));
+            s->ref = correlation_end(ring, capacity, ref) - ring;
+            s->candidate = anchor - (unsigned)(3.f + (inc < 0.f ? width : 0.f));
             s->half = 0;
             s->step = 8;
             s->pending = 1;
@@ -133,7 +134,7 @@ INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w,
             s->best_score = -1.e30f;
         }
     }
-    if (s->step) align_work(s, h);
+    if (s->step) align_work(s, ring, capacity);
     float b = wrap1(a + .5f);
     float g = 16.f * (.5f * a) * (.5f - .5f * a);
     g *= g;
@@ -141,6 +142,11 @@ INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w,
     s->offset[0] = o0;
     s->offset[1] = o1;
     return (PitchHeads){3.f + a * width + o0, 3.f + b * width + o1, g};
+}
+
+INLINE PitchHeads pitch_heads(Grain *s, const History *h, unsigned w, float width, float inc)
+{
+    return pitch_heads_ring(s, h ? h->ring : 0, RING, w, width, inc);
 }
 
 // One pass per voice, like ps_voice_run. Keep phase, offsets and the glide

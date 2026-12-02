@@ -66,10 +66,67 @@ static void check_shift(int poly)
         assert(hypotf(shifted[k],shifted_q[k])>4.f*hypotf(unshifted[k],unshifted_q[k]));
 }
 
+static void check_alias_and_glide(void)
+{
+    reset();
+    set(ALGO,1,1);
+    set(FIRST_VOICE+VOL,6,61);
+    set(FIRST_VOICE+PAN,8,0);
+    set(FIRST_VOICE+PITCH,6,48);
+    double energy=0;
+    for (unsigned n=0;n<24000;++n) {
+        int32_t sample=(int32_t)(2097152.f*sinf(n*(6.283185307f*10000/48000)));
+        int32_t pcm[2]={sample,sample};
+        llfx_process(&state,port,pcm,1);
+        if (n>=12000) energy+=(double)pcm[0]*pcm[0];
+    }
+    // A +24 ST shift must suppress the 8 kHz fold of a 10 kHz carrier.
+    assert(sqrt(energy/12000)<8388608*.001);
+    set(GLIDE,5,1);
+    set(FIRST_VOICE+PITCH,6,24);
+    for (unsigned n=1;n<=384;++n) {
+        int32_t pcm[2]={0};
+        llfx_process(&state,port,pcm,1);
+        if (n==192) assert(fabsf(state.voice[0].ratio-2.5f)<.0001f);
+    }
+    assert(state.voice[0].ratio==1.f && !state.voice[0].glide_left);
+}
+
+static void check_unrelated_edit(void)
+{
+    reset();
+    set(FIRST_VOICE+VOL,6,61);
+    set(FIRST_VOICE+PITCH,6,31);
+    // Warm up the period-aligned bass heads, then edit an unused SYNC division.
+    for (unsigned n=0;n<24000;n+=8) {
+        int32_t pcm[16];
+        for (unsigned i=0;i<8;++i)
+            raw[2*i]=raw[2*i+1]=pcm[2*i]=pcm[2*i+1]=(int32_t)(1800000.f*sinf((n+i)*.00539371f));
+        llfx_process(&state,port,pcm,8);
+    }
+    assert(state.note==28 && state.voice[0].heads.offset[1]>500.f);
+    static Quad original;
+    original=state;
+    uint8_t unchanged[sizeof port];
+    memcpy(unchanged,port,sizeof port);
+    set(FIRST_VOICE+TIME_DIV,5,8);
+    for (unsigned n=0;n<4096;n+=8) {
+        int32_t a[16],b[16];
+        for (unsigned i=0;i<8;++i)
+            raw[2*i]=raw[2*i+1]=a[2*i]=a[2*i+1]=(int32_t)(1800000.f*sinf((24000+n+i)*.00539371f));
+        memcpy(b,a,sizeof a);
+        llfx_process(&original,unchanged,a,8);
+        llfx_process(&state,port,b,8);
+        assert(!memcmp(a,b,sizeof a));
+    }
+}
+
 int main(void)
 {
     check_shift(0);
     check_shift(1);
+    check_alias_and_glide();
+    check_unrelated_edit();
     int32_t pcm[32];
     reset();
     set(DRY,6,61);
@@ -77,27 +134,37 @@ int main(void)
     llfx_process(&state,port,pcm,16);
     for (unsigned i=0;i<32;++i) assert(pcm[i]==(int32_t)i*12933-12344);
 
+    // The global return is centered after pan. A single feedback pass has
+    // exactly the programmed period, with no extra sample of transport delay.
     reset();
     set(FIRST_VOICE+VOL,6,61);
     set(FIRST_VOICE+PAN,8,0);
     set(FIRST_VOICE+TIME_MS,7,1);
     set(FIRST_VOICE+FB,7,50);
-    set(LOOP_MS,7,1);
+    set(LOOP_MS,7,2);
     set(LOOP_FB,7,50);
-    float echoes[3]={0};
-    for (unsigned n=0;n<480;n+=16) {
-        memset(pcm,0,sizeof pcm);
-        if (n==0) pcm[0]=pcm[1]=1000000;
-        llfx_process(&state,port,pcm,16);
-        if (n==0) assert(!pcm[0] && !pcm[1]);
-        if (n==96) { assert(pcm[0]>0 && !pcm[1]); echoes[0]=pcm[0]; }
-        if (n==192) { assert(pcm[0]==pcm[1] && pcm[1]>0); echoes[1]=pcm[0]; assert(pcm[2]>0 && !pcm[3]); }
-        if (n==288) echoes[2]=pcm[0];
+    for (unsigned n=0;n<800;++n) {
+        pcm[0]=pcm[1]=n==0 ? 1048576 : 0;
+        llfx_process(&state,port,pcm,1);
+        if (n==96) assert(pcm[0]==1048576 && !pcm[1]);
+        if (n==192) assert(pcm[0]==524288 && !pcm[1]);
+        if (n==288) assert(pcm[1]>200000 && pcm[0]-pcm[1]==262144);
+        if (n%96) assert(!pcm[0] && !pcm[1]);
     }
-    assert(echoes[0]>0 && echoes[1]>0 && echoes[2]>0);
+
+    // Zero-time unison is direct, including at the largest feedback setting.
+    reset();
+    set(FIRST_VOICE+VOL,6,61);
+    set(FIRST_VOICE+PAN,8,0);
+    set(FIRST_VOICE+FB,7,95);
+    set(LOOP_FB,7,95);
+    for (unsigned i=0;i<64;++i) {
+        pcm[0]=pcm[1]=i ? 0 : 1048576;
+        llfx_process(&state,port,pcm,1);
+        assert(pcm[0]==(i ? 0 : 1048576) && !pcm[1] && !state.loop.age);
+    }
 
     reset();
-    set(TRACK,1,1);
     set(MODE,1,1);
     set(SCALE,4,0);
     set(FIRST_VOICE+VOL,6,49);
@@ -113,21 +180,63 @@ int main(void)
     }
     assert(state.note==28 && degree_shift(&state,2)==3);
     assert(fabsf(state.voice[0].ratio-exp2f(3.f/12.f))<.001f);
-    set(TRACK,1,0);
+    // A missing RAW pointer and unvoiced RAW hops both hold the last note.
+    memset(raw,0,sizeof raw);
+    for (unsigned i=0;i<2400;++i) llfx_process(&state,port,pcm,8);
+    assert(state.note==28 && fabsf(state.width_target-state.period)<.01f);
+    memset(port+LLFX_SNAPSHOT32_RAW,0,sizeof(const int32_t *));
     llfx_process(&state,port,pcm,8);
-    assert(!state.tracking && !state.diatonic && state.note==0);
+    assert(state.note==28 && state.diatonic && degree_shift(&state,2)==3);
+    set(MODE,1,0);
+    set(ALGO,1,1);
+    llfx_process(&state,port,pcm,8);
+    assert(!state.tracking && !state.diatonic);
 
     const uint8_t *p=llfx_parameter_data(port);
     set(SYNC,1,1);
-    assert(time_frames(p,0,10,24000)==16000);
-    assert(time_frames(p,0,11,24000)==24000);
-    assert(time_frames(p,0,12,24000)==36000);
-    assert(time_frames(p,0,16,96000)==384000);
-    // Keep the 1/1 tap valid at minimum BPM and across the common ring wrap.
+    assert(time_frames(p,0,7,24000)==8000);
+    assert(time_frames(p,0,8,24000)==12000);
+    assert(time_frames(p,0,9,12000)==9000);
+    assert(time_frames(p,0,9,24000)==DELAY_RING);
+    assert(time_frames(p,0,16,96000)==DELAY_RING);
     reset();
+    // An unavailable saved division becomes audible at its exact BPM threshold.
+    set(SYNC,1,1);
+    set(FIRST_VOICE+VOL,6,61);
+    set(FIRST_VOICE+PAN,8,0);
+    set(FIRST_VOICE+TIME_DIV,5,8);
+    port[LLFX_BPM]=119;
+    for (unsigned i=0;i<13000;++i) {
+        pcm[0]=pcm[1]=1048576;
+        llfx_process(&state,port,pcm,1);
+        assert(!pcm[0]);
+    }
+    port[LLFX_BPM]=120;
+    for (unsigned i=0;i<=TIME_FADE;++i) {
+        pcm[0]=pcm[1]=0;
+        llfx_process(&state,port,pcm,1);
+    }
+    assert(pcm[0]==1048576);
+
+    // Every stored frame, including a Nyquist-rate pattern at the longest
+    // distance, survives wrap without averaging or interpolation.
     DelayLine *d=&state.loop;
-    for (unsigned i=0;i<384064;++i)
-        delay_store(d,(CLOCK_WRAP-384000+i)%CLOCK_WRAP, i<128 ? .5f : 0.f);
-    assert(delay_read(d,63,384000,0.f)>.4f);
-    puts("PASS QUADRAMASCHINE dry stereo, PAN, both feedback loops, RAW bass tracking, diatonic pitch and synced delay");
+    for (unsigned i=0;i<3*DELAY_RING;++i) {
+        unsigned w=i%DELAY_RING;
+        float value=(i&1) ? 1.5f : -1.5f;
+        if (i>=MAX_DELAY) assert(delay_read(d,w,MAX_DELAY).past==value);
+        delay_store(d,w,value);
+    }
+
+    // A dry transient must never excite an otherwise empty global loop.
+    reset();
+    set(DRY,6,61);
+    set(LOOP_MS,7,125);
+    set(LOOP_FB,7,95);
+    for (unsigned i=0;i<25000;++i) {
+        pcm[0]=pcm[1]=i ? 0 : 524288;
+        llfx_process(&state,port,pcm,1);
+        assert(pcm[0]==(i ? 0 : 524288) && pcm[1]==pcm[0]);
+    }
+    puts("PASS isolated pitch, stereo dry, exact feedback timing, RAW tracking, diatonic hold and 48 kHz delays");
 }

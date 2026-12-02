@@ -341,7 +341,7 @@ def build(module, source, output, defines, version):
                 unit, table = display_table(display, lo, hi, step)
                 offset = len(labels)+1
                 labels.extend(table)
-            params.extend(label(param["name"], 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
+            params.extend(label(param.get("lcd_name", param["name"]), 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:
             unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
