@@ -20,7 +20,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -127,6 +127,15 @@ export async function installedEffects(link, paged = true, op = 5) {
     if (!paged || bytes.length < 132) return entries;
   } while (entries.length <= 78);
   throw new Error("Invalid pedal catalog size");
+}
+
+export async function bluetoothDiagnostic(link) {
+  const bytes = await exchange(link, transaction()(58, 0), []);
+  const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
+                  "vcoSteps", "vcoFound", "vcoBand", "comparator"];
+  if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));
 }
 
 export async function splitStats(link) {
