@@ -251,7 +251,7 @@ export function startEditor(session) {
     const mode=params[0]?.value;
     const steps=[];
     const voiceNames=["A","B","C","D"];
-    const voiceField=/^([A-D]) (VOL|PITCH|DEGREE|DETUNE|TIME MS|TIME DIV|FDBK|PAN)$/;
+    const voiceField=/^([A-D]) /;
     const voiceColumns=voiceNames.every(voice=>params.some(p=>p.name===voice+" VOL"));
     const widgets=params.map((p,k)=>{
       if (p.name==="Output Lvl") p={...p,name:"Output Level"};
@@ -274,8 +274,11 @@ export function startEditor(session) {
       }
       const formantRate=s.ids[i]===0x53544d56 && p.choices &&
         ["TALK","SHIFT RATE","AUTO RATE"].includes(p.name);
-      const voiceSlider=voiceColumns && /^(?:[A-D] (?:VOL|PITCH|DEGREE|DETUNE|TIME MS|PAN)|LOOP MS|DRY)$/.test(p.name);
-      if (p.pitch || p.level || p.physical || formantRate || (voiceSlider && p.choices) || (sequencer && p.name==="GLISS FALL" && p.choices) || p.choices?.every(label=>/^[+-]?\d+(?:\.\d+)? dB$/.test(label))) {
+      // Ordered physical readouts use a slider even when the descriptor
+      // supplies formatted choices (including OFF and a central detent).
+      const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
+        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dB|%))$/i.test(label));
+      if (p.pitch || p.level || p.physical || formantRate || numericChoices || (sequencer && p.name==="GLISS FALL" && p.choices)) {
         // The metadata promotion changes presentation order only. USB edits
         // keep the original wire value, including TALK's AUTO at 201.
         const promoted=formantRate && p.promoted ? p.min+(p.promoted-1)*p.step : null;
@@ -402,14 +405,17 @@ export function startEditor(session) {
     if (voiceColumns) {
       const voices=voiceNames.map(voice=>h("fieldset",{},h("legend",{},"Voice "+voice)));
       const globals=h("fieldset",{},h("legend",{},"Global"));
+      const advanced=h("fieldset",{},h("legend",{},"Advanced"));
+      let passedVoices=false;
       const ordered=[...params].sort((a,b)=>(a.order??0)-(b.order??0));
       for (let k=0;k<ordered.length;k++) {
         const widget=widgets[k];
         if (!widget) continue;
         const field=ordered[k].name.match(voiceField);
-        (field ? voices[voiceNames.indexOf(field[1])] : globals).append(widget);
+        if (field) passedVoices=true;
+        (field ? voices[voiceNames.indexOf(field[1])] : passedVoices ? advanced : globals).append(widget);
       }
-      widgets.splice(0,params.length,globals,h("div",{className:"voice-columns"},...voices));
+      widgets.splice(0,params.length,globals,h("div",{className:"voice-columns"},...voices),...(advanced.children.length>1 ? [advanced] : []));
     }
     if (steps.length) {
       const row=h("div",{className:"pitch-steps"},...steps);
