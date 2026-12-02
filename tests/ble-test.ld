@@ -7,7 +7,9 @@ SECTIONS {
   .bt_test_arena (NOLOAD) : {
     _ble_radio_start = .;
     *ble-test.o(.ble.dma.head)
-    *ble-test.o(.bss.bb .bss.fm1_ble_pll_tbl)
+    *ble-test.o(.bss.bb)
+        *ble-test.o(.ble.dma.middle)
+        *ble-test.o(.bss.fm1_ble_pll_tbl)
     *ble-test.o(.ble.dma.tail)
     *ble-test.o(.bss.*)
     _ble_radio_end = .;

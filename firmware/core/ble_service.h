@@ -95,7 +95,7 @@ static const char *bt_status(void)
         "OFF","E01 VM trims","E02 VM read","E03 VM187 CRC","E04 RF clock",
         "E05 BBP timeout","E06 RF SPI timeout","E07 RF opcode","E08 DMA memory",
         "E09 PLL pointer","E10 BB base","E11 BB end","E12 BB enable",
-        "E13 radio reset","E14 audio transition"
+        "E13 radio reset","E14 audio transition","E15 radio stalled","E16 RF timer"
     };
     return bt.failure<sizeof errors/sizeof *errors ? errors[bt.failure] : "Unknown RF code";
 }
@@ -141,10 +141,11 @@ static void bt_sync_stream(void)
 
 static void bt_service(void)
 {
-    if (!bt_radio_memory_ok()) {
+    unsigned fault=bt_radio_health();
+    if (fault) {
         bt_stop();
-        bt_radio_latch(BT_DMA_LAYOUT);
-        bt.failure=BT_DMA_LAYOUT;
+        bt_radio_latch(fault);
+        bt.failure=fault;
         bt.settings.enabled=0;
         bt_settings_save();
         panel_dirty=1;

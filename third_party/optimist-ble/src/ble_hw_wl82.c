@@ -192,6 +192,9 @@ static void hw_stop(uint8_t path, uint32_t max_us)
     uint32_t us;
     fm1_ble_bc.stop = 0x5D000000u | (uint32_t)path << 16;  /* the breadcrumb: waiting (a watchdog reset keeps it) */
     us = fm1_ble_link_stop(HW_LINK, max_us);
+#ifdef BLE_STOP_TIMEOUT
+    if (us>=max_us) BLE_STOP_TIMEOUT();
+#endif
     fm1_ble_bc.stop = 0x5E000000u | (uint32_t)path << 16 | (us > 0xFFFFu ? 0xFFFFu : us);
 }
 
@@ -429,6 +432,9 @@ static void hw_adv_program(void)
     CB->format = 0x000Cu;
     fm1_ble_sync();
     fm1_ble_col_wr(HW_LINK, 2, 0x2000u);                   /* step 10: state 2 */
+#ifdef BLE_CHECK_ARM
+    if (!BLE_CHECK_ARM()) return;
+#endif
     fm1_ble_link_irqs_on(HW_LINK);                         /* step 11 */
     fm1_ble_col_wr(HW_LINK, 7, 0);                         /* step 12: start (column 0 = start slot - 1 = 0) */
     fm1_ble_col_wr(HW_LINK, 0, 0);
@@ -437,6 +443,9 @@ static void hw_adv_program(void)
     fm1_ble_col_wr(HW_LINK, 14, 0x8000u);
     drv.state = HW_ADV;
     drv.gen++;
+#ifdef BLE_ADV_STARTED
+    BLE_ADV_STARTED();
+#endif
     fm1_ble_step(FM1_BLE_STEP_ADV_STARTED);
     /* 1f0ab85 read columns 2, 14, 15 (op 2) right here, the command port's next command straight after the start
      * (column 14 = 0x8000): the first BLUETOOTH ON from the menu then hung the FM-1 until its watchdog reset it
@@ -468,6 +477,9 @@ BLE_API void ble_hw_adv_stop(void)
 BLE_API void ble_hw_conn_start(const struct ble_hw_conn *c)
 {
     uint16_t h0;
+#ifdef BLE_CHECK_ARM
+    if (!BLE_CHECK_ARM()) return;
+#endif
     cb_rfprio(28u);                                        /* 1 */
     CB->anchor = 0x8000u;
     CB->txtog &= (uint16_t)~2u;
@@ -747,12 +759,24 @@ static void hw_rx_adv_isr(uint32_t t0)
     uint8_t g = drv.gen, f;
     uint32_t k, w = 0;
     int b = hw_adv_find(&f);
-    while (b < 0 && (w = (fm1_ticks() - t0) / FM1_TICKS_PER_US) < HW_RX_POLL_US)
+    unsigned budget=HW_RX_POLL_US*64u; // Also bound the wait if TIMER4 stops.
+    while (b < 0 && (w = (fm1_ticks() - t0) / FM1_TICKS_PER_US) < HW_RX_POLL_US && --budget)
         b = hw_adv_find(&f);
-    if (b < 0)
+    if (b < 0) {
+#ifdef BLE_STOP_TIMEOUT
+        if (!budget) BLE_STOP_TIMEOUT();
+#endif
         return;
-    while (f >= HWF_TOG_PREV && !(CB->rxbufcntl[b] & 1u) && (fm1_ticks() - t0) / FM1_TICKS_PER_US < HW_RX_SETTLE_US)
+    }
+    budget=HW_RX_SETTLE_US*64u;
+    while (f >= HWF_TOG_PREV && !(CB->rxbufcntl[b] & 1u) && (fm1_ticks() - t0) / FM1_TICKS_PER_US < HW_RX_SETTLE_US && --budget)
         ;                                                  /* content only: let the engine finish the packet */
+    if (!budget) {
+#ifdef BLE_STOP_TIMEOUT
+        BLE_STOP_TIMEOUT();
+#endif
+        return;
+    }
     for (k = 0; k < 2u && b >= 0 && drv.state == HW_ADV && drv.gen == g; k++) {
         hw_rx_adv((uint32_t)b);
         if (drv.gen != g || drv.state != HW_ADV)
@@ -910,6 +934,9 @@ void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h
     uint8_t conn = drv.state == HW_CONN;  /* a connection RX interrupt: the TX service at its end (HW §8.2 point 3) */
     fm1_ble_crumb_irqs++;
     fm1_ble_rx_ack(HW_LINK);
+#ifdef BLE_IRQ_ENTER
+    if (!BLE_IRQ_ENTER(0)) return;
+#endif
 #if BLE_CENTRAL
     if (drv.state == HW_SCAN) {
         RING_PUBLISH();
@@ -941,6 +968,9 @@ void ble_wl82_event_irq(void)           /* IRQ 45, via isr_ble_event */
     uint32_t t0 = fm1_ticks();
     fm1_ble_crumb_irqs++;
     fm1_ble_event_ack(HW_LINK);
+#ifdef BLE_IRQ_ENTER
+    if (!BLE_IRQ_ENTER(1)) return;
+#endif
 #if BLE_CENTRAL
     if (drv.state == HW_SCAN) {
         if (fm1_ble_rx_pending(HW_LINK)) {                 /* this window's last report first */

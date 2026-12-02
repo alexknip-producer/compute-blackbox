@@ -22,15 +22,38 @@ static int store_service(const uint8_t *p, unsigned decoded)
         return 1;
     }
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=1) {
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=2) {
+        // Freeze both pages for this manual request. Reading page 2 never touches MMIO.
+        static BtRunDiagnostic snapshot __attribute__((section(".ble.core")));
+        static uint32_t token;
+        if (fx_u16(p+5)==2) {
+            reply[7]=FX_ORDER;
+            if (fx_u32(p+1)==token) {
+                uint32_t run[]={snapshot.zero_end,snapshot.adv_starts,snapshot.adv_events,
+                    snapshot.event_irq,snapshot.rx_irq,snapshot.conn_events,snapshot.guard_samples,
+                    snapshot.head,snapshot.middle,snapshot.tail,snapshot.fault,snapshot.calibration,
+                    snapshot.probes,snapshot.coarse_bank,snapshot.rows,snapshot.divider,snapshot.bank,
+                    snapshot.lut_words,snapshot.elapsed_us,snapshot.lut_source};
+                _Static_assert(8+sizeof run+sizeof snapshot.thresholds<=sizeof reply,"BLE runtime reply size");
+                for (unsigned i=0;i<sizeof run/sizeof *run;++i,n+=4) ota_wr32(reply+n,run[i]);
+                memcpy(reply+n,snapshot.thresholds,sizeof snapshot.thresholds);
+                n+=sizeof snapshot.thresholds;
+                reply[7]=FX_OK;
+            }
+            ota_send_msg(FX_REPLY,reply,n);
+            return 1;
+        }
         BtDiagnostic d;
-        bt_radio_diagnostic(&d);
+        if (fx_u16(p+5)==1) {
+            bt_radio_run_diagnostic(&snapshot,&d);
+            token=fx_u32(p+1);
+        } else bt_radio_diagnostic(&d);
         uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
                           d.vm_mask,d.expected,d.observed,d.vco_steps,d.vco_found,d.vco_band,d.comparator};
         reply[7]=FX_OK;
         for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
         if (fx_u16(p+5)==1) {
-            uint32_t extra[]={d.samples,d.pll_target,d.base_target,d.end_target,d.end_written,
+            uint32_t extra[]={d.samples|4u,d.pll_target,d.base_target,d.end_target,d.end_written,
                               d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                               d.bands[0],d.bands[1],d.t34_final};
             _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");

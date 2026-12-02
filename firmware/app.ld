@@ -27,7 +27,9 @@ SECTIONS {
         . = ALIGN(4); _ble_radio_start = .;
         /* Leave a sentinel at each end of the engine-visible objects. */
         *ble-radio.o(.ble.dma.head)
-        *ble-radio.o(.bss.bb .bss.fm1_ble_pll_tbl)
+        *ble-radio.o(.bss.bb)
+        *ble-radio.o(.ble.dma.middle)
+        *ble-radio.o(.bss.fm1_ble_pll_tbl)
         *ble-radio.o(.ble.dma.tail)
         *ble-radio.o(.bss* .sbss* COMMON)
         . = ALIGN(4); _ble_radio_end = .;

@@ -194,6 +194,9 @@ static void fm1_rfspi(uint32_t addr, uint32_t cmd, uint32_t data)   /* HW §5.2:
         fm1_ble_rf_stat.spi_timeouts++;
         return;
     }
+#ifdef FM1_LUT_WORD
+    data = FM1_LUT_WORD(addr,cmd,data);
+#endif
     FM1_RFSPI_DATA = data;
     FM1_RFSPI_CTL = 0x10000u | (addr & 0xFFu) << 8 | (cmd & 0xFu);
     for (i = 0; i < 5u; i++)                                /* the kick: bit 4 five times high, five times low */
@@ -208,6 +211,9 @@ static void fm1_rfspi(uint32_t addr, uint32_t cmd, uint32_t data)   /* HW §5.2:
  * eight strobes of 0x11978 then 0, the comparator in 0x11978 (the registers and the order as stock's boot-2 trace
  * shows them: BLE-STACK.md §8.1). Its result is reported only: stock's final band and fine code follow as constants
  * (TODO(hardware) above). */
+#ifndef FM1_CAL_WAIT
+#define FM1_CAL_WAIT(us) (fm1_delay_us(us),1)
+#endif
 static void fm1_ble_vco_scan(uint32_t fine0)
 {
     uint32_t lo = 0, hi = FM1_VCO_BANDS - 1u, b, r, i;
@@ -220,12 +226,12 @@ static void fm1_ble_vco_scan(uint32_t fine0)
         FM1_WL_VCO_BAND &= ~(1u << 16);
         FM1_WL_VCO_BAND &= ~(1u << 18);
         FM1_WL_VCO_EN &= ~(1u << 24);
-        fm1_delay_us(FM1_VCO_EDGE_US);
+        if (!FM1_CAL_WAIT(FM1_VCO_EDGE_US)) return;
         FM1_WL_VCO_BAND |= 1u << 16;
-        fm1_delay_us(FM1_VCO_EDGE_US);
+        if (!FM1_CAL_WAIT(FM1_VCO_EDGE_US)) return;
         FM1_WL_VCO_EN |= 1u << 24;
         FM1_WL_VCO_BAND |= 1u << 18;
-        fm1_delay_us(FM1_VCO_SETTLE_US);
+        if (!FM1_CAL_WAIT(FM1_VCO_SETTLE_US)) return;
         /* Select comparator command 1, replacing any previous command nibble. */
         FM1_WL_CAL_START = (FM1_WL_CAL_START & 0x0FFFFFFFu) | (1u << 28);
         for (i = 0; i < 8u; i++)
@@ -422,6 +428,9 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
             pc += 3;
         } else if (op == 0x8Du) {
             fm1_ble_vco_scan(fm1_rf_u32(p + pc + 1));
+#ifdef FM1_EXTRA_CAL
+            FM1_EXTRA_CAL();
+#endif
             pc += 5;
         } else if (op == 0x8Eu) {
             a = p[pc + 1] | p[pc + 2] << 8;

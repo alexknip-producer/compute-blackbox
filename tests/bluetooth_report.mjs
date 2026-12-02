@@ -31,6 +31,16 @@ const modern=await bluetoothDiagnostic(linkFor(page=>{
 const report=formatBluetoothReport(modern,device);
 for (const value of ["E11 · BB END","0x00BBD001","0x0002FCBC","0x01C045E8","Probe 6 · band 58 · 0x00020081 (low)",
                       "Warning · VCO","DMA guard head 0x94BDE712","0x00000000"]) assert.ok(report.includes(value),value);
+const pages=[];
+const experimental=await bluetoothDiagnostic(linkFor(page=>{
+  pages.push(page);
+  if (page===1) return {words:[...baseline,7,...extra.slice(1)]};
+  return {words:[1,1,7,9,2,2,3,0x94bde712,0x94bde712,0x6b4218ed,0,1,147,63,47,121,33,128,12000,2,...Array(12).fill(0x65646362)]};
+}));
+assert.deepEqual(pages,[1,2]);
+const run=formatBluetoothReport(experimental,device);
+for (const value of ["experimental start","event IRQ observed","IRQ45 9 · IRQ29 2","middle 0x94BDE712","calibrated bank fields 128/128","Divider thresholds 98 99 100 101"]) assert.ok(run.includes(value),value);
+assert.match(formatBluetoothReport({...experimental,lutSource:1,calibration:2,advEvents:0},device),/using captured channel banks/);
 const requests=[];
 const legacy=await bluetoothDiagnostic(linkFor(page=>{
   requests.push(page);

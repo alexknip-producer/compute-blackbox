@@ -65,6 +65,9 @@ BLE_API void ble_hw_scan_start(const struct ble_hw_scan *s)
     drv.scan_ch = 37u;
     drv.scan_evts = 0;
     fm1_ble_sync();
+#ifdef BLE_CHECK_ARM
+    if (!BLE_CHECK_ARM()) return;
+#endif
     fm1_ble_link_irqs_on(HW_LINK);                         /* 13: the only open link: start at once */
     fm1_ble_col_wr(HW_LINK, 7, 0);
     fm1_ble_col_wr(HW_LINK, 0, 0);
@@ -244,6 +247,9 @@ BLE_API void ble_hw_init_start(const struct ble_hw_init *in)
     drv.init_hit = 0;
     drv.master = 0;
     fm1_ble_sync();
+#ifdef BLE_CHECK_ARM
+    if (!BLE_CHECK_ARM()) return;
+#endif
     fm1_ble_link_irqs_on(HW_LINK);                         /* 8: the only open link: start at once */
     fm1_ble_col_wr(HW_LINK, 7, 0);
     fm1_ble_col_wr(HW_LINK, 0, 0);
@@ -362,6 +368,9 @@ static void hw_master_setup(void)
     fm1_ble_col_wr(HW_LINK, 7, 0);
     fm1_ble_col_wr(HW_LINK, 0, 0);
     fm1_ble_col_wr(HW_LINK, 14, 0);
+#ifdef BLE_CHECK_ARM
+    if (!BLE_CHECK_ARM()) return;
+#endif
     a = hw_first_anchor(c);                                /* 2 x WinOffset + 4 slots, less the set-up's lateness */
     for (k = 0; k < 2u; k++) {                             /* (written twice with the same value on 1M) */
         fm1_ble_col_wr(HW_LINK, 0, a & 0xFFFFu);

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "radio.h"
 
+#ifndef BT_EXPERIMENT_ZERO_END
+#define BT_EXPERIMENT_ZERO_END 0
+#endif
+
 #define BLE_DEVICE_NAME "COMPUTE-"
 #define BLE_CENTRAL 1
 #define BLE_ADV_INTERVAL 400u
@@ -17,6 +21,20 @@ static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator);
 #define FM1_BLE_T34_VALUE 0x0901u
 #define FM1_BB_END_WRITTEN() bt_end_written()
 #define FM1_VCO_PROBE(step,band,result) bt_vco_probe(step,band,result)
+static int bt_before_arm(void);
+static int bt_irq_event(unsigned event);
+static void bt_quiesce(unsigned error);
+static void bt_calibrate(void);
+static uint32_t bt_lut_word(unsigned entry,unsigned cmd,uint32_t word);
+static int bt_cal_wait(unsigned us);
+static void bt_adv_started(void);
+#define BLE_ADV_STARTED() bt_adv_started()
+#define BLE_CHECK_ARM() bt_before_arm()
+#define BLE_IRQ_ENTER(event) bt_irq_event(event)
+#define BLE_STOP_TIMEOUT() bt_quiesce(BT_STALLED)
+#define FM1_EXTRA_CAL() bt_calibrate()
+#define FM1_CAL_WAIT(us) bt_cal_wait(us)
+#define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
 #include "ble_stack.c"
 #include "ble_vm.c"
 
@@ -49,13 +67,15 @@ static struct {
 static volatile struct {
     uint32_t owned, clk, enable, analog, wf[6], c40, c78, c7c, brcon, agc, fault;
     BtDiagnostic diag;
+    BtRunDiagnostic run;
 } radio __attribute__((section(".noinit.bt_saved")));
 static const uint32_t wf_regs[]={0x14040,0x14044,0x14048,0x1404c,0x14050,0x1405c};
-enum { BT_FAULT_TAG=0x42390400u };
+enum { BT_FAULT_TAG=0x42390500u };
 enum { RADIO_CLOCK=1, RADIO_FRONTEND, RADIO_BASEBAND };
 enum { BT_STEP_VM=16, BT_STEP_MEMORY, BT_STEP_CLOCK, BT_STEP_VERIFY };
 
 static volatile uint32_t dma_head __attribute__((section(".ble.dma.head")));
+static volatile uint32_t dma_middle __attribute__((section(".ble.dma.middle")));
 static volatile uint32_t dma_tail __attribute__((section(".ble.dma.tail")));
 enum { BT_DMA_GUARD=0x94bde712u };
 
@@ -79,8 +99,123 @@ static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator)
 
 int bt_radio_memory_ok(void)
 {
-    return dma_head==BT_DMA_GUARD && dma_tail==~BT_DMA_GUARD;
+    return dma_head==BT_DMA_GUARD && dma_middle==BT_DMA_GUARD && dma_tail==~BT_DMA_GUARD;
 }
+
+static struct {
+    uint32_t check_at, progress_at, events;
+    unsigned state;
+} watch;
+
+static void bt_sample_guards(void)
+{
+    radio.run.head=dma_head;
+    radio.run.middle=dma_middle;
+    radio.run.tail=dma_tail;
+    ++radio.run.guard_samples;
+}
+
+static void bt_quiesce(unsigned error)
+{
+    if (radio.run.fault) return;
+    radio.run.fault=error;
+    bt_sample_guards();
+    fm1_ble_irqs_hold(1);
+    FM1_BLE_IEN=0;
+    FM1_BLE_G2EN=0;
+    FM1_BLE_CON=0;
+    FM1_BT_BLE_EN&=~1u;
+    fm1_ble_sync();
+}
+
+static int bt_match(uint32_t actual,uint32_t target,unsigned error)
+{
+    if (actual==target) return 1;
+    radio.diag.expected=target;
+    radio.diag.observed=actual;
+    bt_quiesce(error);
+    return 0;
+}
+
+static int bt_check_window(void)
+{
+    if (radio.run.fault) return 0;
+    if (!bt_radio_memory_ok()) { bt_quiesce(BT_DMA_LAYOUT); return 0; }
+    if (!bt_match(FM1_BT_PLL_TBL,radio.diag.pll_target,BT_PLL) ||
+        !bt_match(FM1_BT_BB_BASE,radio.diag.base_target,BT_BASE)) return 0;
+    uint32_t end=FM1_BT_BB_END;
+    if (!end && radio.run.zero_end) return 1;
+    return bt_match(end,radio.diag.end_target,BT_END);
+}
+
+static int bt_before_arm(void)
+{
+    if (!bt_check_window()) return 0;
+    for (unsigned i=0;i<8;i++) {
+        unsigned target=i==HW_LINK ? 0x8000u|BB_OFF(CB) : 0;
+        if (!bt_match(bb.inst[i],target,BT_DMA_LAYOUT)) return 0;
+    }
+    for (unsigned i=0;i<2;i++) {
+        if (!bt_match(CB->rxptr[i],BB_OFF(bb.rx[i].buf+HW_SWHDR),BT_DMA_LAYOUT) ||
+            !bt_match(CB->txptr[i],BB_OFF(bb.tx[i].buf+HW_SWHDR),BT_DMA_LAYOUT)) return 0;
+    }
+    return bt_match(CB->rxmaxbuf,255,BT_DMA_LAYOUT);
+}
+
+static void bt_adv_started(void) { ++radio.run.adv_starts; }
+
+static int bt_irq_event(unsigned event)
+{
+    if (!bt_radio_memory_ok()) bt_quiesce(BT_DMA_LAYOUT);
+    if (radio.run.fault) return 0;
+    if (event) {
+        ++radio.run.event_irq;
+        if (drv.state==HW_ADV) ++radio.run.adv_events;
+    } else ++radio.run.rx_irq;
+    return 1;
+}
+
+void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup)
+{
+    int active=radio.owned==RADIO_BASEBAND && !radio.run.fault;
+    if (active) {
+        fm1_ble_irqs_hold(1);
+        radio.run.conn_events=ble_hw_stat.events;
+    }
+    *startup=radio.diag;
+    *out=radio.run;
+    if (active && !radio.run.fault) fm1_ble_irqs_hold(0);
+}
+
+unsigned bt_radio_health(void)
+{
+    if (!bt_radio_memory_ok()) bt_quiesce(BT_DMA_LAYOUT);
+    // TIMER5 advances this millisecond counter even with USB disconnected.
+    uint32_t now=bt_receipt_ms();
+    if (!radio.run.fault && now-watch.check_at>=20) {
+        watch.check_at=now;
+        fm1_ble_irqs_hold(1);
+        if (drv.state==HW_OFF ? bt_check_window() : bt_before_arm()) {
+            bt_sample_guards();
+            if (drv.state==HW_OFF || watch.state!=drv.state || watch.events!=radio.run.event_irq) {
+                watch.state=drv.state;
+                watch.progress_at=now;
+                watch.events=radio.run.event_irq;
+            } else {
+                // Three negotiated connection intervals, or four advertising periods.
+                uint32_t limit=drv.state==HW_CONN ? (15u*drv.interval+3u)/4u+500u : 1100u;
+                if (now-watch.progress_at>limit) bt_quiesce(BT_STALLED);
+            }
+        }
+        if (!radio.run.fault) fm1_ble_irqs_hold(0);
+    }
+    return radio.run.fault;
+}
+
+#ifndef BT_VCO_RESULT
+#define BT_VCO_RESULT() FM1_WL_CAL_STROBE
+#endif
+#include "vco_calibration.h"
 
 static void bt_clear_stack(void)
 {
@@ -111,7 +246,8 @@ static int bt_in_arena(uintptr_t addr,unsigned size)
     uintptr_t begin=(uintptr_t)&dma_head+sizeof dma_head, end=(uintptr_t)&dma_tail;
     return !(addr&3) && addr>=begin && addr<=end && size<=end-addr;
 }
-_Static_assert(sizeof bb < 0x10000u,"16-bit baseband offsets");
+_Static_assert(HW_RXBUF>=264 && HW_TXBUF>=255 && HW_SWHDR>=2,"maximum hardware PDU and header");
+_Static_assert(sizeof bb < 0x8000u,"16-bit baseband offsets");
 
 static void bt_stream_reset(void)
 {
@@ -260,6 +396,7 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     bt_radio_latch(0);
     fm1_ble_crumb_boot();
     radio.diag=(BtDiagnostic){0};
+    radio.run=(BtRunDiagnostic){0};
     fm1_ble_step(BT_STEP_VM);
     // Active factory logs on Black Box revisions. 0xA1000 belongs to LLP on COMPUTE.
     const uint32_t vm_areas[]={0xbd000u,0xbc000u,0xa3000u,0xa5000u,BLE_VM_HW,BLE_VM_HW2};
@@ -279,7 +416,9 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     }
     if (!found) { bt_capture(); return error; }
     fm1_ble_step(BT_STEP_MEMORY);
-    if (!bt_in_arena((uintptr_t)&bb,sizeof bb) ||
+    if ((uintptr_t)&bb+sizeof bb>(uintptr_t)&dma_middle ||
+        (uintptr_t)fm1_ble_pll_tbl<(uintptr_t)&dma_middle+sizeof dma_middle ||
+        !bt_in_arena((uintptr_t)&bb,sizeof bb) ||
         !bt_in_arena((uintptr_t)fm1_ble_pll_tbl,sizeof fm1_ble_pll_tbl)) {
         bt_capture();
         return BT_DMA_LAYOUT;
@@ -294,7 +433,7 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     // BLERAM is NOLOAD. Start from known state only when the user
     // enables a role, including after a prior warm reset.
     bt_clear_stack();
-    dma_head=BT_DMA_GUARD;
+    dma_head=dma_middle=BT_DMA_GUARD;
     dma_tail=~BT_DMA_GUARD;
     link.role=role;
     fm1_ble_step(FM1_BLE_STEP_STACK_INIT);
@@ -318,10 +457,14 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     radio.owned=RADIO_FRONTEND;
     fm1_ble_step(FM1_BLE_STEP_RF_INIT);
     rfs_rf_up(trims.x106,trims.x107,trims.x108,trims.x187);
+    if (radio.run.calibration==BT_CAL_CLOCK) { error=BT_CAL_TIMER; goto failed; }
     if (fm1_ble_rf_stat.bbp_timeouts) { error=BT_BBP; goto failed; }
     if (fm1_ble_rf_stat.spi_timeouts) { error=BT_SPI; goto failed; }
     if (fm1_ble_rf_stat.bad_op) { error=BT_PROGRAM; goto failed; }
 
+    if (radio.run.calibration==BT_CAL_VALID && radio.run.lut_words!=128) { error=BT_PROGRAM; goto failed; }
+    if (!bt_cal_finish()) { error=BT_CAL_TIMER; goto failed; }
+    radio.run.lut_source=radio.run.calibration==BT_CAL_VALID ? 2 : 1;
     radio.owned=RADIO_BASEBAND;
     radio.diag.pll_target=(uint32_t)(uintptr_t)fm1_ble_pll_tbl;
     radio.diag.base_target=(uint32_t)(uintptr_t)&bb;
@@ -339,6 +482,12 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     radio.diag.guard_tail=dma_tail;
     radio.diag.samples|=2u;
     for (unsigned i=0;i<3;++i) {
+        if (i==2 && radio.diag.end_written && radio.diag.end_written!=expected[i]) {
+            observed[i]=radio.diag.end_written;
+        } else if (i==2 && BT_EXPERIMENT_ZERO_END && !observed[i]) {
+            radio.run.zero_end=1;
+            continue;
+        }
         if (expected[i]==observed[i]) continue;
         radio.diag.expected=expected[i];
         radio.diag.observed=observed[i];
@@ -355,7 +504,14 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     }
     fm1_ble_step(FM1_BLE_STEP_ENABLE);
     ble_ll_scan(role==BT_CENTRAL);
-    if (role==BT_PERIPHERAL) ble_enable(1);
+    if (role==BT_PERIPHERAL) {
+        ble_enable(1);
+        if (radio.run.fault) { error=radio.run.fault; goto failed; }
+        if (drv.state!=HW_ADV) { error=BT_ENGINE; goto failed; }
+        bt_sample_guards();
+    }
+    watch.check_at=watch.progress_at=bt_receipt_ms();
+    watch.state=drv.state;
     fm1_ble_step(FM1_BLE_STEP_RUNNING);
     bt_capture();
     fm1_ble_irqs_hold(0);
@@ -371,7 +527,9 @@ void bt_radio_stop(void)
     fm1_ble_irqs_hold(1);
     // Never call a link-layer callback during rollback: it can restart a link.
     if (radio.owned==RADIO_BASEBAND) {
-        fm1_ble_link_stop(HW_LINK,HW_STOP_WAIT_US);
+        radio.run.conn_events=ble_hw_stat.events;
+        if (radio.run.adv_starts && !radio.run.fault) bt_sample_guards();
+        if (!radio.run.fault) fm1_ble_link_stop(HW_LINK,HW_STOP_WAIT_US);
         FM1_BLE_IEN=0;
         FM1_BLE_G2EN=0x100u; // clear pending group 2 with link enable down
         FM1_BLE_G2EN=0;
@@ -416,8 +574,9 @@ unsigned bt_radio_boot(int interrupted)
         bt_radio_latch(BT_RESET);
     } else {
         radio.owned=0;
-        if ((radio.fault&~255u)!=BT_FAULT_TAG || (radio.fault&255u)>BT_AUDIO) {
+        if ((radio.fault&~255u)!=BT_FAULT_TAG || (radio.fault&255u)>BT_CAL_TIMER) {
             radio.diag=(BtDiagnostic){0};
+            radio.run=(BtRunDiagnostic){0};
             radio.fault=0;
         }
     }
