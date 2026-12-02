@@ -27,7 +27,7 @@ function traceLines(t) {
 
 const resetLines=c=>"Reset source P33 "+hex(c.p33)+(c.p33&4 ? " (watchdog)" : "")+" · SoC "+hex(c.soc)+" · boot WDT control "+hex(c.watchdog);
 export function formatBluetoothReport(d, device,scope="full") {
-  const mode=["OFF","Peripheral","Central"][d.mode] ?? "Unknown";
+  const mode=["OFF","Device","Host"][d.mode] ?? "Unknown";
   const lines=[
     "COMPUTE Bluetooth diagnostic", device.id.text+" · "+device.name,
     "Mode "+d.mode+" ("+mode+")",

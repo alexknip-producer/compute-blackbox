@@ -719,8 +719,23 @@ static void setup_open_item(void)
     }
 }
 
+#if COMPUTE_BLE
+static void bt_mode_open(unsigned index)
+{
+    llp_value=index;
+    page=SETTING_PICK;
+}
+#endif
+
 static void setup_pick_turn(int step,int shifted)
 {
+#if COMPUTE_BLE
+    if (setup_group==BT_ENTRY) {
+        llp_value=wrapped(llp_value,step,BT_ROLE_COUNT);
+        llp_message=0;
+        return;
+    }
+#endif
     const SetupItem *item=setup_item(setup_cursor);
     if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field%2 ? 2 : 3);
     else if (item->service==ROUTE_SETTING) chain_choice^=1;
@@ -730,6 +745,13 @@ static void setup_pick_turn(int step,int shifted)
 
 static void setup_pick_apply(void)
 {
+#if COMPUTE_BLE
+    if (setup_group==BT_ENTRY) {
+        bt_mode_apply(llp_value);
+        page=BT_VIEW;
+        return;
+    }
+#endif
     const SetupItem *item=setup_item(setup_cursor);
     if (item->service==GLOBAL_PICK) {
         unsigned change=item->field==0 ? llp_value : preset_change;
@@ -765,6 +787,9 @@ static void chain_panel_back(void)
         --llp_editing; panel_dirty=1;
     } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
     else if (page==DIRECT_VIEW) direct_back();
+#if COMPUTE_BLE
+    else if (page==SETTING_PICK && setup_group==BT_ENTRY) {page=BT_VIEW; panel_dirty=1;}
+#endif
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
 #if COMPUTE_BLE
     else if (page==BT_VIEW) bt_menu_back();

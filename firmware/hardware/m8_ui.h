@@ -760,6 +760,12 @@ static void settings_view(void)
         cell(1,1,130,setting_summary(setup_item(setup_cursor),buf),MEDIUM,YEL,BLK,FLAT);
         for (int i=0;i<3;++i) line(2+i,setup_item(wrapped(setup_cursor,i-1,setup_count()))->name,
                                   i==1?NAME:MEDIUM,i==1?BLK:UI_DIM,i==1?YEL:BLK);
+#if COMPUTE_BLE
+    } else if (page==SETTING_PICK && setup_group==BT_ENTRY) {
+        line(0,"BLUETOOTH",NAME,WHT,BLK);
+        line(1,"Mode",MEDIUM,WHT,BLK);
+        line(3,bt_roles[llp_value].label,NAME,BLK,YEL);
+#endif
     } else if (page==SETTING_PICK) {
         const SetupItem *item=setup_item(setup_cursor);
         line(1,item->name,MEDIUM,WHT,BLK);

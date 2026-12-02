@@ -204,47 +204,61 @@ static void bt_service(void)
     }
 }
 
-enum { BT_ROOT, BT_PER_MENU, BT_CEN_MENU, BT_SCAN_MENU };
-enum { BT_SWITCH, BT_NAME, BT_STATUS, BT_SCAN, BT_SELECTED, BT_CONNECT, BT_AUTO,
-       BT_FORGET, BT_BACK, BT_PER_ENTRY, BT_CEN_ENTRY };
+enum { BT_ROOT, BT_DEVICE_MENU, BT_HOST_MENU, BT_SCAN_MENU };
+enum { BT_SWITCH, BT_MODE, BT_NAME, BT_STATUS, BT_SCAN, BT_SELECTED, BT_CONNECT,
+       BT_DISCONNECT, BT_AUTO, BT_FORGET, BT_BACK, BT_DEVICE_ENTRY, BT_HOST_ENTRY };
+enum { BT_RESCAN_ROW, BT_SCAN_BACK_ROW, BT_SCAN_FIRST_DEVICE };
 
-static int bt_here(void) { return bt.section && bt.section==bt.mode; }
+// One selector entry per supported role. Dual can be added when the radio supports it.
+static const struct { unsigned role; const char *label; } bt_roles[]={
+    {BT_PERIPHERAL,"Device"}, {BT_CENTRAL,"Host"}
+};
+enum { BT_ROLE_COUNT=sizeof bt_roles/sizeof *bt_roles };
+
+static unsigned bt_role_index(void)
+{
+    for (unsigned i=0;i<BT_ROLE_COUNT;++i)
+        if (bt_roles[i].role==bt.settings.role) return i;
+    return 0;
+}
 
 static unsigned bt_menu_count(void)
 {
-    if (bt.section==BT_ROOT) return 3;
-    if (bt.section==BT_SCAN_MENU) return 1+(bt.mode==BT_CENTRAL ? bt_radio_count() : 0);
-    if (bt.section==BT_CEN_MENU) return 7;
-    return bt_here() && bt_radio_busy() ? 5 : 4;
+    if (bt.section==BT_ROOT) return 5;
+    if (bt.section==BT_SCAN_MENU)
+        return BT_SCAN_FIRST_DEVICE+(bt.mode==BT_CENTRAL ? bt_radio_count() : 0);
+    return bt.section==BT_HOST_MENU ? 7 : 4;
 }
 
 static unsigned bt_menu_item(unsigned i)
 {
-    static const uint8_t root[]={BT_PER_ENTRY,BT_CEN_ENTRY,BT_BACK};
-    static const uint8_t peripheral[]={BT_SWITCH,BT_NAME,BT_STATUS,BT_CONNECT,BT_BACK};
-    static const uint8_t central[]={BT_SWITCH,BT_SCAN,BT_SELECTED,BT_CONNECT,BT_AUTO,BT_FORGET,BT_BACK};
-    if (bt.section==BT_ROOT) return root[i];
-    if (bt.section==BT_CEN_MENU) return central[i];
-    return i==bt_menu_count()-1 ? BT_BACK : peripheral[i];
+    static const uint8_t root[]={BT_SWITCH,BT_MODE,BT_DEVICE_ENTRY,BT_HOST_ENTRY,BT_BACK};
+    static const uint8_t device[]={BT_NAME,BT_STATUS,BT_DISCONNECT,BT_BACK};
+    static const uint8_t host[]={BT_SCAN,BT_SELECTED,BT_CONNECT,BT_STATUS,BT_AUTO,BT_FORGET,BT_BACK};
+    return bt.section==BT_ROOT ? root[i] : bt.section==BT_DEVICE_MENU ? device[i] : host[i];
 }
 
 static const char *bt_menu_label(unsigned item)
 {
-    static const char *const labels[]={"Bluetooth","Device name","Connection status","Scan devices",
-        "Selected device","Connect","Auto reconnect","Forget device","Back","Peripheral >","Central >"};
-    return item==BT_CONNECT && bt_here() && bt_radio_busy() ? "Disconnect" : labels[item];
+    static const char *const labels[]={"Bluetooth","Mode","Device name","Connection status",
+        "Scan devices >","Selected device","Connect","Disconnect","Auto reconnect",
+        "Forget device","Back","Device Settings >","Host Settings >"};
+    return item==BT_CONNECT && bt.mode==BT_CENTRAL && bt_radio_busy() ? "Disconnect" : labels[item];
 }
 
 static const char *bt_menu_value(unsigned item)
 {
     switch (item) {
-    case BT_SWITCH: return bt_here() ? "ON" : "OFF";
+    case BT_SWITCH: return bt.mode ? "ON" : "OFF";
+    case BT_MODE: return bt_roles[bt_role_index()].label;
     case BT_NAME: return bt.device_name[0] ? bt.device_name : "Available when ON";
     case BT_SELECTED: return bt.settings.device.valid ? bt.settings.device.name : "None selected";
     case BT_AUTO: return bt.settings.reconnect ? "ON" : "OFF";
-    case BT_PER_ENTRY: return bt.mode==BT_PERIPHERAL ? bt_status() : "OFF";
-    case BT_CEN_ENTRY: return bt.mode==BT_CENTRAL ? bt_status() : "OFF";
-    default: return bt_here() || bt.failure ? bt_status() : "OFF";
+    case BT_STATUS:
+        if ((bt.section==BT_DEVICE_MENU && bt.mode==BT_PERIPHERAL) ||
+            (bt.section==BT_HOST_MENU && bt.mode==BT_CENTRAL)) return bt_radio_status();
+        return "OFF";
+    default: return "";
     }
 }
 
@@ -288,10 +302,30 @@ static void bt_menu_back(void)
     llp_message=0;
     if (bt.section==BT_SCAN_MENU) {
         if (bt.mode==BT_CENTRAL) bt_radio_end_scan();
-        bt_menu_enter(BT_CEN_MENU);
+        bt_menu_enter(BT_HOST_MENU);
     } else if (bt.section) bt_menu_enter(BT_ROOT);
     else page=SETTINGS_HUB;
     panel_dirty=1;
+}
+
+static void bt_save_menu(void)
+{
+    if (bt_settings_save()) llp_message="Bluetooth save failed";
+}
+
+static void bt_mode_open(unsigned index);
+
+static void bt_mode_apply(unsigned index)
+{
+    unsigned role=bt_roles[index].role;
+    if (bt.settings.role==role) return;
+    bt.settings.role=role;
+    if (bt.mode) {
+        bt_open_role();
+        // An audio pause failure can leave the original role running.
+        if (bt.mode) bt.settings.role=bt.mode;
+    }
+    bt_save_menu();
 }
 
 static void bt_menu_apply(void)
@@ -300,51 +334,58 @@ static void bt_menu_apply(void)
     llp_message=0;
     if (bt.menu>=bt_menu_count()) bt.menu=bt_menu_count()-1;
     if (bt.section==BT_SCAN_MENU) {
-        if (!bt.menu) bt_menu_back();
-        else if (bt.mode==BT_CENTRAL && bt.shown_device.valid) {
+        if (bt.menu==BT_SCAN_BACK_ROW) bt_menu_back();
+        else if (bt.mode!=BT_CENTRAL) llp_message="Enable Host first";
+        else if (bt.menu==BT_RESCAN_ROW) bt_radio_scan();
+        else if (bt.shown_device.valid) {
             bt.settings.device=bt.shown_device;
             bt_menu_back();
             save=1;
         }
     } else switch (bt_menu_item(bt.menu)) {
-    case BT_PER_ENTRY: bt_menu_enter(BT_PER_MENU); break;
-    case BT_CEN_ENTRY: bt_menu_enter(BT_CEN_MENU); break;
+    case BT_DEVICE_ENTRY: bt_menu_enter(BT_DEVICE_MENU); break;
+    case BT_HOST_ENTRY: bt_menu_enter(BT_HOST_MENU); break;
     case BT_BACK: bt_menu_back(); break;
     case BT_SWITCH:
-        if (bt_here()) bt_set(BT_OFF);
-        else {
-            bt.settings.role=bt.section;
-            bt_open_role();
-        }
+        if (bt.mode) bt_set(BT_OFF);
+        else bt_open_role();
         bt.settings.enabled=bt.mode!=BT_OFF;
-        if (bt.mode) bt.settings.role=bt.mode;
         save=bt.mode || bt.saved.enabled;
         break;
+    case BT_MODE:
+        bt_mode_open(bt_role_index());
+        break;
     case BT_SCAN:
-        if (bt_here() && !bt_radio_busy()) bt_radio_scan();
-        bt_menu_enter(BT_SCAN_MENU);
+        if (bt.mode!=BT_CENTRAL) llp_message="Enable Host first";
+        else if (bt_radio_busy()) llp_message="Disconnect to scan";
+        else {
+            bt_menu_enter(BT_SCAN_MENU);
+            bt.menu=BT_RESCAN_ROW;
+            bt_radio_scan();
+        }
+        break;
+    case BT_DISCONNECT:
+        if (bt.mode==BT_PERIPHERAL && bt_radio_busy()) bt_radio_drop();
+        else llp_message="No device connection";
         break;
     case BT_CONNECT:
-        if (!bt_here()) llp_message="Enable Central first";
+        if (bt.mode!=BT_CENTRAL) llp_message="Enable Host first";
         else if (bt_radio_busy()) bt_radio_drop();
         else if (bt.settings.device.valid) bt_radio_connect(&bt.settings.device,bt.settings.reconnect);
         else llp_message="Scan devices first";
         break;
     case BT_AUTO:
         bt.settings.reconnect^=1;
-        if (bt_here()) {
-            bt_radio_auto(bt.settings.reconnect);
-            if (bt.settings.reconnect && !bt_radio_busy()) bt_radio_connect(&bt.settings.device,1);
-        }
+        if (bt.mode==BT_CENTRAL) bt_radio_auto(bt.settings.reconnect);
         save=1;
         break;
     case BT_FORGET:
-        if (bt_here()) bt_radio_forget();
+        if (bt.mode==BT_CENTRAL) bt_radio_forget();
         memset(&bt.settings.device,0,sizeof bt.settings.device);
         save=1;
         break;
     }
-    if (save && bt_settings_save()) llp_message="Bluetooth save failed";
+    if (save) bt_save_menu();
     panel_dirty=1;
 }
 

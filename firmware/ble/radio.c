@@ -867,7 +867,10 @@ void bt_radio_poll(uint32_t now)
 const char *bt_radio_status(void)
 {
     if (link.closing) return "Disconnecting";
-    if (link.role==BT_PERIPHERAL) return link.ready ? "MIDI connected" : link.connected ? "Connected" : "Advertising";
+    if (link.role==BT_PERIPHERAL) {
+        if (link.connected) return bll.established ? "Connected" : "Connecting";
+        return drv.state==HW_ADV ? "Advertising" : "Idle";
+    }
     if (ble_central_pairing()) return "Pairing";
     switch (ble_central_state()) {
     case BLE_CS_READY: return "MIDI connected";

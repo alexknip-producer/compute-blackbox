@@ -1,5 +1,13 @@
 # M9 BLE Foundation
 
+## m9-ble-07 Bluetooth menu
+
+Settings → Bluetooth contains the radio switch, the Mode picker and two role-specific submenus. Choose **Device** for a phone or computer that connects to COMPUTE. Choose **Host** for a controller that COMPUTE connects to. Rotate PARA in the Mode picker, then press PARA to apply. Use the usual double press of HOME to cancel. Switching Mode with the radio off stores the choice for the next enable.
+
+In Host Settings, **Scan devices →** opens a list with **Scan again** and **Back**. Press PARA on a controller to store the selection and return to Host Settings. Choose **Connect** to initiate the connection. In Device Settings, **Disconnect** returns the unit to advertising after the link closes. The parent menu keeps its cursor when leaving a submenu.
+
+[Install m9-ble-07](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-07) · [Roll back to m9-ble-06](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-06)
+
 ## m9-ble-06 stability experiment
 
 Android discovered COMPUTE-0C87 on physical m9-ble-05, connected and enumerated the standard BLE MIDI service. That run establishes RF visibility and GATT discovery. End-to-end MIDI and sustained audio on the pedal still need measurement. The owner also saw resets during RF group 14 and after 164 advertising event interrupts. Zero BB END occurred in successful and failed starts.

@@ -63,7 +63,7 @@ static uint32_t receipt;
 #define clock_frame (receipt*48u)
 #define BT_COOKIE_SYNC() ((void)0)
 #include "../sdk/llfx/midi.h"
-enum { SETTINGS_HUB=9,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
+enum { SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
 static unsigned page,panel_dirty,midi_now,test_paused,test_pause_failure,test_pauses,test_resumes,test_saves;
 static int store_pause_audio(void) { assert(!test_paused); if (test_pause_failure) return -2; test_paused=1; ++test_pauses; return 5; }
 static int store_resume_audio(int m) { assert(m==5 && test_paused); test_paused=0; ++test_resumes; return 1; }
@@ -85,10 +85,17 @@ static int bt_cpu_handshake(void) {
     return !(test_worker && test_wake_failure);
 }
 #include "../firmware/core/ble_service.h"
+static unsigned mode_choice;
+static void bt_mode_open(unsigned index) { mode_choice=index; page=SETTING_PICK; }
 static int bt_settings_save(void) { ++test_saves; bt.saved=bt.settings; return 0; }
+#include "../firmware/hardware/ettore/fonts.h"
 static char test_lcd[6][40];
 static void line(unsigned row,const char *s,unsigned font,unsigned fg,unsigned bg) {
     (void)font; (void)fg; (void)bg;
+    unsigned width=0;
+    for (const unsigned char *ch=(const unsigned char *)s;*ch;++ch)
+        width+=FT_SM.adv[*ch>=32 && *ch<127 ? *ch-32 : 0];
+    assert(width<=228); // The LCD renderer falls back to SMALL with 6 px padding on each side.
     assert(row<6 && strlen(s)<sizeof test_lcd[0]);
     strcpy(test_lcd[row],s);
 }
@@ -335,62 +342,89 @@ static void menu_tests(void)
     bt_open_menu();
     bt_view();
     assert(page==BT_VIEW && !strcmp(test_lcd[1],"OFF") && test_starts==starts);
+    bt_menu_turn(1);
     bt_menu_apply();
-    assert(bt.section==BT_PER_MENU && !bt.mode && test_starts==starts);
+    assert(page==SETTING_PICK && mode_choice==0 && !bt.mode);
+    bt_mode_apply(1);
+    page=BT_VIEW;
+    assert(bt.settings.role==BT_CENTRAL && !bt.mode && test_starts==starts);
+    bt_menu_turn(1);
+    bt_menu_apply();
+    assert(bt.section==BT_DEVICE_MENU && !bt.mode);
+    bt_menu_back();
+    assert(bt.menu==2);
+    bt_menu_turn(1);
+    bt_menu_apply();
+    bt_menu_apply();
+    assert(bt.section==BT_HOST_MENU && !bt.mode && !strcmp(llp_message,"Enable Host first"));
+    bt_menu_back();
+    assert(bt.menu==3 && test_starts==starts);
+    bt_menu_turn(2);
     test_fault=BT_BBP;
     bt_menu_apply();
     bt_view();
-    assert(!bt.mode && bt.failure==BT_BBP && test_starts==starts+1 && !test_saves);
-    assert(bt.section==BT_PER_MENU && !strcmp(test_lcd[5],"E05 BBP timeout"));
+    assert(!bt.mode && bt.failure==BT_BBP && test_starts==starts+1);
+    assert(!strcmp(test_lcd[1],"OFF") && !strcmp(test_lcd[5],"E05 BBP timeout"));
     test_fault=0;
-    test_refuse=1;
-    bt_menu_apply();
-    assert(bt.failure==BT_AUDIO && !bt.mode && test_starts==starts+1);
-    test_refuse=0;
     test_wake_failure=1;
     bt_menu_apply();
     assert(!bt.mode && bt.failure==BT_AUDIO && !radio.owned && !bt_active_cookie);
     test_wake_failure=0;
     bt_menu_apply();
-    assert(bt.mode==BT_PERIPHERAL && bt_radio_memory_ok());
-    test_pause_failure=1;
+    assert(bt.mode==BT_CENTRAL && drv.state==HW_OFF);
+    bt_menu_turn(-2);
     bt_menu_apply();
+    bt_menu_apply();
+    assert(drv.state==HW_SCAN && bt.section==BT_SCAN_MENU);
     bt_view();
-    assert(bt.mode==BT_PERIPHERAL && !strcmp(test_lcd[5],"E14 audio transition"));
-    test_pause_failure=0;
-    bt_menu_back();
-    bt_menu_turn(1);
+    assert(!strcmp(test_lcd[1],"No devices yet"));
+    bt_menu_apply(); // Rescan.
+    uint8_t pdu[]={0x40,16,1,2,3,4,5,0xc0,9,9,'F','o','o','t','C','t','r','l'};
+    bt_scan_report(pdu,sizeof pdu,0,receipt);
+    link.count=ble_scan_list(&link.nearby,link.listed);
+    bt_menu_turn(2);
+    bt_view();
     bt_menu_apply();
-    assert(bt.section==BT_CEN_MENU && bt.mode==BT_PERIPHERAL);
-    bt_menu_turn(1);
-    bt_menu_apply();
-    assert(bt.section==BT_SCAN_MENU && bt_menu_count()==1 && bt.mode==BT_PERIPHERAL);
-    bt_menu_back();
-    assert(bt.menu==1);
-    bt_menu_turn(-1);
-    bt_menu_apply();
-    assert(bt.mode==BT_CENTRAL && bt.section==BT_CEN_MENU);
-    bt_menu_turn(1);
-    bt_menu_apply();
-    assert(drv.state==HW_SCAN);
-    bt_menu_back();
+    assert(bt.section==BT_HOST_MENU && !bt.menu && !strcmp(bt.settings.device.name,"FootCtrl"));
     bt_service();
-    assert(drv.state==HW_OFF);
-    bt_menu_turn(-1);
+    assert(drv.state==HW_OFF && !link.selected);
+    bt_menu_turn(2);
+    bt_menu_apply();
+    assert(link.selected && bt_radio_busy());
+    bt_menu_apply();
+    assert(!link.selected && !bt_radio_busy());
+    bt_menu_back();
+    bt_menu_turn(-2);
+    bt_menu_apply();
+    assert(page==SETTING_PICK && mode_choice==1 && bt.mode==BT_CENTRAL);
+    test_pause_failure=1;
+    bt_mode_apply(0);
+    page=BT_VIEW;
+    bt_view();
+    assert(bt.mode==BT_CENTRAL && bt.settings.role==BT_CENTRAL && !strcmp(test_lcd[5],"E14 audio transition"));
+    test_pause_failure=0;
+    bt_mode_apply(0);
+    assert(bt.mode==BT_PERIPHERAL && drv.state==HW_ADV);
+    connect_peer();
+    bt_menu_turn(1);
+    bt_menu_apply();
+    bt_menu_turn(2);
+    bt_menu_apply();
+    assert(link.closing);
+    const uint8_t terminate[]={LL_TERMINATE_IND,0x13};
+    peer_packet(3,terminate,sizeof terminate);
+    assert(!link.connected && drv.state==HW_ADV);
+    bt_menu_back();
+    bt_menu_turn(-2);
     bt_menu_apply();
     assert(!bt.mode && !bt_active_cookie && !radio.owned);
-    bt_menu_back();
-    bt_menu_turn(-1);
     bt_menu_apply();
-    bt_menu_apply();
-    assert(bt.mode==BT_PERIPHERAL);
     dma_tail=0;
     bt_service();
-    assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled && !bt_active_cookie);
     bt_view();
-    assert(bt.section==BT_PER_MENU && !strcmp(test_lcd[5],"E08 DMA memory"));
+    assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled && !bt_active_cookie);
+    assert(!strcmp(test_lcd[5],"E08 DMA memory"));
     assert(test_pauses==test_resumes && test_worker);
-
 }
 int main(void)
 {
