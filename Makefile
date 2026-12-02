@@ -151,8 +151,9 @@ m9-ble:
 	sh tools/build.sh m9-ble
 m9-ble-test:
 	mkdir -p build/host
-	$(CC) -std=gnu11 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
-	    -Ithird_party/optimist-ble/tests -Ithird_party/optimist-ble/src tests/ble_transport.c -o build/host/ble-transport
+	$(CC) -std=gnu11 -O2 -ffunction-sections -fdata-sections \
+	    -Ithird_party/optimist-ble/tests -Ithird_party/optimist-ble/src -c tests/ble_transport.c -o build/host/ble-test.o
+	$(CC) -no-pie -Wl,--gc-sections,-T,tests/ble-test.ld build/host/ble-test.o -o build/host/ble-transport
 	build/host/ble-transport
 
 .PHONY: m8 m8-test m7-test

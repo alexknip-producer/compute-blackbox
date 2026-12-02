@@ -3,9 +3,18 @@
 #include <stdint.h>
 
 enum { BT_OFF, BT_PERIPHERAL, BT_CENTRAL };
-enum { BT_OK, BT_NO_TRIMS, BT_RF_ERROR };
+enum { BT_OK, BT_NO_TRIMS, BT_VM_IO, BT_VM_CRC, BT_CLOCK, BT_BBP, BT_SPI, BT_PROGRAM,
+       BT_DMA_LAYOUT, BT_PLL, BT_BASE, BT_END, BT_ENGINE, BT_RESET, BT_AUDIO };
+typedef struct {
+    uint32_t step, group, op, address, vm_base, vm_mask, expected, observed;
+    uint32_t vco_steps, vco_found, vco_band, comparator;
+} BtDiagnostic;
+void bt_radio_latch(unsigned error);
+unsigned bt_radio_boot(int interrupted);
+void bt_radio_diagnostic(BtDiagnostic *out);
 
 int bt_radio_start(unsigned role, int (*read_flash)(uint32_t, void *, uint32_t));
+int bt_radio_memory_ok(void);
 void bt_radio_stop(void);
 void bt_radio_drop(void);
 void bt_radio_scan(void);

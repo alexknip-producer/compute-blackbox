@@ -8,7 +8,7 @@ import sys
 
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build")
 build_id = "dma-start" if out.name == "build" else out.name
-m6 = build_id.startswith(("m6-", "m7-", "m8-"))
+m6 = build_id.startswith(("m6-", "m7-", "m8-", "m9-"))
 slot = 0x3a740 if m6 else 0x9d740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]

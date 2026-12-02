@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 WATCH = """
+page setup_group bt.failure bt.mode
 auto_tap.mode auto_tap.attenuation tap_mode preset_bpm
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
 cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.status

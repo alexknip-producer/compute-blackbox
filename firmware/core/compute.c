@@ -219,6 +219,9 @@ static void run(void)
         wordmark_strip(0,LOGO_W,YEL);
         lcd_text(8,215,"0.2.2  " BUILD_ID,WHT,BLK,1);
     }
+#if COMPUTE_BLE
+    bt_settings_load(); // raw flash, before the audio scheduler can submit DSP work
+#endif
     int preset_boot = llp_boot();
     unsigned installed_size = preset_boot ? 0 : store_boot_read();
 #else
@@ -428,7 +431,11 @@ static void run(void)
             panel_dirty=1;
             panel_lights(now);
         }
-        if ((configured || tap_mode || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
+        if ((configured || tap_mode
+#if COMPUTE_BLE
+             || page==BT_VIEW || page==SETTINGS_HUB
+#endif
+             || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }
@@ -569,7 +576,8 @@ void fm1_cstart(void)
     // Each boot starts with BLE off. A warm reset during a radio session
     // leaves a breadcrumb for the Bluetooth page.
     memset(&bt,0,sizeof bt);
-    if (bt_active_cookie==BT_ACTIVE_COOKIE) bt.failure=BT_RF_ERROR;
+    int interrupted=bt_active_cookie==BT_ACTIVE_COOKIE;
+    bt.failure=bt_radio_boot(interrupted);
     bt_active_cookie=0;
 #endif
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);

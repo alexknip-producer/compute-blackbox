@@ -157,6 +157,7 @@ static void fm1_ble_rf_section(uint32_t g)
 
 static uint32_t fm1_bbp(uint32_t reg, uint32_t data, uint32_t rd)   /* one BBP transaction -> the port's [7:0] */
 {
+    if (fm1_ble_rf_stat.bbp_timeouts) return 0;
     uint32_t c = BLE_RF_BBP_FLAGS | rd << 16 | reg << 8 | data, i;
     fm1_ble_bc.addr = 0xBB0000u | (reg & 0xFFu) << 8 | (data & 0xFFu);
     FM1_BBP_PORT = c;
@@ -185,11 +186,14 @@ static uint32_t fm1_bbp_win_rd(uint32_t w, uint32_t entry)   /* [I] that it retu
 static void fm1_rfspi(uint32_t addr, uint32_t cmd, uint32_t data)   /* HW §5.2: one RF-die SPI command */
 {
     uint32_t i;
+    if (fm1_ble_rf_stat.spi_timeouts) return;
     fm1_ble_bc.addr = 0x5B0000u | (cmd & 0xFu) << 8 | (addr & 0xFFu);
     for (i = 0; i < FM1_RFSPI_POLLS && (FM1_RFSPI_CTL >> 20 & 7u); i++)
         FM1_RFSPI_WAIT = 0;
-    if (i == FM1_RFSPI_POLLS)
+    if (i == FM1_RFSPI_POLLS) {
         fm1_ble_rf_stat.spi_timeouts++;
+        return;
+    }
     FM1_RFSPI_DATA = data;
     FM1_RFSPI_CTL = 0x10000u | (addr & 0xFFu) << 8 | (cmd & 0xFu);
     for (i = 0; i < 5u; i++)                                /* the kick: bit 4 five times high, five times low */
@@ -327,11 +331,12 @@ static uint32_t fm1_ble_rf_lut2(const uint8_t *p)
 {
     uint32_t n = p[4] + 1u, na = p[5], wa = 0, wb = 0, i;
     const uint8_t *da = p + 7, *db = da + 4u * na, *ix = db + 4u * p[6];
-    for (i = 0; i < n; i++) {
+    for (i = 0; i < n && !fm1_ble_rf_stat.spi_timeouts; i++) {
         if (i)
             fm1_ble_rf_tick();
         wa += fm1_rf_u32(da + 4u * ix[2u * i]);
         fm1_rfspi(p[3] + i, p[1], wa);
+        if (fm1_ble_rf_stat.spi_timeouts) break;
         fm1_ble_rf_tick();
         wb += fm1_rf_u32(db + 4u * ix[2u * i + 1u]);
         fm1_rfspi(p[3] + i, p[2], wb);
@@ -345,8 +350,8 @@ static uint32_t fm1_ble_rf_wwg(const uint8_t *p)
 {
     uint32_t n = p[2], r = p[3u + n], k, j;
     const uint8_t *v = p + 4u + n;
-    for (k = 0; k < r; k++)
-        for (j = 0; j < n; j++) {
+    for (k = 0; k < r && !fm1_ble_rf_stat.bbp_timeouts; k++)
+        for (j = 0; j < n && !fm1_ble_rf_stat.bbp_timeouts; j++) {
             if (k | j)
                 fm1_ble_rf_tick();
             fm1_bbp_win_wr(p[1] & 3u, p[3u + j], *v++);
@@ -360,7 +365,7 @@ static void fm1_ble_rf_exec(uint32_t pc, uint32_t end, const uint8_t *const rec[
     const uint8_t *p = ble_rf_prog;
     uint8_t trim[8], rmw = 0, nt = 0;
     uint32_t last = 0, v, a, i, n;
-    while (pc < end) {
+    while (pc < end && !fm1_ble_rf_stat.bbp_timeouts && !fm1_ble_rf_stat.spi_timeouts && !fm1_ble_rf_stat.bad_op) {
         uint32_t op = p[pc];
         fm1_ble_rf_tick();
         if (op < 0x80u) {                                   /* a register write */

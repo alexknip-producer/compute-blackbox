@@ -1,6 +1,10 @@
 ## Firmware releases
 
-Commit firmware releases to `main`. Include each installable package and manifest in `web/firmware/<build>/`, add the newest public entry and manifest digest first in `web/catalog.js`, and update the installer module URLs. Run `node tests/installer.mjs`, publish the updated installer and package at the root of `gh-pages`, and verify the default package on the live site in the same release.
+Commit and push firmware changes directly to `main`. Give every installable build its own immutable ID, including intermediate diagnostics and experiments. Publish it immediately in the public installer as part of the same change.
+
+Put the package and manifest in `web/firmware/<build>/`, add a visible entry and the manifest SHA-256 at the top of `web/catalog.js`, and update the installer module URLs. Label diagnostic and experimental versions explicitly. Keep previous versions available for rollback and keep the hardware-qualified default selected until a change of default is approved.
+
+Run `node tests/installer.mjs`, publish the changed web files and package at the root of `gh-pages`, and wait for GitHub Pages to serve the new version. Fetch the live version-specific page, catalog, manifest and package. Verify the manifest digest against the catalog and the package size and SHA-256 against the manifest. Include the direct `?version=<build>` installation link and verified package checksum in the release report.
 
 ## COMPUTE and LLFX boundaries
 

@@ -195,7 +195,6 @@ static int bt_settings_save(void)
 
 static void bt_boot(void)
 {
-    bt_settings_load();
     if (bt.failure) {
         if (bt.settings.enabled) {
             bt.settings.enabled=0;
@@ -213,6 +212,7 @@ static int bt_factory_reset(void)
     if (prefs_rewrite(UINT32_MAX,0)) return -1;
     memset(&bt.saved,0,sizeof bt.saved);
     bt.settings=bt_defaults;
+    bt_radio_latch(0);
     bt.failure=0;
     return 0;
 }

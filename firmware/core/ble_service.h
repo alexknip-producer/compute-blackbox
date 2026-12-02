@@ -20,6 +20,9 @@ static struct {
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
 static volatile uint32_t bt_active_cookie __attribute__((section(".noinit")));
+#ifndef BT_COOKIE_SYNC
+#define BT_COOKIE_SYNC() __asm__ volatile("csync" ::: "memory")
+#endif
 #define BT_ACTIVE_COOKIE 0x424c4539u
 
 static int ota_fread(uint32_t off, void *p, uint32_t n);
@@ -52,6 +55,8 @@ static void bt_stop(void)
     bt_radio_stop();
     bt_reset_stream();
     bt.mode=BT_OFF;
+    bt.choosing=bt.menu=0;
+    bt.shown_device.valid=0;
     bt_active_cookie=0;
 }
 
@@ -61,12 +66,22 @@ static void bt_set(unsigned mode)
     bt_stop();
     bt.failure=0;
     if (!mode) return;
+    // VM raw reads take XIP offline. The RF crystal ramp also requires CPU1
+    // parked in SRAM. Reuse the bounded foreground pause and the original DMA.
+    int previous=store_pause_audio();
+    if (previous==-2) { bt.failure=BT_AUDIO; bt_radio_latch(BT_AUDIO); return; }
     bt_active_cookie=BT_ACTIVE_COOKIE;
-    __asm__ volatile("csync" ::: "memory");
+    BT_COOKIE_SYNC();
     int result=bt_radio_start(mode,ota_fread);
+    if (!store_resume_audio(previous)) {
+        if (!result) { bt_radio_stop(); result=BT_AUDIO; }
+    }
     if (result) {
+        bt_radio_latch(result);
         bt_active_cookie=0;
         bt.failure=result;
+        bt.choosing=bt.menu=0;
+        bt.shown_device.valid=0;
         return;
     }
     bt.mode=mode;
@@ -76,9 +91,13 @@ static void bt_set(unsigned mode)
 static const char *bt_status(void)
 {
     if (bt.mode) return bt_radio_status();
-    if (bt.failure==BT_NO_TRIMS) return "No RF calibration";
-    if (bt.failure) return "Radio failed - OFF";
-    return "OFF";
+    static const char *const errors[]={
+        "OFF","E01 VM trims","E02 VM read","E03 VM187 CRC","E04 RF clock",
+        "E05 BBP timeout","E06 RF SPI timeout","E07 RF opcode","E08 DMA memory",
+        "E09 PLL pointer","E10 BB base","E11 BB end","E12 BB enable",
+        "E13 radio reset","E14 audio transition"
+    };
+    return bt.failure<sizeof errors/sizeof *errors ? errors[bt.failure] : "Unknown RF code";
 }
 
 static void bt_midi_input(uint32_t packet,uint32_t ms,uint32_t frame)
@@ -122,6 +141,15 @@ static void bt_sync_stream(void)
 
 static void bt_service(void)
 {
+    if (!bt_radio_memory_ok()) {
+        bt_stop();
+        bt_radio_latch(BT_DMA_LAYOUT);
+        bt.failure=BT_DMA_LAYOUT;
+        bt.settings.enabled=0;
+        bt_settings_save();
+        panel_dirty=1;
+        return;
+    }
     bt_radio_poll(usb_ms);
     bt_sync_stream();
     for (unsigned i=0;i<16;++i) {
@@ -141,8 +169,8 @@ enum { BT_SWITCH, BT_ROLE, BT_NAME, BT_STATUS, BT_SCAN, BT_CONNECT, BT_AUTO, BT_
 
 static unsigned bt_menu_count(void)
 {
-    if (bt.choosing) return 1+bt_radio_count();
     if (!bt.mode) return 1;
+    if (bt.choosing && bt.mode==BT_CENTRAL) return 1+bt_radio_count();
     if (bt.mode==BT_CENTRAL) return 8;
     return bt_radio_busy() ? 5 : 4;
 }
@@ -156,6 +184,7 @@ static const char *bt_menu_label(unsigned item)
 {
     static const char *const labels[]={"Bluetooth","Mode","Device name","Connection status",
                                        "Scan devices","Connect","Auto reconnect","Forget device"};
+    if (item>=sizeof labels/sizeof *labels) return "";
     return item==BT_CONNECT && bt_radio_busy() ? "Disconnect" : labels[item];
 }
 
@@ -202,6 +231,8 @@ static void bt_menu_apply(void)
 {
     int save=0;
     llp_message=0;
+    if (!bt.mode) bt.choosing=bt.menu=0;
+    if (bt.menu>=bt_menu_count()) bt.menu=0;
     if (bt.choosing) {
         if (bt.menu && bt.shown_device.valid) {
             bt.settings.device=bt.shown_device;
@@ -216,7 +247,8 @@ static void bt_menu_apply(void)
         case BT_SWITCH:
             if (bt.mode) {bt_stop(); bt.settings.enabled=0;}
             else bt_open_role();
-            save=1;
+            // A failed first enable leaves the factory OFF preference intact.
+            save=bt.mode || bt.saved.enabled;
             break;
         case BT_ROLE:
             bt.settings.role=bt.settings.role==BT_PERIPHERAL ? BT_CENTRAL : BT_PERIPHERAL;

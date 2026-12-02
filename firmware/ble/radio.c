@@ -39,7 +39,55 @@ static struct {
     uint8_t time_valid;
 } link;
 
-static uint32_t radio_clk, radio_enable;
+// Outside the resettable stack arena. A watchdog can interrupt any acquisition.
+static volatile struct {
+    uint32_t owned, clk, enable, analog, wf[6], c40, c78, c7c, brcon, agc, fault;
+    BtDiagnostic diag;
+} radio __attribute__((section(".noinit.bt_saved")));
+static const uint32_t wf_regs[]={0x14040,0x14044,0x14048,0x1404c,0x14050,0x1405c};
+enum { BT_FAULT_TAG=0x42390200u };
+enum { RADIO_CLOCK=1, RADIO_FRONTEND, RADIO_BASEBAND };
+enum { BT_STEP_VM=16, BT_STEP_MEMORY, BT_STEP_CLOCK, BT_STEP_VERIFY };
+
+static volatile uint32_t dma_head __attribute__((section(".ble.dma.head")));
+static volatile uint32_t dma_tail __attribute__((section(".ble.dma.tail")));
+enum { BT_DMA_GUARD=0x94bde712u };
+
+int bt_radio_memory_ok(void)
+{
+    return dma_head==BT_DMA_GUARD && dma_tail==~BT_DMA_GUARD;
+}
+
+static void bt_clear_stack(void)
+{
+    extern uint8_t _ble_radio_start[], _ble_radio_end[];
+    ble_zero(_ble_radio_start,(uintptr_t)_ble_radio_end-(uintptr_t)_ble_radio_start);
+}
+
+static void bt_capture(void)
+{
+    if (fm1_ble_bc.now>>24!=0xb1) return;
+    radio.diag.step=fm1_ble_bc.now>>16&255;
+    radio.diag.group=fm1_ble_bc.now&255;
+    radio.diag.op=fm1_ble_bc.op;
+    radio.diag.address=fm1_ble_bc.addr;
+}
+
+void bt_radio_latch(unsigned error)
+{
+    radio.fault=error ? BT_FAULT_TAG|error : 0;
+    fm1_ble_sync();
+}
+
+void bt_radio_diagnostic(BtDiagnostic *out) { *out=radio.diag; }
+
+// Separate CPU-side address checks from the engine register readback.
+static int bt_in_arena(uintptr_t addr,unsigned size)
+{
+    uintptr_t begin=(uintptr_t)&dma_head+sizeof dma_head, end=(uintptr_t)&dma_tail;
+    return !(addr&3) && addr>=begin && addr<=end && size<=end-addr;
+}
+_Static_assert(sizeof bb < 0x10000u,"16-bit baseband offsets");
 
 static void bt_stream_reset(void)
 {
@@ -170,30 +218,48 @@ int bt_radio_send(const uint8_t *bytes, unsigned n, uint32_t now)
 struct BtVm {
     int (*read)(uint32_t, void *, uint32_t);
     uint32_t base;
+    int io_error;
 };
 
 static int bt_vm_read(void *context,uint32_t off,uint8_t *out,uint32_t n)
 {
     struct BtVm *vm=context;
-    if (off<BLE_VM_HW || off+n>BLE_VM_HW+BLE_VM_HW_SIZE) return -1;
-    return vm->read(vm->base+off-BLE_VM_HW,out,n);
+    if (off<BLE_VM_HW || off>BLE_VM_HW+BLE_VM_HW_SIZE || n>BLE_VM_HW+BLE_VM_HW_SIZE-off) return -1;
+    int rc=vm->read(vm->base+(off-BLE_VM_HW),out,n);
+    if (rc) vm->io_error=1;
+    return rc;
 }
 
 int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
 {
-    // Black Box and FM-1 have different VM offsets. Only read the
-    // factory areas, leaving COMPUTE's LLP and library out of the scan.
-    const uint32_t vm_areas[]={0xbd000u,0xbc000u,BLE_VM_HW,BLE_VM_HW2};
+    fm1_ble_irqs_hold(1);
+    bt_radio_latch(0);
+    fm1_ble_crumb_boot();
+    radio.diag=(BtDiagnostic){0};
+    fm1_ble_step(BT_STEP_VM);
+    // Active factory logs on Black Box revisions. 0xA1000 belongs to LLP on COMPUTE.
+    const uint32_t vm_areas[]={0xbd000u,0xbc000u,0xa3000u,0xa5000u,BLE_VM_HW,BLE_VM_HW2};
     struct ble_rf_trims trims;
     struct ble_vm_info info;
-    struct BtVm vm={read_flash,0};
-    unsigned found=0;
+    struct BtVm vm={read_flash,0,0};
+    int found=0, error=BT_NO_TRIMS;
     for (unsigned i=0;i<sizeof vm_areas/sizeof *vm_areas && !found;++i) {
         vm.base=vm_areas[i];
+        vm.io_error=0;
         found=ble_vm_scan(bt_vm_read,&vm,&info,&trims,0,0);
+        if (info.area || vm.io_error) {
+            radio.diag.vm_base=vm.base;
+            radio.diag.vm_mask=info.have;
+            error=vm.io_error ? BT_VM_IO : (info.have&8) && !info.ok187 ? BT_VM_CRC : BT_NO_TRIMS;
+        }
     }
-    if (!found) return BT_NO_TRIMS;
-
+    if (!found) { bt_capture(); return error; }
+    fm1_ble_step(BT_STEP_MEMORY);
+    if (!bt_in_arena((uintptr_t)&bb,sizeof bb) ||
+        !bt_in_arena((uintptr_t)fm1_ble_pll_tbl,sizeof fm1_ble_pll_tbl)) {
+        bt_capture();
+        return BT_DMA_LAYOUT;
+    }
     uint8_t addr[6];
     uint32_t hash=2166136261u;
     for (unsigned i=0;i<sizeof trims.x187;++i) hash=(hash^trims.x187[i])*16777619u;
@@ -203,46 +269,131 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
 
     // BLERAM is NOLOAD. Start from known state only when the user
     // enables a role, including after a prior warm reset.
-    extern uint8_t _ble_radio_start[], _ble_radio_end[];
-    ble_zero(_ble_radio_start,(uintptr_t)_ble_radio_end-(uintptr_t)_ble_radio_start);
+    bt_clear_stack();
+    dma_head=BT_DMA_GUARD;
+    dma_tail=~BT_DMA_GUARD;
     link.role=role;
-    ble_hw_wl82_attach();
+    fm1_ble_step(FM1_BLE_STEP_STACK_INIT);
     ble_init(addr,1);
-    radio_clk=FM1_CLK_CON1_BT;
-    radio_enable=FM1_WL_BTEN;
-    fm1_ble_rf_stat=(typeof(fm1_ble_rf_stat)){0};
-    ble_hw_wl82_start(&trims);
-    if (fm1_ble_rf_stat.bbp_timeouts || fm1_ble_rf_stat.spi_timeouts || fm1_ble_rf_stat.bad_op ||
-        FM1_BT_BB_BASE!=(uint32_t)(uintptr_t)&bb || FM1_BT_BB_END!=(uint32_t)(uintptr_t)&bb+sizeof bb ||
-        FM1_BT_PLL_TBL!=(uint32_t)(uintptr_t)fm1_ble_pll_tbl) {
-        bt_radio_stop();
-        return BT_RF_ERROR;
+    fm1_ble_step(BT_STEP_CLOCK);
+    radio.clk=FM1_CLK_CON1_BT;
+    radio.owned=RADIO_CLOCK;
+    // wf_clk_rst_init releases the shared domain BEFORE the first BBP access.
+    FM1_CLK_CON1_BT &= ~(3u<<14);
+    fm1_ble_sync();
+    uint32_t gated=FM1_CLK_CON1_BT & (3u<<14);
+    if (gated) { radio.diag.observed=gated; error=BT_CLOCK; goto failed; }
+    radio.enable=FM1_WL_BTEN;
+    radio.analog=FM1_RF_REG(FM1_WL_A00);
+    for (unsigned i=0;i<6;++i) radio.wf[i]=FM1_RF_REG(wf_regs[i]);
+    radio.c40=FM1_BT_C40;
+    radio.c78=FM1_BT_C78;
+    radio.c7c=FM1_BT_C7C;
+    radio.brcon=FM1_BT_BRCON;
+    radio.agc=FM1_BT_AGC0;
+    radio.owned=RADIO_FRONTEND;
+    fm1_ble_step(FM1_BLE_STEP_RF_INIT);
+    rfs_rf_up(trims.x106,trims.x107,trims.x108,trims.x187);
+    radio.diag.vco_steps=fm1_ble_rf_stat.scan_steps;
+    radio.diag.vco_found=fm1_ble_rf_stat.scan_found;
+    radio.diag.vco_band=fm1_ble_rf_stat.scan_band;
+    radio.diag.comparator=fm1_ble_rf_stat.scan_result;
+    if (fm1_ble_rf_stat.bbp_timeouts) { error=BT_BBP; goto failed; }
+    if (fm1_ble_rf_stat.spi_timeouts) { error=BT_SPI; goto failed; }
+    if (fm1_ble_rf_stat.bad_op) { error=BT_PROGRAM; goto failed; }
+
+    radio.owned=RADIO_BASEBAND;
+    ble_hw_wl82_start(&trims); // RF is already up. Configures only the LE engine.
+    fm1_ble_sync();
+    fm1_ble_step(BT_STEP_VERIFY);
+    uint32_t expected[]={(uint32_t)(uintptr_t)fm1_ble_pll_tbl,(uint32_t)(uintptr_t)&bb,
+                         (uint32_t)(uintptr_t)&bb+sizeof bb};
+    uint32_t observed[]={FM1_BT_PLL_TBL,FM1_BT_BB_BASE,FM1_BT_BB_END};
+    for (unsigned i=0;i<3;++i) {
+        if (expected[i]==observed[i]) continue;
+        radio.diag.expected=expected[i];
+        radio.diag.observed=observed[i];
+        error=BT_PLL+i;
+        goto failed;
     }
+    if (!bt_radio_memory_ok()) { error=BT_DMA_LAYOUT; goto failed; }
+    uint32_t enables=(FM1_BLE_CON&1)|((FM1_BT_BLE_EN&1)<<1);
+    if (enables!=3) {
+        radio.diag.expected=3;
+        radio.diag.observed=enables;
+        error=BT_ENGINE;
+        goto failed;
+    }
+    fm1_ble_step(FM1_BLE_STEP_ENABLE);
     ble_ll_scan(role==BT_CENTRAL);
     if (role==BT_PERIPHERAL) ble_enable(1);
+    fm1_ble_step(FM1_BLE_STEP_RUNNING);
+    bt_capture();
     fm1_ble_irqs_hold(0);
     return BT_OK;
+failed:
+    bt_capture();
+    bt_radio_stop();
+    return error;
 }
 
 void bt_radio_stop(void)
 {
     fm1_ble_irqs_hold(1);
-    ble_enable(0);
-    if (ble_connected()) ll_close(0x16);
-    FM1_BLE_IEN=0;
-    FM1_BLE_G2EN=0;
-    FM1_BLE_IACK=0x101u;
-    FM1_BLE_CON=0;
-    FM1_BT_BLE_EN&=~1u;
+    // Never call a link-layer callback during rollback: it can restart a link.
+    if (radio.owned==RADIO_BASEBAND) {
+        fm1_ble_link_stop(HW_LINK,HW_STOP_WAIT_US);
+        FM1_BLE_IEN=0;
+        FM1_BLE_G2EN=0x100u; // clear pending group 2 with link enable down
+        FM1_BLE_G2EN=0;
+        FM1_BLE_IACK=0x101u;
+        FM1_BLE_CON=0;
+        FM1_BT_BLE_EN&=~1u;
+        fm1_ble_sync();
+        FM1_BT_BB_BASE=0;
+        FM1_BT_BB_END=0;
+    }
+    if (radio.owned>=RADIO_FRONTEND) {
+        FM1_BT_PLL_TBL=0;
+        FM1_BT_AGC0=radio.agc;
+        FM1_BT_C7C=radio.c7c;
+        FM1_BT_C78=radio.c78;
+        FM1_BT_BRCON=radio.brcon;
+        FM1_BT_C40=radio.c40;
+        // Group 3 of the RF program enables the shared PHY frame DMA. No
+        // Wi-Fi owner exists in COMPUTE. Disable it before withdrawing clocks.
+        FM1_RF_REG(0x30f04u)=0xe00u;
+        FM1_RF_REG(0x30f00u)=0;
+        FM1_RF_REG(0x30f04u)=0;
+        FM1_WL_BTEN=radio.enable;
+        for (unsigned i=6;i>0;--i) FM1_RF_REG(wf_regs[i-1])=radio.wf[i-1];
+        // Bit 14 belongs to the panel ADC.
+        uint32_t adc=FM1_RF_REG(FM1_WL_A00)&(1u<<14);
+        FM1_RF_REG(FM1_WL_A00)=(radio.analog&~(1u<<14))|adc;
+    }
+    if (radio.owned)
+        FM1_CLK_CON1_BT=(FM1_CLK_CON1_BT&~(3u<<14))|(radio.clk&(3u<<14));
     fm1_ble_sync();
-    FM1_BT_BB_BASE=0;
-    FM1_BT_BB_END=0;
-    FM1_BT_PLL_TBL=0;
-    FM1_WL_BTEN=radio_enable;
-    FM1_CLK_CON1_BT=(FM1_CLK_CON1_BT&~(3u<<14))|(radio_clk&(3u<<14));
-    rfs=0;
-    link.role=link.ready=link.connected=link.closing=link.selected=link.retry=0;
-    bt_stream_reset();
+    radio.owned=0;
+    bt_clear_stack(); // queues, timers, keys and reconnect state after DMA stops
+}
+
+unsigned bt_radio_boot(int interrupted)
+{
+    ble_hw_wl82_attach(); // boot only, install masked vectors before global IRQ enable
+    if (interrupted) {
+        bt_capture();
+        if (radio.owned<=RADIO_BASEBAND) bt_radio_stop();
+        bt_radio_latch(BT_RESET);
+    } else {
+        radio.owned=0;
+        if ((radio.fault&~255u)!=BT_FAULT_TAG || (radio.fault&255u)>BT_AUDIO) {
+            radio.diag=(BtDiagnostic){0};
+            radio.fault=0;
+        }
+    }
+    fm1_ble_crumb_boot();
+    return radio.fault&255u;
 }
 
 void bt_radio_drop(void)

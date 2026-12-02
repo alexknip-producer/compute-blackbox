@@ -24,9 +24,12 @@ SECTIONS {
     _rt_load = LOADADDR(.ram_text);
     .ble (NOLOAD) : {
         _ble_start = .;
-        *(.ble.core)
         . = ALIGN(4); _ble_radio_start = .;
-        *ble-radio.o(.bss* .sbss* COMMON .noinit*)
+        /* Leave a sentinel at each end of the engine-visible objects. */
+        *ble-radio.o(.ble.dma.head)
+        *ble-radio.o(.bss.bb .bss.fm1_ble_pll_tbl)
+        *ble-radio.o(.ble.dma.tail)
+        *ble-radio.o(.bss* .sbss* COMMON)
         . = ALIGN(4); _ble_radio_end = .;
         _ble_end = .;
     } > BLERAM
@@ -38,7 +41,7 @@ SECTIONS {
     _effect_storage = ALIGN(_bss_end, 8);
     _effect_storage_end = ORIGIN(RAM) + LENGTH(RAM);
     .noinit (NOLOAD) : {
-        *(.noinit*) . = ALIGN(4);
+        *(.noinit*) *(.ble.core) . = ALIGN(4);
         _cpu1_diag_start = .; *(.cpu1_diag) . = ALIGN(4); _cpu1_diag_end = .;
     } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;

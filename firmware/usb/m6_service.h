@@ -17,6 +17,18 @@ static int store_service(const uint8_t *p, unsigned decoded)
         ota_send_msg(FX_REPLY,reply,8+size);
         return 1;
     }
+#if COMPUTE_BLE
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
+        BtDiagnostic d;
+        bt_radio_diagnostic(&d);
+        uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
+                          d.vm_mask,d.expected,d.observed,d.vco_steps,d.vco_found,d.vco_band,d.comparator};
+        reply[7]=FX_OK;
+        for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
+#endif
     if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
         fm1_irq_off();
         unsigned stats[]={spl.peak/FM1_TICKS_PER_US,spl.overruns,spl.misses,spl.drops,

@@ -1,0 +1,15 @@
+/* Exercise the firmware's NOLOAD initialization with real linker bounds.
+   Keep the fake MMIO, clock and retained breadcrumbs outside the arena. */
+SECTIONS {
+  .bt_test_device (NOLOAD) : {
+    *ble-test.o(.bss.registers .bss.fk .bss.fkb .bss.test_* .bss.rf_* .bss.vm_* .bss.receipt)
+  }
+  .bt_test_arena (NOLOAD) : {
+    _ble_radio_start = .;
+    *ble-test.o(.ble.dma.head)
+    *ble-test.o(.bss.bb .bss.fm1_ble_pll_tbl)
+    *ble-test.o(.ble.dma.tail)
+    *ble-test.o(.bss.*)
+    _ble_radio_end = .;
+  }
+} INSERT BEFORE .bss;

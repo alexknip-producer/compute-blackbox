@@ -3,7 +3,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
-static uint32_t registers[10];
+#include <string.h>
+#include "fm1_ble.h"
+
+static uint32_t registers[15];
 #define FM1_CLK_CON1_BT registers[0]
 #define FM1_WL_BTEN registers[1]
 #define FM1_BLE_IEN registers[2]
@@ -14,14 +17,57 @@ static uint32_t registers[10];
 #define FM1_BT_BB_BASE registers[7]
 #define FM1_BT_BB_END registers[8]
 #define FM1_BT_PLL_TBL registers[9]
+#define FM1_BT_C40 registers[10]
+#define FM1_BT_C78 registers[11]
+#define FM1_BT_C7C registers[12]
+#define FM1_BT_BRCON registers[13]
+#define FM1_BT_AGC0 registers[14]
 static uint32_t fm1_ble_pll_tbl[81 * 3];
-static struct { unsigned bbp_timeouts, spi_timeouts, bad_op; } fm1_ble_rf_stat;
+static struct { unsigned bbp_timeouts, spi_timeouts, bad_op, scan_steps, scan_found, scan_band, scan_result; } fm1_ble_rf_stat;
+
+#define FM1_WL_A00 0x11900u
+static uint32_t rf_mmio[0x8200];
+#define FM1_RF_REG(address) rf_mmio[((address)-0x10000u)/4]
+static unsigned test_irq_held, test_starts, test_fault;
+static struct { uint32_t now, op, addr, stop; } test_crumb;
+#define fm1_ble_bc test_crumb
+#define fm1_ble_crumb_boot() ((void)memset(&test_crumb,0,sizeof test_crumb))
+#define fm1_ble_step(s) ((void)(test_crumb.now=0xb1000000u|(s)<<16|(test_crumb.now&255)))
+#define FM1_BLE_STEP_STACK_INIT 2
+#define FM1_BLE_STEP_ENABLE 6
+#define FM1_BLE_STEP_RUNNING 12
+#define fm1_ble_irqs_hold(hold) ((void)(test_irq_held=(hold)))
+static void test_rf(void);
+static void test_bb(uint32_t base,uint32_t size);
+#define fm1_ble_rf_init(a,b,c,d) test_rf()
+#define fm1_ble_bb_init(base,size) test_bb(base,size)
 
 #include "../firmware/ble/radio.c"
 
 static uint32_t receipt;
-uint32_t bt_receipt_ms(void) { return receipt; }
-uint32_t bt_receipt_frame(void) { return receipt*48u; }
+#define usb_ms receipt
+#define clock_frame (receipt*48u)
+#define BT_COOKIE_SYNC() ((void)0)
+#include "../sdk/llfx/midi.h"
+enum { BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
+static unsigned page,panel_dirty,midi_now,test_paused,test_pauses,test_resumes,test_saves;
+static int store_pause_audio(void) { assert(!test_paused); test_paused=1; ++test_pauses; return 5; }
+static int store_resume_audio(int m) { assert(m==5 && test_paused); test_paused=0; ++test_resumes; return 1; }
+static unsigned wrapped(unsigned i,int step,unsigned n) { return (i+step+n)%n; }
+static void midi_register(unsigned src,int (*send)(const uint8_t *,unsigned)) { (void)src; (void)send; }
+static void midi_disconnect(unsigned src) { (void)src; }
+static void midi_ingest(LlfxMidiEvent *event,unsigned ms,unsigned now) { (void)event; (void)ms; (void)now; }
+static unsigned midi_message_size(unsigned status) { (void)status; return 3; }
+#include "../firmware/core/ble_service.h"
+static int bt_settings_save(void) { ++test_saves; bt.saved=bt.settings; return 0; }
+static char test_lcd[6][40];
+static void line(unsigned row,const char *s,unsigned font,unsigned fg,unsigned bg) {
+    (void)font; (void)fg; (void)bg;
+    assert(row<6 && strlen(s)<sizeof test_lcd[0]);
+    strcpy(test_lcd[row],s);
+}
+static char *number(char *out,unsigned n) { return out+sprintf(out,"%u",n); }
+#include "../firmware/hardware/ble_view.h"
 
 static void expect_tx(uint32_t packet,unsigned time)
 {
@@ -31,8 +77,126 @@ static void expect_tx(uint32_t packet,unsigned time)
     ble_app_midi_pop();
 }
 
+static void test_rf(void)
+{
+    assert(test_irq_held && !(FM1_CLK_CON1_BT&(3u<<14)));
+    ++test_starts;
+    FM1_WL_BTEN=0xc0081;
+    FM1_RF_REG(wf_regs[0])=0x14f;
+    FM1_RF_REG(0x30f00u)=0x467;
+    fm1_ble_rf_stat.bbp_timeouts=test_fault==BT_BBP;
+    fm1_ble_rf_stat.spi_timeouts=test_fault==BT_SPI;
+    fm1_ble_rf_stat.bad_op=test_fault==BT_PROGRAM;
+    test_crumb.now|=4;
+    FM1_BT_PLL_TBL=test_fault==BT_PLL ? 0 : (uint32_t)(uintptr_t)fm1_ble_pll_tbl;
+}
+
+static void test_bb(uint32_t base,uint32_t size)
+{
+    FM1_BLE_CON=test_fault!=BT_ENGINE;
+    FM1_BT_BLE_EN=1;
+    FM1_BT_BB_BASE=base+(test_fault==BT_BASE ? 4 : 0);
+    FM1_BT_BB_END=base+size+(test_fault==BT_END ? 4 : 0);
+}
+
+static uint8_t vm_sector[4096];
+static int vm_io;
+static int read_vm(uint32_t off,void *out,uint32_t n)
+{
+    if (vm_io) return -1;
+    if ((off&~4095u)==0xa5000u) memcpy(out,vm_sector+(off&4095),n);
+    else memset(out,255,n);
+    return 0;
+}
+
+static int ota_fread(uint32_t off,void *out,uint32_t n)
+{
+    assert(test_paused);
+    return read_vm(off,out,n);
+}
+
+static void make_vm(void)
+{
+    memset(vm_sector,255,sizeof vm_sector);
+    memcpy(vm_sector,"\x55\xaa\xaa\x55",4);
+    unsigned at=4;
+    for (unsigned i=0;i<4;++i) {
+        unsigned n=vm_lens[i];
+        vm_sector[at+1]=vm_ids[i];
+        vm_sector[at+2]=n<<4;
+        vm_sector[at+3]=n>>4;
+        memset(vm_sector+at+4,0,n);
+        vm_sector[at]=0; // zero payload, valid record CRC and VM187 inner CRC
+        at+=4+n;
+    }
+}
+
+static void startup_tests(void)
+{
+    assert(bt_radio_boot(0)==0 && test_irq_held);
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_NO_TRIMS && !test_starts);
+    vm_io=1;
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_VM_IO && !test_starts);
+    vm_io=0;
+    make_vm();
+    FM1_CLK_CON1_BT=0xc013;
+    FM1_WL_BTEN=0x20;
+    FM1_RF_REG(wf_regs[0])=0x40;
+    const unsigned faults[]={BT_BBP,BT_SPI,BT_PROGRAM,BT_PLL,BT_BASE,BT_END,BT_ENGINE};
+    for (unsigned i=0;i<sizeof faults/sizeof *faults;++i) {
+        test_fault=faults[i];
+        assert(bt_radio_start(BT_PERIPHERAL,read_vm)==(int)test_fault);
+        assert(test_irq_held && !FM1_BLE_CON && !FM1_BLE_IEN && !FM1_BLE_G2EN);
+        assert(!FM1_BT_BB_BASE && !FM1_BT_BB_END && !FM1_RF_REG(0x30f00u));
+        assert(FM1_CLK_CON1_BT==0xc013 && FM1_WL_BTEN==0x20 && FM1_RF_REG(wf_regs[0])==0x40);
+        assert(!link.role && !link.ready && !link.reconnect && !rfs);
+        BtDiagnostic d;
+        bt_radio_diagnostic(&d);
+        assert(d.vm_base==0xa5000 && d.vm_mask==15 && d.group==4 && d.step);
+    }
+    test_fault=0;
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK && !test_irq_held);
+    fm1_ble_step(FM1_BLE_STEP_RF_INIT);
+    assert(bt_radio_boot(1)==BT_RESET && test_irq_held && !link.role);
+    assert(bt_radio_boot(0)==BT_RESET && radio.diag.step==FM1_BLE_STEP_RF_INIT);
+    assert(bt_radio_start(BT_CENTRAL,read_vm)==BT_OK && !test_irq_held);
+    bt_radio_stop();
+    assert(bt_radio_boot(0)==BT_OK);
+}
+
+static void menu_tests(void)
+{
+    bt.settings=bt_defaults;
+    unsigned starts=test_starts;
+    bt_open_menu();
+    bt_view();
+    assert(page==BT_VIEW && !strcmp(test_lcd[1],"OFF") && test_starts==starts);
+    test_fault=BT_BBP;
+    bt_menu_apply();
+    assert(!bt.mode && bt.failure==BT_BBP && test_starts==starts+1 && !test_saves);
+    for (unsigned i=0;i<10;++i) {
+        bt_open_menu();
+        bt_menu_turn(-1);
+        // Even stale selection/scan state must not access the stack in OFF.
+        bt.menu=~0u; bt.choosing=1;
+        bt_view();
+        assert(!strcmp(test_lcd[5],"E05 BBP timeout") && !strcmp(test_lcd[3],"Bluetooth"));
+    }
+    assert(test_starts==starts+1 && test_pauses==1 && test_resumes==1 && test_irq_held);
+    test_fault=0;
+    bt_menu_apply();
+    assert(bt.mode==BT_PERIPHERAL && bt_radio_memory_ok() && test_saves==1);
+    dma_tail=0;
+    bt_service();
+    assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled);
+    bt_open_menu();
+    bt_view();
+    assert(!strcmp(test_lcd[5],"E08 DMA memory"));
+}
 int main(void)
 {
+    startup_tests();
+    menu_tests();
     uint32_t packet,ms,frame;
     const uint8_t sysex[]={0xf0,0x7d,1,2,0xf7};
     const uint8_t note[]={0x90,60,100};
@@ -71,5 +235,5 @@ int main(void)
                                          (const uint8_t *)"FootCtrl",9));
     bt_radio_stop();
     assert(!bt_radio_ready() && !bt_radio_send(note,sizeof note,600));
-    puts("PASS M9 BLE transport: TX backpressure, RX timestamps, overflow, legacy Chocolate and OFF");
+    puts("PASS M9 startup faults, IRQ/DMA rollback, warm reset, OFF menu re-entry, retry and MIDI transport");
 }
