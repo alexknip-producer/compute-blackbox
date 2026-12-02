@@ -1,5 +1,6 @@
 import { orderedModules } from "./module-library.js?v=m8-panel-library-01";
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-panel-library-01";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-04";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-04";
 import {startCopilot} from "./copilot.js?v=copilot-04";
 import { startEditor } from "./editor.js?v=m8-panel-library-01-quad-v3";
 import { sha256hex } from "./pxpkg.js";
@@ -39,6 +40,8 @@ function render(){
   copilot?.update(stage,device,writing || probing,$("state").textContent);
   const id=device?.id;
   $("connect").disabled=writing || probing || !navigator.requestMIDIAccess;
+  $("read-bt").disabled=writing || probing || !device;
+  $("copy-bt").disabled=!$("bt-report").textContent;
   $("devinfo").hidden=!id;
   if (id) {
     $("d-model").textContent=id.model;
@@ -92,6 +95,8 @@ function showCatalog(entries) {
 async function connect() {
   if (probing || writing) return;
   probing = true;
+  $("bt-report").textContent="";
+  $("bt-message").textContent="";
   showCatalog(null);
   $("effect-status").textContent = "";
   device = null;
@@ -212,6 +217,49 @@ async function effectAction(action) {
     render();
   }
 }
+$("read-bt").onclick = async () => {
+  if (!device || probing || writing) return;
+  const selected=device;
+  writing=true;
+  $("bt-report").textContent="";
+  $("bt-message").textContent="Reading…";
+  render();
+  try {
+    await editor?.idle();
+    await usePedal(async () => {
+      const link=await selectedLink(selected);
+      try {
+        const diagnostic=await bluetoothDiagnostic(link);
+        $("bt-report").textContent=formatBluetoothReport(diagnostic, selected);
+        $("bt-message").textContent="Report ready.";
+      } finally {
+        if (link.lost) {
+          device=null;
+          $("state").textContent="Check USB connection";
+        }
+        link.close();
+      }
+    });
+  } catch (error) {
+    $("bt-message").textContent=error.message;
+  } finally {
+    writing=false;
+    render();
+  }
+};
+$("copy-bt").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("bt-report").textContent);
+    $("bt-message").textContent="Report copied.";
+  } catch {
+    const range=document.createRange();
+    range.selectNodeContents($("bt-report"));
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $("bt-message").textContent="Report selected. Use your browser’s Copy command.";
+  }
+};
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
 $("effect-slot").onchange = render;
