@@ -1,6 +1,6 @@
 import { orderedModules } from "./module-library.js?v=m8-panel-library-01";
-import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-05";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-05";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-06";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-06";
 import {startCopilot} from "./copilot.js?v=copilot-04";
 import { startEditor } from "./editor.js?v=m8-panel-library-01-quad-v3";
 import { sha256hex } from "./pxpkg.js";
@@ -220,6 +220,7 @@ async function effectAction(action) {
 $("read-bt").onclick = async () => {
   if (!device || probing || writing) return;
   const selected=device;
+  const scope=$("diag-scope").value;
   writing=true;
   $("bt-report").textContent="";
   $("bt-message").textContent="Reading…";
@@ -230,7 +231,7 @@ $("read-bt").onclick = async () => {
       const link=await selectedLink(selected);
       try {
         const diagnostic=await bluetoothDiagnostic(link);
-        $("bt-report").textContent=formatBluetoothReport(diagnostic, selected);
+        $("bt-report").textContent=formatBluetoothReport(diagnostic, selected, scope);
         $("bt-message").textContent="Report ready.";
       } finally {
         if (link.lost) {

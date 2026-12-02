@@ -34,7 +34,9 @@
 
   <details class="card">
     <summary>Diagnostics</summary>
-    <div class="row"><button id="read-bt" disabled>Read Bluetooth Diagnostic</button>
+    <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
+      <option value="bluetooth">Bluetooth Diagnostics</option><option value="cpu">CPU1 Diagnostics</option></select></label>
+      <button id="read-bt" disabled>Read Report</button>
       <button id="copy-bt" disabled>Copy Report</button></div>
     <p id="bt-message" role="status"></p>
     <pre id="bt-report" tabindex="0"></pre>
@@ -199,4 +201,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=m9-ble-05"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m9-ble-06"></script></body></html>
