@@ -4,6 +4,9 @@
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
+#if COMPUTE_BLE
+#include "fm1_exception_log.h"
+#endif
 #include "fm1_guard.h"
 #include "fm1_adc.h"
 #include "libc.c"
@@ -563,6 +566,7 @@ void fm1_cstart(void)
     fm1_cpu1_stop();
 #if COMPUTE_BLE
     fm1_reset_reason();
+    exception_log_boot(fm1_boot.p3_rst);
     const unsigned p33=fm1_boot.p3_rst, soc=fm1_boot.rst_src, wdt=fm1_boot.wdt_con;
     if (bt_active_cookie==BT_ACTIVE_COOKIE) {
         bt_cpu_capture();

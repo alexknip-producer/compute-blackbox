@@ -26,7 +26,9 @@ def run(package, dma, root):
     request = [58, 1, 0, 0, 0, 0, 0]
     extended = [58, 2, 0, 0, 0, 1, 0]
     runtime = [58, 2, 0, 0, 0, 2, 0]
-    detail = [[58, 2, 0, 0, 0, i, 0] for i in range(3, 9)]
+    journal = "m9-ble-08" in package.name
+    detail = [[58, 2, 0, 0, 0, i, 0] for i in range(3, 10 if journal else 9)]
+    if journal: detail.append([58, 2, 0, 0, 0, 24, 0])
     scenario = {
         "events": [
             hold(1000, "home", 38000), check(41500, page=9),
@@ -56,7 +58,7 @@ def run(package, dma, root):
             dict(frame=211000, midi=service_frame(0x48, request).hex()),
             dict(frame=214000, midi=service_frame(0x48, extended).hex()),
             dict(frame=217000, midi=service_frame(0x48, runtime).hex()),
-            *[dict(frame=220000+2500*i, midi=service_frame(0x48, header).hex())
+            *[dict(frame=220000+2100*i, midi=service_frame(0x48, header).hex())
               for i, header in enumerate(detail)],
         ],
         "transitions": [dict(start=83000,end=92000,allow=["amp","masked"]),
@@ -81,11 +83,11 @@ def run(package, dma, root):
     # the VM scan stage, with no stale RF operations or hardware register data.
     words = struct.pack("<14I", 0, 1, 16, *([0] * 11))
     reply = service_frame(0x49, [*request, 0, *words])
-    full = service_frame(0x49, [*extended, 0, *words, 12, *bytes(20 * 4 - 1)])
+    full = service_frame(0x49, [*extended, 0, *words, 28 if journal else 12, *bytes(20 * 4 - 1)])
     received = report["usb"]["midi_received"]
     assert received[:3] == [list(reply), list(full), list(service_frame(0x49, [*runtime, 0, *bytes(128)]))]
     assert len(received) == 3+len(detail)
-    for frame, header, size in zip(received[3:], detail, (15,23,34,15,23,9)):
+    for frame, header, size in zip(received[3:], detail, (15,23,34,15,23,9,8,33)):
         bits = sum(byte << (7*i) for i, byte in enumerate(frame[1:-1]))
         body = (bits >> 48).to_bytes(4*size+9, "little")
         assert body[:8] == bytes([*header,0]) and (sum(body)&255)==255

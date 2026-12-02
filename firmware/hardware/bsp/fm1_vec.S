@@ -19,6 +19,22 @@ fm1_fatal_common:
 	[--sp] = {sp, ssp, usp, icfg, psr, rets, retx, rete, reti}
 	[--sp] = {r15-r0}
 	r0 = sp				/* frame: r0..r15, reti, rete, retx, rets(stub+6), psr, icfg, usp, ssp, sp, rets(orig) */
+#if COMPUTE_BLE
+	/* Snapshot branch history before entering C or traversing the journal. */
+	r1 = cnum
+	r1 = r1 << 9
+	r2 = 0x01eef1c4
+	r1 += r2
+	r4 = [r1+0]
+	r5 = [r1+4]
+	r6 = [r1+8]
+	r7 = [r1+12]
+	[--sp] = {r7-r4}
+	r1 = sp
+	call fm1_log_exception
+	sp += 16
+	r0 = sp
+#endif
 	call fm1_fault_c
 	/* fm1_fault_c returns only after a fault of the second core's taken here (CPU1 now held: fm1_cpu1.h): resume
 	 * as an ISR wrapper does. reti, the interrupted rets and psr move to the frame's last three words (f[23..25]),

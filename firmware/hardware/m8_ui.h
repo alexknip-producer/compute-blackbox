@@ -16,7 +16,12 @@ typedef struct {
 } UiCell;
 enum { ROWS=6, COLS=4 };
 typedef UiCell UiRow[COLS];
+#if COMPUTE_BLE
+// The render target is scratch. Reserve upper retained SRAM for exception frames.
+static UiRow target[ROWS] __attribute__((section(".panel.scratch")));
+#else
 static UiRow target[ROWS] __attribute__((section(".noinit")));
+#endif
 static UiRow glass[ROWS] __attribute__((section(".noinit")));
 enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
 static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};

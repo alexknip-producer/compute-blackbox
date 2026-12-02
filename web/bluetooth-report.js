@@ -106,5 +106,46 @@ export function formatBluetoothReport(d, device,scope="full") {
       lines.push("After rollback","Ownership "+b.afterOwnership+" · DMA words "+[b.afterHead,b.afterMiddle,b.afterTail].map(hex).join(" / "));
     }
   }
+  if (scope==="full") {
+    lines.push("", "Retained CPU exception journal");
+    if (!d.exceptions) lines.push("This firmware exports summary pages only. Raw exception registers are unavailable over USB.");
+    else {
+      if (!d.exceptions.length) lines.push("No exception entry recorded.");
+      for (const e of d.exceptions) {
+        const concurrent=d.exceptions.some(other=>other!==e && other.order===e.order);
+        lines.push("Capture "+e.order+" · CPU"+e.core+(concurrent ? " · concurrent entries, order unresolved" : ""));
+        if (e.stage<3) lines.push("Capture interrupted · completed stage "+e.stage+"/3");
+        if (e.stage>=1) lines.push("Boot "+e.boot+" · TIMER4 "+hex(e.ticks)+" · vector "+e.vector+" · DBG "+hex(e.dbg)+" · EMU "+hex(e.emu));
+        if (e.stage>=2) {
+          const names=["RETI/PC","RETE","RETX","stub return","PSR","ICFG","USP","SSP","SP after stub push","RETS"];
+          for (let i=0;i<16;i+=4) lines.push(e.frame.slice(i,i+4).map((v,j)=>"r"+(i+j)+" "+hex(v)).join(" · "));
+          lines.push(...names.map((name,i)=>name+" "+hex(e.frame[16+i])), "ETM PC0–3 "+e.etm.map(hex).join(" / "));
+        }
+        if (e.stage===3) {
+          const names=["C0_WR_LIMIT_ERR_NUM","C1_WR_LIMIT_ERR_NUM","PRP_WR_LIMIT_ERR_NUM","PRP_WR_LIMIT_ID",
+            "AXI_RD_INV_ID","AXI_WR_INV_ID","PRP_MMU_ERR_WID","PRP_MMU_ERR_RID"];
+          lines.push(...names.map((name,i)=>name+" ["+hex(0x01eee360+4*i)+"] "+hex(e.bus[i])));
+        }
+        if (e.peer) {
+          lines.push("Peer CPU"+(1-e.core)+" debug mirror · sampled without halting");
+          for (let i=0;i<16;i+=4) lines.push(e.peer.slice(i,i+4).map((v,j)=>"r"+(i+j)+" "+hex(v)).join(" · "));
+          const names=["RETI","RETS","PSR","ICFG","USP","SSP","SP","PC"];
+          lines.push(...names.map((name,i)=>name+" "+hex(e.peer[16+i])), "Peer ETM PC0–3 "+e.peer.slice(24).map(hex).join(" / "));
+        }
+      }
+      const old=d.bspCrash;
+      if (old[0]) {
+        lines.push("", "BSP fatal record · originating build unknown · count "+old[0]+" · vector "+old[1],
+          "PC "+hex(old[2])+" · RETS "+hex(old[3])+" · DBG "+hex(old[4])+" · EMU "+hex(old[5]),
+          "SP "+hex(old[6])+" · PSR "+hex(old[7])+" · ICFG "+hex(old[8])+" · uptime "+old[9]+" ms",
+          "ETM PC0–3 "+old.slice(10,14).map(hex).join(" / "));
+        if (old[32]) {
+          for (let i=0;i<16;i+=4) lines.push(old.slice(14+i,18+i).map((v,j)=>"r"+(i+j)+" "+hex(v)).join(" · "));
+          lines.push("USP "+hex(old[30])+" · SSP "+hex(old[31]));
+        } else lines.push("Matching register frame unavailable.");
+      }
+      d.overflow.forEach((value,i)=>{if (value) lines.push("CPU"+i+" journal full · later exceptions omitted.");});
+    }
+  }
   return lines.join("\n");
 }

@@ -1,5 +1,7 @@
 # M9 BLE Foundation
 
+[M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
+
 ## m9-ble-07 Bluetooth menu
 
 Settings → Bluetooth contains the radio switch, the Mode picker and two role-specific submenus. Choose **Device** for a phone or computer that connects to COMPUTE. Choose **Host** for a controller that COMPUTE connects to. Rotate PARA in the Mode picker, then press PARA to apply. Use the usual double press of HOME to cancel. Switching Mode with the radio off stores the choice for the next enable.
