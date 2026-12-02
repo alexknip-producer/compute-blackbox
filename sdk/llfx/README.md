@@ -8,6 +8,12 @@ Start with [the module catalog](../../web/modules/catalog.json), [effect sources
 
 The optional [LLFX MIDI I/O extension](MIDI.md) covers MIDI metadata, per-block event timing and routing to USB or other instances.
 
+## Categories
+
+The [canonical categories](categories.json) define the panel menu order, short tags, RGB565 colors and native button groups. Use a short tag in `module.json`, such as `CMP` for Comp or `PIT` for Pitch. The SDK validates declared categories and writes their canonical tag. The pedal and editor recognize published aliases such as `COMP`, `PITCH` and `DRIVE`. A missing or unrecognized tag in an installed file appears under Other. The category remains part of the existing display field, so installed binaries retain their module IDs, ABI and parameter layouts.
+
+Run `python3 sdk/llfx/categories.py` after editing the table to regenerate the firmware and browser definitions. In the public catalog, `origin` records the release family (`COMPUTE` or `LEGACY`). Provenance and package version are displayed separately from the native button group.
+
 ## Extended controls
 
 LLFX 1.4 supports named choices and packs variable-width parameters into a 16-byte snapshot by default and supports opt-in 32-byte snapshots. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)

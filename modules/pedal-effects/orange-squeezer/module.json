@@ -3,7 +3,7 @@
   "version": 1,
   "name": "ORANGE SQUEEZER",
   "lcd_name": "ORANGE SQZR",
-  "category": "COMP",
+  "category": "CMP",
   "abi_minor": 4,
   "state_bytes": 28,
   "latency_frames": 0,

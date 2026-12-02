@@ -2,7 +2,7 @@
   "id": "0x544d4d59",
   "version": 1,
   "name": "Tommy Overdrive",
-  "category": "DRIVE",
+  "category": "DRV",
   "abi_minor": 4,
   "state_bytes": 48,
   "latency_frames": 0,

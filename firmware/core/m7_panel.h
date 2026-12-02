@@ -434,10 +434,10 @@ static void llp_panel_draw(void)
     panel_line(196,llp_editing && llp_field==LLP_NAME ? "# ends name" : "Feet: scene A-D");
 }
 
-enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REMOVE, CH_BACK, CH_ACTIONS };
+enum { CH_PARAMS, CH_BYPASS, CH_MOVE, CH_REPLACE, CH_REMOVE, CH_BACK, CH_ACTIONS };
 enum { CH_BLOCKS, CH_ACTION, CH_LIBRARY, CH_DEST, CH_ROUTING };
 enum { CH_ROUTE_ITEM=FX_SLOTS };
-static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Remove from chain","Back"};
+static const char *const chain_actions[]={"Parameters","Toggle bypass","Move to slot","Replace FX","Remove from chain","Back"};
 static unsigned chain_level, chain_cursor, chain_field, chain_choice;
 static const char *chain_message;
 
@@ -452,51 +452,91 @@ static int library_choice(unsigned i)
         library.entries[i].id!=0x4e414d32 && !((library.entries[i].id>>31) && !memcmp(library.entries[i].name,"NAM ",4));
 }
 
-// One bit for the first installed module in each nonempty category.
-static uint8_t category_heads[(STORE_SLOTS+7)/8] __attribute__((section(".noinit")));
+// The picker is shared by CHAIN, empty shortcuts and all replacement flows.
+_Static_assert(STORE_SLOTS<=UINT8_MAX,"library picker stores directory indices");
+static uint8_t add_modules[STORE_SLOTS] __attribute__((section(".noinit")));
+static uint8_t add_offsets[LLFX_CAT_COUNT+1] __attribute__((section(".noinit")));
 static unsigned add_category __attribute__((section(".noinit")));
 static uint32_t add_revision __attribute__((section(".noinit")));
 static int picking_category __attribute__((section(".noinit")));
 
-static void add_category_name(unsigned i,char name[21])
+static unsigned folded_name(unsigned c)
 {
-    panel_category(library.entries[i].name,name);
-    if (!name[0]) memcpy(name,"Other",6);
+    return c>='a' && c<='z' ? c-'a'+'A' : c;
 }
 
-static int same_category(unsigned i,unsigned j)
+static int library_name_before(const StoreEntry *a,const StoreEntry *b)
 {
-    char a[21]={0}, b[21]={0};
-    add_category_name(i,a);
-    add_category_name(j,b);
-    return !memcmp(a,b,sizeof a);
-}
-
-static int category_head(unsigned i)
-{
-    return category_heads[i/8] & (1u<<(i%8));
-}
-
-static unsigned add_menu_open(void)
-{
-    unsigned first=STORE_SLOTS;
-    memset(category_heads,0,sizeof category_heads);
-    for (unsigned i=0;i<STORE_SLOTS;++i) {
-        if (!library_choice(i)) continue;
-        if (first==STORE_SLOTS) first=i;
-        unsigned j=0;
-        while (j<i && !(category_head(j) && same_category(i,j))) ++j;
-        if (j==i) category_heads[i/8]|=1u<<(i%8);
+    for (unsigned i=0;i<sizeof a->name;++i) {
+        unsigned x=folded_name(a->name[i]), y=folded_name(b->name[i]);
+        if (x!=y) return x<y;
+        if (!x) break;
     }
+    return a->id<b->id;
+}
+
+static unsigned add_menu_open(uint32_t exclude)
+{
+    uint8_t groups[STORE_SLOTS];
+    unsigned count=0;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        const StoreEntry *entry=&library.entries[i];
+        if (!library_choice(i) || entry->id==exclude) continue;
+        unsigned category=llfx_category(entry->name), at=count++;
+        while (at && (category<groups[at-1] ||
+               (category==groups[at-1] && library_name_before(entry,&library.entries[add_modules[at-1]])))) {
+            add_modules[at]=add_modules[at-1];
+            groups[at]=groups[at-1];
+            --at;
+        }
+        add_modules[at]=i;
+        groups[at]=category;
+    }
+    unsigned at=0, first=LLFX_CAT_COUNT;
+    for (unsigned c=0;c<LLFX_CAT_COUNT;++c) {
+        add_offsets[c]=at;
+        while (at<count && groups[at]==c) ++at;
+        if (at!=add_offsets[c] && first==LLFX_CAT_COUNT) first=c;
+    }
+    add_offsets[LLFX_CAT_COUNT]=count;
     picking_category=1;
     add_revision=library.revision;
     return first;
 }
 
-static int add_candidate(unsigned i)
+static int add_candidate(unsigned choice)
 {
-    return library_choice(i) && (picking_category ? category_head(i) : same_category(i,add_category));
+    if (add_revision!=library.revision) return 0;
+    if (picking_category)
+        return choice<LLFX_CAT_COUNT && add_offsets[choice]!=add_offsets[choice+1];
+    return choice>=add_offsets[add_category] && choice<add_offsets[add_category+1];
 }
+
+static unsigned add_step(unsigned choice,int step)
+{
+    if (!add_candidate(choice)) return choice;
+    if (!picking_category) {
+        unsigned start=add_offsets[add_category], n=add_offsets[add_category+1]-start;
+        return start+wrapped(choice-start,step,n);
+    }
+    do choice=wrapped(choice,step,LLFX_CAT_COUNT); while (!add_candidate(choice));
+    return choice;
+}
+
+static void add_select_category(unsigned *choice)
+{
+    add_category=*choice;
+    picking_category=0;
+    *choice=add_offsets[add_category];
+}
+
+static void add_back_to_category(unsigned *choice)
+{
+    picking_category=1;
+    *choice=add_category;
+}
+
+static void replace_from_chain(unsigned slot);
 
 static void chain_panel_open(void)
 {
@@ -528,11 +568,8 @@ static void chain_panel_turn(int step)
         while (!fx_live.slot[chain_cursor] && chain_field<CH_MOVE);
         break;
     case CH_LIBRARY:
-        if (add_revision!=library.revision) {chain_choice=add_menu_open(); break;}
-        for (unsigned i=0;i<STORE_SLOTS;++i) {
-            chain_choice=wrapped(chain_choice,step,STORE_SLOTS);
-            if (add_candidate(chain_choice)) break;
-        }
+        if (add_revision!=library.revision) chain_choice=add_menu_open(0);
+        else chain_choice=add_step(chain_choice,step);
         break;
     case CH_DEST: chain_choice=wrapped(chain_choice,step,fx_live.parallel?2:FX_SLOTS); break;
     case CH_ROUTING: chain_choice^=1; break;
@@ -546,8 +583,8 @@ static void chain_panel_push(void)
     switch (chain_level) {
     case CH_BLOCKS:
         if (chain_cursor<FX_SLOTS && !chain_present(chain_cursor)) {
-            chain_choice=add_menu_open();
-            if (chain_choice==STORE_SLOTS) chain_message="Install LLFX in editor";
+            chain_choice=add_menu_open(0);
+            if (chain_choice==LLFX_CAT_COUNT) chain_message="Install LLFX in editor";
             else chain_level=CH_LIBRARY;
         } else if (chain_cursor==CH_ROUTE_ITEM) {
             chain_choice=fx_live.parallel;
@@ -569,13 +606,14 @@ static void chain_panel_push(void)
             return;
         }
         if (chain_field==CH_BYPASS && fx_live.slot[chain_cursor]) rc=fx_toggle(chain_cursor);
+        if (chain_field==CH_REPLACE) {replace_from_chain(chain_cursor); return;}
         if (chain_field==CH_REMOVE) {confirm_open(ASK_CHAIN_REMOVE,chain_cursor); return;}
         break;
     case CH_LIBRARY:
-        if (add_revision!=library.revision) {chain_choice=add_menu_open(); return;}
+        if (add_revision!=library.revision) {chain_choice=add_menu_open(0); return;}
         if (!add_candidate(chain_choice)) {chain_message="No modules available"; return;}
-        if (picking_category) {add_category=chain_choice; picking_category=0; return;}
-        rc=chain_add(chain_choice,chain_cursor);
+        if (picking_category) {add_select_category(&chain_choice); return;}
+        rc=chain_add(add_modules[chain_choice],chain_cursor);
         break;
     case CH_DEST:
         rc=chain_move(chain_cursor,chain_choice);
@@ -726,7 +764,7 @@ static void chain_panel_back(void)
     } else if (page==LLP_VIEW && llp_editing) { save_then_load=-1; llp_editing=0; panel_dirty=1; }
     else if (page==CHAIN_VIEW && chain_level!=CH_BLOCKS) {
         if (chain_level==CH_LIBRARY && !picking_category) {
-            picking_category=1; chain_choice=add_category;
+            add_back_to_category(&chain_choice);
         } else chain_level=chain_level==CH_DEST ? CH_ACTION : CH_BLOCKS;
         chain_message=0;
         panel_dirty=1;
@@ -745,36 +783,18 @@ static int assigned_slot(unsigned key)
         if (chain_present(i) && (slot_buttons(&llp_edit.slot[i]) & (1u<<key))) return i;
     return -1;
 }
-// Every loaded module belongs to its hardware group, even when the preset
-// gives the user an additional shortcut or the primary binding is missing.
-static unsigned panel_slot_keys(unsigned slot)
-{
-    FxInstance *inst=fx_live.slot[slot];
-    if (!inst) return 0;
-    return (1u<<llp_category_button(inst)) | slot_buttons(&llp_edit.slot[slot]);
-}
-
 static int shortcut_slot(unsigned key)
 {
-    unsigned cursor=FX_SLOTS;
-    if (page==CHAIN_VIEW) cursor=chain_cursor;
-    else if (page==PLAY && !live_mode && service>=FX_SERVICE) cursor=service-FX_SERVICE;
-    if (cursor<FX_SLOTS && fx_live.slot[cursor] && llp_category_button(fx_live.slot[cursor])==key)
-        return cursor;
+    unsigned focus=FX_SLOTS;
+    if (page==FX_VIEW || page==FX_EDIT) focus=fx_selected;
+    else if (page==CHAIN_VIEW) focus=chain_cursor;
+    else if (page==PLAY && !live_mode && service>=FX_SERVICE) focus=service-FX_SERVICE;
+    if (focus<FX_SLOTS && fx_live.slot[focus] && llp_category_button(fx_live.slot[focus])==key)
+        return focus;
 
-    int assigned=assigned_slot(key), first=-1;
-    if (assigned>=0 && fx_live.slot[assigned]) {
-        unsigned natural=1u<<llp_category_button(fx_live.slot[assigned]);
-        if ((fx_live.enabled & (1u<<assigned)) || slot_buttons(&llp_edit.slot[assigned])!=natural)
-            return assigned; // Keep a custom preset shortcut usable even in bypass.
-    }
-    for (unsigned i=0;i<FX_SLOTS;++i) {
-        if (!(panel_slot_keys(i) & (1u<<key))) continue;
-        if (fx_live.enabled & (1u<<i)) return i;
-        if (first<0) first=i;
-    }
-    if (assigned>=0 && fx_live.slot[assigned]) return assigned;
-    return first>=0 ? first : assigned;
+    for (unsigned i=0;i<FX_SLOTS;++i)
+        if (fx_live.slot[i] && llp_category_button(fx_live.slot[i])==key) return i;
+    return assigned_slot(key);
 }
 
 static void panel_slots_moved(unsigned from,unsigned to)
@@ -816,25 +836,15 @@ static void panel_shortcut(unsigned key)
     fx_from_chain=0;
 }
 
-// A key can also own the displayed copy reached by double-tapping that key.
-static int shortcut_targets_selected(unsigned key)
-{
-    int anchor=assigned_slot(key);
-    return (unsigned)anchor==fx_selected ||
-        (direct_key==key && ((panel_slot_keys(fx_selected) & (1u<<key)) ||
-         (anchor>=0 && fx_live.slot[anchor] && slot_id(anchor)==slot_id(fx_selected))));
-}
-
 static int shortcut_group_open(unsigned key)
 {
     return (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
-        (shortcut_targets_selected(key) || (panel_slot_keys(fx_selected)&(1u<<key)));
+        shortcut_slot(key)==(int)fx_selected;
 }
 
 static void shortcut_tap(unsigned key)
 {
-    if ((page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
-        shortcut_targets_selected(key)) {
+    if (shortcut_group_open(key)) {
         fx_toggle(fx_selected);
         panel_dirty=1;
     } else panel_shortcut(key);
@@ -870,12 +880,9 @@ static void shortcut_contacts(unsigned down,uint32_t ticks)
 
 static void shortcut_cycle(unsigned key)
 {
-    int anchor=assigned_slot(key);
     for (unsigned n=1;n<FX_SLOTS;++n) {
         unsigned slot=(fx_selected+n)%FX_SLOTS;
-        if ((panel_slot_keys(slot) & (1u<<key)) ||
-            (anchor>=0 && fx_live.slot[anchor] && fx_live.slot[slot] &&
-             (fx_live.enabled & (1u<<slot)) && slot_id(slot)==slot_id(anchor))) {
+        if (fx_live.slot[slot] && llp_category_button(fx_live.slot[slot])==key) {
             panel_effect_open(slot);
             direct_key=key;
             return;
@@ -916,42 +923,37 @@ static void direct_manage(void)
     direct_page(DIRECT_MANAGE);
 }
 
-static int direct_candidate(unsigned i)
-{
-    if (direct_level==DIRECT_ADD) return add_candidate(i);
-    return library_choice(i) &&
-        ( library.entries[i].id!=direct_id || !fx_live.slot[direct_slot]);
-}
-
 static void direct_library(unsigned level)
 {
     direct_page(level);
-    direct_revision=library.revision;
-    if (level==DIRECT_ADD) {direct_choice=add_menu_open(); return;}
-    direct_choice=0;
-    while (direct_choice<STORE_SLOTS && !direct_candidate(direct_choice)) ++direct_choice;
-    if (direct_choice==STORE_SLOTS) direct_message="No modules available";
+    direct_choice=add_menu_open(level==DIRECT_REPLACE && fx_live.slot[direct_slot] ? direct_id : 0);
+    if (direct_choice==LLFX_CAT_COUNT) direct_message="No modules available";
 }
 
-static int shortcut_target(unsigned key)
+static void quick_replace_open(unsigned slot,unsigned key,int from_chain)
 {
-    if (shortcut_group_open(key)) return fx_selected;
-    return shortcut_slot(key);
+    direct_slot=slot;
+    direct_id=slot_id(slot);
+    direct_action=MANAGE_REPLACE;
+    direct_key=key;
+    quick_replace=1;
+    fx_from_chain=from_chain;
+    in_setup=0;
+    direct_library(DIRECT_REPLACE);
+}
+
+static void replace_from_chain(unsigned slot)
+{
+    quick_replace_open(slot,BUTTON_NONE,1);
 }
 
 static void shortcut_hold(unsigned key)
 {
-    int slot=shortcut_target(key);
+    int slot=shortcut_slot(key);
     if (slot<0) {panel_shortcut(key); return;}
     if (page==TUNER) panel_home();
-    fx_from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
-    in_setup=0;
-    direct_key=key;
-    direct_slot=slot;
-    direct_id=slot_id(slot);
-    direct_action=MANAGE_REPLACE;
-    quick_replace=1;
-    direct_library(DIRECT_REPLACE);
+    int from_chain=page==CHAIN_VIEW || ((page==FX_VIEW || page==FX_EDIT) && fx_from_chain);
+    quick_replace_open(slot,key,from_chain);
 }
 
 static int micro_panel_current(void)
@@ -1027,12 +1029,9 @@ static void direct_turn(int step)
         direct_action=wrapped(direct_action,step,MANAGE_COUNT);
         return;
     }
-    if ((direct_level!=DIRECT_ADD && direct_level!=DIRECT_REPLACE) || direct_choice>=STORE_SLOTS) return;
-    if (direct_revision!=library.revision) {direct_library(direct_level); return;}
-    for (unsigned i=0;i<STORE_SLOTS;++i) {
-        direct_choice=wrapped(direct_choice,step,STORE_SLOTS);
-        if (direct_candidate(direct_choice)) break;
-    }
+    if (direct_level!=DIRECT_ADD && direct_level!=DIRECT_REPLACE) return;
+    if (add_revision!=library.revision) {direct_library(direct_level); return;}
+    direct_choice=add_step(direct_choice,step);
     direct_message=0;
 }
 
@@ -1048,7 +1047,9 @@ static void direct_back(void)
         }
         direct_page(DIRECT_MANAGE); return;
     }
-    if (direct_level==DIRECT_ADD && !picking_category) {picking_category=1; direct_choice=add_category; panel_dirty=1;}
+    if ((direct_level==DIRECT_ADD || direct_level==DIRECT_REPLACE) && !picking_category) {
+        add_back_to_category(&direct_choice); panel_dirty=1;
+    }
     else if (direct_level==DIRECT_ADD) direct_page(DIRECT_EMPTY);
     else if (direct_level==DIRECT_REPLACE && !quick_replace) direct_page(DIRECT_MANAGE);
     else if ((direct_level==DIRECT_MANAGE || direct_level==DIRECT_REPLACE) && chain_present(direct_slot) && slot_id(direct_slot)==direct_id) {
@@ -1093,17 +1094,17 @@ static void direct_execute(void)
             else panel_home();
         }
     } else {
-        if (direct_revision!=library.revision) {direct_library(direct_level); return;}
-        if (!direct_candidate(direct_choice)) return;
+        if (add_revision!=library.revision) {direct_library(direct_level); return;}
+        if (!add_candidate(direct_choice)) return;
+        if (picking_category) {add_select_category(&direct_choice); return;}
         if (direct_level==DIRECT_ADD) {
-            if (picking_category) {add_category=direct_choice; picking_category=0; return;}
             if (shortcut_slot(direct_key)>=0) {panel_shortcut(direct_key); return;}
             unsigned end=fx_live.parallel ? 2 : FX_SLOTS;
             unsigned i=0;
             while (i<end && chain_present(i)) ++i;
             if (i==end) {direct_message="Chain full"; return;}
             unsigned key=direct_key;
-            rc=chain_add(direct_choice,i);
+            rc=chain_add(add_modules[direct_choice],i);
             if (!rc) {
                 direct_key=key;
                 slot_set_buttons(&llp_edit.slot[i],1u<<key);
@@ -1111,7 +1112,7 @@ static void direct_execute(void)
         } else {
             // Stage before publishing. Retain the slot's four scene states and
             // hardware bindings. Parameter mappings belong to the old module.
-            const StoreEntry *e=&library.entries[direct_choice];
+            const StoreEntry *e=&library.entries[add_modules[direct_choice]];
             int on=((fx_live.slot[direct_slot] ? fx_live.enabled : llp_edit.enabled[llp_edit.scene])>>direct_slot)&1;
             unsigned chain=fx_from_chain,key=direct_key;
             fx_upload.id=0;
@@ -1163,7 +1164,7 @@ static void direct_push(void)
 {
     if (direct_level==DIRECT_MANAGE && direct_action==MANAGE_REMOVE)
         confirm_open(ASK_DIRECT_REMOVE,direct_slot);
-    else if (direct_level==DIRECT_REPLACE && direct_candidate(direct_choice))
+    else if (direct_level==DIRECT_REPLACE && !picking_category && add_candidate(direct_choice))
         confirm_open(ASK_REPLACE,direct_slot);
     else direct_execute();
 }
@@ -1182,7 +1183,7 @@ static void confirm_open(unsigned kind,unsigned slot)
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=0;
+    confirm_choice=kind==ASK_REPLACE;
     confirm_foot=0;
     confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW) && sound_changed();
     confirm_revision=confirmation_revision();

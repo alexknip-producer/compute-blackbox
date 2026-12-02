@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
-import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton} from "../web/module-library.js";
+import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor} from "../web/module-library.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
@@ -51,7 +51,9 @@ for (const row of rows) {
   const bytes=await downloadModule(row);
   const tag=new TextDecoder().decode(bytes.slice(40,60)).split("\0")[1];
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
-  assert.equal(row.panelButton,({Amp:"AMP",Cabinet:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
+  assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
+  assert.equal(row.category,categoryName(tag),row.name);
+  assert.equal(row.origin,row.file.startsWith("ettorebox/") ? "LEGACY" : "COMPUTE");
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
   if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
   if (["Reverb","Delay"].includes(row.category)) {
@@ -77,8 +79,16 @@ for (const row of rows) {
 const unordered=[
   {id:4,name:"B",category:"SFX",version:1}, {id:3,name:"JCM2000",category:"AMP",version:1},
   {id:2,name:"Glitsch",category:"SFX",version:1}, {id:1,name:"jcm900",category:"AMP",version:1}];
-assert.deepEqual(orderedModules(unordered,[{id:2,category:"Glitch"}]).map(row=>row.id),[1,3,2,4]);
+assert.deepEqual(orderedModules(unordered,[{id:2,category:"Glitch"}]).map(row=>row.id),[1,3,4,2]);
 assert.deepEqual(unordered.map(row=>row.id),[4,3,2,1]);
+assert.deepEqual(["COMP","CMP","Dynamics","PITCH","PIT","Glitch","Cabinet"].map(categoryName),
+                 ["Comp","Comp","Comp","Pitch","Pitch","SFX","Cab"]);
+assert.equal(categoryColor("COMP"),categoryColor("CMP"));
+const sorted=orderedModules(rows);
+assert.deepEqual([...new Set(sorted.map(row=>row.category))],
+                 ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX"]);
+assert.equal(sorted.find(row=>row.name==="COMPUTRESSOR").category,"Comp");
+assert.equal(sorted.find(row=>row.name==="STUDIO").category,"Comp");
 const fetchPackage=globalThis.fetch;
 // Publishing another manifest entry is sufficient for discovery.
 globalThis.fetch=async()=>Response.json({format:1,modules:[{...rows[0],name:"Published later",version:20}]});

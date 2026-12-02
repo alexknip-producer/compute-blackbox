@@ -5,6 +5,7 @@
 #include "split.h"
 #include "midi.h"
 #include "attack.h"
+#include "llfx_category.h"
 static unsigned clock_actual_mhz, clock_domain=360;
 static const char *clock_notice;
 static void preset_clock_set(unsigned target);
@@ -47,7 +48,7 @@ typedef struct {
     uint8_t peak_request, peak_field;
     uint16_t peak_skip;
     uint32_t midi_read, midi_reset;
-    uint8_t midi_flags;
+    uint8_t midi_flags, category;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
 #else
@@ -1168,6 +1169,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #endif
     fresh->image = image;
 #if COMPUTE_M7
+    fresh->category=llfx_category(image+40);
     fresh->value[LLFX_BPM]=master_bpm;
     fx_bind_sidechain(fresh);
     const uint8_t *midi=fx_midi_meta(image);

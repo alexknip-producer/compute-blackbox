@@ -11,9 +11,7 @@ static int test_glitschmaschine_host(char **paths)
     assert(!fx_install(fx_transfer,n,0,0));
     mode_is(8);
     FxInstance *inst = fx_live.slot[0];
-    char category[21];
-    panel_category(inst->image+40,category);
-    assert(!strcmp(category,"SFX") && category_color(category)==0xfb1a);
+    assert(inst->category==LLFX_CAT_SFX && llfx_categories[inst->category].color==0xfb1a);
     const uint8_t fields[] = {1,1,3,23,0,72,36,24,15,92,54,1,35,112,1};
     assert(inst->image[32] == sizeof fields);
     assert(!strcmp(fx_choice(inst->image,3,23),"768 1/1D"));
@@ -118,11 +116,12 @@ static int test_glitschmaschine_host(char **paths)
     chain_panel_open();
     chain_cursor=slot;
     chain_level=CH_LIBRARY;
-    add_menu_open();
-    chain_choice=0;
-    while (chain_choice<STORE_SLOTS && library.entries[chain_choice].id!=fx_u32(inst->image+12)) ++chain_choice;
-    assert(chain_choice<STORE_SLOTS);
-    add_category=chain_choice; picking_category=0;
+    add_menu_open(0);
+    chain_choice=LLFX_CAT_SFX;
+    assert(add_candidate(chain_choice));
+    add_select_category(&chain_choice);
+    while (library.entries[add_modules[chain_choice]].id!=fx_u32(inst->image+12))
+        chain_choice=add_step(chain_choice,1);
     chain_panel_push();
     assert(!fx_live.slot[slot] && !strcmp(chain_message,"Insufficient state RAM"));
     assert(fx_live.slot[0]==inst && fx_live.slot[2]==cabinet);

@@ -156,6 +156,7 @@ tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
 m8-test: nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
+	python3 sdk/llfx/categories.py --check
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
 	build/host/wet --nam-lane web/modules/pedal-effects-v1/NAM-DUAL.llfx

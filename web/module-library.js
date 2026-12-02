@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
-// Matches the group selected from the installed LLFX header by llp_category_button.
-export function panelButton(category="") {
-  const prefix=category.toUpperCase().slice(0,3);
-  if (prefix==="DEL") return "DLY";
-  return ["AMP","MOD","DLY","REV","CAB"].includes(prefix) ? prefix : "FX";
+import {categories,categoryAliases} from "./llfx-categories.js?v=m8-panel-library-01";
+
+const categoryIndex = name => {
+  const key=name?.trim().toUpperCase();
+  return Object.hasOwn(categoryAliases,key) ? categoryAliases[key] : categories.length-1;
+};
+export function categoryName(name) { return categories[categoryIndex(name)].name; }
+export function panelButton(name) { return categories[categoryIndex(name)].button; }
+export function categoryColor(name) {
+  const rgb=Number.parseInt(categories[categoryIndex(name)].rgb565,16);
+  const channel=(shift,max)=>Math.round(((rgb>>shift)&max)*255/max);
+  return `rgb(${channel(11,31)} ${channel(5,63)} ${channel(0,31)})`;
+}
+
+export function moduleOrigin(row,catalog) {
+  if (!row) return undefined;
+  return row.origin || catalog.find(item=>item.id===row.id && item.version===row.version)?.origin;
 }
 
 const moduleNames=new Intl.Collator("en",{sensitivity:"base",numeric:true});
-const headerCategories={AMP:"Amp", CAB:"Cabinet", DLY:"Delay", DRV:"Drive", DRIVE:"Drive",
-  CMP:"Dynamics", COMP:"Dynamics", EQ:"EQ", MOD:"Modulation", PIT:"Pitch", PITCH:"Pitch",
-  REV:"Reverb", SFX:"SFX", SYN:"Synth"};
-
-// The pedal returns compact header tags in flash-directory order. Prefer the
-// published category when an ID is known (e.g. Glitch and SFX share a tag).
 export function orderedModules(entries,catalog=[]) {
-  const published=new Map(catalog.map(row=>[row.id,row.category]));
-  return entries.map(row=>({...row,category:published.get(row.id) ||
-    headerCategories[row.category?.toUpperCase()] || row.category || "Effect"}))
-    .sort((a,b)=>moduleNames.compare(a.category,b.category) || moduleNames.compare(a.name,b.name) ||
+  return entries.map(row=>({...row,category:categoryName(row.category),origin:moduleOrigin(row,catalog)}))
+    .sort((a,b)=>categoryIndex(a.category)-categoryIndex(b.category) || moduleNames.compare(a.name,b.name) ||
       b.version-a.version || a.id-b.id);
 }
 
@@ -33,12 +37,14 @@ export async function moduleCatalog(url=catalogURL) {
   const catalog=await response.json();
   if (catalog.format!==1 || !Array.isArray(catalog.modules)) throw new Error("Invalid LLFX catalog");
   return catalog.modules.map(m=>{
-    if (!m.name || !m.category || !Number.isInteger(m.id) || !Number.isInteger(m.version) ||
+    if (typeof m.name!=="string" || !m.name || typeof m.category!=="string" || !m.category ||
+        (m.origin!==undefined && !["LEGACY","COMPUTE"].includes(m.origin)) ||
+        !Number.isInteger(m.id) || !Number.isInteger(m.version) ||
         !/^[\w./-]+\.llfx$/i.test(m.file) || m.file.includes("..") || m.file.startsWith("/") ||
         !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
     const file=new URL(m.file,url);
     file.searchParams.set("sha256",m.sha256);
-    return {...m,panelButton:m.panelButton || panelButton(m.category),url:file.href};
+    return {...m,category:categoryName(m.category),panelButton:panelButton(m.category),url:file.href};
   });
 }
 

@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 import zlib
 
+if __package__:
+    from .categories import category_tag
+else:
+    from categories import category_tag
+
 
 def label(value, width):
     raw = value.encode("ascii")
@@ -218,6 +223,7 @@ def micro_bank(spec):
 
 def build(module, source, output, defines, version):
     spec = json.loads(module.read_text())
+    category = category_tag(spec["category"]) if "category" in spec else None
     rate = spec.get("sample_rate", 48000)
     if rate not in (48000, 96000):
         raise ValueError("unsupported LLFX build rate")
@@ -364,9 +370,9 @@ def build(module, source, output, defines, version):
             not 0 <= spec["state_bytes"] <= (0x3e000 if minor >= 2 else 4800) or not code or len(code) % 2):
         raise ValueError("module exceeds ABI limits or has invalid identity")
     display = label(spec.get("lcd_name", spec["name"]), 20)
-    if spec.get("category"):
+    if category:
         name_end = display.index(0) + 1
-        display = display[:name_end] + label(spec["category"], 20-name_end)
+        display = display[:name_end] + label(category, 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0) | (64 if snapshot==32 else 0), 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
                          len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)

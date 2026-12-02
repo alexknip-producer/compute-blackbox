@@ -260,7 +260,7 @@ static int test_presets(unsigned k)
     chain_panel_push(); assert(!picking_category);
     chain_panel_back(); assert(picking_category);
     chain_panel_push();
-    unsigned choice=chain_choice;
+    unsigned choice=add_modules[chain_choice];
     chain_panel_push(); assert(fx_live.slot[15] && !fx_live.slot[0]);
     assert(chain_add(choice,15)==FX_SLOT_USED);
     uint8_t add[9];

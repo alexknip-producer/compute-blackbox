@@ -2,7 +2,7 @@
   "id": "0x53515348",
   "version": 2,
   "name": "SQUASH",
-  "category": "COMP",
+  "category": "CMP",
   "abi_minor": 2,
   "state_bytes": 16,
   "latency_frames": 0,

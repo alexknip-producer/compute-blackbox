@@ -12,9 +12,7 @@ static int test_nebelmaschine_host(char **files)
     FxInstance *inst = fx_live.slot[0];
     assert(inst && !wet.owner && inst->image[32] == 23);
     assert(!strcmp(slot_title(0),"NEBELMASCHINE"));
-    char category[21];
-    panel_category(inst->image+40,category);
-    assert(!strcmp(category,"SFX"));
+    assert(inst->category==LLFX_CAT_SFX);
     MicroRecord old={.id=0x4e45424c,.schema=0xfe3e231f,.count=23};
     memcpy(old.values,inst->value,16);
     fx_put(inst->image,inst->value,1,127);

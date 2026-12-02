@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-midi-router-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-midi-router-01";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-panel-library-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m8-panel-library-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -14,13 +14,7 @@ function h(tag,props,...children) {
   node.append(...children);
   return node;
 }
-// sRGB equivalents of the panel's RGB565 category palette (m8_ui.h).
-const colors={AMP:"#ff6500",CAB:"#ce8a52",MOD:"#7baaff",REV:"#8cff00",PIT:"#c561ff",
-  DLY:"#42ffff",DEL:"#42ffff",DRV:"#ffc200",DRI:"#ffc200",CMP:"#5ab2ff",COM:"#5ab2ff",
-  DYN:"#5ab2ff",SYN:"#ff1494",EQ:"#6bff42",SFX:"#ff61d6",GLI:"#ff61d6",GLX:"#8cff00"};
-function categoryColor(name) {
-  return colors[name?.toUpperCase().slice(0,3)] || "var(--ink)";
-}
+const moduleDetails=row=>[row.origin,"V"+row.version,row.variant].filter(Boolean).join(" · ");
 function options(select,rows,keep) {
   const items=[], groups=new Map();
   for (const [label,value,category] of rows) {
@@ -242,9 +236,11 @@ export function startEditor(session) {
       return;
     }
     const {i,name,params}=selected;
-    const category=online.find(row=>row.id===s.ids[i])?.category || selected.category;
-    const groupInfo=selected.missing && !category ? "" : " · "+(category || "Effect")+" · Panel "+panelButton(selected.category || category);
-    block.style.setProperty("--c",categoryColor(selected.category));
+    const catalogModule=online.find(row=>row.id===s.ids[i]);
+    const category=selected.category || catalogModule?.category;
+    const origin=moduleOrigin(installed.find(row=>row.id===s.ids[i]),online);
+    const groupInfo=[category && categoryName(category),origin].filter(Boolean).map(label=>" · "+label).join("");
+    block.style.setProperty("--c",categoryColor(category));
     const sequencer=selected.features===undefined ? s.ids[i]===0x5054534d : !!(selected.features&1);
     const cab=selected.features===undefined ? s.ids[i]===0x43414231 : !!(selected.features&2);
     const isPitschClassic=sequencer && params[33]?.name==="ALGORITHM";
@@ -687,7 +683,7 @@ export function startEditor(session) {
   const addSource=()=>$("add-source").value;
   function installedRows(includeDamaged) {
     return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && !e.incompatible && e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))).map(e=>[
-      (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · Panel "+panelButton(e.category)+" · v"+e.version,e.id,e.category]);
+      (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
   function paintInstalled() {
     options($("library-installed"),installedRows(true),$("library-installed").value);
@@ -698,7 +694,7 @@ export function startEditor(session) {
     $("add-file").hidden=!local;
     $("add-module").hidden=local;
     const rows=source==="installed" ? installedRows(false) :
-      online.map(e=>[[e.name,"v"+e.version,e.variant,"Panel "+e.panelButton].filter(Boolean).join(" · "),e.file,e.category]);
+      online.map(e=>[e.name+" · "+moduleDetails(e),e.file,e.category]);
     options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
@@ -747,7 +743,7 @@ export function startEditor(session) {
   $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   function packageRow(row) {
     const box=h("input",{type:"checkbox"});
-    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},[row.category,"Panel "+row.panelButton,"v"+row.version,row.variant].filter(Boolean).join(" · "))));
+    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},moduleDetails(row))));
     const updateButton=h("button",{type:"button",hidden:true});
     const feedback=h("output",{className:"package-status"});
     const report=message=>{ feedback.textContent=message; status(message); };

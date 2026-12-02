@@ -2,7 +2,7 @@
   "id": "0x504f4354",
   "version": 3,
   "name": "POLY OCTAVE",
-  "category": "PITCH",
+  "category": "PIT",
   "abi_minor": 2,
   "state_bytes": 16776,
   "latency_frames": 0,

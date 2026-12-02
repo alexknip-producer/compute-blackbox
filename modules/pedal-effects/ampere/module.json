@@ -2,7 +2,7 @@
   "id": "0x414d5034",
   "version": 2,
   "name": "Ampere Distiortion",
-  "category": "DRIVE",
+  "category": "DRV",
   "abi_minor": 4,
   "state_bytes": 76,
   "latency_frames": 0,

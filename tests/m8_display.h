@@ -132,26 +132,33 @@ static void test_home_with_effects(void)
         else assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY);
         assert(fx_live.enabled==11);
     }
-    // Two remapped slots per button. The first release opens the group and
-    // the second browses it, even when the second press spans the tap deadline.
-    for (unsigned i=0;i<6;++i) {
-        unsigned t=10000+2000*i;
-        LlpInstance a=llp_edit.slot[0], b=llp_edit.slot[1];
-        slot_set_buttons(&llp_edit.slot[0],1u<<i);
-        slot_set_buttons(&llp_edit.slot[1],1u<<i);
-        panel_home();
-        service=CHAIN_SERVICE; // No focused effect on Main: use the saved shortcut.
-        keys_at(shortcuts[i],t); keys_at(0,t+30);
-        assert(page==FX_VIEW && fx_selected==0 && fx_live.enabled==11);
-        keys_at(shortcuts[i],t+240); keys_at(0,t+380); keys_at(0,t+700);
-        assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==11);
-        // First tap + second held press opens Replace for the displayed copy.
-        keys_at(shortcuts[i],t+710); keys_at(0,t+750);
-        keys_at(shortcuts[i],t+850); keys_at(shortcuts[i],t+1550); keys_at(0,t+1580);
-        assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==1);
-        assert(fx_live.enabled==11);
-        llp_edit.slot[0]=a; llp_edit.slot[1]=b;
-    }
+    // A bypassed native instance wins over a saved foreign shortcut.
+    slot_set_buttons(&llp_edit.slot[0],1u<<3);
+    slot_set_buttons(&llp_edit.slot[3],0);
+    assert(!fx_toggle(3));
+    panel_lights(10000);
+    assert((leds_byte&(1u<<4)) && !(leds_byte&(1u<<1)));
+    llp_edit.enabled[1]=fx_live.enabled|8u;
+    assert(!llp_scene(1));
+    panel_lights(10050); assert(!(leds_byte&(1u<<4)));
+    assert(!llp_scene(0));
+    panel_lights(10100); assert(leds_byte&(1u<<4));
+    panel_effect_open(0);
+    keys_at(KEY_DLY,10100); keys_at(0,10140);
+    assert(page==FX_VIEW && fx_selected==3 && !(fx_live.enabled&8));
+    keys_at(KEY_DLY,10420); keys_at(0,10460); keys_at(0,10740);
+    assert(fx_selected==3 && (fx_live.enabled&8));
+    panel_lights(10750);
+    assert(!(leds_byte&(1u<<4)));
+    assert(!chain_remove(3));
+    panel_home();
+    assert(shortcut_slot(3)==0 && assigned_slot(3)==0);
+    panel_lights(10800); assert(leds_byte&(1u<<4));
+    keys_at(KEY_DLY,10810); keys_at(0,10850);
+    assert(page==FX_VIEW && fx_selected==0);
+    keys_at(KEY_DLY,11140); keys_at(0,11180); keys_at(0,11460);
+    assert(!(fx_live.enabled&1));
+    assert(!llp_apply(0));
     // Explicitly clearing an automatic binding still works after save and recall.
     page=EDIT_VALUE; button_index=2; button_target=0; button_assign_push();
     assert(!llp_save(0,0) && !llp_apply(0) && assigned_slot(2)<0 && assigned_slot(1)==1);
@@ -289,6 +296,47 @@ static void test_para_shift(void)
     puts("PASS PARA click, immediate SHIFT, shared contacts, MIDI learn and LONG on release");
 }
 
+static void test_library_categories(void)
+{
+    StoreDirectory saved=library;
+    static const char entries[][20]={
+        "STUDIO\0CMP", "MISTRESS\0MOD", "Z PITCH\0PITCH", "COMPUTRESSOR\0COMP", "A PITCH\0PIT"
+    };
+    memset(library.entries,0,sizeof library.entries);
+    for (unsigned i=0;i<sizeof entries/sizeof *entries;++i) {
+        library.entries[i].id=i+1;
+        memcpy(library.entries[i].name,entries[i],sizeof entries[i]);
+    }
+    ++library.revision;
+    direct_key=0;
+    direct_library(DIRECT_ADD);
+    unsigned expected[]={LLFX_CAT_CMP,LLFX_CAT_PIT,LLFX_CAT_MOD};
+    for (unsigned i=0;i<sizeof expected/sizeof *expected;++i) {
+        assert(add_candidate(direct_choice) && direct_choice==expected[i]);
+        frame(3800+100*i,50);
+        assert(!strcmp(glass[3][0].text,llfx_categories[expected[i]].name));
+        assert(ft_width(&FT_SM,glass[3][0].text)<228);
+        panel_turn(1);
+    }
+    assert(direct_choice==LLFX_CAT_CMP);
+    panel_push();
+    assert(!picking_category && !strcmp((const char *)library.entries[add_modules[direct_choice]].name,"COMPUTRESSOR"));
+    panel_turn(1);
+    assert(!strcmp((const char *)library.entries[add_modules[direct_choice]].name,"STUDIO"));
+    panel_turn(1);
+    assert(add_modules[direct_choice]==3);
+    chain_panel_back();
+    assert(picking_category && direct_choice==LLFX_CAT_CMP);
+    panel_turn(1); panel_push();
+    assert(!picking_category && add_modules[direct_choice]==4);
+    panel_turn(1);
+    assert(add_modules[direct_choice]==2);
+    assert(ft_width(&FT_SM,llfx_categories[LLFX_CAT_MOD].name)<98);
+    library=saved;
+    panel_home();
+    puts("PASS canonical category aliases, LCD labels, category order and alphabetical picker");
+}
+
 static void test_direct_access(void)
 {
     unsigned saved=llp_active;
@@ -310,41 +358,34 @@ static void test_direct_access(void)
     frame(4100,50); assert(!strcmp(glass[3][0].text,"+ ADD LLFX"));
     keys_at(KEY_PUSH,4100); keys_at(0,4150);
     assert(direct_level==DIRECT_ADD);
-    while (library.entries[direct_choice].id!=slot_id(0)) panel_turn(1);
+    while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
     panel_push(); assert(!picking_category);
     frame(4170,50); assert(glass[3][0].bg==0xfe00); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
-    // The bypassed second drive wins on FX even with an explicit shortcut
-    // on the first drive. MOD still follows its shortcut to that first drive.
+    // The displayed copy wins, independently of the route used to open it.
     slot_set_buttons(&llp_edit.slot[0],(1u<<2)|1u);
     assert(!fx_toggle(4));
-    page=PLAY;
-    assert(shortcut_slot(0)==4 && shortcut_slot(2)==0);
-    panel_shortcut(0);
-    assert(page==FX_VIEW && fx_selected==4 && !(fx_live.enabled&16));
+    panel_lights(4250);
+    assert((leds_byte&(1u<<6)) && (leds_byte&(1u<<3)) && !(leds_byte&(1u<<1)));
+    keys_at(KEY_FX,4300); keys_at(0,4340); keys_at(0,4620);
+    assert(page==FX_VIEW && fx_selected==4 && (fx_live.enabled&16));
+    unsigned enabled=fx_live.enabled;
+    keys_at(KEY_FX,4650); keys_at(0,4690);
+    keys_at(KEY_FX,4800); keys_at(0,4850);
+    assert(fx_selected==0 && fx_live.enabled==enabled);
+    assert(!fx_toggle(4));
+    panel_effect_open(1); // the second drive precedes slot 4 in chain order
+    keys_at(KEY_FX,5150); keys_at(0,5190);
+    keys_at(KEY_FX,5310); keys_at(0,5350);
+    assert(fx_selected==4 && fx_live.enabled==(enabled^16)); // double includes bypass
+    enabled=fx_live.enabled;
     chain_panel_open();
     assert(chain_cursor==4 && shortcut_slot(0)==4 && shortcut_slot(2)==0);
     shortcut_hold(0);
-    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4);
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4 && picking_category);
     chain_panel_back();
     assert(fx_selected==4 && chain_cursor==4 && !(fx_live.enabled&16));
-    assert(!fx_toggle(4));
-    slot_set_buttons(&llp_edit.slot[0],1u<<2);
-    panel_shortcut(5);
-    uint16_t enabled=fx_live.enabled;
-    keys_at(KEY_MOD,4300); keys_at(0,4340);
-    assert(page==FX_VIEW && fx_selected==0);
-    keys_at(KEY_MOD,4400); keys_at(0,4450); // double MOD, custom drive assignment
-    assert(fx_selected==4 && fx_live.enabled==enabled && assigned_slot(2)==0);
-    keys_at(KEY_MOD,4500); keys_at(0,4540); keys_at(0,4809);
-    assert(fx_live.enabled==enabled); // first tap cannot transiently bypass on a double
-    keys_at(0,4810);
-    assert(fx_selected==4 && fx_live.enabled==(enabled^16));
-    keys_at(KEY_MOD,4820); keys_at(0,4840); keys_at(0,5110);
-    keys_at(KEY_MOD,5120); keys_at(0,5140);
-    keys_at(KEY_MOD,5250); keys_at(0,5290); keys_at(0,5590);
-    assert(fx_selected==0 && fx_live.enabled==enabled);
     // MOD remains Shift even if PARA arrives after the hold threshold.
     keys_at(KEY_MOD,5600); keys_at(KEY_MOD,6300); assert(mod_replace_preview);
     keys_at(KEY_MOD|KEY_PUSH,6350); keys_at(KEY_MOD,6380); keys_at(0,6400);
@@ -368,24 +409,31 @@ static void test_direct_access(void)
     FxInstance *managed=fx_live.slot[4];
     unsigned mask_before_back=fx_live.enabled;
     keys_at(KEY_PUSH,8140); keys_at(0,8170);
-    assert(page==FX_VIEW && fx_selected==4 && direct_key==5);
+    assert(page==FX_VIEW && fx_selected==4);
     assert(fx_live.slot[4]==managed && fx_live.enabled==mask_before_back && library.revision==library_revision);
     // Long press on the displayed (bypassed) copy enters the real replacement flow.
     keys_at(KEY_CAB,8200); keys_at(KEY_CAB,8910); keys_at(0,8940);
     assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4);
     chain_panel_back();
     assert(page==FX_VIEW && fx_selected==4 && fx_live.slot[4]==managed);
-    keys_at(KEY_CAB,9000); keys_at(KEY_CAB,9700); keys_at(0,9720);
+    chain_panel_open();
+    chain_panel_push();
+    chain_field=CH_REPLACE;
+    chain_panel_push();
+    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4 && picking_category);
     llp_edit.midi[6]=(LlpMapping){1,63,4,0};
     llp_edit.midi[7]=(LlpMapping){1,67,4,LLP_BYPASS_CONTROL};
     llp_edit.enabled[(llp_edit.scene+1)%4]|=16;
     llp_capture(&llp_edit);
     uint16_t scenes[4]; memcpy(scenes,llp_edit.enabled,sizeof scenes);
     assert(direct_level==DIRECT_REPLACE);
-    while (library.entries[direct_choice].id!=fx_u32(mistress_file+12)) panel_turn(1);
-    panel_push();
-    assert(page==CONFIRM_VIEW && confirm_choice==0 && slot_id(4)!=fx_u32(mistress_file+12));
-    panel_push();
+    while (direct_choice!=LLFX_CAT_MOD) panel_turn(1);
+    panel_push(); assert(!picking_category);
+    chain_panel_back(); assert(picking_category && direct_choice==LLFX_CAT_MOD);
+    panel_push(); panel_push();
+    assert(page==CONFIRM_VIEW && confirm_choice==1 && slot_id(4)!=fx_u32(mistress_file+12));
+    panel_push(); assert(page==DIRECT_VIEW && !picking_category && fx_live.slot[4]==managed);
+    panel_push(); panel_turn(-1); panel_push();
     assert(page==FX_VIEW && fx_selected==4 && chain_cursor==4 && slot_id(4)==fx_u32(mistress_file+12));
     assert(assigned_slot(5)==4 && !memcmp(scenes,llp_edit.enabled,sizeof scenes) && !(fx_live.enabled&16));
     assert(!llp_edit.midi[6].used && llp_edit.midi[7].used);
@@ -393,7 +441,7 @@ static void test_direct_access(void)
     panel_turn(1); panel_push();
     assert(page==CONFIRM_VIEW && fx_live.slot[4]);
     panel_turn(1); panel_push();
-    assert(page==DIRECT_VIEW && direct_level==DIRECT_EMPTY && !fx_live.slot[4] && assigned_slot(5)<0);
+    assert(page==CHAIN_VIEW && !fx_live.slot[4] && assigned_slot(5)<0);
     assert(!llp_edit.midi[7].used && library.revision==library_revision);
     for (unsigned s=0;s<4;++s) assert(!(llp_edit.enabled[s]&16));
     assert(!llp_apply(saved));
@@ -640,12 +688,14 @@ static void test_horizontal_chain(void)
     const char longest[]="WWWWWWWWWWWWWWWWWWW";
     memcpy(descriptor+40,longest,sizeof longest);
     FxInstance instance=*original.slot[0]; instance.image=descriptor;
+    instance.category=llfx_category(descriptor+40);
     fx_live.slot[0]=&instance;
     chain_panel_open(); chain_cursor=0; panel_dirty=1;
     assert(frame(17400,51)<=12000);
     assert(!strcmp(glass[2][0].text,"FX") && !strcmp(glass[4][0].text,longest));
     assert(ft_width(&FT_SM,longest)<=228 && glass[2][0].bar_color==glass[2][0].bg && strstr(glass[1][1].text,"01/16"));
     memcpy(descriptor+40,"Example\0DRIVE",14);
+    instance.category=llfx_category(descriptor+40);
     fx_live.enabled|=1; panel_dirty=1;
     frame(17420,51);
     assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==PANEL_AMBER);
@@ -680,7 +730,7 @@ static void test_horizontal_chain(void)
         assert(glass[0][0].bg==UI_BYPASS && framebuffer[25][1]==UI_BYPASS);
         check_fx_title(UI_BYPASS);
         fx_live.enabled|=1u; panel_dirty=1; frame(17800+300*view,51);
-        assert(framebuffer[25][1]==module_color(fx_live.slot[0]->image+40));
+        assert(framebuffer[25][1]==llfx_categories[fx_live.slot[0]->category].color);
         check_fx_title(glass[0][0].bg);
         if (!view) {panel_push(); assert(page==FX_EDIT);}
     }
@@ -990,20 +1040,23 @@ static void test_display(void)
     unsigned before=fx_live.enabled;
     panel_shortcut(5); assert(before==fx_live.enabled && page==FX_VIEW);
     leds_init(); panel_lights(1190);
-    assert(!!((uint8_t)~leds_byte & (1u<<6))==!!(fx_live.enabled&1));
+    assert(leds_byte&(1u<<6)); // CAB is only a fallback binding to a drive
     unsigned edges=led_edges;
     panel_lights(1250); assert(edges==led_edges);
     llp_capture(&llp_edit);
     assert(slot_buttons(&llp_edit.slot[0]) & 32);
-    // All six release gestures resolve to a per-instance binding. A shifted
+    // All six release gestures resolve even when a foreign fallback is saved. A shifted
     // detent must leave the current parameter and bypass state selected.
     static const unsigned keys[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     slot_set_buttons(&llp_edit.slot[0],63);
     for (unsigned i=0;i<6;++i) {
         panel_home();
+        unsigned slot=0;
+        for (unsigned n=0;n<FX_SLOTS;++n)
+            if (fx_live.slot[n] && llp_category_button(fx_live.slot[n])==i) {slot=n; break;}
         panel_buttons(keys[i],0); panel_buttons(keys[i],0);
         panel_buttons(0,1000); panel_buttons(0,1000);
-        assert(page==FX_VIEW && fx_selected==0);
+        assert(page==FX_VIEW && fx_selected==slot);
     }
     panel_push(); assert(page==FX_EDIT);
     before=fx_live.enabled;
@@ -1018,6 +1071,7 @@ static void test_display(void)
     assert(page==FX_EDIT && before==fx_live.enabled && !mod_used);
     test_tuner_screen();
     test_para_shift();
+    test_library_categories();
     test_direct_access();
     test_preset_review();
     test_working_preset();

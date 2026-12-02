@@ -140,20 +140,6 @@ static const char *slot_title(unsigned i)
     return fx_live.slot[i] ? (const char *)fx_live.slot[i]->image+40 :
            llp_missing & (1u<<i) ? llp_unavailable(i) : "Empty slot";
 }
-static uint16_t category_color(const char *cat)
-{
-    static const struct {char key[4]; uint16_t rgb;} palette[]={
-        {"MOD",PANEL_BLUE},{"DLY",PANEL_CYAN},{"DEL",PANEL_CYAN},{"REV",PANEL_GREEN},{"CAB",0xcc4a},{"AMP",PANEL_ORANGE},
-        {"PIT",PANEL_PURPLE},{"COM",0x5d9f},{"CMP",0x5d9f},{"DRV",PANEL_AMBER},{"DRI",PANEL_AMBER},
-        {"SYN",PANEL_PINK},{"EQ",0x6fe8},{"SFX",0xfb1a}
-    };
-    for (unsigned i=0;i<sizeof palette/sizeof *palette;++i)
-        if (!memcmp(cat,palette[i].key,3)) return palette[i].rgb;
-    unsigned hash=0;
-    for (;*cat;++cat) hash=hash*33+(unsigned char)*cat;
-    return hash ? palette[hash%(sizeof palette/sizeof *palette)].rgb : YEL;
-}
-
 static unsigned path_source(unsigned position)
 {
     // Inverting the same insertion permutation used to publish the route
@@ -178,17 +164,11 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
 {
     unsigned source=path_source(position);
     const FxInstance *effect=fx_live.slot[source];
-    char cat[21]={0},tag[4]={0};
     const char *label=chain_present(source) ? "-" : "+ ADD";
     uint16_t bg=UI_CARD, fg=WHT;
     if (effect) {
-        panel_category(effect->image+40,cat);
-        if (!memcmp(cat,"DRI",3)) label="DRV";
-        else if (!memcmp(cat,"DEL",3)) label="DLY";
-        else if (!memcmp(cat,"COM",3)) label="CMP";
-        else if (*cat) {memcpy(tag,cat,3); label=tag;}
-        else label="FX";
-        path_colors(source,category_color(cat),&fg,&bg);
+        label=llfx_categories[effect->category].tag;
+        path_colors(source,llfx_categories[effect->category].color,&fg,&bg);
     }
     unsigned row=lane ? 2+position : 2, width=lane ? 147 : 60;
     cell(row,column,width,label,MEDIUM,fg,bg,lane ? PATH_LANE : PATH_TILE);
@@ -386,29 +366,24 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
     }
 }
 
-static uint16_t module_color(const uint8_t name[20])
+static void library_rows(unsigned choice)
 {
-    char cat[21]={0};
-    panel_category(name,cat);
-    return category_color(cat);
+    unsigned next=add_step(choice,1);
+    for (int step=-1;step<=1;++step) {
+        unsigned at=step<0 ? add_step(choice,-1) : step>0 ? next : choice;
+        if (step && (at==choice || (step<0 && at==next))) continue;
+        const StoreEntry *entry=picking_category ? NULL : &library.entries[add_modules[at]];
+        unsigned category=entry ? add_category : at;
+        const char *label=entry ? (const char *)entry->name : llfx_categories[category].name;
+        line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
+             step?BLK:llfx_categories[category].color);
+    }
 }
 
-static void library_rows(unsigned choice,int direct)
+static uint16_t shortcut_color(unsigned key)
 {
-    for (int step=-1;step<=1;++step) {
-        unsigned i=choice;
-        if (step) {
-            do i=wrapped(i,step,STORE_SLOTS);
-            while (i!=choice && !(direct ? direct_candidate(i) : add_candidate(i)));
-            if (i==choice) continue;
-        }
-        const StoreEntry *entry=&library.entries[i];
-        char category[21];
-        const char *label=(const char *)entry->name;
-        if (picking_category && (!direct || direct_level==DIRECT_ADD)) {add_category_name(i,category); label=category;}
-        line(3+step,label,step?MEDIUM:NAME,step?UI_DIM:BLK,
-             step?BLK:module_color(entry->name));
-    }
+    static const uint8_t accents[]={LLFX_CAT_DRV,LLFX_CAT_AMP,LLFX_CAT_MOD,LLFX_CAT_DLY,LLFX_CAT_REV,LLFX_CAT_CAB};
+    return llfx_categories[accents[key]].color;
 }
 
 static int parallel_blocker(void)
@@ -454,7 +429,7 @@ static void chain_view(void)
     cell(1,2,54,"> OUT",SMALL,UI_DIM,BLK,FLAT);
     if (chain_level==CH_LIBRARY && add_candidate(chain_choice)) {
         line(0,picking_category ? "Category" : "Add effect",NAME,WHT,BLK);
-        library_rows(chain_choice,0);
+        library_rows(chain_choice);
         line(5,picking_category ? "Push: open  2xHOME back" : "Push: add   2xHOME back",SMALL,UI_DIM,BLK);
         return;
     }
@@ -464,7 +439,7 @@ static void chain_view(void)
     if (chain_level==CH_ROUTING) label=chain_choice?"Parallel":"Serial";
     else if ((chain_level==CH_BLOCKS || chain_level==CH_DEST) && slot<FX_SLOTS) label=chain_present(source)?slot_title(source):"+ ADD FX";
     if (loaded && (chain_level==CH_BLOCKS || moving))
-        path_colors(source,module_color(fx_live.slot[source]->image+40),&fg,&bg);
+        path_colors(source,llfx_categories[fx_live.slot[source]->category].color,&fg,&bg);
     int missing=source<FX_SLOTS && !loaded && chain_present(source) && chain_level==CH_BLOCKS;
     line(4,label,NAME,missing?WHT:fg,missing?UI_CARD:bg);
     const char *receipt=playing_receipt();
@@ -508,15 +483,15 @@ static void direct_view(void)
         };
         for (unsigned i=0;i<MANAGE_COUNT;++i)
             line(2+i,actions[i],MEDIUM,i==direct_action?BLK:WHT,i==direct_action?YEL:UI_CARD);
-    } else if (picker && direct_candidate(direct_choice)) {
-        library_rows(direct_choice,1);
+    } else if (picker && add_candidate(direct_choice)) {
+        library_rows(direct_choice);
     } else {
         const char *label=picker ? "Library empty" :
                           direct_level==DIRECT_EMPTY ? "+ ADD LLFX" : "Manage FX";
-        uint16_t bg=direct_level==DIRECT_EMPTY ? category_color(direct_key ? button_names[direct_key] : "DRV") : YEL;
+        uint16_t bg=direct_level==DIRECT_EMPTY ? shortcut_color(direct_key) : YEL;
         line(3,label,NAME,BLK,bg);
     }
-    if (direct_level!=DIRECT_MANAGE) line(5,picker && !direct_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    if (direct_level!=DIRECT_MANAGE) line(5,picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static void edit_view(void)
@@ -540,18 +515,17 @@ static void edit_view(void)
         if (!fx_field_visible(inst,fx_field)) { fx_field=order[0]; cursor=0; page=FX_VIEW; }
         if (!fx_writable(inst,fx_field) && fx_field<total) page=FX_VIEW;
     }
-    char cat[21]={0},val[18],scene[]="Scene A";
+    char val[18],scene[]="Scene A";
     scene[6]+=llp_edit.scene;
-    panel_category(inst->image+40,cat);
-    uint16_t color=category_color(cat);
+    uint16_t color=llfx_categories[inst->category].color;
     int on=!!(fx_live.enabled & (1u<<fx_selected));
     const char *name=slot_title(fx_selected);
     uint16_t title_fg,title_bg;
     path_colors(fx_selected,color,&title_fg,&title_bg);
     cell(0,0,240,name,NAME,title_fg,title_bg,FX_TITLE);
-    cell(1,0,95,*cat ? cat : "Effect",MEDIUM,color,BLK,FLAT);
+    cell(1,0,110,llfx_categories[inst->category].name,MEDIUM,color,BLK,FLAT);
     memcpy(val,"Slot ",5); number(val+5,fx_selected+1);
-    cell(1,1,79,val,SMALL,UI_DIM,BLK,FLAT);
+    cell(1,1,64,val,SMALL,UI_DIM,BLK,FLAT);
     int bypass_row=(page==FX_VIEW || fx_field==total) && cursor/3==(visible-1)/3;
     cell(1,2,66,bypass_row ? "" : on ? "ON":"BYP",SMALL,WHT,BLK,FLAT);
     if (page==FX_EDIT && fx_field<total) {
@@ -718,8 +692,8 @@ static void confirmation_view(void)
         if (!options[i]) {
             if (confirm_kind==ASK_SAVE_AS)
                 line(4,*name_draft ? name_draft : "Untitled",MEDIUM,preset_palette[draft_color],BLK);
-            if (confirm_kind==ASK_REPLACE && direct_candidate(direct_choice))
-                line(4,(const char *)library.entries[direct_choice].name,MEDIUM,YEL,BLK);
+            if (confirm_kind==ASK_REPLACE && !picking_category && add_candidate(direct_choice))
+                line(4,(const char *)library.entries[add_modules[direct_choice]].name,MEDIUM,YEL,BLK);
             break;
         }
         line(2+i,options[i],MEDIUM,i==confirm_choice?BLK:WHT,i==confirm_choice?YEL:UI_CARD);
@@ -1059,7 +1033,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         if (screen==6) direct_view();
         if (screen==8) confirmation_view();
         if (screen==10) {
-            int slot=shortcut_target(2);
+            int slot=shortcut_slot(2);
             line(0,slot<0 ? "+ ADD LLFX" : "REPLACE FX",NAME,WHT,BLK);
             line(2,slot<0 ? button_names[2] : slot_title(slot),MEDIUM,YEL,BLK);
             line(5,"Release MOD to open",SMALL,UI_DIM,BLK);

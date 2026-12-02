@@ -2,7 +2,7 @@
   "id": "0x43505253",
   "version": 1,
   "name": "COMPUTRESSOR",
-  "category": "COMP",
+  "category": "CMP",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "state_bytes": 40,

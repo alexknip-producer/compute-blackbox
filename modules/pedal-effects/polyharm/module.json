@@ -2,7 +2,7 @@
   "id": "0x4841524d",
   "version": 4,
   "name": "POLYHARM",
-  "category": "PITCH",
+  "category": "PIT",
   "abi_minor": 4,
   "state_bytes": 18136,
   "latency_frames": 0,

@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-panel-library-01", title: "Experimental M8 · m8-panel-library-01 · LLFX categories, panel shortcuts and library", digest: "e0167cbe38c3de8138b8e1aeaa7f4d15265c9a3b7df1b8f7af036eaf2a4cba6e" },
   { version: "m8-midi-router-01", title: "Experimental M8 · m8-midi-router-01 · Universal MIDI Router and LLFX MIDI I/O", digest: "6bc0f5a31a0ca7aeb4bdbb2b7f337567381d5dbe21977454e799a3f25d5743bf" },
   { version: "m8-preset-00-02", title: "Experimental M8 · m8-preset-00-02 · New empty preset opens CHAIN", digest: "20e9aa37c9abbc410d919cd73e4d4d34863433a813436ea860073966d93bad2e" },
   { version: "m8-preset-00-01", title: "Experimental M8 · m8-preset-00-01 · Temporary preset 00 and Keep Last State", digest: "aa180f0c32a594cd9ec64dc5c3af53012a3935db873c708a185e685c5a6bea82" },
