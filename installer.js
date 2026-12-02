@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, latestPublicVersion } from "./catalog.js?v=m9-ble-01";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m9-ble-picker-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m9-ble-01";
@@ -234,7 +234,7 @@ $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const choices = installerChoices(linkedVersion);
 for (const { version, title } of choices) picker.add(new Option(title, version));
-picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : latestPublicVersion();
+picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
 picker.onchange = loadManifest;
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
