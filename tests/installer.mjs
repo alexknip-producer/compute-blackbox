@@ -12,6 +12,7 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.equal(build.product, version === "m6-store-02" ? "BlackBox_972" : version === "m6-store-01" ? "BlackBox_971" : "BlackBox_970");
   assert.ok(build.label.includes(version));
 }
+assert.equal((await loadBuild("m9-ble-01")).label, "COMPUTE 0.2.2 m9-ble-01");
 assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
 assert.equal((await loadBuild("bench-perf-48000-64")).label, "COMPUTE 0.2.2 bench-perf-48000-64");
 await assert.rejects(loadBuild("bench-trace-48000-16"));
@@ -117,7 +118,7 @@ for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_
   assert.equal(el("resume").disabled, !matchingLoader(identified.id, "BlackBox_972"));
 
 }
-for (const [query, expected] of [["?version=m8-nam-diag-01", "m8-nam-diag-01"], ["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-panel-library-01"],
+for (const [query, expected] of [["?version=m9-ble-01", "m9-ble-01"], ["?version=m8-nam-diag-01", "m8-nam-diag-01"], ["?version=m5-dma32-01", "m5-dma32-01"], ["?version=m5-dma64-01", "m5-dma64-01"], ["?version=m5-kentaur-01", "m5-kentaur-01"], ["?version=m4-route-02", "m4-route-02"], ["?version=m4-chain-01", "m4-chain-01"], ["?version=m3-core-04", "m3-core-04"], ["?version=m3-core-03", "m3-core-03"], ["?version=m3-core-02", "m3-core-02"], ["?version=m3-core-01", "m3-core-01"], ["?version=unknown", "m8-panel-library-01"],
                                  ["?version=0.2.2", "0.2.2"], ["?version=m3-gate-01", "m3-gate-01"]]) {
   picker.options = [];
   window.location.search = query;
