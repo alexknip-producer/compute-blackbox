@@ -15,6 +15,57 @@ static unsigned llp_decode(const uint8_t *bytes,unsigned n,LlpPreset *preset)
     return llp_extended(preset)<=format && llp_valid(preset) ? FX_OK : FX_FORMAT;
 }
 
+static void llp_encode(uint8_t *bytes,unsigned size,const LlpPreset *preset)
+{
+    uint32_t magic=size==LLP4_FILE_BYTES ? LLP4_MAGIC : size==LLP3_FILE_BYTES ? LLP3_MAGIC : LLP_MAGIC;
+    uint32_t length=size;
+    memcpy(bytes,&magic,4);
+    memcpy(bytes+4,&length,4);
+    llp_pack(bytes+8,preset,size-12);
+    uint32_t crc=llp_crc(bytes,size);
+    memcpy(bytes+size-4,&crc,4);
+}
+
+static unsigned llp_work_upload(const uint8_t *p,unsigned n)
+{
+    if (n!=9 || fx_u16(p+5)!=LLP4_FILE_BYTES || fx_upload.size!=LLP4_FILE_BYTES ||
+        fx_upload.received!=LLP4_FILE_BYTES || fx_upload.slot || fx_upload.parallel ||
+        p[7]>LLP_SLOTS || p[8]>1 || (p[7]<LLP_SLOTS && !llp_exists(p[7]))) return FX_FORMAT;
+    LlpWorking work={.origin=p[7],.dirty=p[8],.bank=llp_generation};
+    unsigned rc=llp_decode(fx_transfer,LLP4_FILE_BYTES,&work.preset);
+    if (rc) return rc;
+    int mode=llp_pause();
+    if (mode==-2) return FX_IO;
+    rc=llp_work_write(&work);
+    if (!rc) fx_upload.committed=STORAGE_WORK_PUT;
+    return store_resume_audio(mode) ? rc : FX_MODE;
+}
+
+static unsigned llp_work_export(const uint8_t *p,unsigned n,uint8_t *out,unsigned *size)
+{
+    unsigned offset=fx_u16(p+5);
+    int meta=p[0]==STORAGE_WORK_INFO;
+    if (meta ? n!=7 || offset : n!=11 || offset>=LLP4_FILE_BYTES) return FX_FORMAT;
+    if (!keep_last_state && llp_active!=LLP_TEMP) return meta ? FX_OK : FX_ORDER;
+    LlpWorking work;
+    llp_capture_work(&work);
+    if (!llp_has_working() && !work.dirty) return meta ? FX_OK : FX_ORDER;
+    uint32_t hash=llp_work_hash(&work);
+    if (meta) {
+        out[0]=work.origin;
+        out[1]=work.dirty;
+        memcpy(out+2,&hash,4);
+        *size=6;
+    } else {
+        if (fx_u32(p+7)!=hash) return FX_ORDER;
+        uint8_t file[LLP4_FILE_BYTES];
+        llp_encode(file,sizeof file,&work.preset);
+        *size=sizeof file-offset<LLP_CHUNK ? sizeof file-offset : LLP_CHUNK;
+        memcpy(out,file+offset,*size);
+    }
+    return FX_OK;
+}
+
 static unsigned llp_import(unsigned slot, unsigned base, const LlpPreset *preset)
 {
     if (slot>=LLP_SLOTS) return FX_FORMAT;
@@ -89,18 +140,13 @@ static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigne
         if (rc) return rc;
     }
     LlpPreset preset=llp_bank.preset[slot%LLP_PER_GROUP];
-    if (p[0]==STORAGE_PRESET) preset.scene=(int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
+    if (p[0]==STORAGE_PRESET) preset.scene=!keep_last_state && (int)slot==llp_active ? llp_edit.scene : llp_last_scene(slot);
     unsigned format=llp_extended(&preset);
     unsigned file_size=format==2 ? LLP4_FILE_BYTES : format || p[0]==STORAGE_PRESET ?
                        LLP3_FILE_BYTES : LLP2_FILE_BYTES;
     if (offset>=file_size) return FX_BOUNDS;
     uint8_t file[LLP4_FILE_BYTES];
-    uint32_t magic=format==2 ? LLP4_MAGIC : file_size==LLP3_FILE_BYTES ? LLP3_MAGIC : LLP_MAGIC;
-    memcpy(file,&magic,4);
-    memcpy(file+4,&file_size,4);
-    llp_pack(file+8,&preset,file_size-12);
-    uint32_t crc=llp_crc(file,file_size);
-    memcpy(file+file_size-4,&crc,4);
+    llp_encode(file,file_size,&preset);
     *size=file_size-offset < LLP_CHUNK ? file_size-offset : LLP_CHUNK;
     memcpy(out,file+offset,*size);
     return FX_OK;

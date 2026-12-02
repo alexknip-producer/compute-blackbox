@@ -10,7 +10,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
-    if (p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) {
+    if ((p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) || p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ || p[0]==STORAGE_WORK_LOAD) {
         unsigned size=0;
         reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,decoded-7,reply+8,&size) :
                              storage_exchange(p,decoded-7,reply+8,&size);
@@ -56,7 +56,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
-        reply[n++] = 31; // long tap mute, micro presets, descriptor metadata, raw input, snapshot32
+        reply[n++] = 63; // long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {

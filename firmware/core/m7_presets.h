@@ -5,6 +5,7 @@ static LlpPreset llp_edit __attribute__((section(".fx_states")));
 // cache can change groups on a USB read, so it cannot serve as the baseline.
 static LlpPreset saved_sound __attribute__((section(".noinit")));
 static int llp_active = -1;
+static int llp_has_working(void) { return llp_active!=-1; }
 static unsigned preset_epoch; // successful recall, save or content import
 static unsigned llp_missing, llp_learning, llp_learn_slot, llp_learn_control;
 
@@ -295,14 +296,16 @@ static int llp_pause(void) { return store_supported ? store_pause_audio() : -2; 
 // Foreground, with Flash already safe to access.
 static unsigned llp_flush_scene(void)
 {
-    if (llp_quiet_frames < 0) return FX_OK;
+    if (keep_last_state || llp_quiet_frames<0 || llp_active<0) return FX_OK;
     unsigned rc=llp_write(llp_active,llp_edit.scene,0);
     if (!rc) llp_quiet_frames=-1;
     return rc;
 }
 
+static void llp_work_idle(void);
 static void llp_idle_service(void)
 {
+    if (keep_last_state) {llp_work_idle(); return;}
     if (llp_quiet_frames < LLP_QUIET_FRAMES || adaptive_usb_request ||
         usb_audio.capture.enabled || usb_audio.playback.enabled) return;
     FxInstance *owner=wet.owner;
@@ -337,7 +340,7 @@ static unsigned store_working_preset(unsigned slot,int create,const uint8_t *nam
             for (unsigned i=0;i<FX_SLOTS;++i) p.slot[i].name_char=i<n ? name[i] : 0;
             set_preset_color(&p,color);
         }
-        if (create)
+        if (create && llp_active!=LLP_TEMP)
             for (unsigned j=0;j<4;++j) p.enabled[j]=p.enabled[p.scene];
         rc=llp_write(slot,p.scene,&p);
         if (!rc) { ++preset_epoch; llp_active=slot; saved_sound=llp_edit=p; llp_quiet_frames=-1; }
@@ -660,26 +663,15 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
 
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
-static unsigned llp_load(unsigned slot, int create_empty)
+static unsigned llp_recall(int slot,const LlpPreset *preset,int old_mode,int remember,int create_empty)
 {
-    int old_mode=store_supported ? park_preset_audio() : -2;
-    if (old_mode==-2) return FX_IO;
-    unsigned rc=llp_ready ? FX_OK : llp_mount();
-    if (!rc && (slot>=LLP_SLOTS || llp_exists(slot)==create_empty)) rc=FX_ORDER;
-    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
-
-    rc = llp_flush_scene();
-    if (!rc) rc = llp_cache(slot);
-    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
-    unsigned target_scene=llp_last_scene(slot);
+    LlpPreset p=*preset;
+    unsigned target_scene=remember ? llp_last_scene(slot) : 0;
     LlpPreset prior=llp_edit;
     llp_capture(&prior);
-    LlpPreset p;
-    if (create_empty) llp_empty_defaults(&p);
-    else p=llp_bank.preset[slot%LLP_PER_GROUP];
     FxSetup next={.enabled=0};
     unsigned missing=0;
-    rc=llp_stage(&p,&next,&missing);
+    unsigned rc=llp_stage(&p,&next,&missing);
     uint8_t backup[FX_SLOTS][sizeof fx_instances[0].value];
     if (!rc) {
         for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -692,9 +684,13 @@ static unsigned llp_load(unsigned slot, int create_empty)
         // one new audio epoch. A rejected route restores the previous cursor.
         unsigned old_slot=llp_selected;
         unsigned old_scene=llp_exists(old_slot) ? llp_last_scene(old_slot) : 0;
-        int changed=old_slot!=slot || llp_bank.preset[slot%LLP_PER_GROUP].scene!=p.scene;
+        int changed=remember && (old_slot!=(unsigned)slot || target_scene!=p.scene);
         SmartGate previous_gate=gate;
-        rc=llp_write(slot,p.scene,create_empty ? &p : NULL);
+        // A successful explicit reload of the same slot invalidates an
+        // earlier working snapshot of its discarded edits.
+        int force=remember && keep_last_state && old_slot==(unsigned)slot &&
+                  (llp_active<0 || memcmp(&prior,&saved_sound,sizeof prior));
+        rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
         if (!rc) {
             llp_settings(&p);
             unsigned previous_clock=clock_domain;
@@ -711,7 +707,7 @@ static unsigned llp_load(unsigned slot, int create_empty)
                 preset_clock_set(previous_clock);
             if (rc && changed && llp_exists(old_slot)) {
                 // Restore the target preset's remembered scene as well.
-                unsigned restored=create_empty ? FX_OK : llp_write(slot,old_slot==slot ? old_scene : target_scene,0);
+                unsigned restored=create_empty ? FX_OK : llp_write(slot,old_slot==(unsigned)slot ? old_scene : target_scene,0);
                 if (restored || llp_write(old_slot,old_scene,0)) rc=FX_IO;
             }
         }
@@ -742,11 +738,119 @@ static unsigned llp_load(unsigned slot, int create_empty)
     return rc;
 }
 
+static unsigned llp_load(unsigned slot,int create_empty)
+{
+    int old_mode=store_supported ? park_preset_audio() : -2;
+    if (old_mode==-2) return FX_IO;
+    unsigned rc=llp_ready ? FX_OK : llp_mount();
+    if (!rc && (slot>=LLP_SLOTS || llp_exists(slot)==create_empty)) rc=FX_ORDER;
+    if (!rc) rc=llp_flush_scene();
+    if (!rc) rc=llp_cache(slot);
+    if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
+    LlpPreset preset;
+    if (create_empty) llp_empty_defaults(&preset);
+    else preset=llp_bank.preset[slot%LLP_PER_GROUP];
+    return llp_recall(slot,&preset,old_mode,1,create_empty);
+}
+
+static unsigned llp_new(void)
+{
+    int mode=store_supported ? park_preset_audio() : -2;
+    if (mode==-2) return FX_IO;
+    unsigned rc=llp_flush_scene();
+    if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
+    LlpPreset preset;
+    llp_empty_defaults(&preset);
+    return llp_recall(LLP_TEMP,&preset,mode,0,0);
+}
+
+static void llp_capture_work(LlpWorking *work)
+{
+    *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_generation,.preset=llp_edit};
+    llp_capture(&work->preset);
+    unsigned scene=work->preset.scene;
+    work->preset.scene=saved_sound.scene;
+    work->dirty=memcmp(&work->preset,&saved_sound,sizeof saved_sound)!=0;
+    work->preset.scene=scene;
+}
+
+static uint32_t llp_work_hash(const LlpWorking *work)
+{
+    return fx_crc32((const uint8_t *)&work->bank,sizeof *work-12);
+}
+
+static uint32_t work_saved, work_observed, work_polled_at, work_changed_at, work_written_at;
+static int work_written;
+
+static void llp_work_idle(void)
+{
+    uint32_t now=usb_ms;
+    if (!store_supported || !llp_ready || now-work_polled_at<250) return;
+    work_polled_at=now;
+    LlpWorking work;
+    llp_capture_work(&work);
+    if (!llp_has_working() && !work.dirty) return;
+    uint32_t hash=llp_work_hash(&work);
+    if (hash!=work_observed) {
+        work_observed=hash;
+        work_changed_at=now;
+        llp_quiet_frames=0;
+        return;
+    }
+    if ((work_written && (hash==work_saved || now-work_written_at<30000)) ||
+        now-work_changed_at<8000 || adaptive_usb_request ||
+        usb_audio.capture.enabled || usb_audio.playback.enabled) return;
+    int quiet=llp_quiet_frames;
+    if (active_mode>=0 && quiet<LLP_QUIET_FRAMES) return;
+    if (wet.owner && (!wet.active || quiet<(int)(48*fx_u16(wet.owner->image+62)+2*wet.frames))) return;
+    int mode=llp_pause();
+    work_written_at=now;
+    work_written=1;
+    unsigned rc=mode==-2 ? FX_IO : llp_work_write(&work);
+    if (mode!=-2 && !store_resume_audio(mode)) rc=FX_MODE;
+    if (rc) adaptive_notice("Last state save failed");
+    else {work_saved=hash; llp_quiet_frames=-1;}
+}
+
+// Apply without moving a bank cursor or committing to a user slot.
+static unsigned llp_restore_work(const LlpWorking *work,int mode)
+{
+    int slot=work->origin==LLP_SLOTS ? LLP_TEMP : work->origin;
+    LlpPreset baseline;
+    if (slot>=0 && !llp_exists(slot)) return store_resume_audio(mode) ? FX_ORDER : FX_MODE;
+    if (work->dirty && slot>=0) {
+        unsigned rc=llp_cache(slot);
+        if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
+        baseline=llp_bank.preset[slot%LLP_PER_GROUP];
+    } else llp_empty_defaults(&baseline);
+    unsigned rc=llp_recall(slot,&work->preset,mode,0,0);
+    if (!rc && work->dirty) saved_sound=baseline;
+    return rc;
+}
+
+static unsigned llp_recover_work(void)
+{
+    int mode=store_supported ? park_preset_audio() : -2;
+    if (mode==-2) return FX_IO;
+    LlpWorking work;
+    unsigned rc=llp_work_mount(&work);
+    if (!rc && (!work.magic || work.bank!=llp_generation)) rc=FX_ORDER;
+    if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
+    rc=llp_restore_work(&work,mode);
+    if (!rc) {
+        llp_capture_work(&work);
+        work_written_at=work_polled_at=work_changed_at=usb_ms;
+        work_observed=work_saved=llp_work_hash(&work);
+        work_written=1;
+    }
+    return rc;
+}
+
 static unsigned llp_apply(unsigned slot) { return llp_load(slot,0); }
 
 static unsigned llp_scene(unsigned scene)
 {
-    if (scene>=4 || llp_active<0) return FX_ORDER;
+    if (scene>=4 || !llp_has_working()) return FX_ORDER;
     if (scene==llp_edit.scene) return FX_OK;
     llp_capture(&llp_edit);
     FxSetup next=fx_live;
@@ -757,7 +861,8 @@ static unsigned llp_scene(unsigned scene)
     }
     llp_edit.scene=scene;
     llp_learning=0;
-    llp_quiet_frames=llp_ready && llp_last_scene(llp_active)==scene ? -1 : 0;
+    if (!keep_last_state)
+        llp_quiet_frames=llp_active<0 || (llp_ready && llp_last_scene(llp_active)==scene) ? -1 : 0;
     return FX_OK;
 }
 
@@ -775,7 +880,11 @@ static int llp_boot(void)
     llp_missing=llp_learning=0;
     memset(llp_groups,0,sizeof llp_groups);
     memset(&llp_bank,0,sizeof llp_bank);
-    if (!store_supported || llp_mount() || !llp_exists(llp_selected)) return 0;
+    work_written=0;
+    llp_work_reset();
+    if (!store_supported || llp_mount()) return 0;
+    if (keep_last_state && !llp_recover_work()) return 1;
+    if (!llp_exists(llp_selected)) return 0;
     unsigned rc=llp_apply(llp_selected);
     if (rc) adaptive_notice("Preset load failed");
     return 1;
@@ -816,9 +925,10 @@ static void llp_midi(unsigned pkt)
     unsigned st=(pkt>>8)&255, key=(pkt>>16)&127, value=(pkt>>24)&127;
     if ((st&15)!=llp_edit.channel) return;
     unsigned rc=0;
-    if ((st>>4)==12 && key<LLP_SLOTS && llp_exists(key))
-        rc=llp_apply(key);
-    else if ((st>>4)!=11) return;
+    if ((st>>4)==12 && key<LLP_SLOTS && llp_exists(key)) {
+        if (page==CONFIRM_VIEW) return;
+        rc=preset_change!=PRESET_AUTO_DISCARD && sound_changed() ? request_preset(ASK_LOAD,key) : llp_apply(key);
+    } else if ((st>>4)!=11) return;
     else if (llp_learning) {
         rc=llp_bind(key);
         llp_learning=0;

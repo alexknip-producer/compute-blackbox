@@ -28,6 +28,8 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
         return FX_OK;
     }
     if (!store_ready || !llp_ready) return FX_IO;
+    if (p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ) return llp_work_export(p,n,out,size);
+    if (p[0]==STORAGE_WORK_LOAD && n==7 && !offset) return llp_recover_work();
     if (p[0]==STORAGE_READ && n==16) {
         for (unsigned i=0;i<STORE_SLOTS;++i) {
             const StoreEntry *e=&library.entries[i];
@@ -72,6 +74,9 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             if (llp_erase(addr)) rc=FX_IO;
         for (unsigned addr=LLP_EXT_LO;addr<LLP_EXT_HI && !rc;addr+=M6_SECTOR)
             if (llp_erase(addr)) rc=FX_IO;
+        for (unsigned addr=LLP_WORK_LO;addr<LLP_WORK_HI && !rc;addr+=M6_SECTOR)
+            if (llp_erase(addr)) rc=FX_IO;
+        llp_work_reset();
         for (unsigned i=0;i<STORE_SLOTS && !rc;++i)
             if (library.entries[i].kind==STORE_MICRO)
                 rc=store_change_kind(1,NULL,0,library.entries[i].generation,STORE_MICRO);
@@ -93,8 +98,7 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
     }
     if (p[0]==STORAGE_PREFS && n==11 && !offset) {
         uint32_t word=fx_u32(p+7);
-        if (word!=UINT32_MAX && word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_ON && word!=LIVE_LOGO_OFF &&
-            ((word&0xffffff00u)!=PANEL_PREFS_TAG || ((word&255)>>2)>TUNE_A4_MAX-TUNE_A4_MIN)) return FX_FORMAT;
+        if (!prefs_valid(word)) return FX_FORMAT;
         int mode=llp_pause();
         if (mode==-2) return FX_AUDIO_BUSY;
         unsigned rc=prefs_write(word) ? FX_IO : FX_OK;

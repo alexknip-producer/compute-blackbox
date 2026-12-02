@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Little-endian LLP1. Array index identifies an instance, including duplicate IDs.
-enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP1_MAGIC = 0x31504c4c, LLP_MAGIC = 0x32504c4c, LLP_CURSOR = 0x31525543, LLP_LONG_TAP_PREFS = 0x3150544c };
+enum { LLP_PER_GROUP = 8, LLP_GROUPS = 5, LLP_SLOTS = LLP_PER_GROUP * LLP_GROUPS, LLP_SCENES = 4, LLP_TEMP = -2, LLP1_MAGIC = 0x31504c4c, LLP_MAGIC = 0x32504c4c, LLP_CURSOR = 0x31525543, LLP_LONG_TAP_PREFS = 0x3150544c };
 typedef struct {
     uint32_t id;
     uint16_t parameter[FX_LEGACY_PARAMS];
@@ -408,7 +408,7 @@ static unsigned llp_checkpoint(LlpBank *b)
     return FX_OK;
 }
 
-static unsigned llp_write(unsigned slot, unsigned scene, const LlpPreset *replacement)
+static unsigned llp_write_cursor(unsigned slot, unsigned scene, const LlpPreset *replacement,int force)
 {
     unsigned rc = llp_cache(slot);
     if (rc) return rc;
@@ -416,7 +416,7 @@ static unsigned llp_write(unsigned slot, unsigned scene, const LlpPreset *replac
     unsigned index = slot%LLP_PER_GROUP;
     LlpGroup *g = &llp_groups[llp_cached];
     if (scene >= LLP_SCENES || (!replacement && !llp_exists(slot))) return FX_ORDER;
-    if (!replacement && llp_selected==slot && llp_last_scene(slot)==scene) return FX_OK;
+    if (!force && !replacement && llp_selected==slot && llp_last_scene(slot)==scene) return FX_OK;
     if (!replacement && g->offset+sizeof(LlpCursor)<=STORE_PAYLOAD) {
         LlpCursor c = {LLP_CURSOR, llp_generation+1, slot*4+scene, 0};
         c.crc = llp_crc(&c, sizeof c);
@@ -438,3 +438,10 @@ static unsigned llp_write(unsigned slot, unsigned scene, const LlpPreset *replac
     if (rc) llp_ready = 0;
     return rc;
 }
+
+static unsigned llp_write(unsigned slot,unsigned scene,const LlpPreset *replacement)
+{
+    return llp_write_cursor(slot,scene,replacement,0);
+}
+
+#include "m7_work.h"

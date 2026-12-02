@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Called by the foreground after M-UPGRADE framing and checksum verification.
 enum { FX_COMMAND = 0x48, FX_REPLY = 0x49, FX_BEGIN = 1, FX_WRITE, FX_COMMIT, FX_PERSIST, FX_LIST, FX_REMOVE, FX_ACTIVATE, FX_SERIAL, FX_SLOT_COUNT, FX_CLEAR_SLOT, IR_PERSIST, IR_LIST, SPL_STATS, IR_REMOVE };
-enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS, STORAGE_MICRO_PUT=51, STORAGE_LLP_PUT, STORAGE_LLP_CHECK };
+enum { STORAGE_INFO=43, STORAGE_READ, STORAGE_PRESET, STORAGE_CHECK_PRESET, STORAGE_CLEAR, STORAGE_CHECK_FILE, STORAGE_PREFS, STORAGE_MICRO_PUT=51, STORAGE_LLP_PUT, STORAGE_LLP_CHECK,
+       STORAGE_WORK_INFO, STORAGE_WORK_READ, STORAGE_WORK_PUT, STORAGE_WORK_LOAD };
 static struct {
     uint32_t id;
     unsigned size, received, slot, parallel, committed;
 } fx_upload;
 
 #if COMPUTE_M7
+static unsigned llp_work_upload(const uint8_t *p,unsigned n);
 static unsigned llp_large_request(const uint8_t *p,unsigned n);
 static void llp_forget(unsigned slot);
 static unsigned llp_check_snapshots(const uint8_t *image,const uint8_t *data,unsigned n);
@@ -46,6 +48,8 @@ static unsigned fx_request(const uint8_t *p, unsigned n)
     }
 #if COMPUTE_M6
 #if COMPUTE_M7
+    if (p[0]==STORAGE_WORK_PUT)
+        return fx_upload.committed ? (fx_upload.committed==p[0] ? FX_OK : FX_ORDER) : llp_work_upload(p,n);
     if (p[0]==STORAGE_LLP_PUT || p[0]==STORAGE_LLP_CHECK)
         return fx_upload.committed ? FX_ORDER : llp_large_request(p,n);
     if (p[0]==STORAGE_MICRO_PUT || (p[0]==STORAGE_CHECK_FILE && fx_upload.slot==2)) {

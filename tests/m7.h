@@ -114,14 +114,15 @@ static void test_full_bank(const uint8_t *bytes)
     llp_editing=0;
     unsigned before=mutations;
     llp_field=LLP_NEW_EMPTY;
-    assert(llp_panel_push()==FX_FULL && before==mutations);
+    assert(!llp_panel_push() && llp_active==LLP_TEMP && before==mutations);
     llp_field=LLP_SAVE_AS;
     llp_panel_push();
     assert(llp_editing==AS_SLOT && before==mutations);
     uint8_t read[13]={LLP_READ,1,0,0,0,0,0};
     memcpy(read+7,&llp_generation,4);
     assert(!llp_exchange(read,sizeof read,reply,&n) && n==128);
-    assert(llp_active==39 && llp_selected==39 && llp_exists(39));
+    assert(llp_active==LLP_TEMP && llp_selected==39 && llp_exists(39));
+    assert(!llp_apply(39));
     // Pedal and editor share operations. Preserve full names and CC/scene
     // ownership across moves of two independent copies of the same module.
     const uint8_t name[]="0123456789ABCDEF";
@@ -366,7 +367,9 @@ static int test_presets(unsigned k)
     run_periods(16);
     opened=opens; closed=closes;
     unsigned resumed=warm_resumes, faults=dma.stats->faults;
+    preset_change=PRESET_AUTO_DISCARD;
     llp_midi(0x0000c20c);
+    preset_change=PRESET_FOOT_CONFIRM;
     assert(llp_active==0 && fx_live.enabled==7 && preset_bpm==97 && midi_bpm_on);
     assert(amp && opens==opened && closes==closed && warm_resumes==resumed+1);
     assert(dma.stats->faults==faults && dma.silent_banks==3 && !master.gain);
@@ -511,8 +514,9 @@ static int test_presets(unsigned k)
     for (unsigned i=0;i<LLP_NEW_EMPTY;++i) panel_turn(1);
     assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New empty preset"));
     panel_push();
-    assert(llp_active==2 && llp_selected==2 && llp_exists(2));
+    assert(llp_active==LLP_TEMP && llp_selected==0 && !llp_exists(2));
     assert(!memcmp(&previous,&llp_bank.preset[0],sizeof previous));
+    assert(!llp_save(2,1) && llp_selected==2 && llp_exists(2));
     for (unsigned boot=0;boot<2;++boot) {
         if (boot) { assert(store_pause_audio()>=0); assert(llp_boot()); }
         assert(llp_active==2 && !llp_edit.scene && !fx_live.enabled && !llp_missing);

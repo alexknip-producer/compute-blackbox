@@ -2,7 +2,7 @@
 #include "micro_presets.h"
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP };
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -24,6 +24,7 @@ static uint32_t editor_revision(void)
 
 static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
 {
+    if (op==ED_TEMP && !n) return llp_new();
     if (op==ED_NAME) return rename_preset(v,n);
     if (op==ED_ADD && n==9) {
         for (unsigned i=0; i<STORE_SLOTS; ++i)
@@ -159,7 +160,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         if (store_ready)
             for (unsigned i=2; i<limit; ++i) if (!library.owner[i]) free_bytes+=STORE_PAYLOAD;
         memcpy(out+12,&free_bytes,4);
-        out[16]=llp_active<0 ? 255 : llp_active;
+        out[16]=llp_active==LLP_TEMP ? 254 : llp_active<0 ? 255 : llp_active;
         out[17]=llp_edit.scene;
         out[18]=fx_live.parallel;
         out[19]=llp_edit.latency;

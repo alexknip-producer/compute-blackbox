@@ -64,19 +64,19 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         if (last_volume!=101) volume_at=now;
         last_volume=volume;
     }
-    const char *title=page==PLAY ? (live_mode?"LIVE":"MAIN") :
+    const char *title=page==PLAY ? (llp_active==LLP_TEMP ? "UNSAVED" : live_mode?"LIVE":"MAIN") :
         page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
         page==LIVE_BANK || page==LLP_VIEW?"PRESETS":page==DIRECT_VIEW?"LLFX":
         page==CPU_VIEW?"CPU":page==CONFIRM_VIEW?"REVIEW":"SETTINGS";
     if (mode<0) title="STOPPED";
     if (title!=last_title) {
-        ft_box(4,4,74,title,&FT_SM,YEL,BLK,0);
+        ft_box(4,4,74,title,&FT_SM,page==PLAY && llp_active==LLP_TEMP ? RED : YEL,BLK,0);
         last_title=title;
     }
     char middle[12]={0};
     char *end=slot_number(middle,llp_active);
     if (ui_unsaved) *end++='*';
-    if (llp_active>=0) {*end++='/'; *end++='A'+llp_edit.scene;}
+    if (llp_has_working()) {*end++='/'; *end++='A'+llp_edit.scene;}
     *end=0;
     if (clip) memcpy(middle,"CLIP",5);
     if (memcmp(middle,last_middle,sizeof middle)) {

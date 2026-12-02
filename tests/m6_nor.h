@@ -26,7 +26,7 @@ static void nor_range(unsigned a, unsigned n)
 {
 #if COMPUTE_M7
     if (a==PANEL_PREFS_LO) { assert(paused && n<=M6_SECTOR); return; }
-    if (a>=LLP_EXT_LO && a<LLP_EXT_HI) { assert(paused && n<=LLP_EXT_HI-a); return; }
+    if (a>=LLP_EXT_LO && a<LLP_WORK_HI) { assert(paused && n<=LLP_WORK_HI-a); return; }
     if (a>=LLP_LO && a<LLP_HI) { assert(paused && n<=LLP_HI-a); return; }
 #endif
     assert(paused && a >= M6_STORE_LO && a <= M6_STORE_HI && n <= M6_STORE_HI-a);

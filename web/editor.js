@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-snapshot32-02";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-preset-00-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,panelButton} from "./module-library.js?v=m8-snapshot32-02";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
@@ -99,7 +99,7 @@ export function startEditor(session) {
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     const used=names[Number($("live-presets").value)]!=null;
-    $("live-new").disabled=used || !selectedDevice?.presetColors;
+    $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
     $("live-load").disabled=$("live-export").disabled=!used;
     $("live-save").disabled=!state || state.active===255;
     $("live-copy").disabled=!selectedDevice?.presetColors || !state || Number($("live-presets").value)===state.active;
@@ -531,7 +531,7 @@ export function startEditor(session) {
     paintInstalled();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
-    $("live-status").textContent=(s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+    $("live-status").textContent=(s.active===254 ? "Preset 00 · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   async function sync(link,device) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute);
@@ -614,8 +614,8 @@ export function startEditor(session) {
   const dest=()=>Number($("live-presets").value);
   $("live-presets").onchange=controls;
   $("live-load").onclick=()=>send(edit.load,[dest()]);
-  $("live-save").onclick=()=>send(edit.save,[state.active]);
-  $("live-new").onclick=()=>send(edit.empty,[dest()]);
+  $("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
+  $("live-new").onclick=()=>selectedDevice.workingPreset ? send(edit.temp,[]) : send(edit.empty,[dest()]);
   $("live-copy").onclick=()=>{
     const slot=dest();
     if (!bankColors || slot===state.active) return;

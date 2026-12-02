@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities} from "../web/llfx.js";
+import {upload,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 
@@ -171,6 +171,34 @@ try {
   await restore(link,extended,status);
   assert.deepEqual(signature(await snapshot()),signature(extended));
   assert.deepEqual(await values(),edited);
+  // The working state is backed up even before the next deferred Flash write.
+  await storageRequest(link,49,0,le32(0x43540000 | (25<<2) | 0x501));
+  await apply(edit.bpm,[149]);
+  await apply(edit.scene,[2]);
+  const dirtyBank=await snapshot(), dirty=dirtyBank.files.find(f=>f.kind==="working");
+  assert(dirty && dirty.origin===39 && dirty.dirty===1);
+  await prepareRestore(link,dirtyBank,status);
+  await restore(link,dirtyBank,status);
+  let live=await editorState(link);
+  assert(live.active===39 && live.scene===2 && live.bpm===149);
+  assert.deepEqual(signature(await snapshot()),signature(dirtyBank));
+
+  await apply(edit.temp,[]);
+  live=await editorState(link);
+  assert(live.active===254 && live.ids.every(id=>!id));
+  await apply(edit.bpm,[133]);
+  await apply(edit.scene,[3]);
+  const scratch=await snapshot(), work=scratch.files.find(f=>f.kind==="working");
+  assert(work && work.origin===40 && work.dirty===1 && scratch.active===null);
+  await prepareRestore(link,scratch,status);
+  await restore(link,scratch,status);
+  live=await editorState(link);
+  assert(live.active===254 && live.scene===3 && live.bpm===133);
+  assert.deepEqual(signature(await snapshot()),signature(scratch));
+  await clear(link,status);
+  const cleared=await snapshot();
+  assert(cleared.prefs===0xffffffff && !cleared.files.some(f=>f.kind==="working" || f.kind==="preset"));
+  console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
   console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
 } finally {

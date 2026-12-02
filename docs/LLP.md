@@ -108,3 +108,11 @@ A preset that contains a 32-byte snapshot uses LLP4, a 712-byte file. It retains
 The on-device store keeps LLP4 groups in the existing rotating extension sectors. The existing two-copy seal and CRC cover the full group. Only groups that need LLP4 use the new tag. A preserved snapshot of an unavailable module is included in exports and backups.
 
 Read the file using the existing 128-byte pages. To upload, use the standard LLFX BEGIN and WRITE with slot 0 and parallel 0. Finalize with operation 52. Put 712 in the request header's offset and send the zero-based destination slot and the expected bank generation (little-endian u32) as the five-byte payload. Operation 53 validates the same complete upload with no payload. Legacy PUT and validation operations retain their original framing. The editor and installer query snapshot capability before sending an extended file.
+
+## Working preset 00
+
+New Preset opens a blank working sound outside slots 01–40. Save and Save As ask for a destination in the user bank. With Keep Last State enabled, a working snapshot is eligible after eight seconds without new edits and at most one snapshot is written in 30 seconds. An audible signal, USB audio or a wet tail can defer the write. A power cut can therefore lose edits made since the last completed write.
+
+The working journal occupies NOR sectors `0xa1000` and `0xa2000`. It appends a checksummed LLP4 body with its source slot, dirty flag and user-bank generation. The seal is programmed last. On reboot, a stale generation falls back to the normal bank selection. The two sectors alternate so the previous seal survives an interrupted write. Turning Keep Last State off uses the ordinary startup behavior.
+
+An installer backup can include an LLP4 working record alongside the regular presets. It includes the working source and dirty flag separately, and uses the existing global preferences word for Preset Change and Keep Last State. Clear User Space also clears the working journal.

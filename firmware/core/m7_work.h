@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Separate from the user bank. Append checksummed LLP records and rotate
+// sectors only after the current sector fills. The seal is programmed last.
+enum { LLP_WORK_MAGIC=0x31574c4c };
+typedef struct {
+    uint32_t magic, sequence, bank;
+    uint8_t origin, dirty, reserved[2];
+    LlpPreset preset;
+    uint32_t crc;
+} LlpWorking;
+enum { LLP_WORK_ROWS=STORE_PAYLOAD/sizeof(LlpWorking), LLP_WORK_POSITIONS=2*LLP_WORK_ROWS };
+_Static_assert(LLP_WORK_HI==0xa3000 && LLP_WORK_ROWS>=2,"working preset NOR area");
+static unsigned work_next, work_sequence;
+static int work_mounted;
+
+static void llp_work_reset(void) { work_mounted=0; }
+
+static unsigned llp_work_address(unsigned position)
+{
+    return LLP_WORK_LO+(position/LLP_WORK_ROWS)*M6_SECTOR+(position%LLP_WORK_ROWS)*sizeof(LlpWorking);
+}
+
+static int llp_work_valid(const LlpWorking *work)
+{
+    return work->magic==LLP_WORK_MAGIC && work->crc==llp_crc(work,sizeof *work) &&
+           work->origin<=LLP_SLOTS && work->dirty<=1 && llp_valid(&work->preset);
+}
+
+static unsigned llp_work_mount(LlpWorking *latest)
+{
+    latest->magic=0;
+    unsigned next[2]={0,LLP_WORK_ROWS}, side=0;
+    for (unsigned i=0;i<LLP_WORK_POSITIONS;++i) {
+        LlpWorking record;
+        if (llp_read(llp_work_address(i),&record,sizeof record)) return FX_IO;
+        const uint8_t *bytes=(const uint8_t *)&record;
+        unsigned at=0;
+        while (at<sizeof record && bytes[at]==255) ++at;
+        if (at!=sizeof record) next[i/LLP_WORK_ROWS]=i+1;
+        if (llp_work_valid(&record) && (!latest->magic || (int32_t)(record.sequence-latest->sequence)>0)) {
+            *latest=record;
+            side=i/LLP_WORK_ROWS;
+        }
+    }
+    work_sequence=latest->magic ? latest->sequence : 0;
+    work_next=next[side]<(side+1)*LLP_WORK_ROWS ? next[side] : (side^1)*LLP_WORK_ROWS;
+    work_mounted=1;
+    return FX_OK;
+}
+
+static unsigned llp_work_write(LlpWorking *work)
+{
+    if (!llp_valid(&work->preset)) return FX_FORMAT;
+    if (!work_mounted) {
+        LlpWorking latest;
+        unsigned rc=llp_work_mount(&latest);
+        if (rc) return rc;
+    }
+    unsigned at=work_next, addr=llp_work_address(at);
+    work->magic=LLP_WORK_MAGIC;
+    work->sequence=work_sequence+1;
+    work->crc=llp_crc(work,sizeof *work);
+    if ((at%LLP_WORK_ROWS==0 && llp_erase(addr)) || llp_seal(addr,work,sizeof *work)) {
+        llp_work_reset();
+        return FX_IO;
+    }
+    work_sequence=work->sequence;
+    work_next=(at+1)%LLP_WORK_POSITIONS;
+    return FX_OK;
+}

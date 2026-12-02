@@ -239,8 +239,8 @@ static void signal_path(unsigned focus,int editing)
 static void preset_top(unsigned index,const char *name)
 {
     char num[]="--";
-    if (index<LLP_SLOTS) { num[0]='0'+(index+1)/10;num[1]='0'+(index+1)%10; }
-    cell(0,0,92,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
+    slot_number(num,index);
+    cell(0,0,92,num,llp_has_working()?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
     cell(0,1,148,name,NAME,WHT,BLK,ft_width(&FT_SM,name)>136 ? WRAPPED : FLAT);
 }
 
@@ -252,10 +252,10 @@ enum { LIVE_SCREEN=7, LIVE_TOP=74, LIVE_TILE_W=120, LIVE_TILE_H=69 };
 static void live_header(int index,const char *name)
 {
     char num[]="--";
-    if (index>=0) {num[0]='0'+(index+1)/10; num[1]='0'+(index+1)%10;}
+    slot_number(num,index);
     lcd_rect(0,24,88,2,BLK);
-    ft_box(0,26,88,num,index>=0?&FT_XL:&FT_NM,preset_palette[preset_color(&llp_edit)],BLK,1);
-    unsigned end=26+(index>=0?FT_XL.h:FT_NM.h);
+    ft_box(0,26,88,num,llp_has_working()?&FT_XL:&FT_NM,preset_palette[preset_color(&llp_edit)],BLK,1);
+    unsigned end=26+(llp_has_working()?FT_XL.h:FT_NM.h);
     lcd_rect(0,end,88,LIVE_TOP-end,BLK);
 
     unsigned x=88,w=240-x;
@@ -341,11 +341,11 @@ static void live_view(unsigned faults)
     if (!(valid&16) || llp_active!=preset || header_color!=preset_color(&llp_edit) || memcmp(name,previous,sizeof name)) {
         header_color=preset_color(&llp_edit);
         memcpy(previous,name,sizeof previous); preset=llp_active; valid|=16;
-        live_header(preset,*name ? name : preset>=0 ? "Untitled" : "Live chain");
+        live_header(preset,*name ? name : preset==LLP_TEMP ? "Unsaved" : preset>=0 ? "Untitled" : "Live chain");
         return;
     }
     for (unsigned i=0;i<4;++i) {
-        int active=llp_active>=0 && llp_edit.scene==i;
+        int active=llp_has_working() && llp_edit.scene==i;
         unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
         if ((valid&(1u<<i)) && state[i]==key) continue;
         live_tile(i,llp_edit.scene_color[i],active);
@@ -366,7 +366,7 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
 {
     char name[17],value[16],scene[]="SCENE A";
     preset_name(&llp_edit,name);
-    preset_top(llp_active,*name ? name : llp_active>=0 ? "Untitled" : "Live chain");
+    preset_top(llp_active,*name ? name : llp_has_working() ? "Untitled" : "Live chain");
     scene[6]+=llp_edit.scene;
     cell(1,0,156,fx_live.parallel?"IN > A || B > OUT":"IN > SERIAL > OUT",SMALL,UI_DIM,BLK,FLAT);
     cell(1,1,84,llp_active>=0?scene:"Live chain",SMALL,YEL,BLK,FLAT);
@@ -633,7 +633,7 @@ static void presets_view(void)
     }
     else {
         preset_name(&llp_edit,buf);
-        cell(1,0,164,*buf ? buf : llp_active>=0 ? "Untitled" : "Live chain",MEDIUM,WHT,BLK,FLAT);
+        cell(1,0,164,*buf ? buf : llp_has_working() ? "Untitled" : "Live chain",MEDIUM,WHT,BLK,FLAT);
         memcpy(buf,"Scene A",8); buf[6]+=llp_edit.scene;
         cell(1,1,76,buf,SMALL,YEL,BLK,FLAT);
     }
@@ -683,10 +683,11 @@ static const char *bank_name(unsigned slot)
 
 static void confirmation_view(void)
 {
-    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","Replace FX"};
+    static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","Replace FX","New preset"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
     char info[40], *end=info;
-    if (confirm_kind<=ASK_SAVE_AS) {
+    if (confirm_kind==ASK_NEW) memcpy(info,"00",3);
+    else if (confirm_kind<=ASK_SAVE_AS) {
         if (confirm_kind==ASK_SAVE_AS || confirm_save) {
             end=slot_number(end,llp_active);
             memcpy(end," > ",3); end+=3;
@@ -708,9 +709,9 @@ static void confirmation_view(void)
     const char *options[3]={"Cancel",accept,0};
     if (confirm_kind==ASK_REPLACE) {options[0]=accept; options[1]="Cancel";}
     if (confirm_save) {
-        options[0]="Stay";
-        options[1]=confirm_kind==ASK_CREATE ? "Save + create" : "Save + load";
-        options[2]=confirm_kind==ASK_CREATE ? "Discard + create" : "Discard + load";
+        int create=confirm_kind==ASK_CREATE || confirm_kind==ASK_NEW;
+        options[1]=create ? "Save + create" : "Save + load";
+        options[2]=create ? "Discard + create" : "Discard + load";
     }
     for (unsigned i=0;i<3;++i) {
         if (!options[i]) {
@@ -722,11 +723,12 @@ static void confirmation_view(void)
         }
         line(2+i,options[i],MEDIUM,i==confirm_choice?BLK:WHT,i==confirm_choice?YEL:UI_CARD);
     }
-    line(5,llp_message ? llp_message : confirm_save ? "Unsaved changes" : "Push: apply  2xHOME back",SMALL,UI_DIM,BLK);
+    line(5,llp_message ? llp_message : confirm_foot && preset_change==PRESET_FOOT_CONFIRM ? "Same foot: discard + load" : confirm_save ? "Unsaved changes" : "Push: apply  2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static const char *setting_summary(const SetupItem *item,char buf[32])
 {
+    if (item->service==GLOBAL_PICK) return item->field ? (keep_last_state ? "ON" : "OFF") : preset_change_labels[preset_change];
     if (item->service==LLP_SETTING) {
         if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
         if (item->field==LLP_COLOR) return preset_colors[preset_color(&llp_edit)];
@@ -775,7 +777,8 @@ static void settings_view(void)
         const SetupItem *item=setup_item(setup_cursor);
         line(1,item->name,MEDIUM,WHT,BLK);
         char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
-        const char *text=item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
+        const char *text=item->service==GLOBAL_PICK ? (item->field ? (llp_value ? "ON" : "OFF") : preset_change_labels[llp_value]) :
+                         item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
                          item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : (item->field==LLP_LONG_TAP_MUTE || item->field==LLP_MIDI_BPM) ? (llp_value?"ON":"OFF") : value;
         if (item->service==LLP_SETTING && item->field==LLP_COLOR) line(3,text,NAME,preset_palette[llp_value],BLK);
         else line(3,text,NAME,BLK,YEL);
@@ -1022,7 +1025,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     if (page==TUNER) {tuner_view(); return 1;}
     if (page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
-    if (!preview && page==PLAY && live_mode && llp_active>=0) {live_view(faults); return 1;}
+    if (!preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;

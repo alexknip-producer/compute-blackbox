@@ -63,7 +63,12 @@ static void tap_reset(void);
 static void tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
 static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
-enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE };
+enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW };
+enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
+static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
+static unsigned confirm_foot;
+static int save_then_load=-1;
+static void preset_confirm_foot(unsigned foot);
 static unsigned confirm_kind, confirm_choice, confirm_origin, confirm_slot, confirm_save;
 static uint32_t confirm_revision;
 static void confirm_open(unsigned kind, unsigned slot);
@@ -81,7 +86,7 @@ enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP, ABOUT_ENTRY, HUB_COUNT };
-enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3 };
+enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
     {LATENCY_SERVICE,LATENCY_MODE,"Latency"},
@@ -97,7 +102,8 @@ static const SetupItem preset_items[]={
 };
 static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"}
+    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
+    {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","ABOUT"};
@@ -209,6 +215,7 @@ static void panel_home(void)
     fm1_irq_on();
 #if COMPUTE_M7
     fx_from_chain=in_setup=0;
+    save_then_load=-1;
     direct_key=BUTTON_NONE;
 #endif
     page = PLAY;
@@ -671,7 +678,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (ticks-foot_at>=FOOT_HOLD_TICKS) foot_long=1;
         if (released & single_foot) {
             fx_foot(single_foot==FOOT_UP ? LLFX_FOOT_UP : LLFX_FOOT_DOWN,FX_FOOT_RELEASE);
-            if (!foot_long && (live_mode || !foot_claimed)) up |= single_foot;
+            if (!foot_long && (live_mode || !foot_claimed || page==CONFIRM_VIEW)) up |= single_foot;
             single_foot=foot_long=0;
         }
     }
@@ -766,7 +773,8 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (page == TUNER) panel_home();
 #if COMPUTE_M5
 #if COMPUTE_M7
-        else if (page!=CONFIRM_VIEW) {
+        else if (page==CONFIRM_VIEW) preset_confirm_foot(up & FEET);
+        else {
             int step=up & FOOT_UP ? 1 : -1;
             if (live_mode) { if (llp_active_for_feet()) llp_panel_foot(step); }
             else preset_step(step);

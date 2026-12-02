@@ -440,7 +440,7 @@ static void test_preset_review(void)
     assert(llp_active==(int)preset && fx_get(fx_live.slot[0],0)==changed && mutations==writes && opens==opened);
     panel_push(); assert(page==CONFIRM_VIEW && confirm_save && !confirm_choice);
     keys_at(FOOT_UP,14000); keys_at(0,14050);
-    panel_push(); // Stay
+    panel_push(); // Cancel
     assert(page==LIVE_BANK && llp_active==(int)preset && llp_value==destination);
     assert(fx_get(fx_live.slot[0],0)==changed && mutations==writes && opens==opened);
 
@@ -493,7 +493,94 @@ static void test_preset_review(void)
     assert(!memcmp(&stored_source,&llp_bank.preset[preset%8],sizeof stored_source));
     assert(!llp_apply(destination) && !memcmp(&expected,&saved_sound,sizeof saved_sound));
     assert(!llp_apply(preset));
-    puts("PASS Live preview, Stay, Discard, Save + load, Flash failure retry and occupied Copy cancellation");
+    puts("PASS Live preview, Cancel, Discard, Save + load, Flash failure retry and occupied Copy cancellation");
+}
+
+static void test_working_preset(void)
+{
+    unsigned prior=llp_active, dst=next_used_preset(prior,1);
+    assert(dst<LLP_SLOTS && dst!=prior);
+    for (unsigned mode=0;mode<3;++mode) {
+        assert(!llp_apply(prior));
+        panel_home();
+        live_mode=0;
+        preset_change=mode;
+        assert(!llp_set_bpm(155) && sound_changed());
+        keys_at(FOOT_UP,17000+1000*mode); keys_at(0,17040+1000*mode);
+        if (mode==PRESET_AUTO_DISCARD) {assert(llp_active==(int)dst); continue;}
+        assert(page==CONFIRM_VIEW && confirm_slot==dst);
+        keys_at(FOOT_DOWN,17100+1000*mode); keys_at(0,17140+1000*mode);
+        assert(page==CONFIRM_VIEW && llp_active==(int)prior);
+        keys_at(FOOT_UP,17200+1000*mode); keys_at(0,17240+1000*mode);
+        if (mode==PRESET_MANUAL_CONFIRM) {
+            assert(page==CONFIRM_VIEW && llp_active==(int)prior);
+            panel_turn(-1); panel_push();
+        }
+        assert(llp_active==(int)dst);
+    }
+
+    assert(!llp_apply(prior));
+    unsigned gen=llp_generation;
+    llp_panel_open(); llp_field=LLP_NEW_EMPTY;
+    panel_push();
+    assert(llp_active==LLP_TEMP && llp_generation==gen && !has_chain());
+    wet_cut();
+    run_periods(64);
+    assert(!llp_scene(3) && llp_edit.scene==3);
+    assert(!llp_set_bpm(137));
+    assert(!prefs_save_all(logo_enabled,default_live,PRESET_FOOT_CONFIRM,1));
+    unsigned writes=mutations;
+    usb_ms=40000; llp_idle_service();
+    usb_ms=47999; llp_idle_service(); assert(mutations==writes);
+    usb_ms=48300; llp_idle_service(); assert(mutations==writes);
+    llp_quiet_frames=LLP_QUIET_FRAMES;
+    usb_ms=48600; llp_idle_service();
+    assert(mutations>writes && llp_generation==gen);
+    int mode_before=store_pause_audio();
+    assert(mode_before!=-2);
+    prefs_load();
+    assert(keep_last_state && preset_change==PRESET_FOOT_CONFIRM);
+    assert(llp_boot() && llp_active==LLP_TEMP && preset_bpm==137 && llp_edit.scene==3 && sound_changed());
+    // SAVE from 00 opens the destination picker, including occupied slots.
+    llp_panel_open(); llp_field=LLP_SAVE;
+    panel_push(); assert(llp_editing==AS_SLOT);
+    llp_value=dst; panel_push(); name_done(); panel_push();
+    assert(page==CONFIRM_VIEW && confirm_kind==ASK_SAVE_AS && llp_active==LLP_TEMP);
+    panel_turn(1); panel_push();
+    assert(llp_active==(int)dst && !sound_changed());
+
+    assert(!llp_apply(prior));
+    assert(!llp_set_bpm(141) && !llp_scene(2));
+    llp_edit.midi[0]=(LlpMapping){1,23,0,0};
+    gen=llp_generation;
+    usb_ms=80000; llp_idle_service();
+    llp_quiet_frames=LLP_QUIET_FRAMES;
+    usb_ms=89000; llp_idle_service();
+    assert(llp_generation==gen);
+
+    // Interrupted append and rotation leave a valid working record.
+    mode_before=store_pause_audio(); assert(mode_before!=-2);
+    LlpWorking last; assert(!llp_work_mount(&last) && last.magic && last.origin==prior);
+    for (unsigned i=0;i<LLP_WORK_ROWS-1;++i) assert(!llp_work_write(&last));
+    static uint8_t snapshot[LLP_WORK_HI-LLP_WORK_LO];
+    memcpy(snapshot,nor+LLP_WORK_LO,sizeof snapshot);
+    for (unsigned cut=1;cut<=6;++cut) {
+        LlpWorking next=last, recovered;
+        next.preset.bpm=142;
+        mutations=0; cut_at=cut; fraction=1;
+        llp_work_write(&next);
+        cut_at=0;
+        assert(!llp_work_mount(&recovered) && recovered.magic &&
+               (recovered.preset.bpm==141 || recovered.preset.bpm==142));
+        memcpy(nor+LLP_WORK_LO,snapshot,sizeof snapshot);
+        assert(!llp_work_mount(&recovered));
+    }
+    assert(llp_boot() && llp_active==(int)prior && preset_bpm==141 && llp_edit.scene==2 &&
+           llp_edit.midi[0].cc==23 && sound_changed() && llp_generation==gen);
+    assert(!prefs_save_all(logo_enabled,default_live,PRESET_FOOT_CONFIRM,0));
+    assert(store_pause_audio()!=-2 && llp_boot() && llp_active==(int)prior && preset_bpm!=141 && !sound_changed());
+    panel_home();
+    puts("PASS preset change modes, 00 save/overwrite, delayed Keep Last State, NOR interruption and OFF boot");
 }
 
 static void check_fx_title(uint16_t background)
@@ -923,6 +1010,7 @@ static void test_display(void)
     test_para_shift();
     test_direct_access();
     test_preset_review();
+    test_working_preset();
     test_horizontal_chain();
     // Render a full bank of tiles, including repeated module descriptors.
     FxSetup saved_setup=fx_live;
