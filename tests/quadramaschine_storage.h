@@ -12,14 +12,17 @@ static int test_quadramaschine_storage(const char *file)
     assert(!store_edit(fx_u32(bytes+12),bytes,n,0));
     assert(!fx_install(bytes,n,0,0));
     FxInstance *inst=fx_live.slot[0];
-    assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,12)==58 && fx_get(inst,13)==31);
+    assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,12)==54 && fx_get(inst,13)==31);
     assert(fx_get(inst,44)==61 && fx_meta_order(inst,4)==11 && fx_meta_order(inst,5)==44);
-    // Version 3 fields whose coordinates and values survive the update.
+    // Reinterpret no legacy volume as a new gain. Other V4 fields keep their values.
     uint8_t prior[32]={0};
-    fx_stable_bits(prior,52,6,48);
+    fx_stable_bits(prior,52,6,62);
+    fx_stable_bits(prior,97,6,53);
     fx_stable_bits(prior,58,6,36);
     fx_stable_bits(prior,76,8,225);
-    assert(fx_snapshot_value(inst,prior,12,1,NULL,2)==48);
+    for (unsigned i=12;i<44;i+=8)
+        assert(fx_snapshot_value(inst,prior,i,1,NULL,3)==fx_control(bytes,i).initial);
+    assert(fx_snapshot_value(inst,prior,44,1,NULL,3)==53);
     assert(fx_snapshot_value(inst,prior,13,1,NULL,2)==36);
     assert(fx_snapshot_value(inst,prior,16,1,NULL,2)==225);
     assert(fx_snapshot_value(inst,prior,19,1,NULL,2)==7);

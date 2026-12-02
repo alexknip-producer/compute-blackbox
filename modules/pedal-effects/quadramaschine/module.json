@@ -1,6 +1,6 @@
 {
   "id": "0x51554144",
-  "version": 4,
+  "version": 5,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
@@ -190,17 +190,17 @@
       "name": "A VOL",
       "min": 0,
       "max": 63,
-      "default": 58,
+      "default": 54,
       "step": 1,
       "bits": 6,
       "choices": [
-        "OFF", "-60 dB", "-59 dB", "-58 dB", "-57 dB", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
+        "OFF", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
         "-51 dB", "-50 dB", "-49 dB", "-48 dB", "-47 dB", "-46 dB", "-45 dB", "-44 dB", "-43 dB",
         "-42 dB", "-41 dB", "-40 dB", "-39 dB", "-38 dB", "-37 dB", "-36 dB", "-35 dB", "-34 dB",
         "-33 dB", "-32 dB", "-31 dB", "-30 dB", "-29 dB", "-28 dB", "-27 dB", "-26 dB", "-25 dB",
         "-24 dB", "-23 dB", "-22 dB", "-21 dB", "-20 dB", "-19 dB", "-18 dB", "-17 dB", "-16 dB",
         "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB",
-        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+3 dB", "+6 dB"
+        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB"
       ]
     },
     {
@@ -334,13 +334,13 @@
       "step": 1,
       "bits": 6,
       "choices": [
-        "OFF", "-60 dB", "-59 dB", "-58 dB", "-57 dB", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
+        "OFF", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
         "-51 dB", "-50 dB", "-49 dB", "-48 dB", "-47 dB", "-46 dB", "-45 dB", "-44 dB", "-43 dB",
         "-42 dB", "-41 dB", "-40 dB", "-39 dB", "-38 dB", "-37 dB", "-36 dB", "-35 dB", "-34 dB",
         "-33 dB", "-32 dB", "-31 dB", "-30 dB", "-29 dB", "-28 dB", "-27 dB", "-26 dB", "-25 dB",
         "-24 dB", "-23 dB", "-22 dB", "-21 dB", "-20 dB", "-19 dB", "-18 dB", "-17 dB", "-16 dB",
         "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB",
-        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+3 dB", "+6 dB"
+        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB"
       ]
     },
     {
@@ -474,13 +474,13 @@
       "step": 1,
       "bits": 6,
       "choices": [
-        "OFF", "-60 dB", "-59 dB", "-58 dB", "-57 dB", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
+        "OFF", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
         "-51 dB", "-50 dB", "-49 dB", "-48 dB", "-47 dB", "-46 dB", "-45 dB", "-44 dB", "-43 dB",
         "-42 dB", "-41 dB", "-40 dB", "-39 dB", "-38 dB", "-37 dB", "-36 dB", "-35 dB", "-34 dB",
         "-33 dB", "-32 dB", "-31 dB", "-30 dB", "-29 dB", "-28 dB", "-27 dB", "-26 dB", "-25 dB",
         "-24 dB", "-23 dB", "-22 dB", "-21 dB", "-20 dB", "-19 dB", "-18 dB", "-17 dB", "-16 dB",
         "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB",
-        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+3 dB", "+6 dB"
+        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB"
       ]
     },
     {
@@ -614,13 +614,13 @@
       "step": 1,
       "bits": 6,
       "choices": [
-        "OFF", "-60 dB", "-59 dB", "-58 dB", "-57 dB", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
+        "OFF", "-56 dB", "-55 dB", "-54 dB", "-53 dB", "-52 dB",
         "-51 dB", "-50 dB", "-49 dB", "-48 dB", "-47 dB", "-46 dB", "-45 dB", "-44 dB", "-43 dB",
         "-42 dB", "-41 dB", "-40 dB", "-39 dB", "-38 dB", "-37 dB", "-36 dB", "-35 dB", "-34 dB",
         "-33 dB", "-32 dB", "-31 dB", "-30 dB", "-29 dB", "-28 dB", "-27 dB", "-26 dB", "-25 dB",
         "-24 dB", "-23 dB", "-22 dB", "-21 dB", "-20 dB", "-19 dB", "-18 dB", "-17 dB", "-16 dB",
         "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB",
-        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+3 dB", "+6 dB"
+        "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB"
       ]
     },
     {
@@ -1122,7 +1122,7 @@
       "GLIDE",
       "RANDOM"
     ],
-    "stable_schema": 3,
+    "stable_schema": 4,
     "stable_since": {
       "ALGO": 2,
       "MODE": 2,
@@ -1136,7 +1136,7 @@
       "LOOP DIV": 2,
       "LOOP FDBK": 2,
       "DRY": 2,
-      "A VOL": 2,
+      "A VOL": 4,
       "A PITCH": 2,
       "A DEGREE": 2,
       "A DETUNE": 2,
@@ -1144,7 +1144,7 @@
       "A TIME DIV": 2,
       "A FDBK": 2,
       "A PAN": 3,
-      "B VOL": 2,
+      "B VOL": 4,
       "B PITCH": 2,
       "B DEGREE": 2,
       "B DETUNE": 2,
@@ -1152,7 +1152,7 @@
       "B TIME DIV": 2,
       "B FDBK": 2,
       "B PAN": 3,
-      "C VOL": 3,
+      "C VOL": 4,
       "C PITCH": 2,
       "C DEGREE": 2,
       "C DETUNE": 2,
@@ -1160,7 +1160,7 @@
       "C TIME DIV": 2,
       "C FDBK": 2,
       "C PAN": 3,
-      "D VOL": 2,
+      "D VOL": 4,
       "D PITCH": 2,
       "D DEGREE": 2,
       "D DETUNE": 2,

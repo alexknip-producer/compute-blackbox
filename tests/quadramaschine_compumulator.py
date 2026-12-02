@@ -56,7 +56,7 @@ def impulse(out, firmware):
     params = {"DRY": 0, "LOOP FDBK %": 0}
     for i, t in enumerate([0, 125, 175, 225]):
         base = 12 + 8 * i
-        params.update({f"#{base}": 55, f"#{base+1}": 24, f"#{base+3}": 50,
+        params.update({f"#{base}": 51, f"#{base+1}": 24, f"#{base+3}": 50,
                        f"#{base+4}": t, f"#{base+6}": 0, f"#{base+7}": 14 if i else 0})
     run(out, firmware, "impulse", wav, [MODULE], params, [])
     with wave.open(str(out / "impulse/output.wav"), "rb") as w:
@@ -88,7 +88,7 @@ def main():
     p = {"ALGO": 1, "WINDOW": 31, "DRY": 0, "LOOP FDBK %": 95, "#8": 225}
     for i, (pitch, delay) in enumerate(zip([31, 36, 43, 48], [100, 135, 200, 175])):
         base = 12 + 8*i
-        p.update({f"#{base}":55, f"#{base+1}":pitch, f"#{base+3}":50+5*i,
+        p.update({f"#{base}":51, f"#{base+1}":pitch, f"#{base+3}":50+5*i,
                   f"#{base+4}":delay, f"#{base+6}":95})
     mixed = [48, 24, 12, 24, 12]
     for name, paths in [("mixed", [MODULE]), ("chain", [MODULE, NEBEL])]:

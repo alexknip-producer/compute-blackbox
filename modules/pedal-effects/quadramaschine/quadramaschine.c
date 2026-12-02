@@ -12,6 +12,8 @@ enum { ALGO=0, MODE=1, KEY=2, SCALE=6, WINDOW_POS=10, GLIDE=15, DRIFT=20,
        SYNC=25, LOOP_MS=26, LOOP_DIV=34, LOOP_FB=39, DRY=46, WET=244 };
 enum { VOL=0, PITCH=6, DEGREE=12, DETUNE=17, TIME_MS=24, TIME_DIV=32, FB=37, PAN=44 };
 
+enum { MIX_UNITY=61, VOICE_UNITY=57 };
+
 typedef struct {
     LlfxMultirateDelay delay;
     // Store the filtered slot signal plus this voice's return once, before
@@ -43,12 +45,9 @@ typedef struct {
 _Static_assert(sizeof(Quad)==186116,"manifest state size");
 
 INLINE float smooth(float a,float b,float step) { return a+(b-a)*step; }
-INLINE float gain_db(unsigned value) { return value ? exp2_control(((int)value-61)*.166096405f) : 0.f; }
-
-INLINE float voice_gain(unsigned value)
+INLINE float gain_db(unsigned value,unsigned unity)
 {
-    // The last two detents add 3 and 6 dB without changing existing levels.
-    return gain_db(value<=61 ? value : 61+3*(value-61));
+    return value ? exp2_control(((int)value-(int)unity)*.166096405f) : 0.f;
 }
 
 INLINE unsigned time_frames(const uint8_t *p,unsigned ms,unsigned division,float beat)
@@ -168,8 +167,8 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
     s->glide=384*glide;
     s->random_depth=llfx_bits(p,DRIFT,5)*.01f;
     float beat=2880000.f/bpm;
-    s->dry_target=gain_db(llfx_bits(p,DRY,6));
-    s->wet_target=gain_db(llfx_bits(p,WET,6));
+    s->dry_target=gain_db(llfx_bits(p,DRY,6),MIX_UNITY);
+    s->wet_target=gain_db(llfx_bits(p,WET,6),MIX_UNITY);
     s->loop_target=llfx_bits(p,LOOP_FB,7)*.01f;
     unsigned frames=time_frames(p,llfx_bits(p,LOOP_MS,8),llfx_bits(p,LOOP_DIV,5),beat);
     llfx_delay_time(&s->loop,frames);
@@ -182,7 +181,7 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
     for (unsigned i=0;i<VOICES;++i) {
         Voice *v=&s->voice[i];
         unsigned b=FIRST_VOICE+i*VOICE_BITS;
-        v->gain_target=voice_gain(llfx_bits(p,b+VOL,6));
+        v->gain_target=gain_db(llfx_bits(p,b+VOL,6),VOICE_UNITY);
         v->pitch=(int)llfx_bits(p,b+PITCH,6)-24;
         v->degree=(int)llfx_bits(p,b+DEGREE,5)-14;
         v->detune=(int)llfx_bits(p,b+DETUNE,7)-50;
