@@ -14,13 +14,13 @@ async function exchange(link, header, data, attempts=3) {
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
   for (let attempt = 0; attempt < attempts; ++attempt) {
     if (!link.send(frame)) throw new Error("MIDI send failed");
-    const deadline = Date.now() + ([4,11,34,38,47,50,51,52].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
+    const deadline = Date.now() + ([4,11,34,38,47,50,51,52,56,57].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
     while (Date.now() < deadline) {
       const reply = await link.read(deadline - Date.now());
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -45,7 +45,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch { /* Earlier firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -218,7 +218,7 @@ export async function validatePreset(link,file) {
 }
 
 export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
-  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23});
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24});
 
 export function le32(n) {
   const b = new Uint8Array(4);
@@ -325,6 +325,20 @@ export async function copilotAction(link,action,epoch,slot) {
 export function storageRequest(link,op,index=0,data=[]) {
   return exchange(link,transaction()(op,index),data);
 }
+export async function workingPreset(link,meta) {
+  const file=new Uint8Array(712);
+  for (let offset=0;offset<file.length;offset+=128) {
+    const data=await storageRequest(link,55,offset,meta.subarray(2));
+    if (data.length!==Math.min(128,file.length-offset)) throw Error("Incomplete working preset");
+    file.set(data,offset);
+  }
+  return file;
+}
+
+export function writeWorkingPreset(link,file,origin,dirty) {
+  return transfer(link,file,1,false,56,[],[origin,dirty]);
+}
+
 export function validateResource(link,file,ir,snapshots) {
   return transfer(link,file,ir ? 2 : 1,false,48,snapshots);
 }

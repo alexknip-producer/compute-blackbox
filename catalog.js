@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-preset-00-01", title: "Experimental M8 · m8-preset-00-01 · Temporary preset 00 and Keep Last State", digest: "aa180f0c32a594cd9ec64dc5c3af53012a3935db873c708a185e685c5a6bea82" },
   { version: "m8-tuner-ui-01", title: "Experimental M8 · m8-tuner-ui-01 · Tuner UI and PARA Shift", digest: "486fc75ae4ab9f191887e8c8c73a213cbcddf1ce37735b4dd6c78bb897b52e5d" },
   { version: "m8-para-shift-01", title: "Experimental M8 · m8-para-shift-01 · PARA Shift", digest: "4424566e93e637fa598c76f8cb7dfd87e6e50cf6ac8d67ba7908d8148babdd47" },
   { version: "m8-snapshot32-02", title: "Experimental M8 · m8-snapshot32-02 · 32-byte LLFX snapshots", digest: "53c002237ed62bd14eadf2146f5ea94f0c94718d97551a1a9a11acc8ed96f277" },

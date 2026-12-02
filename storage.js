@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit} from "./llfx.js?v=m8-snapshot32-02";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset} from "./llfx.js?v=m8-preset-00-01";
 import {downloadModule,checkModule} from "./module-library.js?v=m8-snapshot32-02";
 import {sha256hex} from "./pxpkg.js";
 
@@ -64,6 +64,16 @@ export async function makeBackup(link,status) {
     await validatePreset(link,bytes);
     files.push(await entry("preset",slot,bytes.length===712 ? 4 : 3,bytes));
   }
+  if ((await effectCapabilities(link)).workingPreset) {
+    const meta=await request(link,54);
+    if (meta.length) {
+      if (meta.length!==6 || meta[0]>40 || meta[1]>1) throw Error("Invalid working preset");
+      const bytes=await workingPreset(link,meta);
+      await validatePreset(link,bytes);
+      if (String(await request(link,54))!==String(meta)) throw Error("Working preset changed during backup. Retry.");
+      files.push({...await entry("working",0,4,bytes),origin:meta[0],dirty:meta[1]});
+    }
+  }
   const end=await info(link), last=await presetBank(link);
   if (end.revision!==device.revision || end.prefs!==device.prefs || JSON.stringify(bank)!==JSON.stringify(last))
     throw Error("Pedal changed during backup. Retry.");
@@ -88,12 +98,12 @@ function validMicroBank(bytes,version) {
 export async function parseBackup(file) {
   if (file.size>1024*1024) throw Error("Backup exceeds device capacity.");
   const {content:b,sha256}=JSON.parse(await file.text());
-  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>118 ||
+  if (!b || b.format!==1 || b.llfx!=="1.4" || !Array.isArray(b.files) || b.files.length>119 ||
       typeof b.compute!=="string" || !Number.isFinite(Date.parse(b.created)) || await digest(b)!==sha256)
     throw Error("Incompatible or damaged COMPUTE backup.");
   const prefs=b.prefs;
   if (!Number.isInteger(prefs) || prefs<0 || prefs>0xffffffff ||
-      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>8)!==0x435400 || ((prefs&255)>>2)>51)))
+      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>11)!==(0x43540000>>>11) || ((prefs>>>8)&3)===3 || ((prefs&255)>>2)>51)))
     throw Error("Unsupported panel settings.");
   const keys=new Set();
   for (const f of b.files) {
@@ -109,9 +119,14 @@ export async function parseBackup(file) {
       if (f.id!==1 || !validMicroBank(f.bytes,f.version)) throw Error("Invalid Micro Preset library");
     } else if (f.kind==="ir") {
       if (f.version!==1 || f.id<0 || f.id>=32 || f.id!==new DataView(f.bytes.buffer).getUint16(6,true)) throw Error("Invalid IR slot.");
+    } else if (f.kind==="working") {
+      if (f.id!==0 || f.version!==4 || f.bytes.length!==712 || !Number.isInteger(f.origin) ||
+          f.origin<0 || f.origin>40 || ![0,1].includes(f.dirty)) throw Error("Invalid working preset.");
     } else if (f.kind!=="preset" || f.id<1 || f.id>40 || !((f.version===3 && f.bytes.length===584) || (f.version===4 && f.bytes.length===712)))
       throw Error("Invalid preset record.");
   }
+  const work=b.files.find(f=>f.kind==="working");
+  if (work && work.origin<40 && !keys.has("preset/"+(work.origin+1))) throw Error("Missing working preset origin.");
   if (b.active!==null && (!Number.isInteger(b.active) || !keys.has("preset/"+b.active))) throw Error("Missing active preset.");
   return b;
 }
@@ -131,8 +146,10 @@ async function preflight(link,files,available,status,instances=new Map()) {
 }
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
+  if ((b.files.some(f=>f.kind==="working") || (b.prefs!==0xffffffff && (b.prefs>>>11)===(0x43540000>>>11) && (b.prefs&0x700))) &&
+      !(await effectCapabilities(link)).workingPreset) throw Error("Firmware requires working preset support.");
   const instances=new Map();
-  for (const f of b.files.filter(f=>f.kind==="preset")) {
+  for (const f of b.files.filter(f=>f.kind==="preset" || f.kind==="working")) {
     await validatePreset(link,f.bytes);
     // LLP file header (8), MIDI assignments (32), then 16 instance records.
     for (let i=0;i<16;++i) {
@@ -142,7 +159,7 @@ export async function prepareRestore(link,b,status) {
       instances.get(id).push(slot);
     }
   }
-  await preflight(link,b.files.filter(f=>f.kind!=="preset"),d.capacity,status,instances);
+  await preflight(link,b.files.filter(f=>f.kind!=="preset" && f.kind!=="working"),d.capacity,status,instances);
 }
 async function remove(link,entries,status) {
   for (const e of entries) {
@@ -170,6 +187,12 @@ export async function restore(link,b,status) {
   if (b.active!==null) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
     catch (error) { throw Error("Storage restored, but preset "+b.active+" could not be recalled. "+error.message); }
+  }
+  const working=b.files.find(f=>f.kind==="working");
+  if (working) {
+    status("Restoring working preset");
+    await writeWorkingPreset(link,working.bytes,working.origin,working.dirty);
+    await request(link,57);
   }
 }
 export async function basicFiles() {
