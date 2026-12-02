@@ -727,8 +727,45 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
     }
 }
 
+#if COMPUTE_BLE
+static void bt_view(void)
+{
+    line(0,bt.choosing?"SCAN DEVICES":"BLUETOOTH",NAME,WHT,BLK);
+    unsigned count=bt_menu_count();
+    if (bt.menu>=count) bt.menu=0;
+    bt.shown_device.valid=0;
+    if (bt.choosing) {
+        char addr[13];
+        unsigned selected=bt.menu;
+        line(1,bt_status(),MEDIUM,UI_DIM,BLK);
+        if (selected) bt_radio_choice(selected-1,&bt.shown_device);
+        for (unsigned row=0;row<3;++row) {
+            int index=(int)selected+(int)row-1;
+            const char *name=index<0 || (unsigned)index>=count ? "" :
+                             index==0 ? "Back" : bt_radio_name(index-1,addr);
+            line(row+2,name,MEDIUM,row==1?BLK:WHT,row==1?YEL:BLK);
+        }
+    } else {
+        unsigned item=bt_menu_item(bt.menu);
+        line(1,bt_menu_value(item),MEDIUM,YEL,BLK);
+        for (unsigned row=0;row<3;++row) {
+            int index=(int)bt.menu+(int)row-1;
+            const char *label=index<0 || (unsigned)index>=count ? "" :
+                              bt_menu_label(bt_menu_item(index));
+            line(row+2,label,MEDIUM,row==1?BLK:WHT,row==1?YEL:BLK);
+        }
+    }
+    char passkey[13];
+    const char *key=bt_passkey(passkey);
+    line(5,llp_message ? llp_message : *key ? key : "Push: select  2xHOME back",SMALL,UI_DIM,BLK);
+}
+#endif
+
 static void settings_view(void)
 {
+#if COMPUTE_BLE
+    if (page==BT_VIEW) {bt_view(); return;}
+#endif
     int hub=page==SETTINGS_HUB, group=page==SETTINGS_GROUP, buttons=service==BUTTON_SERVICE;
     line(0,hub?"SETTINGS":setup_group==PRESET_GROUP?"PRESET SETTINGS":"GLOBAL SETTINGS",NAME,WHT,BLK);
     if (hub || page==SETTING_PICK) {
@@ -738,8 +775,13 @@ static void settings_view(void)
 #ifdef BUILD_ID
         line(1,"0.2.2  " BUILD_ID,SMALL,UI_DIM,BLK);
 #endif
+#if COMPUTE_BLE
+        unsigned first=1;
+#else
+        unsigned first=2;
+#endif
         for (unsigned i=0;i<HUB_COUNT;++i)
-            line(i+2,group_names[i],MEDIUM,i==setup_group?BLK:WHT,i==setup_group?YEL:UI_CARD);
+            line(i+first,group_names[i],MEDIUM,i==setup_group?BLK:WHT,i==setup_group?YEL:UI_CARD);
     } else if (group) {
         char scope[16]="Preset ";
         slot_number(scope+7,llp_active);
@@ -1003,7 +1045,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     if (!preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
-        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK) ? 5 : page==DIRECT_VIEW ? 6 : 0;
+        page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
     if (page==CPU_VIEW && cpu_diag_page) screen=13;
 #endif

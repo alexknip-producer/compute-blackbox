@@ -146,6 +146,15 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 
 M8_DIR = $(shell sh tools/build.sh m8-dir)
 
+.PHONY: m9-ble m9-ble-test
+m9-ble:
+	sh tools/build.sh m9-ble
+m9-ble-test:
+	mkdir -p build/host
+	$(CC) -std=gnu11 -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+	    -Ithird_party/optimist-ble/tests -Ithird_party/optimist-ble/src tests/ble_transport.c -o build/host/ble-transport
+	build/host/ble-transport
+
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay
 	sh tools/build.sh m8

@@ -21,6 +21,10 @@ The general license is in LICENSE. The BSP license is in firmware/hardware/bsp/L
 
 The standalone installer in `web/`, CLI flasher and MIDI adapter in `tools/`, and NOR/MIDI test fixtures in `tests/` are adapted from the pinned reference (docs/index.html, docs/pxota.js, docs/pxpkg.js, tools/flash.mjs, tools/midi-node.mjs, tests/devsim.c and tests/simpedal.mjs), GPL-3.0-only. The host and browser load the COMPUTE packages locally. The installer uses Screen 48 when available and bundles Silkscreen under SIL OFL 1.1. The shared visual theme uses the system Terminal face and bundles VT323 under SIL OFL 1.1. [Installer notices](web/NOTICE.txt) · [Font license](web/fonts/OFL.txt)
 
+## Optimist BLE
+
+The optional M9 BLE build uses Optimist's open BLE stack and WL82 HAL. The pin, source attributions and licence texts for the BLE sources and captured RF table are in [third_party/optimist-ble](third_party/optimist-ble/README.md).
+
 ## KENTAUR
 
 The KENTAUR module adapts the circuit and component values documented by Jatin Chowdhury, using the Teensy Traditional implementation as the embedded reference. COMPUTE solves the coupled feed-forward and diode networks with trapezoidal capacitor companions. Multiverse and the Faust port were reviewed for comparison. The distributed module includes the BSD notice. [TeensyCentaur and paper](https://github.com/jatinchowdhury18/KlonCentaur/tree/f3bb633a593b6fbb22a44c1ef9d1dbedbfe92d5b) · [Multiverse](https://github.com/AviateAudio/ChowDSP_ChowCentaur/tree/2c0414f3c81089247f1c295b1b1be922410a1fb2) · [Faust](https://faustlibraries.grame.fr/libs/vaeffects/#vekloncentaur) · [BSD-3-Clause notice](LICENSES/ChowCentaur-BSD.txt)

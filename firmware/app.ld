@@ -3,6 +3,9 @@
  * Copyright (C) 2026 Leo Kuroshita, Hügelton Instruments */
 MEMORY {
     XIP (rx) : ORIGIN = 0x02000120, LENGTH = DEFINED(APP_SIZE) ? APP_SIZE : 0x9D740
+    /* Leave the ROM/SPL staging area below 0x01C04000 and crt0's
+       diagnostic scratch at 0x01C07F00 outside the BLE allocation. */
+    BLERAM (rw) : ORIGIN = 0x01C04000, LENGTH = 0x3F00
     RAM (rw) : ORIGIN = 0x01C08000, LENGTH = 96K
     DSPPOOL (rw) : ORIGIN = 0x01C20000, LENGTH = 0x3E000
     RAMTEXT (rx) : ORIGIN = 0x01C5E000, LENGTH = 0x16000
@@ -19,6 +22,14 @@ SECTIONS {
     _llfx_end = LIBRARY_POOL ? ORIGIN(RAMTEXT) + LENGTH(RAMTEXT) : _llfx_banks + 3 * 4096;
     ASSERT(_llfx_end <= ORIGIN(RAMTEXT) + LENGTH(RAMTEXT), "LLFX banks exceed RAMTEXT")
     _rt_load = LOADADDR(.ram_text);
+    .ble (NOLOAD) : {
+        _ble_start = .;
+        *(.ble.core)
+        . = ALIGN(4); _ble_radio_start = .;
+        *ble-radio.o(.bss* .sbss* COMMON .noinit*)
+        . = ALIGN(4); _ble_radio_end = .;
+        _ble_end = .;
+    } > BLERAM
     .data : { _data_start = .; *(.data* .sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP
     _data_load = LOADADDR(.data);
     .bss (NOLOAD) : { _bss_start = .; *(.bss* .sbss* COMMON) . = ALIGN(4); _bss_end = .; } > RAM

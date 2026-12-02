@@ -319,7 +319,13 @@ static unsigned global_value(unsigned item)
 
 static const char *global_label(unsigned item,unsigned value)
 {
-    static const char *const clocks[]={"USB","Internal","BLE (reserved)"};
+    static const char *const clocks[]={"USB","Internal",
+#if COMPUTE_BLE
+                                      "BLE"
+#else
+                                      "BLE (reserved)"
+#endif
+    };
     if (item==0) return preset_change_labels[value];
     if (item==2) return clocks[value];
     return value ? "ON" : "OFF";
@@ -753,6 +759,13 @@ static void chain_panel_back(void)
     } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
     else if (page==DIRECT_VIEW) direct_back();
     else if (page==SETTING_PICK) {llp_editing=0; page=SETTINGS_GROUP; panel_dirty=1;}
+#if COMPUTE_BLE
+    else if (page==BT_VIEW) {
+        if (bt.choosing) {bt_radio_end_scan(); bt.choosing=0; bt.menu=BT_SCAN;}
+        else page=SETTINGS_HUB;
+        panel_dirty=1;
+    }
+#endif
     else if (page==ABOUT_VIEW) {page=SETTINGS_HUB; panel_dirty=1;}
     else if (page==SETTINGS_GROUP) {page=SETTINGS_HUB; service=SETUP_SERVICE; panel_dirty=1;}
     else if (page==EDIT_VALUE) {

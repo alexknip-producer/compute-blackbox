@@ -81,7 +81,11 @@ static unsigned storage_exchange(const uint8_t *p,unsigned n,uint8_t *out,unsign
             if (library.entries[i].kind==STORE_MICRO)
                 rc=store_change_kind(1,NULL,0,library.entries[i].generation,STORE_MICRO);
         micro_cached=0;
+#if COMPUTE_BLE
+        if (!rc && bt_factory_reset()) rc=FX_IO;
+#else
         if (!rc && prefs_write(UINT32_MAX)) rc=FX_IO;
+#endif
         if (rc) {
             llp_mount();
             return store_resume_audio(mode) ? rc : FX_MODE;

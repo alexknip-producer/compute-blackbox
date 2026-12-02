@@ -67,6 +67,9 @@ static char *number(char *out, unsigned value);
 #if COMPUTE_M7
 #include "m7_presets.h"
 #include "midi_service.h"
+#if COMPUTE_BLE
+#include "ble_service.h"
+#endif
 #include "m8_chain.h"
 #include "m7_exchange.h"
 #include "m8_editor.h"
@@ -241,6 +244,9 @@ static void run(void)
 #endif
 #if COMPUTE_M6 && !COMPUTE_ADAPTIVE
     store_boot_play(installed_size);
+#endif
+#if COMPUTE_BLE
+    bt_boot();
 #endif
     uint32_t started = usb_ms;
 #if COMPUTE_M7
@@ -559,6 +565,13 @@ void fm1_cstart(void)
     for (dest = _bss_start; dest < _bss_end;) *dest++ = 0;
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;
     for (dest = _rt_start, src = _rt_load; dest < _rt_end;) *dest++ = *src++;
+#if COMPUTE_BLE
+    // Each boot starts with BLE off. A warm reset during a radio session
+    // leaves a breadcrumb for the Bluetooth page.
+    memset(&bt,0,sizeof bt);
+    if (bt_active_cookie==BT_ACTIVE_COOKIE) bt.failure=BT_RF_ERROR;
+    bt_active_cookie=0;
+#endif
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
 #if COMPUTE_WET
 #if COMPUTE_M7

@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -85,7 +85,16 @@ static unsigned button_index, button_target, setup_cursor, in_setup;
 enum { LLP_NEW_EMPTY, LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
-enum { PRESET_GROUP, GLOBAL_GROUP, ABOUT_ENTRY, HUB_COUNT };
+enum { PRESET_GROUP, GLOBAL_GROUP,
+#if COMPUTE_BLE
+       BT_ENTRY,
+#endif
+       ABOUT_ENTRY, HUB_COUNT };
+#if COMPUTE_BLE
+static void bt_open_menu(void);
+static void bt_menu_turn(int step);
+static void bt_menu_apply(void);
+#endif
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
 static const SetupItem preset_items[]={
@@ -107,7 +116,11 @@ static const SetupItem global_items[]={
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"}
 };
 static unsigned setup_group;
-static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS","ABOUT"};
+static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",
+#if COMPUTE_BLE
+                                      "BLUETOOTH",
+#endif
+                                      "ABOUT"};
 static unsigned setup_count(void)
 {
     if (setup_group==GLOBAL_GROUP) return 1+sizeof global_items/sizeof *global_items;
@@ -415,6 +428,9 @@ static void panel_adjust(int step, int shifted)
         panel_dirty=1; return;
     }
     if (page==SETTINGS_HUB) {setup_group=wrapped(setup_group,step,HUB_COUNT); panel_dirty=1; return;}
+#if COMPUTE_BLE
+    if (page==BT_VIEW) {bt_menu_turn(step); return;}
+#endif
     if (page==ABOUT_VIEW) return;
     if (page==SETTINGS_GROUP) {setup_cursor=wrapped(setup_cursor,step,setup_count()); panel_dirty=1; return;}
     if (page==SETTING_PICK) {setup_pick_turn(step,shifted); panel_dirty=1; return;}
@@ -497,6 +513,10 @@ static void panel_push(void)
     else if (page==PLAY && service==SETUP_SERVICE) {
         page=SETTINGS_HUB; in_setup=1; setup_group=PRESET_GROUP;
     }
+#if COMPUTE_BLE
+    else if (page==SETTINGS_HUB && setup_group==BT_ENTRY) bt_open_menu();
+    else if (page==BT_VIEW) bt_menu_apply();
+#endif
     else if (page==SETTINGS_HUB) {setup_cursor=0; page=setup_group==ABOUT_ENTRY ? ABOUT_VIEW : SETTINGS_GROUP;}
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();

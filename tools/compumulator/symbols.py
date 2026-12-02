@@ -148,8 +148,12 @@ def load(elf):
     for i in range(header[10]):
         kind, off, va, pa, size, mem, _, _ = struct.unpack_from("<8I", data, ph + i * header[9])
         if kind == 1:
-            memory.append({"address": va, "reserved_bytes": mem, "initialized_bytes": size})
-            if size:
+            # pi32v2 ld may include only the ELF headers in the first
+            # NOLOAD SRAM segment, even though no firmware loads there.
+            headers_only = off == 0 and size == ph + header[9] * header[10]
+            memory.append({"address": va, "reserved_bytes": mem,
+                           "initialized_bytes": 0 if headers_only else size})
+            if size and not headers_only:
                 segments.append((pa, data[off : off + size]))
     sections = [struct.unpack_from("<10I", data, sh + i * header[11]) for i in range(header[12])]
     funcs, objects = [], {}

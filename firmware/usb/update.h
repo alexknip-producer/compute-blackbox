@@ -119,11 +119,114 @@ static int ota_fread(uint32_t off, void *p, uint32_t n)
 #if COMPUTE_M6
 #if COMPUTE_M7
 static int prefs_read(uint32_t *word) { return ota_fread(PANEL_PREFS_LO,word,sizeof *word); }
-static int prefs_write(uint32_t marker)
+#if COMPUTE_BLE
+enum { BT_FLASH_FIRST=PANEL_PREFS_LO+4, BT_FLASH_END=PANEL_PREFS_HI-256 };
+_Static_assert(sizeof(BtSettings)==40,"Bluetooth settings record");
+
+static uint32_t bt_settings_crc(const BtSettings *record)
+{
+    return fx_crc32((const uint8_t *)record,__builtin_offsetof(BtSettings,crc));
+}
+
+static int bt_settings_valid(const BtSettings *record)
+{
+    return record->tag==BT_SETTINGS_TAG && record->enabled<=1 && record->reconnect<=1 &&
+           (record->role==BT_PERIPHERAL || record->role==BT_CENTRAL) &&
+           record->device.valid<=1 && record->device.random<=1 &&
+           !record->device.name[sizeof record->device.name-1] &&
+           record->crc==bt_settings_crc(record);
+}
+
+static void bt_settings_load(void)
+{
+    bt.settings=bt_defaults;
+    bt.flash_next=BT_FLASH_FIRST;
+    if (!store_supported) return;
+    for (;bt.flash_next+sizeof(BtSettings)<=BT_FLASH_END;bt.flash_next+=sizeof(BtSettings)) {
+        BtSettings record;
+        if (ota_fread(bt.flash_next,&record,sizeof record)) return;
+        const uint8_t *raw=(const uint8_t *)&record;
+        unsigned written=0;
+        for (unsigned i=0;i<sizeof record;++i) written|=raw[i]^255u;
+        if (!written) break;
+        if (bt_settings_valid(&record)) bt.settings=bt.saved=record;
+    }
+}
+
+static int bt_settings_program(unsigned offset,const BtSettings *settings)
+{
+    BtSettings check;
+    return fl_write(offset,(const uint8_t *)settings,sizeof *settings) ||
+           ota_fread(offset,&check,sizeof check) || memcmp(&check,settings,sizeof check);
+}
+
+static int prefs_rewrite(uint32_t marker,const BtSettings *settings)
 {
     uint32_t ticks;
     if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
+    bt.flash_next=BT_FLASH_FIRST;
+    if (marker!=UINT32_MAX && fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker)) return -1;
+    if (settings) {
+        bt.flash_next+=sizeof(*settings);
+        if (bt_settings_program(BT_FLASH_FIRST,settings)) return -1;
+    }
+    return 0;
+}
+
+static int bt_settings_save(void)
+{
+    bt.settings.tag=BT_SETTINGS_TAG;
+    bt.settings.crc=bt_settings_crc(&bt.settings);
+    if (!memcmp(&bt.settings,&bt.saved,sizeof bt.saved)) return 0;
+    int mode=llp_pause();
+    if (mode==-2) return -1;
+    int rc;
+    if (bt.flash_next+sizeof bt.settings<=BT_FLASH_END) {
+        unsigned offset=bt.flash_next;
+        bt.flash_next+=sizeof bt.settings;
+        rc=bt_settings_program(offset,&bt.settings);
+    } else {
+        uint32_t marker;
+        rc=prefs_read(&marker) || prefs_rewrite(marker,&bt.settings);
+    }
+    if (!rc) bt.saved=bt.settings;
+    return store_resume_audio(mode) ? rc : -1;
+}
+
+static void bt_boot(void)
+{
+    bt_settings_load();
+    if (bt.failure) {
+        if (bt.settings.enabled) {
+            bt.settings.enabled=0;
+            bt_settings_save();
+        }
+    } else if (bt.settings.enabled) {
+        bt_open_role();
+        if (!bt.settings.enabled) bt_settings_save();
+    }
+}
+
+static int bt_factory_reset(void)
+{
+    bt_stop();
+    if (prefs_rewrite(UINT32_MAX,0)) return -1;
+    memset(&bt.saved,0,sizeof bt.saved);
+    bt.settings=bt_defaults;
+    bt.failure=0;
+    return 0;
+}
+#endif
+
+static int prefs_write(uint32_t marker)
+{
+#if COMPUTE_BLE
+    return prefs_rewrite(marker,bt_settings_valid(&bt.saved) ? &bt.saved : 0);
+#else
+    uint32_t ticks;
+    if (fl_erase4k(PANEL_PREFS_LO,&ticks)) return -1;
     return marker==UINT32_MAX ? 0 : fl_write(PANEL_PREFS_LO,(const uint8_t *)&marker,sizeof marker);
+#endif
 }
 static int llp_read(unsigned addr, void *p, unsigned n)
 {
@@ -185,6 +288,9 @@ static void ota_commit(const uint8_t *parm)
 
 static void recovery(void)
 {
+#if COMPUTE_BLE
+    bt_stop();
+#endif
     mute_hardware();
     guard.pending = 0;
     guard.failed = 0;
@@ -215,6 +321,9 @@ static void update_init(void)
 static void update_service(void)
 {
 #if COMPUTE_M7
+#if COMPUTE_BLE
+    if (bt.mode) bt_service();
+#endif
     usb_music_service();
 #else
     mi_r = mi_w;
@@ -229,6 +338,9 @@ static void update_service(void)
     if (usb.ota_req) {
         usb.ota_req = 0;
         if (flash_ok) {
+#if COMPUTE_BLE
+            bt_stop();
+#endif
             mute_hardware();
 #if COMPUTE_WET
             fm1_cpu1_stop();

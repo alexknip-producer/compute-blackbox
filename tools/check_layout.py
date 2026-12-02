@@ -10,6 +10,7 @@ app_ranges = {
     ".text": (base, slot_end), ".ram_text": (0x1C5E000, 0x1C74000),
     ".fx_pool": (0x1C20000, 0x1C5E000),
     ".fx_states": (0x1C5E000, 0x1C74000),
+    ".ble": (0x1C04000, 0x1C07F00),
     ".data": (0x1C08000, 0x1C20000), ".bss": (0x1C08000, 0x1C20000),
     ".noinit": (0x1C7C000, 0x1C7FD50),
 }
