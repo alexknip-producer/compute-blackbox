@@ -521,9 +521,19 @@ static void test_working_preset(void)
 
     assert(!llp_apply(prior));
     unsigned gen=llp_generation;
-    llp_panel_open(); llp_field=LLP_NEW_EMPTY;
+    llp_panel_open();
+    frame(16000,50);
+    assert(llp_field==LLP_NEW_EMPTY && !strcmp(glass[2][0].text,"New empty preset") &&
+           glass[2][0].bg==YEL);
+    assert(!llp_set_bpm(156) && sound_changed());
     panel_push();
+    assert(page==CONFIRM_VIEW && confirm_kind==ASK_NEW);
+    panel_push();
+    assert(page==LLP_VIEW && llp_field==LLP_NEW_EMPTY && llp_active==(int)prior);
+    fx_selected=FX_SLOTS-1;
+    panel_push(); panel_turn(-1); panel_push();
     assert(llp_active==LLP_TEMP && llp_generation==gen && !has_chain());
+    assert(page==CHAIN_VIEW && chain_level==CH_BLOCKS && chain_cursor==0);
     wet_cut();
     run_periods(64);
     assert(!llp_scene(3) && llp_edit.scene==3);
@@ -834,12 +844,12 @@ static void test_display(void)
     keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
     llp_panel_open();
-    const unsigned actions[]={LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_NEW_EMPTY,LLP_SAVE_AS,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
+    const unsigned actions[]={LLP_NEW_EMPTY,LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_SAVE_AS,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
     for (unsigned i=0;i<sizeof actions/sizeof *actions;++i) {
         assert(llp_field==actions[i]);
         panel_turn(1);
     }
-    assert(llp_field==LLP_LOAD);
+    assert(llp_field==LLP_NEW_EMPTY);
     panel_turn(-1); assert(llp_field==LLP_BACK);
     panel_home();
     keys_at(KEY_HOME,1500); keys_at(KEY_HOME,2210); keys_at(0,2240);

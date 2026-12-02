@@ -82,7 +82,7 @@ static uint32_t tuner_adjusted_at;
 static int saved_reference_offset;
 static int prefs_save(unsigned logo, unsigned live);
 static unsigned button_index, button_target, setup_cursor, in_setup;
-enum { LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_NEW_EMPTY, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
+enum { LLP_NEW_EMPTY, LLP_LOAD, LLP_SCENE, LLP_SAVE, LLP_SAVE_AS, LLP_COPY_SCENE, LLP_NAME, LLP_BACK, LLP_MENU_COUNT,
        LLP_CHANNEL=LLP_MENU_COUNT, LLP_CC, LLP_BPM, LLP_MIDI_BPM, LLP_COLOR, LLP_OVERCLOCK, LLP_LONG_TAP_MUTE };
 static const char *const overclock_names[]={"OFF","AUTO","ON"};
 enum { PRESET_GROUP, GLOBAL_GROUP, ABOUT_ENTRY, HUB_COUNT };

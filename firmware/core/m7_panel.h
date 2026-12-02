@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-static const char *const llp_labels[LLP_MENU_COUNT]={"Load preset","Scene","Save preset","New empty preset","Save preset as","Copy scene to","Name preset","Back"};
+static const char *const llp_labels[LLP_MENU_COUNT]={"New empty preset","Load preset","Scene","Save preset","Save preset as","Copy scene to","Name preset","Back"};
 static unsigned llp_field, llp_value, llp_editing;
 static const char *llp_message;
 static char preset_receipt[34] __attribute__((section(".noinit")));
@@ -73,8 +73,7 @@ static void llp_panel_open(void)
     save_then_load=-1;
     page=LLP_VIEW;
     llp_editing=0;
-    llp_field=llp_active==LLP_TEMP ? LLP_SAVE_AS : llp_active<0 && !has_chain() ? LLP_NEW_EMPTY :
-              llp_active<0 ? LLP_SAVE_AS : LLP_LOAD;
+    llp_field=LLP_NEW_EMPTY;
     llp_message=0;
 }
 
@@ -1190,7 +1189,11 @@ static unsigned perform_preset(unsigned kind,unsigned slot,unsigned origin)
     }
     receipt_at=fm1_ticks();
     llp_message=preset_receipt;
-    finish_recall(origin);
+    if (kind==ASK_NEW) {
+        llp_editing=0;
+        fx_selected=0;
+        chain_panel_open();
+    } else finish_recall(origin);
     return FX_OK;
 }
 

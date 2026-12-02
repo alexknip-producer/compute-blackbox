@@ -372,7 +372,6 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
     cell(1,1,84,llp_active>=0?scene:"Live chain",SMALL,YEL,BLK,FLAT);
     signal_path(service>=FX_SERVICE ? fx_selected : FX_SLOTS,0);
     const char *focus=service>=FX_SERVICE ? slot_title(fx_selected) : panel_service_name();
-    if (service==PRESET_SERVICE && llp_active<0) focus=has_chain()?"Save preset as":"Create preset";
     int missing=service>=FX_SERVICE && !fx_live.slot[fx_selected];
     cell(4,0,178,focus,NAME,service==CHAIN_SERVICE ? COMPUTE_CYAN : missing ? UI_DIM : WHT,UI_CARD,ft_width(&FT_SM,focus)>166 ? WRAPPED : FLAT);
     cell(4,1,62,missing ? "-" : service>=FX_SERVICE ? (fx_live.enabled&(1u<<fx_selected) ? "ON":"BYP") : "OPEN",MEDIUM,YEL,UI_CARD,FLAT);
@@ -637,11 +636,13 @@ static void presets_view(void)
         memcpy(buf,"Scene A",8); buf[6]+=llp_edit.scene;
         cell(1,1,76,buf,SMALL,YEL,BLK,FLAT);
     }
+    unsigned first=llp_field ? llp_field-1 : 0;
+    if (first>LLP_MENU_COUNT-3) first=LLP_MENU_COUNT-3;
     for (int i=0;i<3;++i) {
         unsigned r=2+i;
-        int selected=i==1;
+        int selected=llp_editing ? i==1 : first+i==llp_field;
         const char *text="";
-        if (!llp_editing) text=llp_labels[wrapped(llp_field,i-1,LLP_MENU_COUNT)];
+        if (!llp_editing) text=llp_labels[first+i];
         else if (bank) {
             unsigned slot=wrapped(llp_value,i-1,LLP_SLOTS);
             buf[0]='0'+(slot+1)/10; buf[1]='0'+(slot+1)%10; buf[2]=0;
@@ -1044,7 +1045,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
             if (live_mode) {
                 line(0,"LIVE CHAIN",NAME,WHT,BLK);
                 line(1,"No saved preset",MEDIUM,UI_DIM,BLK);
-                line(3,has_chain()?"Save preset as":"Create empty preset",NAME,BLK,YEL);
+                line(3,"Presets",NAME,BLK,YEL);
                 line(5,"PARA: presets",SMALL,WHT,BLK);
             } else play_view(position,clipped,faults);
         }

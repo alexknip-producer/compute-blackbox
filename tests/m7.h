@@ -511,10 +511,10 @@ static int test_presets(unsigned k)
     // Exercise the panel command from a populated preset with saved assignments.
     LlpPreset previous=llp_bank.preset[0];
     llp_panel_open();
-    for (unsigned i=0;i<LLP_NEW_EMPTY;++i) panel_turn(1);
     assert(llp_field==LLP_NEW_EMPTY && !strcmp(llp_labels[llp_field],"New empty preset"));
     panel_push();
     assert(llp_active==LLP_TEMP && llp_selected==0 && !llp_exists(2));
+    assert(page==CHAIN_VIEW && chain_level==CH_BLOCKS && chain_cursor==0);
     assert(!memcmp(&previous,&llp_bank.preset[0],sizeof previous));
     assert(!llp_save(2,1) && llp_selected==2 && llp_exists(2));
     for (unsigned boot=0;boot<2;++boot) {
