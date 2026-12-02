@@ -103,3 +103,4 @@
 .voice-columns .prm {grid-template-columns:minmax(0,1fr) 4.5rem}
 .voice-columns .prm span {grid-column:1/-1}
 .voice-columns select {width:100%;min-width:0}
+.delay-readout {grid-column:1/-1; font-variant-numeric:tabular-nums}

@@ -2,11 +2,12 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "../modules/pedal-effects/quadramaschine/quadramaschine.c"
 
 static Quad state;
-static uint8_t port[LLFX_SNAPSHOT32_PORT_BYTES];
+static uint8_t port[LLFX_MIDI_PORT_BYTES];
 static int32_t raw[32];
 
 static void set(unsigned bit,unsigned width,unsigned value)
@@ -30,7 +31,7 @@ static void reset(void)
         set(b+PITCH,6,24);
         set(b+DEGREE,5,14);
         set(b+DETUNE,7,50);
-        set(b+PAN,8,100);
+        set(b+PAN,7,50);
     }
 }
 
@@ -71,7 +72,7 @@ static void check_alias_and_glide(void)
     reset();
     set(ALGO,1,1);
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,8,0);
+    set(FIRST_VOICE+PAN,7,0);
     set(FIRST_VOICE+PITCH,6,48);
     double energy=0;
     for (unsigned n=0;n<24000;++n) {
@@ -138,10 +139,10 @@ int main(void)
     // exactly the programmed period, with no extra sample of transport delay.
     reset();
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,8,0);
-    set(FIRST_VOICE+TIME_MS,7,1);
+    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+TIME_MS,8,1);
     set(FIRST_VOICE+FB,7,50);
-    set(LOOP_MS,7,2);
+    set(LOOP_MS,8,2);
     set(LOOP_FB,7,50);
     for (unsigned n=0;n<800;++n) {
         pcm[0]=pcm[1]=n==0 ? 1048576 : 0;
@@ -155,7 +156,7 @@ int main(void)
     // Zero-time unison is direct, including at the largest feedback setting.
     reset();
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,8,0);
+    set(FIRST_VOICE+PAN,7,0);
     set(FIRST_VOICE+FB,7,95);
     set(LOOP_FB,7,95);
     for (unsigned i=0;i<64;++i) {
@@ -193,50 +194,38 @@ int main(void)
     assert(!state.tracking && !state.diatonic);
 
     const uint8_t *p=llfx_parameter_data(port);
+    const unsigned positions[]={0,124,125,126,174,175,176,224,225};
+    const unsigned millis[]={0,248,250,255,495,500,510,990,1000};
+    for (unsigned i=0;i<sizeof millis/sizeof *millis;++i)
+        assert(time_frames(p,positions[i],0,24000)==48*millis[i]);
     set(SYNC,1,1);
     assert(time_frames(p,0,7,24000)==8000);
     assert(time_frames(p,0,8,24000)==12000);
     assert(time_frames(p,0,9,12000)==9000);
-    assert(time_frames(p,0,9,24000)==DELAY_RING);
-    assert(time_frames(p,0,16,96000)==DELAY_RING);
+    assert(time_frames(p,0,9,24000)==18000);
+    assert(time_frames(p,0,16,96000)==384000);
     reset();
-    // An unavailable saved division becomes audible at its exact BPM threshold.
+    // A whole note at 120 BPM is clamped to 1 s. The voice stays audible.
     set(SYNC,1,1);
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,8,0);
-    set(FIRST_VOICE+TIME_DIV,5,8);
-    port[LLFX_BPM]=119;
-    for (unsigned i=0;i<13000;++i) {
+    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+TIME_DIV,5,16);
+    for (unsigned i=0;i<49000;++i) {
         pcm[0]=pcm[1]=1048576;
         llfx_process(&state,port,pcm,1);
-        assert(!pcm[0]);
     }
-    port[LLFX_BPM]=120;
-    for (unsigned i=0;i<=TIME_FADE;++i) {
-        pcm[0]=pcm[1]=0;
-        llfx_process(&state,port,pcm,1);
-    }
-    assert(pcm[0]==1048576);
-
-    // Every stored frame, including a Nyquist-rate pattern at the longest
-    // distance, survives wrap without averaging or interpolation.
-    DelayLine *d=&state.loop;
-    for (unsigned i=0;i<3*DELAY_RING;++i) {
-        unsigned w=i%DELAY_RING;
-        float value=(i&1) ? 1.5f : -1.5f;
-        if (i>=MAX_DELAY) assert(delay_read(d,w,MAX_DELAY).past==value);
-        delay_store(d,w,value);
-    }
+    assert(state.limited==1 && state.voice[0].delay.shift==2);
+    assert(abs(pcm[0]-1048576)<1500 && !pcm[1]);
 
     // A dry transient must never excite an otherwise empty global loop.
     reset();
     set(DRY,6,61);
-    set(LOOP_MS,7,125);
+    set(LOOP_MS,8,125);
     set(LOOP_FB,7,95);
     for (unsigned i=0;i<25000;++i) {
         pcm[0]=pcm[1]=i ? 0 : 524288;
         llfx_process(&state,port,pcm,1);
         assert(pcm[0]==(i ? 0 : 524288) && pcm[1]==pcm[0]);
     }
-    puts("PASS isolated pitch, stereo dry, exact feedback timing, RAW tracking, diatonic hold and 48 kHz delays");
+    puts("PASS isolated pitch, stereo dry, exact feedback timing, RAW tracking, diatonic hold and limited 1 s SYNC delays");
 }

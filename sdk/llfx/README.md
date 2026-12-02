@@ -219,3 +219,41 @@ for (unsigned i = 0; i < count; ++i) {
 The pointer is read-only and valid only until the synchronous callback returns. It points at the current slice of the completed I2S RX bank before the Gate, auto-tap fade or effects. All requesting callbacks in both branches see the same slice. Samples are interleaved stereo at 48 kHz, with signed PCM24 right-justified in native 32-bit words. Bits 24–31 are unspecified. Use the accessor to sign-extend. The SDK exports `LLFX_RAW_INPUT_RATE`, `LLFX_RAW_INPUT_CHANNELS` and `LLFX_RAW_INPUT_BITS`. The available count equals the current DSP callback length when the pointer is present. It is zero and the pointer is null when a detached synchronous spillover tail is running on silence. Do not retain or pass the pointer to a worker.
 
 The pointer occupies one native word after the sequence pattern pointer in the existing parameter port. It is separate from the pre-graph `llfx_input_peak()` and attack/retrigger fields. The current USB reamp route bypasses the guitar graph. The foreground admission profiler supplies a synthetic input slice to exercise raw-reading modules.
+
+## Adaptive PCM16 delay
+
+[multirate_delay.h](multirate_delay.h) implements one 48 kHz mono delay per
+zero-initialized `LlfxMultirateDelay`. Pass the requested time in **48 kHz
+frames** to `llfx_delay_time`. The component clamps it to 48,000 frames.
+A caller can compare the original request with `MRD_MAX` to indicate LIMIT.
+The line uses 12,001 PCM16 cells, a 24-cell mirrored end and two decimator
+histories. Internal PCM represents approximately ±2.0 at 16,384 counts per
+unit. Apply feedback gain and any send headroom before the write.
+
+For each frame, call `llfx_delay_read`, form the output as
+`tap.past + tap.direct * input`, then call `llfx_delay_write` exactly once.
+A feedback caller can use the two tap components separately to avoid an
+instantaneous loop. At zero time the direct coefficient reaches unity.
+The current storage rate in Hz is `48000u >> line.shift`.
+
+Above 250 or 500 ms the line changes to 24 or 12 kHz. Shortening a delay
+restores the faster rate at 245 or 490 ms. Each 2:1 stage uses a linear-phase
+31-tap halfband. The reader compensates 15 or 45 full-rate decimator frames
+and evaluates the centered synthesis phases in recorded history. Changes
+within a rate crossfade two taps over 240 frames. A rate change fades out
+for 240 frames, starts a new recording epoch, waits for the new tap and
+filter support, then fades in for 240 frames. `llfx_delay_discard` invalidates
+the old epoch without clearing the PCM ring. Each instance owns its filters,
+clock, hysteresis and transitions.
+
+### Live editor readouts
+
+An active delay module can report its actual storage rates using the
+existing LLFX USB musical SysEx input and output on m8-midi-router-01 or
+later. The editor sends `F0 7D 4C 44 01 token id0 id1 id2 id3 id4 F7`.
+The ID occupies five 7-bit groups, least significant first. A matching module
+replies with the same header, opcode 02, followed by (visible descriptor index,
+rate) pairs and F7. Rate is 48, 24 or 12, with bit 6 set when the selected
+division exceeds the available delay. The editor matches the token and ID
+and attaches each readout to its control. It polls a unique enabled instance
+of the selected module. Bypassed modules have no live readouts.

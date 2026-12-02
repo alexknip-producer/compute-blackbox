@@ -26,6 +26,7 @@ def prepare(
     overclock="off",
     ir=None,
     long_tap_mute=True,
+    midi_bpm=False,
 ):
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
@@ -106,7 +107,7 @@ def prepare(
         0,
         0,
         80,
-        (2 if reamp else 0) | (CLOCK_MODES.index(overclock) << 6),
+        (2 if reamp else 0) | (4 if midi_bpm else 0) | (CLOCK_MODES.index(overclock) << 6),
         120,
         0x47FF,
         0xFB20,
@@ -211,7 +212,10 @@ def set_parameters(preset, files, params):
                     "<3HB" if data[6] >= 2 else "4B", d, 8 if data[6] >= 2 else 12
                 )
             labels.add(name)
-            value = overrides.get(name, initial)
+            # Conditional controls can share their display name.
+            key = f"#{i}"
+            labels.add(key)
+            value = overrides.get(key, overrides.get(name, initial))
             if type(value) != int or not low <= value <= high or not step or (value - low) % step:
                 raise ValueError(f"invalid {name} value {value}")
             if packed:

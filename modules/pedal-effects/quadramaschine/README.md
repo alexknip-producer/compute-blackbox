@@ -1,4 +1,4 @@
-# QUADRAMASCHINE V2
+# QUADRAMASCHINE V3
 
 Four independent harmony voices share the mono input at the effect's position
 in the chain. DRY passes the original stereo channels. A voice at unison,
@@ -26,19 +26,32 @@ zero detune and zero drift takes the direct path. VOL OFF fades the voice out.
 
 ## Delays and feedback
 
-Each of the four voice delays and the global delay stores PCM16 at 48 kHz.
-Free time is 0–250 ms in 2 ms steps. SYNC uses Master BPM with straight,
-triplet and dotted divisions. On the pedal and in the editor, **1/8 NA<120**
-means that an eighth-note tap is unavailable below 120 BPM. **N/A** marks a
-division that exceeds 250 ms throughout the supported BPM range. An unavailable
-voice tap fades to silence. The saved subdivision resumes at the exact tempo
-when it comes back into range.
+Each voice and the global LOOP owns an independent PCM16 delay. Pitch,
+RAW INPUT tracking, the stereo DRY path and the output mixer run at 48 kHz.
 
-Voice FDBK routes the delayed output to the same shifter before its next pass.
-At zero-time unison it contributes zero. LOOP averages the panned wet stereo
-sum into a separate, centered delay with a 250 ms default. Zero LOOP FDBK,
-zero LOOP TIME or an unavailable loop division disables the return and
-invalidates its history. Dry stays outside the loop.
+| Free TIME when increasing | Storage rate | Control step |
+| --- | ---: | ---: |
+| 0–250 ms | 48 kHz | 2 ms |
+| Above 250–500 ms | 24 kHz | 5 ms |
+| Above 500–1000 ms | 12 kHz | 10 ms |
+
+TIME 0 is direct. When shortening a delay the rate returns to 24 kHz at
+490 ms and to 48 kHz at 245 ms. Within a rate, moving TIME crossfades
+between taps over 5 ms. On a rate change the old tail fades out over 5 ms.
+The line starts a new recording, then fades its return in over 5 ms once
+the requested history and the filter support are available. The other four
+lines continue independently.
+
+SYNC follows Master BPM with straight, triplet and dotted divisions.
+The requested division stays selected above one second and plays at 1000 ms.
+The live editor displays **48k**, **24k** or **12k** on each TIME control and
+adds **LIMIT** while clamped. Pedal division labels give the tempo threshold.
+**1/2D L<180** means that the dotted half note reaches the limit below 180 BPM.
+
+Voice FDBK routes the delayed output to its own pitch shifter. At zero-time
+unison it contributes zero. LOOP averages the panned wet stereo sum into
+a separate, centered delay with a 250 ms default. Zero LOOP FDBK or zero
+LOOP TIME disables the return. The dry path stays outside the loop.
 
 Delay storage has 6 dB of headroom. Above 50% feedback, injection of new
 signal decreases as the return increases. The feedback percentage still
@@ -48,54 +61,69 @@ protects hot delay writes and the final dry/wet mix.
 
 ## Presets and installation
 
-The module retains ID `0x51554144`, all 45 control indices and all 256
-stable snapshot bits. The old TRACKING coordinate remains reserved and hidden.
-V1 LLP and user Micro Preset values recall in V2. A V1 subdivision longer
-than 250 ms follows the availability rule above. Firmware must support
-32-byte snapshots and RAW INPUT, as in m8-snapshot32-02 or later.
-
-When upgrading an active V1 instance, save the preset and switch to a preset
-without QUADRAMASCHINE before updating the library. Atomic replacement needs
-RAM for both states. The host test exercised the real V1 package, the V2
-update with the slot unloaded, and recall of both the saved LLP and Micro
-Preset. Bypass keeps the instance allocated.
+V3 retains module ID `0x51554144`. Its 44 controls occupy a 32-byte
+snapshot (stable schema 2). The reserved TRACKING coordinate was removed.
+PAN has 101 positions, including center. V3 LLP and user Micro Presets
+round-trip all controls. V1/V2 layouts have no migration. Use firmware
+with LLFX MIDI I/O, starting with m8-midi-router-01. Unload the active
+instance before replacing it in the module library to free its state RAM.
 
 ## Listening and measurements
 
-The archive contains aligned DI, POLY PITCH, V1 and V2 WAVs, two four-voice
-examples, and separate individual/global feedback examples. The first four
-files contain a lead at +12 ST, chords at −12 ST and electric bass E1 at
-+12 ST. The published POLY PITCH v4 binary reproduced the reference render
-sample for sample. The archive includes input credits and settings.
-[Download the eight PCM24 WAVs](../../../docs/bench-assets/quadramaschine-v2.zip)
+The archive contains the DI, three matched single-voice renders and a stereo
+four-voice POLY example with cascading feedback and a long LOOP. Each
+single-voice WAV removes exactly its programmed predelay so that switching
+between files compares the bandwidth at the same instant in the performance.
+The archive includes settings, attribution and the recording license.
+[Download the five PCM24 WAVs](../../../docs/bench-assets/quadramaschine-v3.zip)
 
-| Host DSP measurement at 48 kHz | Result |
-| --- | --- |
-| 10 kHz sine, +24 ST, input peak −12.04 dBFS | Fold near 8 kHz. Output RMS V1 −15.99, POLY PITCH −16.32, V2 −71.67 dBFS |
-| 1 kHz sine, same settings | V2 4 kHz output RMS −15.06 dBFS |
-| Window comparison on the three DI excerpts | Mean absolute STFT magnitude difference vs POLY PITCH, 1,024-sample Hann, 50% overlap, reference bins above −65 dB. Positions 0 / 8 / 16 / 24 / 31 gave 4.04 / 3.48 / **1.22** / 3.48 / 3.45 dB |
-| V2 vs reference output RMS, equal input gain | Within 0.19 dB on each excerpt |
-| Wet impulse after 4,096 frames of preroll, default window, TIME 0 | Unison 0 frames, +12 ST 239 frames (4.98 ms), −12 ST 1,076 frames (22.42 ms). First response above 16 PCM24 counts depends on head phase |
-| 250 ms delay, 11,987 Hz sine at −18 dBFS peak | PCM16 error RMS −89.07 dBFS |
-| Four voices, full-level gains, both returns at 95%, sustained 0.98-FS input followed by silence | Zero clipped output samples |
-| 220 Hz tone, +12 ST, 200 ms delay, 60% feedback | Individual repeats near 440, 880 and 1,760 Hz. Global repeats stay near 440 Hz |
+The packaged LLFX impulse peaks occurred exactly 12,000, 24,000 and 48,000
+frames after the direct output at 250, 500 and 1000 ms. Native regression
+tests also cover non-integer stored-sample times, all four decimation phases,
+ring wrap, hysteresis, consecutive edits during a fade and decay at 95%
+feedback. With a sustained DC send of 0.02 FS and 95% feedback, edits across
+both boundaries produced a maximum sample step of 0.001662 FS.
 
-Strict COMPUMULATOR used m8-preset-00-02, 360 MHz, 48 kHz and 16,384 DI
-frames per scenario. The LLFX declares zero fixed transport latency and
-uses **186,516 bytes** of private state. A 350 ms limit would need another
-48,000 bytes for the five lines.
+| Native measurement | 48 kHz line | 24 kHz line | 12 kHz line |
+| --- | ---: | ---: | ---: |
+| 1 kHz gain, 0.5 FS input | −0.001 dB | +0.035 dB | +0.069 dB |
+| Largest output spectral line in stopband sweep¹, relative to input | — | −51.62 dB | −51.62 dB |
+| Largest interpolation image of a 3011 Hz carrier | — | −111.37 dBc | −78.03 dBc |
+| Matched guitar excerpt RMS | −19.89 dBFS | −19.88 dBFS | −19.87 dBFS |
 
-| DMA8 scenario | IRQ peak | Minimum slack |
+¹ Input tones from 14.4 or 7.2 kHz respectively to 24 kHz in 137 Hz steps.
+Each measurement used the final 48,000 frames after filter settling.
+The four-voice listening example peaked at −12.02 dBFS with zero clips.
+
+### DMA8 and memory
+
+Strict COMPUMULATOR used m8-panel-library-01 at 360 MHz. Each guitar run
+processed 148,800 frames at 48 kHz with four upward POLY voices (+7/+12/+19/+24
+semitones before detune), WINDOW at maximum and all five feedback gains at
+95%. The mixed configuration used A/B/C/D/LOOP at 200/300/750/500/1000 ms.
+The editor-format USB SysEx replies reported the expected rates and LIMIT
+flags during TIME edits and 120 → 80 → 160 BPM changes via MIDI Clock.
+
+| DMA8 run | Peak IRQ | Minimum slack |
 | --- | ---: | ---: |
-| Four POLY voices and both feedback paths | 62.42 µs | 104.24 µs |
-| Four upward voices with detune, drift and both feedback paths | 105.85 µs | 60.82 µs |
-| Four upward voices, maximum window and MIDI sweep to +24 ST | 116.47 µs | 50.18 µs |
-| Four MONO diatonic voices on bass after KENTAUR and RITMIK AMP | 118.75 µs | 47.91 µs |
-| QUADRAMASCHINE with NEBELMASCHINE, 253,068 bytes of combined state | 80.77 µs | 85.88 µs |
+| Four voices, mixed rates | 138.58 µs | 28.09 µs |
+| Same graph with live TIME edits | 138.44 µs | 28.22 µs |
+| Master BPM changes and SYNC limit | 135.26 µs | 31.41 µs |
+| Mixed rates plus NEBELMASCHINE v8 at defaults | 156.28 µs | 10.38 µs |
+| All five lines at 12 kHz plus NEBELMASCHINE v8 at defaults | 158.74 µs | 7.93 µs |
 
-All five captures completed with zero late blocks. MINIMAL also stayed at
-DMA8 during the +24 ST sweep. On m8-midi-router-01 the sweep again stayed
-at DMA8 with 50.91 µs slack. The four-voice diatonic bass chain had 45.94 µs
-slack and the NEBELMASCHINE chain had 85.90 µs. All three captures completed
-with zero late blocks. These timings describe the strict emulator.
-Physical-pedal timing and a listening assessment on hardware remain unmeasured.
+All captures completed with zero late blocks and zero DMA gaps. QUADRAMASCHINE
+declares **186,108 bytes** of private state and zero fixed transport latency.
+The LLFX image occupies **50,606 bytes** in the executable pool. The
+two-module chain used **253,744 bytes** of private state. These are
+emulator measurements. Physical pedal timing and listening were not measured.
+
+Reproduce these runs from the repository root with the pinned JieLi toolchain
+and a fresh output directory.
+
+```sh
+make m8 quadramaschine-test m8-test
+python3 tests/quadramaschine_compumulator.py build/m8-panel-library-01/*.fwsc /tmp/quad-v3
+```
+
+[Earlier POLY PITCH and QUADRAMASCHINE V1/V2 listening comparisons](../../../docs/bench-assets/quadramaschine-v2.zip)

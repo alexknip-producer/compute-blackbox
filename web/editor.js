@@ -1,3 +1,4 @@
+import {delayReadouts} from "./delay-readouts.js";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
@@ -388,6 +389,9 @@ export function startEditor(session) {
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
+    for (let k=0;k<params.length;++k) {
+      if (widgets[k]) widgets[k].dataset.controlIndex=k;
+    }
     if (params[0]?.order!==undefined) {
       const ordered=params.map((p,index)=>[p.order,widgets[index]]).sort((a,b)=>a[0]-b[0]);
       widgets.splice(0,params.length,...ordered.map(([,widget])=>widget));
@@ -535,6 +539,24 @@ export function startEditor(session) {
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     $("live-status").textContent=(s.active===254 ? "Preset 00 · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
+  const probeAfter=new Map();
+  async function updateReadouts(link,device,s) {
+    const slot=focusSlot, id=s.ids[slot], enabled=s.masks[s.scene]&~s.missing;
+    const unique=id && s.ids.filter((other,i)=>other===id && (enabled&(1<<i))).length===1;
+    let values;
+    if (device.midiIO && unique && (enabled&(1<<slot)) && !(probeAfter.get(id)>performance.now())) {
+      values=await delayReadouts(link,id);
+      // A module without readouts needs only an occasional discovery request.
+      probeAfter.set(id,performance.now()+(values ? 0 : 5000));
+    }
+    if (selectedDevice!==device || focusSlot!==slot || dragSlot) return;
+    const block=$("block");
+    for (const old of block.querySelectorAll(".delay-readout")) old.remove();
+    for (const [k,text] of values || []) {
+      const widget=block.querySelector('[data-control-index="'+k+'"]');
+      if (widget) widget.append(h("small",{className:"delay-readout",textContent:text}));
+    }
+  }
   async function sync(link,device) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute);
     if (selectedDevice!==device) return;
@@ -552,7 +574,7 @@ export function startEditor(session) {
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
         " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
     } else $("ir-timing").textContent="";
-    if (state && s.rev===state.rev && s.dma===state.dma) return;
+    if (state && s.rev===state.rev && s.dma===state.dma) return updateReadouts(link,device,s);
     const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
     const colors=device.presetColors && (!state || state.bank!==s.bank) ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
     if (device.split && (!state || state.library!==s.library))
@@ -576,6 +598,7 @@ export function startEditor(session) {
     paint(s,slots);
     state=s;
     controls();
+    await updateReadouts(link,device,s);
   }
   function transact(action,report=status) {
     if (working || locked || !selectedDevice) return;
