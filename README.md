@@ -73,7 +73,7 @@ The [current catalog](web/modules/catalog.json) contains 93 module packages, inc
 | [AMPERE DISTORTION](modules/pedal-effects/ampere/) / [PERCOLATOR](modules/pedal-effects/percolator/) / [TOMMY](modules/pedal-effects/tommy/) | Original and circuit-inspired drives with independent dry blending. |
 | [PITSCHMASCHINE](modules/pedal-effects/pitschmaschine/) | Polyphonic or classic monophonic pitch shifting, editable 16-step pitch sequencing, retrigger and foot-controlled gliss. |
 | [GLITSCHMASCHINE](modules/pedal-effects/glitschmaschine/) | Stereo glitch, freeze and stutter, tempo sync, grain/frame control and live degradation. |
-| [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | Eight-voice granular processing with pitch spread, freeze and motion. |
+| [NEBELMASCHINE](modules/pedal-effects/nebelmaschine/) | 48-voice granular processing with variable grain size, Freeze and regenerative feedback. |
 | [SCHWARZLOCH](modules/pedal-effects/schwarzloch/) | Modulated stereo Plate, Hall and Blackhole reverb on the CPU1 wet worker. |
 | [STIMMASCHINE](modules/pedal-effects/stimmaschine/) | External-input VS-6-inspired formant modulation with attack-triggered TALK articulation and a tempo/free-running shift LFO. |
 | [CAB IR](modules/pedal-effects/cab-ir/) / [CAB OPEN](modules/pedal-effects/cab-open/) | 48 kHz impulse convolution with an optional CPU1 long tail, or algorithmic speaker models. |

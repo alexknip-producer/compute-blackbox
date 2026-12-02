@@ -10,21 +10,18 @@ static int test_nebelmaschine_host(char **files)
     assert(!store_change(fx_u32(fx_transfer+12),fx_transfer,n,0));
     assert(!fx_install(fx_transfer,n,0,0));
     FxInstance *inst = fx_live.slot[0];
-    assert(inst && !wet.owner && inst->image[32] == 23);
+    assert(inst && !wet.owner && inst->image[32] == 24);
     assert(!strcmp(slot_title(0),"NEBELMASCHINE"));
     assert(inst->category==LLFX_CAT_SFX);
-    MicroRecord old={.id=0x4e45424c,.schema=0xfe3e231f,.count=23};
-    memcpy(old.values,inst->value,16);
-    fx_put(inst->image,inst->value,1,127);
-    assert(!micro_apply(inst,&old) && fx_get(inst,1)==70);
-    MicroRecord an24;
-    assert(!micro_row(inst,3,&an24) && !strcmp(an24.name,"AN-24"));
-    assert(!micro_apply(inst,&an24) && fx_get(inst,1)==125);
-    assert(!micro_apply(inst,&old));
+    MicroRecord preset_row;
+    assert(!micro_row(inst,3,&preset_row) && !strcmp(preset_row.name,"AN-24"));
+    assert(!micro_apply(inst,&preset_row) && fx_get(inst,1)==26 && fx_get(inst,23)==58);
+    for (unsigned field=0; field<inst->image[32]; ++field)
+        fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
 
     panel_effect_open(0);
-    unsigned settings[23];
-    for (unsigned field=0; field<23; ++field) {
+    unsigned settings[24];
+    for (unsigned field=0; field<24; ++field) {
         assert(page == FX_VIEW && fx_field == field);
         unsigned before = fx_get(inst,field);
         panel_push();
@@ -50,23 +47,9 @@ static int test_nebelmaschine_host(char **files)
     assert(!llp_set_bpm(73) && !llp_save(0,1));
     assert(store_pause_audio() >= 0 && llp_boot());
     inst = fx_live.slot[0];
-    for (unsigned i=0; i<23; ++i) assert(fx_get(inst,i)==settings[i]);
+    for (unsigned i=0; i<24; ++i) assert(fx_get(inst,i)==settings[i]);
     assert(llfx_master_bpm(inst->value)==73);
 
-    // A snapshot encoded with the previously published P4 descriptor.
-    LlpPreset legacy=llp_edit;
-    static const uint8_t old_controls[]={0xfa, 0x18, 0x65, 0xd8, 0x03, 0x00, 0x96, 0xa0, 0x87, 0xc7, 0x30, 0x19, 0xa5, 0xa7, 0xeb, 0xef};
-    static const uint16_t migrated[]={250, 70, 50, 24, 15, 0, 0, 300, 8, 15, 0, 0, 1, 7, 6, 12, 50, 20, 61, 58, 26, 18, 29};
-    memcpy(legacy.slot[0].parameter,old_controls,sizeof old_controls);
-    legacy.slot[0].reserved[0]='P';
-    int previous_mode=store_pause_audio();
-    assert(previous_mode>=0 && !llp_write(1,legacy.scene,&legacy) && store_resume_audio(previous_mode));
-    assert(!llp_apply(1));
-    inst=fx_live.slot[0];
-    for (unsigned k=0;k<inst->image[32];++k) assert(fx_get(inst,k)==migrated[k]);
-    assert(!llp_save(1,0) && llp_edit.slot[0].reserved[0]=='N');
-    assert(!llp_apply(1) && !llp_apply(0));
-    inst=fx_live.slot[0];
     // A claimed switch keeps the preset. Only a short Live release advances a scene.
     live_mode=1;
     unsigned scene=llp_edit.scene, preset=llp_active, start_count=opens, stop_count=closes;
@@ -118,7 +101,7 @@ static int test_nebelmaschine_host(char **files)
     schwarzloch_size = read_file(files[5],schwarzloch_file,sizeof schwarzloch_file);
     assert(!fx_install(schwarzloch_file,schwarzloch_size,3,0));
     fx_put(inst->image,inst->value,0,1000);
-    fx_put(inst->image,inst->value,1,100);
+    fx_put(inst->image,inst->value,1,48);
     fx_put(inst->image,inst->value,10,0);
     fx_put(inst->image,inst->value,21,0);
     fx_put(pitch_image,fx_live.slot[1]->value,0,75);
@@ -145,7 +128,7 @@ static int test_nebelmaschine_host(char **files)
         usb_dma_trial(size,48000,LOAD_IN|LOAD_OUT,1);
         assert(spl.long_on && !spl.late_phases);
     }
-    puts("PASS NEBEL: LCD edits for 23 fields, Flash preset recall, MIDI learn, BPM and web editor");
+    puts("PASS NEBEL: LCD edits for 24 fields, Flash preset recall, MIDI learn, BPM and web editor");
     puts("PASS POLY PITCH, long CAB IR, NEBEL and SCHWARZLOCH in the DMA8/16 USB duplex model");
     return 0;
 }

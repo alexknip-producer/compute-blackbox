@@ -4,7 +4,7 @@
 #include "gx_engine.h"
 #include "levels.h"
 
-_Static_assert(sizeof(Nebel) == 66552, "manifest state size");
+_Static_assert(sizeof(Nebel) == 67636, "manifest state size");
 
 INLINE float random01(Nebel *e)
 {
@@ -21,16 +21,19 @@ INLINE float clamp(float x, float low, float high)
     return x < low ? low : x > high ? high : x;
 }
 
-// Two Newton steps. Only used for positive control/voice gains.
-INLINE float root(float x)
+INLINE float inv_root(float x)
 {
-    if (x <= 0.f) return 0.f;
     union { float value; uint32_t bits; } r = {x};
     r.bits = 0x5f375a86u - (r.bits >> 1);
     float a = r.value;
     a *= 1.5f - .5f*x*a*a;
-    a *= 1.5f - .5f*x*a*a;
-    return x*a;
+    return a;
+}
+
+INLINE float root(float x)
+{
+    float a = inv_root(x);
+    return x*a*(1.5f - .5f*x*a*a);
 }
 
 INLINE float smooth(float x) { return x*x*(3.f-2.f*x); }
@@ -54,7 +57,7 @@ INLINE float window(float phase, float shape)
     return pluck + shape*(hann-pluck);
 }
 
-// Two six-bit dB scales fit alongside the granular controls in a 16-byte preset.
+// Translate the compact output level controls to the shared dB scale.
 INLINE float output_gain(unsigned value)
 {
     if (!value) return 0.f;
@@ -63,59 +66,62 @@ INLINE float output_gain(unsigned value)
 
 INLINE void controls(Nebel *e, const uint8_t *p)
 {
-    e->size = GX_RATE*.001f*llfx_bits(p,0,10);
-    unsigned sync = llfx_bits(p,118,5);
-    unsigned density = llfx_bits(p,10,7);
-    float hz = sync ? llfx_sync_hz(p,1.f) : density<=100 ?
-               .5f*exp2_control(density*.073219281f) :
-               80.f*exp2_control((density-100)*.046779052f);
-    float dense = !sync && density>100 ? (density-100)*(1.f/27.f) : 0.f;
-    e->density = hz / GX_RATE;
-    e->voice_limit = 8+(unsigned)(dense*8.f+.999f);
-    e->jitter = sync ? 0.f : 1.f - llfx_bits(p,123,5)/31.f;
-    float shape = .02f*llfx_bits(p,17,7);
+    const uint8_t *values = llfx_parameter_data(p);
+    float size = GX_RATE*.001f*llfx_bits(values,0,10);
+    float variation = .01f*llfx_bits(values,127,7);
+    float pitch = (int)llfx_bits(values,23,6)-24;
+    float spread = llfx_bits(values,29,7)*.01f;
+    unsigned scale = llfx_bits(values,36,3);
+    float reverse = llfx_bits(values,39,7)*.01f;
+    float glide = ((int)llfx_bits(values,80,5)-12)/12.f;
+    if (size != e->size || variation != e->variation || pitch != e->pitch ||
+        spread != e->spread || scale != e->scale || reverse != e->reverse || glide != e->glide) {
+        e->mean_length = 0.f;
+    }
+    e->size = size;
+    e->variation = variation;
+    e->pitch = pitch;
+    e->spread = spread;
+    e->scale = scale;
+    e->reverse = reverse;
+    e->glide = glide;
+    e->overlap = llfx_bits(values,10,6);
+    e->sync_hz = llfx_bits(values,117,5) ? llfx_sync_hz(p,1.f) : 0.f;
+    e->launch_step = e->sync_hz ? e->sync_hz/GX_RATE :
+                     e->overlap/(e->mean_length ? e->mean_length : size*(1.f+.25f*variation));
+    e->jitter = e->sync_hz ? 0.f : .85f*(1.f - llfx_bits(values,122,5)/31.f);
+    float shape = .02f*llfx_bits(values,16,7);
     if (!e->random || shape != e->shape) e->window_pending = 65;
     e->shape = shape;
-    e->pitch = (int)llfx_bits(p,24,6)-24;
-    e->spread = llfx_bits(p,30,7)*.01f;
-    e->scale = llfx_bits(p,37,3);
-    e->reverse = llfx_bits(p,40,7)*.01f;
-    e->position = llfx_bits(p,47,11)*24.f;
-    float spray = llfx_bits(p,58,5)/31.f;
+    e->position = llfx_bits(values,46,11)*24.f;
+    float spray = llfx_bits(values,57,5)/31.f;
     e->spray = GX_RATE*spray*spray;
-    e->scan = ((int)llfx_bits(p,63,5)-15)/15.f;
-    e->motion_rate = (.02f/GX_RATE)*exp2_control(llfx_bits(p,71,5)*.256960f);
-    e->depth = llfx_bits(p,76,5)/31.f;
-    e->glide = ((int)llfx_bits(p,81,5)-12)/12.f;
-    e->width = llfx_bits(p,113,5)/31.f;
+    e->scan = ((int)llfx_bits(values,62,5)-15)/15.f;
+    e->motion_rate = (.02f/GX_RATE)*exp2_control(llfx_bits(values,70,5)*.256960f);
+    e->depth = llfx_bits(values,75,5)/31.f;
+    e->width = llfx_bits(values,112,5)/31.f;
 
-    int tone = (int)llfx_bits(p,86,7)-50;
+    int tone = (int)llfx_bits(values,85,7)-50;
     float lp = tone < 0 ? 10500.f*exp2_control(tone*.0781378f) : 10500.f;
     float hp = tone > 0 ? 20.f*exp2_control(tone*.1245764f) : 20.f;
     e->lowpass = 1.f-exp2_control(lp*(-9.06472f/GX_RATE));
     e->highpass = 1.f-exp2_control(hp*(-9.06472f/GX_RATE));
-    unsigned feedback = llfx_bits(p,93,7);
-    e->return_mix = feedback>75 ? (feedback-75)*.04f : 0.f;
-    e->feedback = feedback<=75 ? feedback*.009f : .675f+.319f*e->return_mix;
-    e->extreme = dense>e->return_mix ? dense : e->return_mix;
-    float input = 1.f-.7f*e->feedback;
-    e->input_gain = input+e->return_mix*(.53f-input);
+    unsigned feedback = llfx_bits(values,92,7);
+    e->feedback_target = .0136f*feedback +
+        .0014f*clamp((float)feedback-50.f,0.f,50.f) +
+        .034f*clamp((float)feedback-80.f,0.f,20.f) +
+        .11f*clamp((float)feedback-95.f,0.f,5.f);
 
-    float dry_target = output_gain(llfx_bits(p,100,7));
-    // Match the stereo cloud RMS to a centered dry input at factory density.
-    // The +4.5 dB trim is outside the feedback loop.
-    float wet_target = (1.678804f-.35f*e->extreme) * output_gain(llfx_bits(p,107,6));
+    float dry_target = output_gain(llfx_bits(values,99,7));
+    float wet_target = output_gain(llfx_bits(values,106,6));
     if (dry_target != e->dry_target || wet_target != e->wet_target) e->gain_ramp = 512;
     e->dry_target = dry_target;
     e->wet_target = wet_target;
-    float rms = e->shape < 1.f ? .325f + .287f*e->shape :
-                .612f + .323f*(e->shape-1.f);
-    e->norm = 1.f/(rms*root(clamp(e->density*e->size,1.f,e->voice_limit)));
 }
 
 INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
 {
-    unsigned foot = llfx_bits(p,70,1), latch_mode = llfx_bits(p,69,1);
+    unsigned foot = llfx_bits(e->saved,69,1), latch_mode = llfx_bits(e->saved,68,1);
     unsigned assignment = foot + 4*latch_mode;
     unsigned which = LLFX_FOOT_UP;
     uint8_t count = llfx_foot_presses(p,which);
@@ -126,9 +132,10 @@ INLINE void freeze_control(Nebel *e, const uint8_t *p, int first)
     e->cancel=p[LLFX_HOLD_CANCEL];
     e->last_press = count;
     e->assignment = assignment;
-    unsigned frozen = llfx_bits(p,68,1) || (foot && (latch_mode ? e->latch : llfx_foot_held(p,which)));
+    unsigned frozen = llfx_bits(e->saved,67,1) || (foot && (latch_mode ? e->latch : llfx_foot_held(p,which)));
     if (frozen != e->frozen) {
         e->frozen = frozen;
+        e->mean_length = 0.f;
         if (!frozen) {
             e->scan_offset = 0.f;
             e->resume_from = e->history[(e->write-1)&GX_MASK];
@@ -156,7 +163,7 @@ INLINE int scale_offset(Nebel *e)
 
 INLINE void spawn(Nebel *e)
 {
-    if (e->voices >= e->voice_limit) return;
+    if (e->voices == GX_VOICES) return;
     float tri = 4.f*(e->motion < .5f ? e->motion : 1.f-e->motion)-1.f;
     float lfo = tri*(2.f-(tri < 0.f ? -tri : tri))*e->depth;
     float st = e->pitch + lfo*.3f;
@@ -171,7 +178,8 @@ INLINE void spawn(Nebel *e)
     // Bound the whole monotone glide, including its interior extremum relative
     // to the recorder. Shorten an extreme transposition to fit the history.
     const float guard = 320.f;
-    float len = e->size, travel = towards+away;
+    float len = e->size*(1.f+e->variation*(1.5f*random01(e)-.5f));
+    float travel = towards+away;
     if (travel*len > GX_HISTORY-2.f*guard) len = (GX_HISTORY-2.f*guard)/travel;
     float d = e->position + random01(e)*e->spray + lfo*(.2f*GX_RATE);
     if (e->frozen) {
@@ -180,12 +188,17 @@ INLINE void spawn(Nebel *e)
         if (d < 0.f) d += GX_HISTORY;
     }
     d = clamp(d,guard+towards*len,GX_HISTORY-guard-away*len);
-    Grain *g = e->grains;
-    while (g->remaining) ++g;
-    ++e->voices;
+    Grain *g = &e->grains[e->slots[e->voices++]];
     g->pos = (e->write << 16) - (uint32_t)(d*65536.f);
     g->rate = 65536.f*rate;
     g->remaining = (unsigned)len;
+    // Estimate the lifetime after both variation and clipping. A dropped
+    // launch never replaces an existing voice or biases the estimate.
+    if (!e->sync_hz) {
+        float total = (float)g->remaining;
+        e->mean_length = e->mean_length ? e->mean_length + .0625f*(total-e->mean_length) : total;
+        e->launch_step = e->overlap/e->mean_length;
+    }
     float inverse_len = 1.f/g->remaining;
     g->increment = (uint32_t)(4294967296.f*inverse_len);
     g->multiplier = exp2_control(e->glide*inverse_len);
@@ -195,24 +208,11 @@ INLINE void spawn(Nebel *e)
     g->right = root(pan);
 }
 
-INLINE float ring_at(const int16_t *r, uint32_t pos, int recirculate, float *linear)
+// Smooth cubic soft clip with a +/-0.75 full-scale ceiling.
+INLINE float saturate_return(float x)
 {
-    unsigned i = pos >> 16;
-    float t = (pos & 65535)*(1.f/65536.f);
-    float a = r[(i-1)&GX_MASK], b = r[i&GX_MASK], c = r[(i+1)&GX_MASK], d = r[(i+2)&GX_MASK];
-    if (recirculate) *linear = b+t*(c-b);
-    float c1 = .5f*(c-a), c2 = a-2.5f*b+2.f*c-.5f*d, c3 = .5f*(d-a)+1.5f*(b-c);
-    return ((c3*t+c2)*t+c1)*t+b;
-}
-
-// Unity through the knee, bounded smoothly before converting to PCM16.
-INLINE float soft_record(float x)
-{
-    float magnitude = __builtin_fabsf(x);
-    if (magnitude <= 24576.f) return x;
-    float excess = magnitude-24576.f;
-    float shaped = 24576.f+excess/(1.f+excess*(1.f/8191.f));
-    return x<0.f ? -shaped : shaped;
+    float u = clamp(x*(1.f/32768.f),-1.f,1.f);
+    return 24576.f*u*(1.5f-.5f*u*u);
 }
 
 INLINE float convert(Filter *f, float x)
@@ -226,29 +226,30 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     Nebel *e = state;
     int first = !e->random;
-    unsigned bpm = llfx_master_bpm(p);
-    if (bpm < LLFX_MIN_BPM || bpm > LLFX_MAX_BPM) bpm = LLFX_DEFAULT_BPM;
+    const uint8_t *values = llfx_parameter_data(p);
     unsigned i = 0;
-    while (i < 16 && e->saved[i] == p[i]) ++i;
-    if (i < 16 || e->bpm != bpm) {
-        for (; i<16; ++i) e->saved[i] = p[i];
+    while (i < sizeof e->saved && e->saved[i] == values[i]) ++i;
+    float sync_hz = llfx_bits(values,117,5) ? llfx_sync_hz(p,1.f) : 0.f;
+    if (first || i < sizeof e->saved || e->sync_hz != sync_hz) {
+        for (; i<sizeof e->saved; ++i) e->saved[i] = values[i];
         controls(e,p);
-        e->bpm = bpm;
     }
     if (first) {
+        for (unsigned v=0; v<GX_VOICES; ++v) e->slots[v] = v;
         e->random = 0x9e3779b9;
         e->dry = e->dry_target;
         e->wet = e->wet_target;
         e->gain_ramp = 0;
         e->countdown = 1.f;
+        e->norm = 1.41421356f;
+        e->feedback = e->feedback_target;
     }
     freeze_control(e,p,first);
-    int recirculate = e->return_mix>0.f && !e->frozen;
     for (unsigned k=0; k<frames; k+=2, pcm+=4) {
         float x = convert(e->dec,llfx_mono(pcm)*(1.f/256.f));
         (void)convert(e->dec,llfx_mono(pcm+2)*(1.f/256.f));
         if (!e->frozen) {
-            float s = soft_record(x*e->input_gain + e->fb_last*e->feedback);
+            float s = clamp(x + e->fb_last,-32768.f,32767.f);
             // Join the two recording segments locally. Repeated releases
             // anchor to the last value actually written, even mid-ramp.
             if (e->resume_left) {
@@ -264,7 +265,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             if (e->scan_offset < 0.f) e->scan_offset += GX_HISTORY;
         }
         e->motion = wrap1(e->motion+e->motion_rate);
-        e->countdown += e->density;
+        e->countdown += e->launch_step;
         if (e->countdown >= 1.f) {
             e->countdown -= 1.f + (random01(e)-.5f)*e->jitter;
             spawn(e);
@@ -278,35 +279,49 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             e->window_cursor = point == 64 ? 0 : point+1;
             --e->window_pending;
         }
-        float sum[2] = {0,0};
-        float returned = 0.f, return_weight = 0.f;
-        for (unsigned v=0; v<GX_VOICES; ++v) {
-            Grain *g = &e->grains[v];
-            if (!g->remaining) continue;
+        float left = 0.f, right = 0.f, energy = 0.f;
+        for (unsigned v=0; v<e->voices;) {
+            unsigned slot = e->slots[v];
+            Grain *g = &e->grains[slot];
             unsigned point = g->phase >> 26;
             float frac = ((g->phase >> 10) & 65535)*(1.f/65536.f);
             float amp = e->window[point] + frac*(e->window[point+1]-e->window[point]);
-            // A change in recording speed can take an existing trajectory
-            // across the newest/oldest join. Dip just this voice on either
-            // side and silence the four-point interpolator across the join.
-            unsigned edge = ((g->pos >> 16) - e->write + 258u) & GX_MASK;
-            if (edge < 516) {
-                int distance = (int)edge-258;
-                if (distance < 0) distance = -distance;
-                amp *= (distance > 2 ? distance-2 : 0)*(1.f/256.f);
+            unsigned pos = g->pos, index = (pos >> 16)&GX_MASK;
+            // An in-flight grain can approach the seam after changing Freeze.
+            unsigned edge = (index-e->write+257u)&GX_MASK;
+            if (edge < 514) {
+                unsigned distance = edge>=257 ? edge-257 : 257-edge;
+                amp *= (distance>1 ? distance-1 : 0)*(1.f/256.f);
             }
-            float linear = 0.f;
-            float s = ring_at(e->history,g->pos,recirculate,&linear)*amp;
-            if (recirculate) {
-                returned += linear*amp;
-                return_weight += amp;
-            }
-            sum[0] += s*g->left; sum[1] += s*g->right;
+            float a = e->history[index], b = e->history[(index+1)&GX_MASK];
+            float sample = (a+(pos&65535)*(1.f/65536.f)*(b-a))*amp;
+            left += sample*g->left;
+            right += sample*g->right;
+            energy += amp*amp;
             g->pos += (uint32_t)(int32_t)g->rate;
             g->rate *= g->multiplier;
             g->phase += g->increment;
-            if (!--g->remaining) --e->voices;
+            if (--g->remaining) ++v;
+            else {
+                e->slots[v] = e->slots[--e->voices];
+                e->slots[e->voices] = slot;
+            }
         }
+        // Equal-power pans distribute the envelope energy across two channels.
+        // A unity floor preserves individual grain fades and bounds makeup.
+        if (!(e->norm_clock++ & 7u)) {
+            float target = energy>1.f ? 1.41421356f*inv_root(energy) : 1.41421356f;
+            e->norm += .0625f*(target-e->norm);
+        }
+        left *= e->norm;
+        right *= e->norm;
+        float mono = .5f*(left+right);
+        // 66 Hz DC/low-frequency rejection in the loop. The color of the
+        // saturated return is recorded, then read by later grains.
+        e->fb_dc += .01713f*(mono-e->fb_dc);
+        e->feedback += .005f*(e->feedback_target-e->feedback);
+        e->fb_last = saturate_return((mono-e->fb_dc)*(e->feedback*(8.f/9.f)));
+        float sum[2] = {left,right};
         if (e->gain_ramp && !--e->gain_ramp) {
             e->dry = e->dry_target;
             e->wet = e->wet_target;
@@ -314,24 +329,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
             e->dry += (e->dry_target-e->dry)*.02f;
             e->wet += (e->wet_target-e->wet)*.02f;
         }
-        float fb = 0.f;
         for (unsigned ch=0; ch<2; ++ch) {
-            e->lp[ch] += e->lowpass*(sum[ch]*e->norm-e->lp[ch]);
+            e->lp[ch] += e->lowpass*(sum[ch]-e->lp[ch]);
             e->hp[ch] += e->highpass*(e->lp[ch]-e->hp[ch]);
             float cloud = e->lp[ch]-e->hp[ch];
-            fb += cloud*(.5f/32768.f);
-            if (e->extreme>0.f)
-                cloud += e->extreme*(soft_record(cloud)-cloud);
             float a = convert(e->up[ch],cloud*512.f);
             float b = convert(e->up[ch],0.f);
             pcm[ch] = pcm24(pcm[ch]*e->dry+a*e->wet);
             pcm[2+ch] = pcm24(pcm[2+ch]*e->dry+b*e->wet);
         }
-        fb = clamp(fb,-1.5f,1.5f);
-        // The high-feedback return is independent of RMS makeup and pan.
-        // Linear interpolation and positive envelope weights form a
-        // bounded average of history, even with coherent grain phases.
-        if (recirculate) e->fb_last = returned/(return_weight>1.f ? return_weight : 1.f);
-        else e->fb_last = 32768.f*fb*(1.f-.148148f*fb*fb);
     }
 }

@@ -16,7 +16,7 @@ from pi32_model import translate
 src = Path("modules/pedal-effects/nebelmaschine")
 spec = json.loads((src / "module.json").read_text())
 State = ct.c_uint8 * spec["state_bytes"]
-Params = ct.c_uint8 * 44
+Params = ct.c_uint8 * (44 + spec["snapshot_bytes"])
 package = Path("build/modules/pedal-effects/nebelmaschine.llfx")
 parameters = spec["parameters"]
 
@@ -30,8 +30,9 @@ def knobs(**edits):
         assert field["min"] <= v <= field["max"]
         bits |= v << offset
         offset += field.get("bits",field["max"].bit_length())
-    assert not edits and offset == 128
-    p = Params(*bits.to_bytes(16, "little"))
+    assert not edits and offset == 134
+    p = Params()
+    p[44:] = bits.to_bytes(spec["snapshot_bytes"], "little")
     p[17] = bpm
     if div:
         kind, exponent=divmod(div-1,6)
@@ -42,17 +43,17 @@ def knobs(**edits):
 
 def compare(model, host):
     counter = ct.c_uint.in_dll(model, "instruction_count")
-    for block in (8, 16):
+    for block in (8, 16, 32, 64, 128):
         target, ref = State(), State()
         rng = random.Random(186)
-        p = knobs()
+        p = knobs(DENSITY=48, FEEDBACK=100, **{"GRAIN SIZE":85, "SIZE VAR":100})
         peaks = dict(cold=0, steady=0, edit=0)
         max_voices = 0
-        for t in range(26000):
+        for t in range(96000//block):
             edit = False
-            if t in (1, 17500) or (t > 6000 and t % 61 == 0):
+            if t*block>24000 and t % 61 == 0:
                 p = knobs(**{f["name"]: rng.randint(f["min"],f["max"]) for f in parameters} |
-                          {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 127, "SHAPE": t % 101,
+                          {"GRAIN SIZE": 1000, "SYNC": 0, "DENSITY": 48, "SHAPE": t % 101,
                            "FREEZE": 0, "HOLD": 1, "FOOT MODE": t % 2})
                 p[17] = 30+t%221
                 p[19] = t%256
@@ -70,8 +71,8 @@ def compare(model, host):
             kind = "cold" if t == 0 else "edit" if edit else "steady"
             peaks[kind] = max(peaks[kind],counter.value)
             max_voices = max(max_voices,host.voice_count(ref))
-        assert max(peaks.values()) <= {8:12000,16:24000}[block], peaks
-        assert max_voices == 16
+        assert max_voices == 48
+        assert max(peaks.values()) <= 2100*block+2000, peaks
         print(f"CPU0 PI32 instruction peaks per DMA{block} callback: {peaks}", flush=True)
 
 
@@ -186,7 +187,7 @@ def music(host):
         assert max(abs(a-b) for a,b in zip(audio[::2],audio[1::2])) > 20000
     # The frozen texture survives longer than the entire history with zero input.
     for mode in (0,1):
-        p = knobs(DRY=0,WET=57, DENSITY=95, FEEDBACK=0, **{"FOOT MODE":mode,"HOLD":1})
+        p = knobs(DRY=0,WET=57, DENSITY=24, FEEDBACK=0, **{"FOOT MODE":mode,"HOLD":1})
         state = State()
         render(p,1.5,state)
         which = 0
@@ -206,7 +207,7 @@ def music(host):
     # Source velocities at successive launches verify pitch choices even when
     # overlapping notes would be inseparable in a zero-crossing measurement.
     for scale,degrees in enumerate(([0],[0,7],[0,2,4,5,7,9,11],[0,2,3,5,7,8,10],[0,3,5,7,10]),1):
-        p = knobs(SCALE=scale, SPREAD=100, REVERSE=100, DENSITY=100,
+        p = knobs(SCALE=scale, SPREAD=100, REVERSE=100, DENSITY=48,
                   **{"MOTION DEP":0, "GRAIN SIZE":10})
         s, heard = State(), set()
         for _ in range(3000):
@@ -220,7 +221,7 @@ def music(host):
         assert heard == set(degrees), (scale,heard)
 
     for glide in (-12,12):
-        p = knobs(GLIDE=glide+12, SPREAD=0, SYNC=1, **{"MOTION DEP":0, "GRAIN SIZE":100})
+        p = knobs(GLIDE=glide+12, SPREAD=0, SYNC=1, **{"MOTION DEP":0, "GRAIN SIZE":100, "SIZE VAR":0})
         s = State()
         for _ in range(299):
             call(run,s,p,[0]*32)
@@ -240,25 +241,47 @@ def music(host):
             kind,group = divmod(div-1,6)
             frequency = bpm/240*(2**group)*(1,1.5,2/3)[kind]
             assert abs(host.grain_hz(s)-frequency) < .00001
-    for density in range(101):
-        state=State()
-        call(run,state,knobs(DENSITY=density),[0]*16)
-        assert abs(host.grain_hz(state)-.5*160**(density/100)) < .001
+    # Density follows the measured post-clipping lifetime over 4:1 size
+    # changes and an extreme reverse/glide configuration.
+    for size, reverse, pitch, glide in ((50,0,24,12), (200,0,24,12), (200,100,48,24)):
+        state = State()
+        p = knobs(DENSITY=12, REVERSE=reverse, PITCH=pitch, GLIDE=glide,
+                  **{"GRAIN SIZE":size, "SIZE VAR":100})
+        occupancy = []
+        for tick in range(9000):
+            call(run,state,p,[0]*32)
+            if tick>=3000:
+                occupancy.append(host.voice_count(state))
+        mean = sum(occupancy)/len(occupancy)
+        assert 10.5 < mean < 13.5, (size,reverse,mean)
 
-    # Exercise a coherent, unpitched cloud with 16 voices and maximum feedback.
-    # The return must stay bounded during sustain and decay once input stops.
-    state=State()
-    p=knobs(DRY=0,WET=57,DENSITY=127,FEEDBACK=100,WIDTH=0,SPREAD=0,SHAPE=100,
-            POSITION=110,SPRAY=0,RHYTHM=31,**{"GRAIN SIZE":250,"MOTION DEP":0})
-    assert not any(call(run,state,p,[0]*16))
-    assert abs(host.grain_hz(state)-192)<.001 and abs(host.feedback_gain(state)-.994)<.00001
-    sustain=render(p,3,state,frequency=160,block=8)
-    assert host.voice_count(state)==16 and max(map(abs,sustain))<8388607
-    tail=[call(run,state,p,[0]*16) for _ in range(18000)]
-    mean_power=lambda blocks: sum(x*x for block in blocks for x in block)/(16*len(blocks))
-    initial=mean_power(tail[1000:2000])
-    assert initial>10000 and mean_power(tail[-3000:]) < .93*initial, (initial,mean_power(tail[-3000:]))
-    print("PASS 192 grains/s, 16 voices, bounded 0.994 feedback and decay after silence")
+    # Re-seeding the loop at different levels must not depend on Dry/Wet.
+    def tail_power(blocks):
+        return sum(x*x for block in blocks for x in block)/(32*len(blocks))
+
+    final_levels = {}
+    for feedback in (40,70,88,100):
+        p = knobs(DRY=0,WET=57,DENSITY=48,FEEDBACK=feedback,POSITION=100,
+                  **{"GRAIN SIZE":100,"SIZE VAR":80})
+        state = State()
+        assert call(run,state,p,[0]*32) == [0]*32
+        render(p,.75,state,frequency=160)
+        muted = State.from_buffer_copy(state)
+        mute = knobs(DRY=0,WET=0,DENSITY=48,FEEDBACK=feedback,POSITION=100,
+                     **{"GRAIN SIZE":100,"SIZE VAR":80})
+        tail = []
+        for index in range(12000):
+            tail.append(call(run,state,p,[0]*32))
+            output = call(run,muted,mute,[0]*32)
+            if index>=64:
+                assert output==[0]*32
+        assert bytes(state)[-65536:]==bytes(muted)[-65536:]
+        final_levels[feedback] = tail_power(tail[-1500:])
+        assert all(-8388608 <= x <= 8388607 for block in tail for x in block)
+    assert final_levels[40]<1 and final_levels[100]>1.e10, final_levels
+    assert final_levels[40]<final_levels[70]<final_levels[88]<final_levels[100], final_levels
+    print("PASS feedback decay, regeneration, saturation and independence from output levels")
+    print("PASS overlap under size variation and trajectory clipping")
     print("PASS stereo dry, pitched audio, stereo cloud, freeze/release, all 18 tempo divisions")
 
 
@@ -269,22 +292,20 @@ if __name__ == "__main__":
             'unsigned voice_count(Nebel *e) {return e->voices;}\n'
             'int recorded(Nebel *e,unsigned i) {return e->history[i];}\n'
             'unsigned write_head(Nebel *e) {return e->write;}\n'
-            'float feedback_gain(Nebel *e) {return e->feedback;}\n'
-            'float grain_hz(Nebel *e) {return e->density*GX_RATE;}\n'
+            'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
-                        "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000",
+                        "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000", "-DLLFX_SNAPSHOT_BYTES=32",
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)
         host = ct.CDLL(str(work/"host.so"))
         host.grain_hz.restype = ct.c_float
-        host.feedback_gain.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
-        assert b[6] == 4 and b[32:36] == bytes((23,3,1,0))
+        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((24,3,1,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:58] == b"NEBELMASCHINE\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15
         model = translate(b[text:text+int.from_bytes(b[28:30],"little")],int.from_bytes(b[30:32],"little"),work,
-                          ct.sizeof(State),44,16,count_instructions=True)
+                          ct.sizeof(State),ct.sizeof(Params),128,count_instructions=True)
         compare(model,host)
         music(host)

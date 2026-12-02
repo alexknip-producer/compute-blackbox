@@ -905,12 +905,12 @@
     },
     {
       "id": 1313161804,
-      "version": 7,
+      "version": 8,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
-      "sha256": "8b6495c616b1f0c88fac035390c1136de3d12eacd5a35c91831165216ce9de06",
+      "sha256": "25f77178c5beef8c8477949f5406f215ba3394dda6df78f854b2840c60ed15d2",
       "origin": "COMPUTE"
     },
     {
