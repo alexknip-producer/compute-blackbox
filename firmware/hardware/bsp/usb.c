@@ -94,8 +94,13 @@ enum { S_FADDR = 0, S_POWER = 1, S_INTRTX1 = 2, S_INTRTX2 = 3, S_INTRRX1 = 4, S_
        S_COUNT0 = 22, S_RXCOUNT1 = 22, S_RXCOUNT2 = 23 };
 
 static uint8_t ep0buf[64 + 4] __attribute__((aligned(4)));
-static uint8_t ep1tx[64] __attribute__((aligned(4)));
-static uint8_t ep1rx[64 + 4] __attribute__((aligned(4)));
+#if COMPUTE_M7
+#define EP1_SCRATCH __attribute__((section(".noinit")))
+#else
+#define EP1_SCRATCH
+#endif
+static uint8_t ep1tx[64] EP1_SCRATCH __attribute__((aligned(4)));
+static uint8_t ep1rx[64 + 4] EP1_SCRATCH __attribute__((aligned(4)));
 #if FELUCCA_CDC
 static uint8_t ep2tx[8] __attribute__((aligned(4)));
 static uint8_t ep3tx[64] __attribute__((aligned(4)));
@@ -182,9 +187,14 @@ static uint8_t tx_mid;                                  /* 0 between messages, 2
 #else
 #define MIDI_RX_STORAGE
 #endif
-static uint32_t midi_in_q[MQ] MIDI_RX_STORAGE, midi_out_q[MQ];
+static uint32_t midi_in_q[MQ] MIDI_RX_STORAGE, midi_out_q[MQ] MIDI_RX_STORAGE;
 static uint32_t midi_in_ms[MQ] MIDI_RX_STORAGE;
-static uint8_t midi_in_source[MQ];                    /* 1 USB, 2 TRS */
+#if COMPUTE_M7
+static uint32_t midi_in_frame[MQ] MIDI_RX_STORAGE;
+static uint8_t usb_music_sysex[LLFX_MIDI_MAX_BYTES] MIDI_RX_STORAGE;
+static uint8_t usb_music_size, midi_out_sysex;
+#endif
+static uint8_t midi_in_source[MQ] MIDI_RX_STORAGE;                    /* 1 USB, 2 TRS */
 #ifndef MIDI_RX_MS
 static volatile uint32_t fm1_ms;
 #define MIDI_RX_MS fm1_ms
@@ -207,6 +217,9 @@ static int midi_enqueue(uint32_t pkt, uint32_t source)
     midi_in_q[at] = pkt;
     midi_in_ms[at] = MIDI_RX_MS;
     midi_in_source[at] = (uint8_t)source;
+#if COMPUTE_M7
+    midi_in_frame[at] = clock_frame;
+#endif
     RING_PUBLISH();
     mi_w++;
     return 1;
@@ -838,6 +851,13 @@ static void ep0_service(void)
     case 0x0009:                                        /* SET_CONFIGURATION: 0 or 1 only */
         if (s[2] > 1u)
             goto stall;
+#if COMPUTE_M7
+        if (usb.config) {
+            midi_usb_lost=1;
+            mo_r=mo_w;
+            midi_out_sysex=0;
+        }
+#endif
         usb.config = s[2];
         if (usb.config == 1u) {
             ep1_config();
@@ -999,6 +1019,9 @@ static void sysex_byte(uint8_t b)
         return;                                        /* another status aborts the unfinished frame */
     }
     if (b == 0xF0) {
+#if COMPUTE_M7
+        usb_music_size=0;
+#endif
         usb.sx_on = 1;
         usb.sx_len = 0;
 #if FELUCCA_OTA
@@ -1016,6 +1039,10 @@ static void sysex_byte(uint8_t b)
             sx_collect = 0;                             /* too long: not ours */
     }
 #endif
+#if COMPUTE_M7
+    if (usb_music_size<sizeof usb_music_sysex) usb_music_sysex[usb_music_size++]=b;
+    else usb_music_size=sizeof usb_music_sysex+1;
+#endif
     if (usb.sx_len < sizeof usb.sysex)
         usb.sysex[usb.sx_len++] = b;
     if (b == 0xF7) {
@@ -1028,6 +1055,23 @@ static void sysex_byte(uint8_t b)
         else if (usb.sx_len == 6u && usb.sysex[1] == 0x22 && usb.sysex[2] == 0x24 && usb.sysex[3] == 0x35 &&
                  usb.sysex[4] == 0x7F)
             usb.ota_req = 1;
+#endif
+#if COMPUTE_M7
+        else if (!(usb.sx_len>=4 && usb.sysex[1]==0 && usb.sysex[2]==0x32 && (usb.sysex[3]&3)==1) &&
+                 !(usb.sx_len>=5 && usb.sysex[1]==0x22 && usb.sysex[2]==0x24 && usb.sysex[3]==0x35)) {
+            if (usb_music_size<=sizeof usb_music_sysex) {
+                unsigned n=usb_music_size;
+                if ((n+2)/3>MQ-(mi_w-mi_r)) midi_in_overflow=1;
+                else for (unsigned i=0;i<n;i+=3) {
+                    unsigned left=n-i, count=left>3 ? 3 : left;
+                    uint32_t packet=left>3 ? 4 : 4+count;
+                    for (unsigned j=0;j<count;++j) packet|=(uint32_t)usb_music_sysex[i+j]<<(8*(1+j));
+                    midi_enqueue(packet,1);
+                }
+            }
+        }
+#endif
+#if FELUCCA_OTA
         else if (sx_collect && sx_pos) {
             sx_frame_len = sx_pos;
             RING_PUBLISH();
@@ -1042,6 +1086,17 @@ static void sysex_byte(uint8_t b)
 static void midi_in_event(uint32_t pkt)                 /* one USB-MIDI event packet */
 {
     uint32_t cin = pkt & 15u, st = (pkt >> 8) & 0xFFu;
+#if COMPUTE_M7
+    if (pkt&0xf0) return; // the device exposes one virtual cable
+    if ((cin==2 && (st==0xf1 || st==0xf3)) || (cin==3 && st==0xf2) || (cin==5 && st==0xf6)) {
+        usb.sx_on=0;
+#if FELUCCA_OTA
+        sx_collect=0;
+#endif
+        if (cin==5 || (!(pkt&0x00800000u) && (cin!=3 || !(pkt&0x80000000u)))) midi_enqueue(pkt,1);
+        return;
+    }
+#endif
     if (cin >= 4u && cin <= 7u) {
         uint32_t k, nb = cin == 4u || cin == 7u ? 3u : cin == 6u ? 2u : 1u;
         for (k = 0; k < nb; k++)
@@ -1054,7 +1109,11 @@ static void midi_in_event(uint32_t pkt)                 /* one USB-MIDI event pa
         sx_collect = 0;
 #endif
     }
-    if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)) {
+    if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu
+#if COMPUTE_M7
+        || st==0xfe || st==0xff
+#endif
+        )) {
         midi_enqueue(0xFu | st << 8, 1u);
         return;
     }
@@ -1181,7 +1240,11 @@ static void ep1_tx(void)
     if (csr & 0x80u)
         sie_wr(S_TXCSR1, csr & ~0x80u);
 #if FELUCCA_OTA
-    while (so_r != so_w && n < 64u) {                   /* SysEx first, never split by notes */
+    while (so_r != so_w && n < 64u
+#if COMPUTE_M7
+           && !midi_out_sysex
+#endif
+           ) {                   /* SysEx first, never split by notes */
         uint32_t pkt = sx_out_q[so_r % SXQ];
 #if FELUCCA_MIRROR
         if (tx_mid == 2u)
@@ -1199,7 +1262,11 @@ static void ep1_tx(void)
 #if FELUCCA_MIRROR
     while (!tx_mid && !sx_busy && so_r == so_w && mo_r != mo_w && n < 64u) {
 #else
-    while (!sx_busy && so_r == so_w && mo_r != mo_w && n < 64u) {
+    while (mo_r != mo_w && n < 64u && (
+#if COMPUTE_M7
+           midi_out_sysex ||
+#endif
+           (!sx_busy && so_r == so_w))) {
 #endif
 #else
     while (mo_r != mo_w && n < 64u) {
@@ -1214,6 +1281,10 @@ static void ep1_tx(void)
         n += 4u;
         RING_PUBLISH();
         mo_r++;
+#if COMPUTE_M7
+        unsigned cin=pkt&15;
+        if (cin>=4 && cin<=7) midi_out_sysex=cin==4;
+#endif
     }
 #if FELUCCA_MIRROR
     /* the mirror's frames last: only between other messages, and the one begun goes on to its end */
@@ -1364,6 +1435,10 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
         sie_wr(S_FADDR, 0);
         usb.config = 0;
         usb.suspended = 0;
+#if COMPUTE_M7
+        midi_out_sysex=0;
+        midi_usb_lost=1;
+#endif
         mo_r = mo_w;                                    /* nothing stale for the next host */
         usb.sx_on = 0;
 #if FELUCCA_OTA

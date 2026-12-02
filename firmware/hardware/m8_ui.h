@@ -729,7 +729,7 @@ static void confirmation_view(void)
 
 static const char *setting_summary(const SetupItem *item,char buf[32])
 {
-    if (item->service==GLOBAL_PICK) return item->field ? (keep_last_state ? "ON" : "OFF") : preset_change_labels[preset_change];
+    if (item->service==GLOBAL_PICK) return global_label(item->field,global_value(item->field));
     if (item->service==LLP_SETTING) {
         if (item->field==LLP_OVERCLOCK) return overclock_names[preset_clock_mode(&llp_edit)];
         if (item->field==LLP_COLOR) return preset_colors[preset_color(&llp_edit)];
@@ -778,7 +778,7 @@ static void settings_view(void)
         const SetupItem *item=setup_item(setup_cursor);
         line(1,item->name,MEDIUM,WHT,BLK);
         char value[12]; number(value,llp_value+(item->field==LLP_CHANNEL));
-        const char *text=item->service==GLOBAL_PICK ? (item->field ? (llp_value ? "ON" : "OFF") : preset_change_labels[llp_value]) :
+        const char *text=item->service==GLOBAL_PICK ? global_label(item->field,llp_value) :
                          item->service==ROUTE_SETTING ? (chain_choice?"Parallel":"Serial") :
                          item->field==LLP_OVERCLOCK ? overclock_names[llp_value] : item->field==LLP_COLOR ? preset_colors[llp_value] : (item->field==LLP_LONG_TAP_MUTE || item->field==LLP_MIDI_BPM) ? (llp_value?"ON":"OFF") : value;
         if (item->service==LLP_SETTING && item->field==LLP_COLOR) line(3,text,NAME,preset_palette[llp_value],BLK);

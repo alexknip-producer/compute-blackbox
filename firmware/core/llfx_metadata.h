@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
-enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2 };
+enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7 };
 static const uint8_t *fx_metadata(const uint8_t *p)
 {
     if (!(p[4]&FX_METADATA)) return NULL;
@@ -21,18 +21,33 @@ static const uint8_t *fx_metadata_control(const uint8_t *p,unsigned field)
     return m && field<p[32] ? m+META_HEADER+META_CONTROL*field : NULL;
 }
 
+static const uint8_t *fx_midi_meta(const uint8_t *p)
+{
+    const uint8_t *m=fx_metadata(p);
+    if (!m || !(m[9]&META_MIDI)) return NULL;
+    return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p) ? 1+p[32] : 0);
+}
+
 static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
 {
     const uint8_t *m=fx_param(p,p[32])+labels;
     unsigned row=META_LAYOUT+2*p[32], base=META_HEADER+META_CONTROL*p[32];
     unsigned schema_offset=base;
     if (fx_wide(p)) base+=1+p[32];
+    if (size<base+2) return FX_FORMAT;
+    unsigned midi_offset=base;
+    if (m[9]&META_MIDI) base+=META_MIDI_BYTES;
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT)) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI)) ||
         ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)) || size!=base+row*m[8]+2)
         return FX_FORMAT;
     if ((m[9]&META_RAW_INPUT) && (p[35] || p[33]==5)) return FX_ABI;
+    if (m[9]&META_MIDI) {
+        const uint8_t *d=m+midi_offset;
+        if (p[33]==5 || ((d[0]&4) && p[35]!=2)) return FX_ABI;
+        if (!(d[0]&3) || d[0]>7 || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
+    }
     uint8_t used[256]={0}, order[256]={0};
     unsigned limit=8*fx_snapshot_bytes(p);
     unsigned schema=fx_wide(p) ? m[schema_offset] : 0;
@@ -179,6 +194,7 @@ static const uint8_t *fx_legacy_layout(const uint8_t *p,unsigned tag,unsigned co
     if (!m) return NULL;
     const uint8_t *d=m+META_HEADER+META_CONTROL*p[32];
     if (fx_wide(p)) d+=1+p[32];
+    if (m[9]&META_MIDI) d+=META_MIDI_BYTES;
     for (unsigned i=0;i<m[8];++i,d+=META_LAYOUT+2*p[32])
         if (d[0]==tag && d[1]==count && (!hash || hash==fx_u32(d+2))) return d+META_LAYOUT;
     return NULL;

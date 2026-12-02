@@ -170,6 +170,7 @@ m8-test: nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay
 	node tests/raw_input.mjs
 	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
 	build/host/wet --quadramaschine build/modules/pedal-effects/quadramaschine.llfx
+	build/host/wet --midi-router $(filter-out %split.llfx,$(MIDI_FIXTURES))
 
 build/host/fixtures/raw-input.llfx: tests/fixtures/raw-input/module.json tests/fixtures/raw-input/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
@@ -180,6 +181,18 @@ m8-test: $(SNAPSHOT32_FIXTURE)
 $(SNAPSHOT32_FIXTURE): tests/fixtures/snapshot32/manifest.py tests/fixtures/snapshot32/probe.c sdk/llfx/build.py sdk/llfx/llfx.h
 	mkdir -p $(@D)
 	python3 $< > $(@:.llfx=.json)
+	python3 sdk/llfx/build.py $(@:.llfx=.json) $(word 2,$^) $@
+
+MIDI_FIXTURES = $(addprefix build/host/fixtures/midi-,$(addsuffix .llfx,source sink wet split))
+m8-test: $(MIDI_FIXTURES)
+
+.PHONY: midi-emu-test
+midi-emu-test: m8 $(MIDI_FIXTURES)
+	python3 tests/midi_compumulator.py $(wildcard $(M8_DIR)/*.fwsc)
+
+build/host/fixtures/midi-%.llfx: tests/fixtures/midi/manifest.py tests/fixtures/midi/probe.c sdk/llfx/build.py sdk/llfx/midi.h sdk/llfx/llfx.h
+	mkdir -p $(@D)
+	python3 $< $* $(@:.llfx=.json)
 	python3 sdk/llfx/build.py $(@:.llfx=.json) $(word 2,$^) $@
 
 m7-test: M6_MODEL += -DCOMPUTE_M7=1

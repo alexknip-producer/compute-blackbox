@@ -36,6 +36,7 @@ static const uint8_t *split_constants(const FxInstance *i)
 }
 static void split_epoch(void)
 {
+    if (spl.long_on && spl.owner && (spl.owner->midi_flags&MIDI_SPLIT_TAIL)) midi_job_lost(spl.owner);
     ++spl.epoch;
     spl.sequence=spl.offset=spl.playing=spl.strikes=spl.late_phases=0;
     spl.head_reset=spl.tail_reset=1;
@@ -87,10 +88,16 @@ static void split_reap(void)
         } else spl.late_phases=0;
         spl.phase=spl.job.end;
         if (spl.phase<spl.phases) return;
+        if (spl.job_owner->midi_flags&MIDI_SPLIT_TAIL) {
+            if (spl.finished-spl.offered_at<=spl.due_ticks && (int32_t)(spl.sequence-spl.work_block-spl.delay)<=0)
+                midi_job_end(&midi_split_job,spl.job_owner);
+            else midi_job_lost(spl.job_owner);
+        }
         unsigned bank=spl.work_block%SPL_RETURNS;
         spl.ready_epoch[bank]=spl.epoch;
         spl.ready_block[bank]=spl.work_block;
-    }
+    } else if (spl.work_epoch==spl.epoch && (spl.job_owner->midi_flags&MIDI_SPLIT_TAIL))
+        midi_job_lost(spl.job_owner);
     spl.pending=0; spl.job_owner=0;
 }
 static int split_offer(unsigned quantum, int with_wet)
@@ -137,13 +144,14 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
     if (spl.owner!=inst || !spl.bound || spl.ir_slot!=fx_get(inst,d[12])) return;
     split_reap();
     unsigned block=spl.block;
+    uint32_t frame=clock_frame;
     while (frames) {
         unsigned n=block-spl.offset;
         if (n>frames) n=frames;
         unsigned seq=spl.sequence, source=seq-spl.delay, bank=source%SPL_RETURNS;
         if (!spl.offset && spl.long_on) {
-            if (inst->image[33]==3) {
-                spl.first_frame=clock_frame;
+            if (inst->image[33]==3 || (inst->midi_flags&MIDI_SPLIT_TAIL)) {
+                spl.first_frame=frame;
                 spl.first_phase=clock_phase;
             }
             spl.playing=spl.ready_epoch[bank]==spl.epoch && spl.ready_block[bank]==source;
@@ -156,20 +164,35 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
             if (spl.playing) ret=spl.buffers->output[bank]+2*spl.offset;
         }
         LlfxHeadContext ctx={inst->value,spl.buffers->ir,split_constants(inst),ret,spl.head_reset};
-        inst->head(inst->state,&ctx,pcm,n);
+        if (inst->midi_flags && !(inst->midi_flags&MIDI_SPLIT_TAIL)) {
+            midi_job_begin(&midi_sync_job,inst,frame,n,inst->value);
+            inst->head(inst->state,&ctx,pcm,n);
+            midi_job_end(&midi_sync_job,inst);
+            midi_port_set(inst->value,NULL);
+        } else inst->head(inst->state,&ctx,pcm,n);
+        frame+=n;
         spl.head_reset=0;
         pcm+=2*n; frames-=n;
         spl.offset+=n;
         if (spl.offset!=block) continue;
         spl.offset=0; ++spl.sequence;
         if (!spl.long_on) continue;
-        if (spl.pending) { ++spl.drops; spl.tail_reset=1; continue; }
+        if (spl.pending) {
+            ++spl.drops;
+            spl.tail_reset=1;
+            if (inst->midi_flags&MIDI_SPLIT_TAIL) midi_job_lost(inst);
+            continue;
+        }
         bank=seq%SPL_RETURNS;
         spl.ready_epoch[bank]=0;
         memcpy(spl.params,inst->value,fx_worker_port_bytes(inst->image));
         if (inst->image[33]==3) {
             memcpy(spl.params+LLFX_AUDIO_FRAME,&spl.first_frame,4);
             memcpy(spl.params+LLFX_BEAT_PHASE,&spl.first_phase,4);
+        }
+        if (inst->midi_flags&MIDI_SPLIT_TAIL) {
+            if (spl.tail_reset) inst->midi_reset=midi_reset_generation-2;
+            midi_job_begin(&midi_split_job,inst,spl.first_frame,block,spl.params);
         }
         spl.job=(LlfxTailJob){spl.params,spl.buffers->ir,ctx.constants,spl.buffers->input[spl.capture],
                               spl.buffers->output[bank],0,0,spl.tail_reset};

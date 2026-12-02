@@ -52,6 +52,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "raw_input.h"
 #include "snapshot32.h"
 #include "quadramaschine_storage.h"
+#include "midi_router.h"
 #endif
 
 #ifdef COMPUTE_CAB_TEST
@@ -163,6 +164,7 @@ int main(int argc, char **argv)
     if (argc==3 && !strcmp(argv[1],"--raw-input")) return test_raw_input(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--quadramaschine")) return test_quadramaschine_storage(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--snapshot32")) return test_snapshot32(argv[2]);
+    if (argc==5 && !strcmp(argv[1],"--midi-router")) return test_midi_router(argv+2);
     if (argc==3 && !strcmp(argv[1],"--nam-lane")) { test_nam_lane(argv[2]); return 0; }
     if (argc==4 && !strcmp(argv[1],"--clock-upgrade")) {
         uint8_t old[4096];

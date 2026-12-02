@@ -32,9 +32,30 @@ def module_metadata(spec):
     if raw_input and (spec.get("abi_minor") != 4 or spec.get("sample_rate", 48000) != 48000 or
                       spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split")):
         raise ValueError("raw_input requires a synchronous CPU0 48 kHz ABI 1.4 module")
+    midi_in, midi_out = spec.get("midi_in"), spec.get("midi_out", False)
+    midi_tail = spec.get("midi_split_tail", False)
+    midi = midi_in is not None or midi_out
+    if type(midi_out) is not bool or (midi_in is not None and not isinstance(midi_in, dict)) or (
+        midi and (spec.get("abi_minor") != 4 or spec.get("nam_layer_split"))):
+        raise ValueError("MIDI I/O requires packed ABI 1.4 and a supported port")
+    if type(midi_tail) is not bool or (midi_tail and (not midi or not spec.get("split"))):
+        raise ValueError("MIDI split tail requires SPL1 and MIDI I/O")
+    midi_fields = b""
+    if midi:
+        rx = midi_in or {}
+        sources = ("usb", "ble", "system", "llfx")
+        types = ("note", "poly_pressure", "cc", "pc", "channel_pressure", "bend", "common", "realtime", "sysex")
+        def mask(values, names):
+            return sum(1 << names.index(value) for value in set(values))
+        flags = int(midi_in is not None) | (int(midi_out) << 1) | (int(midi_tail) << 2)
+        channels, bus = rx.get("channels", 65535), rx.get("bus", 0)
+        if not 0 <= channels <= 65535 or not 0 <= bus <= 15:
+            raise ValueError("invalid MIDI channel mask or bus")
+        midi_fields = struct.pack("<BBBHH", flags, mask(rx.get("sources", ["usb", "ble"]), sources),
+                                  bus, channels, mask(rx.get("types", types), types))
     meta = spec.get("metadata")
     if meta is None:
-        if not raw_input:
+        if not raw_input and not midi:
             return b""
         meta = {}
     params = spec["parameters"]
@@ -62,7 +83,7 @@ def module_metadata(spec):
     sequence_controls = meta.get("sequence_controls", False)
     if sequence_controls and not spec.get("factory_patterns"):
         raise ValueError("sequence controls require a sequence port")
-    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1)))
+    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1) | (int(bool(midi)) << 2)))
     stable = meta.get("stable", {})
     if stable and set(stable) != set(names):
         raise ValueError("give every control a stable bit offset and width")
@@ -95,6 +116,7 @@ def module_metadata(spec):
                 any(type(v) is not int or not 1 <= v <= schema for v in since.values())):
             raise ValueError("invalid stable schema revision or introduction revision")
         result += bytes([schema, *(since.get(name,1 if stable else 0) for name in names)])
+    result += midi_fields
     for old in layouts:
         tag = old.get("tag", "P")
         count = old["count"]

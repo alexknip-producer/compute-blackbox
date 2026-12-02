@@ -236,12 +236,12 @@ _Static_assert(PANEL_PREFS_HI<=0xa3000,"panel preferences must fit below VM");
 static int prefs_read(uint32_t *word);
 static int prefs_write(uint32_t word);
 
-enum { PANEL_PREFS_TAG=0x43540000, PREFS_CHANGE=8, PREFS_KEEP=10 };
+enum { PANEL_PREFS_TAG=0x43540000, PREFS_CHANGE=8, PREFS_KEEP=10, PREFS_CLOCK=11, PREFS_THRU=13 };
 static const char *const preset_change_labels[]={"0 AUTO DISCARD","1 FOOT CONFIRM","2 MANUAL CONFIRM"};
 
 static int prefs_tagged(uint32_t word)
 {
-    return (word&0xfffff800u)==PANEL_PREFS_TAG && ((word>>PREFS_CHANGE)&3)<3 &&
+    return (word&0xffffc000u)==PANEL_PREFS_TAG && ((word>>PREFS_CHANGE)&3)<3 && ((word>>PREFS_CLOCK)&3)<3 &&
            ((word&255)>>2)<=TUNE_A4_MAX-TUNE_A4_MIN;
 }
 
@@ -260,29 +260,37 @@ static void prefs_load(void)
     unsigned offset=(word&255u)>>2;
     tuner.reference_offset=0;
     preset_change=PRESET_FOOT_CONFIRM;
-    keep_last_state=0;
+    keep_last_state=midi_clock_source=midi_thru=0;
     if (prefs_tagged(word)) {
         preset_change=(((word>>PREFS_CHANGE)&3)+1)%3;
         keep_last_state=(word>>PREFS_KEEP)&1;
+        midi_clock_source=(word>>PREFS_CLOCK)&3;
+        midi_thru=(word>>PREFS_THRU)&1;
         logo_enabled=word&1;
         default_live=(word>>1)&1;
         tuner.reference_offset=(int)offset+TUNE_A4_MIN-TUNE_A4_DEFAULT;
     }
+    midi_reset_clock();
     saved_reference_offset=tuner.reference_offset;
     live_mode=default_live;
 }
 
-static int prefs_save_all(unsigned logo,unsigned live,unsigned change,unsigned keep)
+static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigned keep,unsigned clock,unsigned thru)
 {
     int mode=llp_pause();
     if (mode==-2) return -1;
     uint32_t word;
     uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
-    desired |= ((change+2)%3)<<PREFS_CHANGE | keep<<PREFS_KEEP;
+    desired |= ((change+2)%3)<<PREFS_CHANGE | keep<<PREFS_KEEP | clock<<PREFS_CLOCK | thru<<PREFS_THRU;
     int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
     if (!rc) {
         logo_enabled=logo; default_live=live; saved_reference_offset=tuner.reference_offset;
         preset_change=change;
+        if (midi_clock_source!=clock) {
+            midi_clock_source=clock;
+            midi_reset_clock();
+        }
+        midi_thru=thru;
         if (keep_last_state!=keep) {
             keep_last_state=keep;
             work_observed=0;
@@ -292,6 +300,29 @@ static int prefs_save_all(unsigned logo,unsigned live,unsigned change,unsigned k
         }
     }
     return store_resume_audio(mode) ? rc : 1;
+}
+
+static int prefs_save_all(unsigned logo,unsigned live,unsigned change,unsigned keep)
+{
+    return prefs_save_config(logo,live,change,keep,midi_clock_source,midi_thru);
+}
+
+static unsigned global_value(unsigned item)
+{
+    switch (item) {
+    case 0: return preset_change;
+    case 1: return keep_last_state;
+    case 2: return midi_clock_source;
+    default: return midi_thru;
+    }
+}
+
+static const char *global_label(unsigned item,unsigned value)
+{
+    static const char *const clocks[]={"USB","Internal","BLE (reserved)"};
+    if (item==0) return preset_change_labels[value];
+    if (item==2) return clocks[value];
+    return value ? "ON" : "OFF";
 }
 
 static int prefs_save(unsigned logo,unsigned live)
@@ -612,7 +643,7 @@ static void setup_open_item(void)
     if (item->service==BACK_SETTING) {chain_panel_back(); return;}
     if (item->service==GLOBAL_PICK) {
         page=SETTING_PICK;
-        llp_value=item->field ? keep_last_state : preset_change;
+        llp_value=global_value(item->field);
         return;
     }
     if (item->service==LLP_SETTING || item->service==ROUTE_SETTING) {
@@ -640,7 +671,7 @@ static void setup_open_item(void)
 static void setup_pick_turn(int step,int shifted)
 {
     const SetupItem *item=setup_item(setup_cursor);
-    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field ? 2 : 3);
+    if (item->service==GLOBAL_PICK) llp_value=wrapped(llp_value,step,item->field%2 ? 2 : 3);
     else if (item->service==ROUTE_SETTING) chain_choice^=1;
     else llp_panel_turn(step,shifted);
     llp_message=0;
@@ -650,8 +681,14 @@ static void setup_pick_apply(void)
 {
     const SetupItem *item=setup_item(setup_cursor);
     if (item->service==GLOBAL_PICK) {
-        if (prefs_save_all(logo_enabled,default_live,item->field ? preset_change : llp_value,
-                           item->field ? llp_value : keep_last_state)) {llp_message="Flash write failed"; return;}
+        unsigned change=item->field==0 ? llp_value : preset_change;
+        unsigned keep=item->field==1 ? llp_value : keep_last_state;
+        unsigned clock=item->field==2 ? llp_value : midi_clock_source;
+        unsigned thru=item->field==3 ? llp_value : midi_thru;
+        if (prefs_save_config(logo_enabled,default_live,change,keep,clock,thru)) {
+            llp_message="Flash write failed";
+            return;
+        }
     } else if (item->service==ROUTE_SETTING) {
         unsigned rc=chain_route(chain_choice);
         if (rc) {llp_panel_result(rc); return;}

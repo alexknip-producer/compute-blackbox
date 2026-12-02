@@ -33,6 +33,9 @@ static volatile uint32_t usb_ms;
 #define MIDI_RX_MS usb_ms
 #include "usb.c"
 #include "ota.c"
+#if COMPUTE_M7
+#include "midi_transport.h"
+#endif
 #if COMPUTE_M5
 #include "m5_service.h"
 #endif
@@ -204,26 +207,15 @@ static void update_init(void)
 #endif
     fm1_irq_off();
     usb_start();
+#if COMPUTE_M7
+    midi_register(LLFX_MIDI_USB,usb_music_send);
+#endif
     fm1_timer5_start(isr_timer5, 2, TIMER5_PERIOD);
 }
 static void update_service(void)
 {
 #if COMPUTE_M7
-    uint32_t end=mi_w;
-    while (mi_r!=end) {
-        unsigned at=mi_r%MQ, pkt=midi_in_q[at];
-        uint32_t received=midi_in_ms[at];
-        RING_PUBLISH();
-        ++mi_r;
-        if ((pkt&0xffff)==0xf80f) tempo_clock_tick(received,usb_ms);
-        else llp_midi(pkt);
-    }
-    if (midi_in_overflow) {
-        memset(&tempo_clock,0,sizeof tempo_clock);
-        tempo_update();
-    }
-    midi_in_overflow=0;
-    tempo_clock_idle(usb_ms);
+    usb_music_service();
 #else
     mi_r = mi_w;
 #endif

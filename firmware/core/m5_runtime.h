@@ -3,6 +3,7 @@
 #include "llfx.h"
 #if COMPUTE_M7
 #include "split.h"
+#include "midi.h"
 #include "attack.h"
 static unsigned clock_actual_mhz, clock_domain=360;
 static const char *clock_notice;
@@ -35,7 +36,7 @@ typedef struct {
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint8_t *state;
 #if COMPUTE_M7
-    uint8_t value[LLFX_SNAPSHOT32_PORT_BYTES];
+    uint8_t value[LLFX_MIDI_PORT_BYTES];
 #else
     uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 #endif
@@ -45,6 +46,8 @@ typedef struct {
     uint8_t claimed_contacts;
     uint8_t peak_request, peak_field;
     uint16_t peak_skip;
+    uint32_t midi_read, midi_reset;
+    uint8_t midi_flags;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
 #else
@@ -602,8 +605,17 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     return FX_OK;
 }
 
+#if COMPUTE_M7
+#include "midi_router.h"
+#endif
 #if COMPUTE_WET
-enum { FX_WORKER_PORT_BYTES=COMPUTE_M7 ? LLFX_SNAPSHOT32_PATTERNS : LLFX_PROCESS_BYTES };
+enum { FX_WORKER_PORT_BYTES=
+#if COMPUTE_M7
+    LLFX_MIDI_PORT_BYTES
+#else
+    LLFX_PROCESS_BYTES
+#endif
+ };
 static unsigned fx_worker_port_bytes(const uint8_t *image)
 {
     return COMPUTE_M7 && fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS : LLFX_PROCESS_BYTES;
@@ -653,6 +665,16 @@ static void fx_process_raw(void *opaque,int32_t *stereo,unsigned frames)
     // Detached synchronous tails may run later with a zero-input block.
     fx_raw_input_port(inst->image,inst->value,NULL);
 }
+static void fx_process_midi(void *opaque,int32_t *stereo,unsigned frames)
+{
+    FxInstance *inst=opaque;
+    if (wet_enabled(inst) || split_effect(inst)) {fx_process(inst,stereo,frames); return;}
+    midi_job_begin(&midi_sync_job,inst,clock_frame,frames,inst->value);
+    if (fx_raw_input_requested(inst->image)) fx_process_raw(inst,stereo,frames);
+    else fx_process(inst,stereo,frames);
+    midi_job_end(&midi_sync_job,inst);
+    midi_port_set(inst->value,NULL);
+}
 #endif
 
 #if COMPUTE_ADAPTIVE
@@ -690,8 +712,10 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
 #if COMPUTE_M7
-        if (slots[i].enabled && fx_raw_input_requested(next->slot[i]->image))
-            slots[i].instance.process=fx_process_raw;
+        if (slots[i].enabled) {
+            if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
+            else if (fx_raw_input_requested(next->slot[i]->image)) slots[i].instance.process=fx_process_raw;
+        }
 #endif
     }
     if (next->parallel)
@@ -708,7 +732,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
         if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
-        route.raw_input |= route.active[i].process==fx_process_raw;
+        route.raw_input |= fx_raw_input_requested(inst->image);
     }
     // The full candidate graph is known. Reserve one shared workspace for
     // all CAB instances, including bypassed ones, before publishing it.
@@ -1146,6 +1170,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
 #if COMPUTE_M7
     fresh->value[LLFX_BPM]=master_bpm;
     fx_bind_sidechain(fresh);
+    const uint8_t *midi=fx_midi_meta(image);
+    if (midi) fresh->midi_flags=midi[0];
     if (fx_sequence(image)) {
         if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));

@@ -66,6 +66,7 @@ static char *number(char *out, unsigned value);
 #include "m5_upload.h"
 #if COMPUTE_M7
 #include "m7_presets.h"
+#include "midi_service.h"
 #include "m8_chain.h"
 #include "m7_exchange.h"
 #include "m8_editor.h"

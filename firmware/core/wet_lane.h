@@ -105,7 +105,7 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
 {
     if (inst != wet.owner || !wet.active) return;
 #if COMPUTE_M7
-    if (!wet.offset && inst->image[33]==3) {
+    if (!wet.offset && (inst->image[33]==3 || inst->midi_flags)) {
         wet.first_frame=clock_frame;
         wet.first_phase=clock_phase;
     }
@@ -143,6 +143,12 @@ static void wet_boundary(void)
         // Only the immediately preceding job can play in the coming window.
         wet.playable = !wet.discard && worker_online() && wet.sequence-wet.submitted == 1;
         wet.discard=0;
+#if COMPUTE_M7
+        if (wet.active && wet.owner->midi_flags && wet_banks[wet.work].instance==wet.owner) {
+            if (wet.playable) midi_job_end(&midi_wet_job,wet.owner);
+            else midi_job_lost(wet.owner);
+        }
+#endif
         wet.play = wet.work;
         wet.inflight = 0;
     }
@@ -169,6 +175,13 @@ static void wet_boundary(void)
             memcpy(job->params+LLFX_AUDIO_FRAME,&wet.first_frame,4);
             memcpy(job->params+LLFX_BEAT_PHASE,&wet.first_phase,4);
         }
+        if (wet.owner->midi_flags) {
+            if (wet.active) {
+                if (wet.reset) wet.owner->midi_reset=midi_reset_generation-2;
+                midi_job_begin(&midi_wet_job,wet.owner,wet.first_frame,wet.frames,job->params);
+            }
+            else midi_port_set(job->params,NULL);
+        }
         job->split=split_offer(wet.frames,1);
 #endif
         if (worker_submit(wet_render, wet.capture)) {
@@ -187,6 +200,9 @@ static void wet_boundary(void)
     // Drop this send. Reuse only the CPU0 capture bank and invalidate old
     // history on the next accepted job, so missed time never replays later.
     ++wet.misses;
+#if COMPUTE_M7
+    if (wet.active && wet.owner->midi_flags) midi_job_lost(wet.owner);
+#endif
     wet.reset = 1;
     wet.quiet = 0;
 }
@@ -210,7 +226,7 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
     }
     if (!wet.sent) {
 #if COMPUTE_M7
-        if (!wet.offset && wet.owner->image[33]==3) {
+        if (!wet.offset && (wet.owner->image[33]==3 || wet.owner->midi_flags)) {
             wet.first_frame=clock_frame;
             wet.first_phase=clock_phase;
         }

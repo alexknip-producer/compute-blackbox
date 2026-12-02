@@ -56,7 +56,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
 #if COMPUTE_M7
         reply[n++] = 1; // live editor protocol
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
-        reply[n++] = 63; // long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset
+        reply[n++] = 127; // long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {

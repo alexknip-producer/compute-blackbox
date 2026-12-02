@@ -6,6 +6,8 @@ The SDK describes ABI versions and execution profiles, synchronous processing, a
 
 Start with [the module catalog](../../web/modules/catalog.json), [effect sources](../../modules/) and [controls reference](CONTROLS.md). For current player workflows, see [LLP presets and scenes](../../docs/LLP.md). The [NAM module](../../modules/nam/) documents the experimental layer-split profile and its CPU1 reservation.
 
+The optional [LLFX MIDI I/O extension](MIDI.md) covers MIDI metadata, per-block event timing and routing to USB or other instances.
+
 ## Extended controls
 
 LLFX 1.4 supports named choices and packs variable-width parameters into a 16-byte snapshot by default and supports opt-in 32-byte snapshots. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)

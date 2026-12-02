@@ -64,9 +64,25 @@ extern LlfxProcess schwarzloch_process;
 static uint8_t schwarzloch_file[8192];
 static unsigned schwarzloch_size;
 #endif
+#if COMPUTE_M7
+#define llfx_head midi_probe_head
+#define llfx_tail midi_probe_tail
+#define llfx_process midi_probe_process
+#include "fixtures/midi/probe.c"
+#undef llfx_process
+#undef llfx_tail
+#undef llfx_head
+static uint8_t midi_probe_file[3][2048];
+static unsigned midi_probe_size[3];
+#endif
 static LlfxProcess *bind_native(const uint8_t *code, unsigned size, unsigned entry)
 {
     assert(entry < size);
+#if COMPUTE_M7
+    for (unsigned i=0;i<3;++i)
+        if (midi_probe_size[i] && size+4==(unsigned)(midi_probe_file[i]+midi_probe_size[i]-fx_payload(midi_probe_file[i])) &&
+            !memcmp(code,fx_payload(midi_probe_file[i]),size)) return midi_probe_process;
+#endif
 #ifdef TEST_SCHWARZLOCH
     if (schwarzloch_size && size+4 == (unsigned)(schwarzloch_file+schwarzloch_size-fx_payload(schwarzloch_file)) &&
         !memcmp(code,fx_payload(schwarzloch_file),size)) return schwarzloch_process;
@@ -128,6 +144,8 @@ static char *number(char *out, unsigned n) { return out + sprintf(out, "%u", n);
 #include "../firmware/core/m5_upload.h"
 #if COMPUTE_M7
 #include "../firmware/core/m7_presets.h"
+#include "../firmware/core/midi_service.h"
+#include "../firmware/usb/midi_transport.h"
 #include "../firmware/core/m8_chain.h"
 #include "../firmware/core/m7_exchange.h"
 #include "../firmware/core/m8_editor.h"

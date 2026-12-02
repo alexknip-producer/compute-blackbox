@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Foreground owns transport ingress/egress. Only CPU0 consumes input cursors
+// and publishes DSP output. Workers borrow a snapshot until their job returns.
+enum { MIDI_RX=16, MIDI_TX=16, MIDI_IN=1, MIDI_OUT=2, MIDI_SPLIT_TAIL=4,
+       MIDI_RESET_ALL=(1u<<LLFX_MIDI_SOURCES)-1 };
+_Static_assert(FX_BANKS<=32,"MIDI routing needs an instance bit per bank");
+typedef struct {
+    LlfxMidiEvent event;
+    uint32_t targets, visited;
+} MidiInput;
+typedef struct {
+    LlfxMidiBlock block;
+    uint32_t generation, reset_generation, visited;
+} MidiJob;
+typedef struct {
+    LlfxMidiEvent event;
+    uint32_t visited, generation, reset_generation;
+    uint8_t destination;
+} MidiOutput;
+
+// Cursors live in BSS. A slot or job is initialized before publication.
+// Place the backing storage outside the executable LLFX arena.
+#define MIDI_STORAGE __attribute__((section(".noinit.midi")))
+static MidiInput midi_input[MIDI_RX] MIDI_STORAGE;
+static MidiOutput midi_output[MIDI_TX] MIDI_STORAGE;
+static MidiJob midi_sync_job MIDI_STORAGE;
+static MidiJob midi_wet_job MIDI_STORAGE;
+static MidiJob midi_split_job MIDI_STORAGE;
+static volatile uint32_t midi_rx_write, midi_tx_write, midi_tx_read, midi_generation, midi_reset_generation;
+static uint32_t midi_listeners;
+static uint32_t midi_source_floor[LLFX_MIDI_SOURCES];
+static unsigned midi_last_reset;
+static unsigned midi_rx_overruns, midi_tx_overruns;
+static volatile unsigned midi_output_lost;
+
+static void midi_barrier(void) { __asm__ volatile("" ::: "memory"); }
+
+static void midi_port_set(uint8_t *parameters,LlfxMidiBlock *block)
+{
+    __builtin_memcpy(parameters+LLFX_SNAPSHOT32_PORT_BYTES,&block,sizeof block);
+}
+
+// Called in the same IRQ-masked section as graph publication.
+static void midi_graph_commit(const FxSetup *next,int restart)
+{
+    uint32_t listeners=0;
+    int changed=restart || next->enabled!=fx_live.enabled;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=next->slot[i];
+        if (inst && inst->midi_flags && (next->enabled&(1u<<i))) listeners|=1u<<(inst-fx_instances);
+        changed |= inst!=fx_live.slot[i];
+    }
+    if ((listeners || midi_listeners) && changed) {
+        ++midi_generation;
+        if (midi_listeners) midi_output_lost=1;
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *inst=next->slot[i];
+            if (inst && inst->midi_flags) {
+                inst->midi_read=midi_rx_write;
+                inst->midi_reset=midi_reset_generation-1;
+            }
+        }
+        midi_last_reset=MIDI_RESET_ALL;
+    }
+    midi_listeners=listeners;
+}
+
+static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned frames,uint8_t *parameters)
+{
+    LlfxMidiBlock *block=&job->block;
+    block->frame=frame;
+    block->frames=frames;
+    block->count=block->written=block->reset=0;
+    block->capacity=inst->midi_flags&MIDI_OUT ? LLFX_MIDI_BLOCK_EVENTS : 0;
+    job->generation=midi_generation;
+    job->reset_generation=midi_reset_generation;
+    job->visited=1u<<(inst-fx_instances);
+    if (inst->midi_reset!=job->reset_generation) {
+        block->reset=job->reset_generation-inst->midi_reset==1 ? midi_last_reset : MIDI_RESET_ALL;
+        inst->midi_reset=job->reset_generation;
+    }
+    if (inst->midi_flags&MIDI_IN) {
+        uint32_t end=midi_rx_write, at=inst->midi_read;
+        uint32_t target=1u<<(inst-fx_instances);
+        if (end-at>MIDI_RX) {
+            ++midi_rx_overruns;
+            midi_output_lost=1;
+            block->reset=MIDI_RESET_ALL;
+            at=end;
+        }
+        midi_barrier();
+        for (;at!=end;++at) {
+            const MidiInput *entry=&midi_input[at%MIDI_RX];
+            if (!(entry->targets&target)) continue;
+            uint32_t floor=midi_source_floor[entry->event.source];
+            if (end-floor<=MIDI_RX && (int32_t)(at-floor)<0) continue;
+            if ((int32_t)(entry->event.frame-frame)>= (int32_t)frames) break;
+            if (block->count==LLFX_MIDI_BLOCK_EVENTS) {
+                // A burst does not delay a slice or leave held notes behind.
+                ++midi_rx_overruns;
+                midi_output_lost=1;
+                block->count=0;
+                block->reset=MIDI_RESET_ALL;
+                at=end;
+                break;
+            }
+            block->input[block->count++]=entry->event;
+            job->visited|=entry->visited;
+        }
+        inst->midi_read=at;
+    }
+    midi_port_set(parameters,block);
+}
+
+static void midi_job_end(const MidiJob *job,const FxInstance *inst)
+{
+    const LlfxMidiBlock *block=&job->block;
+    if (!(inst->midi_flags&MIDI_OUT) || job->generation!=midi_generation ||
+        job->reset_generation!=midi_reset_generation) return;
+    for (unsigned i=0;i<block->written && i<LLFX_MIDI_BLOCK_EVENTS;++i) {
+        const LlfxMidiOutput *out=&block->output[i];
+        if (!out->length || out->length>LLFX_MIDI_MAX_BYTES || out->offset>=block->frames) continue;
+        if (midi_tx_write-midi_tx_read>=MIDI_TX) {++midi_tx_overruns; midi_output_lost=1; return;}
+        MidiOutput *queued=&midi_output[midi_tx_write%MIDI_TX];
+        queued->event.frame=block->frame+out->offset;
+        queued->event.source=LLFX_MIDI_MODULE;
+        queued->event.port=inst-fx_instances;
+        queued->event.length=out->length;
+        queued->event.reserved=0;
+        memcpy(queued->event.bytes,out->bytes,out->length);
+        queued->visited=job->visited;
+        queued->generation=job->generation;
+        queued->reset_generation=job->reset_generation;
+        queued->destination=out->destination;
+        midi_barrier();
+        ++midi_tx_write;
+    }
+}
+
+static void midi_job_lost(FxInstance *inst)
+{
+    inst->midi_reset=midi_reset_generation-2;
+    if (inst->midi_flags&MIDI_OUT) midi_output_lost=1;
+}
