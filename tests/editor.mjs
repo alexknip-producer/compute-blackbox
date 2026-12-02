@@ -40,6 +40,10 @@ for (const file of await readdir(sources,{recursive:true})) {
   const spec=JSON.parse(await readFile(new URL(file,sources),"utf8"));
   if (!spec.id || !spec.parameters) continue;
   const row=byId.get(Number(spec.id));
+  if (spec.publish===false) {
+    assert.equal(row,undefined,file+" is marked unpublished");
+    continue;
+  }
   assert.equal(row?.name,spec.name,file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }

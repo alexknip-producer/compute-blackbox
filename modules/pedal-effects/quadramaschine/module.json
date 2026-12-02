@@ -1,6 +1,7 @@
 {
   "id": "0x51554144",
   "version": 1,
+  "publish": false,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
