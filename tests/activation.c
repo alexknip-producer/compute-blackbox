@@ -11,7 +11,7 @@ enum { FM1_IRQ_ALNK0 = 11, FM1_TICKS_PER_US = 24 };
 static unsigned masked = 1, irqs = 1, amp, open_driver, running, banks;
 static unsigned opens, closes, silence_checks, enable_checks;
 static int fail_rate, fail_open, short_arena, no_events, reclaim;
-static int drop_rx, drop_tx, short_rx, active_tx;
+static int drop_rx, drop_tx, short_rx, active_tx, pair_skew;
 static uint32_t clock_ticks = UINT32_MAX - 2000, next_event;
 static unsigned period, require_drained;
 static const struct iis_platform_data *settings;
@@ -143,7 +143,9 @@ void iis_irq_handler(uint8_t index)
     }
 #endif
     if (banks && !drop_tx) tx(0, out, n*4, 0);
+    if (banks) clock_ticks+=pair_skew;
     if (!drop_rx) rx(0, in, n*4 - (short_rx ? 4 : 0), 1);
+    if (!banks) clock_ticks+=pair_skew;
     if (!banks && !drop_tx) tx(0, out, n*4, 0);
 }
 static uint32_t fm1_ticks(void)
@@ -331,6 +333,17 @@ int main(void)
     store_resume_audio(mode);
     assert(store_audio_restarted && running && !amp && active_mode == BOOT_MODE);
     require_drained = 0;
+    recover_stalled_stream();
+    assert(resume_mode == BOOT_MODE && !running && !amp);
+    pair_skew = period / 2;
+    clock_ticks += 1000000u * FM1_TICKS_PER_US;
+    store_recover_audio();
+    assert(resume_mode == BOOT_MODE && !running && !amp);
+    assert(!strcmp(audio_stop_reason, "DMA pair timeout"));
+    pair_skew = 0;
+    clock_ticks += 1000000u * FM1_TICKS_PER_US;
+    store_recover_audio();
+    assert(resume_mode < 0 && active_mode == BOOT_MODE && !amp && dma.silent_banks == 3);
     stop_audio();
 #endif
     assert(!heap_bytes && opens == closes && enable_checks >= 120);

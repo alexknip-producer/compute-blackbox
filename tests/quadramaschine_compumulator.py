@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Run the V3 DMA8 regressions against the catalog and a matching firmware ELF."""
+"""Run the four-voice DMA8 regressions against the catalog and a matching firmware ELF."""
 import argparse
 import json
 from pathlib import Path
@@ -7,6 +7,8 @@ import struct
 import subprocess
 import wave
 import zipfile
+
+from midi_compumulator import service_frame
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +22,7 @@ def request(token, frame):
     return dict(frame=frame, midi=bytes([240, 125, 76, 68, 1, token, *address, 247]).hex())
 
 
-def run(out, firmware, name, source, paths, params, events, **settings):
+def run(out, firmware, name, source, paths, params, events, replies=None, **settings):
     mask = (1 << len(paths)) - 1
     scenario = dict(modules=list(map(str, paths)), dma=8, parameters={"0": params},
                     require_execution=[p.name for p in paths],
@@ -34,15 +36,39 @@ def run(out, firmware, name, source, paths, params, events, **settings):
     assert r["last_dma_frames"] == 8 and r["capture_clock_mhz"] == 360
     assert not (r["late_blocks"] or r["dma_gap_frames"] or r["diagnostics"])
     received = r["usb"]["midi_received"]
+    if replies is not None:
+        assert received == replies
+        return
     rates = []
     for msg, event in zip(received, [e for e in events if "midi" in e and e["midi"].startswith("f07d")], strict=True):
         header = list(bytes.fromhex(event["midi"]))[:-1]
         header[4] = 2
-        fields = [16, 24, 32, 40, 8]
+        fields = [10, 18, 26, 34]
         assert msg[:11] == header and msg[-1] == 247
         assert msg[11:-1:2] == [n + params.get("SYNC", 0) for n in fields]
         rates.append(msg[12:-1:2])
     return rates
+
+
+def live_chain(out, firmware, source):
+    compressor = ROOT / "web/modules/pedal-effects-v1/computressor.llfx"
+    params = {"ALGO": 1}
+    for i, (vol, pitch, delay) in enumerate(zip([57, 56, 44, 49], [31, 24, 24, 24], [157, 81, 136, 0])):
+        base = 6 + 8*i
+        params.update({f"#{base}": vol, f"#{base+1}": pitch, f"#{base+4}": delay})
+    events, replies, transitions = [], [], []
+    for frame in (3000, 35000):
+        for offset, op, slot, payload in [(0, 10, 1, b""), (10000, 7, 0, struct.pack("<IIBB", 0x43505253, 1, 1, 0))]:
+            at = frame + offset
+            header = [op, at % 251, 2, 3, 4, slot, 0]
+            events.append(dict(frame=at, midi=service_frame(0x48, [*header, *payload]).hex()))
+            replies.append(list(service_frame(0x49, [*header, 0])))
+            events.append(dict(frame=at+3000, expect={"fx_live.enabled": 1 if op == 10 else 3}))
+            if op == 7:
+                # The driver repeats silent TX banks during the catalog read.
+                transitions.append(dict(start=at, end=at+480, allow=["masked"]))
+    run(out, firmware, "live-compressor", source, [MODULE, compressor], params, events,
+        replies=replies, transitions=transitions)
 
 
 def impulse(out, firmware):
@@ -53,9 +79,9 @@ def impulse(out, firmware):
     with wave.open(str(wav), "wb") as w:
         w.setparams((2, 2, 48000, 0, "NONE", ""))
         w.writeframes(pcm)
-    params = {"DRY": 0, "LOOP FDBK %": 0}
+    params = {"DRY": 0}
     for i, t in enumerate([0, 125, 175, 225]):
-        base = 12 + 8 * i
+        base = 6 + 8 * i
         params.update({f"#{base}": 51, f"#{base+1}": 24, f"#{base+3}": 50,
                        f"#{base+4}": t, f"#{base+6}": 0, f"#{base+7}": 14 if i else 0})
     run(out, firmware, "impulse", wav, [MODULE], params, [])
@@ -85,23 +111,23 @@ def main():
         source = out / "01-DI.wav"
         with zipfile.ZipFile(ROOT / "docs/bench-assets/quadramaschine-v3.zip") as archive:
             source.write_bytes(archive.read(source.name))
-    p = {"ALGO": 1, "WINDOW": 31, "DRY": 0, "LOOP FDBK %": 95, "#8": 225}
+    p = {"ALGO": 1, "DRY": 0}
     for i, (pitch, delay) in enumerate(zip([31, 36, 43, 48], [100, 135, 200, 175])):
-        base = 12 + 8*i
+        base = 6 + 8*i
         p.update({f"#{base}":51, f"#{base+1}":pitch, f"#{base+3}":50+5*i,
                   f"#{base+4}":delay, f"#{base+6}":95})
-    mixed = [48, 24, 12, 24, 12]
+    mixed = [48, 24, 12, 24]
     for name, paths in [("mixed", [MODULE]), ("chain", [MODULE, NEBEL])]:
         assert run(out, firmware, name, source, paths, p, [request(1,1024)]) == [mixed]
-    low = {**p, **{f"#{16+8*i}":225 for i in range(4)}}
-    assert run(out, firmware, "12k-chain", source, [MODULE,NEBEL], low, [request(1,1024)]) == [[12]*5]
+    low = {**p, **{f"#{10+8*i}":225 for i in range(4)}}
+    assert run(out, firmware, "12k-chain", source, [MODULE,NEBEL], low, [request(1,1024)]) == [[12]*4]
     events = [request(1, 1024)]
     for i, value in enumerate([99, 127, 30, 71]):
         frame = (51000, 73000, 99000, 130000)[i]
         events.extend([dict(frame=frame, cc=21, value=value), request(i+2,frame+1024)])
     changes = run(out, firmware, "time", source, [MODULE], p, events, mappings=[[21,0,76,"stable"]])
     assert changes == [[r, *mixed[1:]] for r in [48,24,12,48,24]]
-    p.update({"SYNC":1, "#17":8, "#25":11, "#33":14, "#41":9, "#9":16})
+    p.update({"SYNC":1, "#11":8, "#19":11, "#27":14, "#35":9})
     frame, events = 1800, [request(1,1024)]
     for spacing in [1500, 750]:  # 24 MIDI clocks per beat, 80 then 160 BPM.
         for _ in range(27):
@@ -109,8 +135,9 @@ def main():
             frame += spacing
         events.append(request(spacing//100, frame-300))
     changes = run(out, firmware, "bpm", source, [MODULE], p, events, midi_bpm=True)
-    assert changes == [[48,24,12,24,76], [24,12,76,12,76], [48,24,12,24,76]]
+    assert changes == [[48,24,12,24], [24,12,76,12], [48,24,12,24]]
     impulse(out, firmware)
+    live_chain(out, firmware, source)
 
 
 if __name__ == "__main__":

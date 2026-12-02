@@ -24,7 +24,6 @@ static void reset(void)
     memset(&state,0,sizeof state);
     memset(port,0,sizeof port);
     port[LLFX_BPM]=120;
-    set(WET,6,61);
     const int32_t *input=raw;
     memcpy(port+LLFX_SNAPSHOT32_RAW,&input,sizeof input);
     for (unsigned v=0;v<VOICES;++v) {
@@ -84,12 +83,11 @@ static void check_alias_and_glide(void)
     }
     // A +24 ST shift must suppress the 8 kHz fold of a 10 kHz carrier.
     assert(sqrt(energy/12000)<8388608*.001);
-    set(GLIDE,5,1);
     set(FIRST_VOICE+PITCH,6,24);
-    for (unsigned n=1;n<=384;++n) {
+    for (unsigned n=1;n<=1152;++n) {
         int32_t pcm[2]={0};
         llfx_process(&state,port,pcm,1);
-        if (n==192) assert(fabsf(state.voice[0].ratio-2.5f)<.0001f);
+        if (n==576) assert(fabsf(state.voice[0].ratio-2.5f)<.0001f);
     }
     assert(state.voice[0].ratio==1.f && !state.voice[0].glide_left);
 }
@@ -140,41 +138,6 @@ static void check_volume_steps(void)
     }
 }
 
-static void check_wet(void)
-{
-    reset();
-    set(FIRST_VOICE+VOL,6,63);
-    set(FIRST_VOICE+PAN,4,0);
-    set(WET,6,55); // -6 dB restores unity after the voice's +6 dB.
-    int32_t pcm[2]={524288,524288};
-    llfx_process(&state,port,pcm,1);
-    assert(abs(pcm[0]-524288)<=1 && !pcm[1]);
-    assert(fabsf(state.voice[0].gain-1.9952623f)<.00001f);
-    set(WET,6,61);
-    for (unsigned i=0;i<2000;++i) {
-        pcm[0]=pcm[1]=524288;
-        llfx_process(&state,port,pcm,1);
-    }
-    assert(abs(pcm[0]-(int)(524288*1.9952623f))<=4 && !pcm[1]);
-
-    // Build the loop with WET OFF and then reveal its existing tail.
-    reset();
-    set(FIRST_VOICE+VOL,6,57);
-    set(FIRST_VOICE+PAN,4,0);
-    set(LOOP_MS,8,16);
-    set(LOOP_FB,7,50);
-    set(WET,6,0);
-    set(DRY,6,61);
-    for (unsigned i=0;i<=1536;++i) {
-        if (i==32) set(WET,6,61);
-        pcm[0]=pcm[1]=i ? 0 : 1048576;
-        llfx_process(&state,port,pcm,1);
-        if (i==0) assert(pcm[0]==1048576 && pcm[1]==1048576);
-        else if (i<1536) assert(!pcm[0] && !pcm[1]);
-    }
-    assert(pcm[0]>120000 && pcm[0]==pcm[1]);
-}
-
 int main(void)
 {
     check_shift(0);
@@ -182,7 +145,6 @@ int main(void)
     check_alias_and_glide();
     check_unrelated_edit();
     check_volume_steps();
-    check_wet();
     int32_t pcm[32];
     reset();
     set(DRY,6,61);
@@ -190,21 +152,18 @@ int main(void)
     llfx_process(&state,port,pcm,16);
     for (unsigned i=0;i<32;++i) assert(pcm[i]==(int32_t)i*12933-12344);
 
-    // The global return is centered after pan. A single feedback pass has
-    // exactly the programmed period, with no extra sample of transport delay.
+    // Each repeat stays panned with its own voice.
     reset();
     set(FIRST_VOICE+VOL,6,57);
     set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+TIME_MS,8,1);
     set(FIRST_VOICE+FB,7,50);
-    set(LOOP_MS,8,2);
-    set(LOOP_FB,7,50);
     for (unsigned n=0;n<800;++n) {
         pcm[0]=pcm[1]=n==0 ? 1048576 : 0;
         llfx_process(&state,port,pcm,1);
         if (n==96) assert(pcm[0]==1048576 && !pcm[1]);
         if (n==192) assert(pcm[0]==524288 && !pcm[1]);
-        if (n==288) assert(pcm[1]>200000 && pcm[0]-pcm[1]==262144);
+        if (n==288) assert(!pcm[1] && pcm[0]==262144);
         if (n%96) assert(!pcm[0] && !pcm[1]);
     }
 
@@ -213,11 +172,10 @@ int main(void)
     set(FIRST_VOICE+VOL,6,57);
     set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+FB,7,95);
-    set(LOOP_FB,7,95);
     for (unsigned i=0;i<64;++i) {
         pcm[0]=pcm[1]=i ? 0 : 1048576;
         llfx_process(&state,port,pcm,1);
-        assert(pcm[0]==(i ? 0 : 1048576) && !pcm[1] && !state.loop.age);
+        assert(pcm[0]==(i ? 0 : 1048576) && !pcm[1] && !state.voice[0].delay.age && !state.voice[0].private_age);
     }
 
     reset();
@@ -272,15 +230,5 @@ int main(void)
     assert(state.limited==1 && state.voice[0].delay.shift==2);
     assert(abs(pcm[0]-1048576)<1500 && !pcm[1]);
 
-    // A dry transient must never excite an otherwise empty global loop.
-    reset();
-    set(DRY,6,61);
-    set(LOOP_MS,8,125);
-    set(LOOP_FB,7,95);
-    for (unsigned i=0;i<25000;++i) {
-        pcm[0]=pcm[1]=i ? 0 : 524288;
-        llfx_process(&state,port,pcm,1);
-        assert(pcm[0]==(i ? 0 : 524288) && pcm[1]==pcm[0]);
-    }
-    puts("PASS isolated pitch, stereo dry, exact feedback timing, 1 dB voice VOL, DRY/WET/LOOP gain, RAW tracking, diatonic hold and limited 1 s SYNC delays");
+    puts("PASS isolated pitch, stereo dry, direct bypass, voice feedback, 1 dB VOL, RAW tracking and SYNC");
 }

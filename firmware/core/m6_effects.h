@@ -106,7 +106,13 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
         const StoreEntry *e = &library.entries[i];
         if (e->kind || !id || e->id != id || e->generation != generation) continue;
+#if COMPUTE_M7
+        // A catalog read needs silent banks and an idle worker. Keep I2S
+        // clocking so adding an effect does not reopen the live DMA driver.
+        int mode = park_preset_audio();
+#else
         int mode = store_pause_audio();
+#endif
         if (mode == -2) return FX_AUDIO_BUSY;
         unsigned rc = store_file(i, fx_transfer, NULL);
         if (rc == FX_DAMAGED) store_damaged[i] = 1;

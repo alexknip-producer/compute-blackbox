@@ -402,9 +402,13 @@ static void run(void)
         if (healthy) clock_healthy();
 #endif
         if (configured && !healthy && now - started >= 40) {
+#if COMPUTE_M6
+            recover_stalled_stream();
+#else
             ++s->stalls;
             audio_stop_reason = "DMA stream stalled";
             stop_audio();
+#endif
             configured = audible = 0;
         }
         if (!audible && healthy && progressed && filtered >= 0)

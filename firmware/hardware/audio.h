@@ -356,8 +356,18 @@ static int store_resume_audio(int mode)
     if (!store_audio_restarted) resume_failed_at = fm1_ticks();
     return store_audio_restarted;
 }
-// Only a previously running Flash/rollback epoch arms recovery. Keep the
-// driver error visible and retry off the audio path if the device recovers.
+// The stream watchdog runs in the foreground. Preserve the running graph
+// and its DMA size. Reopen through the same muted epoch used by Flash resume.
+static void recover_stalled_stream(void)
+{
+    int mode = active_mode;
+    ++stats[mode].stalls;
+    audio_stop_reason = "DMA stream stalled";
+    stop_audio();
+    resume_mode = mode;
+    resume_failed_at = fm1_ticks();
+}
+// Keep the reason visible and bound retries when the driver remains offline.
 static void store_recover_audio(void)
 {
     if (resume_mode < 0) return;
