@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m8-dma-recover-01", title: "Experimental M8 · DMA stream recovery", digest: "d54f56d7d5c59e21c9b39597661201f952853560efb8c2a55409df9af85cad93" },
   { version: "m9-ble-02", title: "Experimental M9 · m9-ble-02 · Bluetooth startup diagnostics", digest: "f81b6ebbeb8d6cd4cacb4269055b757b538199645dc4bdf489c910583b2986ce" },
   { version: "m9-ble-01", title: "Experimental M9 · BLE MIDI Foundation", digest: "64d317b539765e41d4b95953db32a01c3e1228c7b15e33931820de3c8bcddd50" },
   { version: "m8-panel-library-01", title: "Experimental M8 · m8-panel-library-01 · LLFX categories, panel shortcuts and library", digest: "e0167cbe38c3de8138b8e1aeaa7f4d15265c9a3b7df1b8f7af036eaf2a4cba6e" },
