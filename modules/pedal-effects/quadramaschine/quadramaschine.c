@@ -7,9 +7,9 @@
 #include "../polyharm/yin.h"
 
 enum { VOICES=4, INPUT_RING=3264, FIR_RADIUS=12, PITCH_RING=2816, FIR_RING=32,
-       CONTROL_HOP=48, VOICE_BITS=51, FIRST_VOICE=52 };
+       CONTROL_HOP=48, VOICE_BITS=48, FIRST_VOICE=52 };
 enum { ALGO=0, MODE=1, KEY=2, SCALE=6, WINDOW_POS=10, GLIDE=15, DRIFT=20,
-       SYNC=25, LOOP_MS=26, LOOP_DIV=34, LOOP_FB=39, DRY=46 };
+       SYNC=25, LOOP_MS=26, LOOP_DIV=34, LOOP_FB=39, DRY=46, WET=244 };
 enum { VOL=0, PITCH=6, DEGREE=12, DETUNE=17, TIME_MS=24, TIME_DIV=32, FB=37, PAN=44 };
 
 typedef struct {
@@ -38,12 +38,18 @@ typedef struct {
     unsigned write, local_write, initialized, tracking, poly, diatonic, bpm, tick;
     unsigned scale, key, note, pending;
     unsigned glide;
-    float period, width, width_target, random_depth, dry, dry_target, loop_fb, loop_target;
+    float period, width, width_target, random_depth, dry, dry_target, wet, wet_target, loop_fb, loop_target;
 } Quad;
-_Static_assert(sizeof(Quad)==186108,"manifest state size");
+_Static_assert(sizeof(Quad)==186116,"manifest state size");
 
 INLINE float smooth(float a,float b,float step) { return a+(b-a)*step; }
 INLINE float gain_db(unsigned value) { return value ? exp2_control(((int)value-61)*.166096405f) : 0.f; }
+
+INLINE float voice_gain(unsigned value)
+{
+    // The last two detents add 3 and 6 dB without changing existing levels.
+    return gain_db(value<=61 ? value : 61+3*(value-61));
+}
 
 INLINE unsigned time_frames(const uint8_t *p,unsigned ms,unsigned division,float beat)
 {
@@ -163,25 +169,31 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
     s->random_depth=llfx_bits(p,DRIFT,5)*.01f;
     float beat=2880000.f/bpm;
     s->dry_target=gain_db(llfx_bits(p,DRY,6));
+    s->wet_target=gain_db(llfx_bits(p,WET,6));
     s->loop_target=llfx_bits(p,LOOP_FB,7)*.01f;
     unsigned frames=time_frames(p,llfx_bits(p,LOOP_MS,8),llfx_bits(p,LOOP_DIV,5),beat);
     llfx_delay_time(&s->loop,frames);
     s->limited=(frames>MRD_MAX)<<VOICES;
-    if (cold) s->dry=s->dry_target;
+    if (cold) {
+        s->dry=s->dry_target;
+        s->wet=s->wet_target;
+    }
     float total_l=0.f,total_r=0.f;
     for (unsigned i=0;i<VOICES;++i) {
         Voice *v=&s->voice[i];
         unsigned b=FIRST_VOICE+i*VOICE_BITS;
-        v->gain_target=gain_db(llfx_bits(p,b+VOL,6));
+        v->gain_target=voice_gain(llfx_bits(p,b+VOL,6));
         v->pitch=(int)llfx_bits(p,b+PITCH,6)-24;
         v->degree=(int)llfx_bits(p,b+DEGREE,5)-14;
         v->detune=(int)llfx_bits(p,b+DETUNE,7)-50;
         v->fb_target=llfx_bits(p,b+FB,7)*.01f;
-        float pan=llfx_bits(p,b+PAN,7)*.01f;
+        float pan=llfx_bits(p,b+PAN,4)*(1.f/14.f);
         v->pan_left=eb_sqrtf(1.f-pan);
         v->pan_right=eb_sqrtf(pan);
-        total_l+=v->gain_target*v->pan_left;
-        total_r+=v->gain_target*v->pan_right;
+        // Keep the 0 dB headroom reference even when a voice is boosted.
+        float nominal=v->gain_target>1.f ? 1.f : v->gain_target;
+        total_l+=nominal*v->pan_left;
+        total_r+=nominal*v->pan_right;
         frames=time_frames(p,llfx_bits(p,b+TIME_MS,8),llfx_bits(p,b+TIME_DIV,5),beat);
         llfx_delay_time(&v->delay,frames);
         s->limited|=(frames>MRD_MAX)<<i;
@@ -462,8 +474,10 @@ void llfx_process(void *state,const uint8_t *port,int32_t *pcm,unsigned frames)
             llfx_delay_discard(&s->loop);
         }
         s->dry=smooth(s->dry,s->dry_target,.0125f);
-        pcm[0]=mix_output(pcm[0]*(s->dry/8388608.f),left);
-        pcm[1]=mix_output(pcm[1]*(s->dry/8388608.f),right);
+        // WET controls the output of the entire wet path, including LOOP.
+        s->wet=smooth(s->wet,s->wet_target,.0125f);
+        pcm[0]=mix_output(pcm[0]*(s->dry/8388608.f),left*s->wet);
+        pcm[1]=mix_output(pcm[1]*(s->dry/8388608.f),right*s->wet);
         s->tick=s->tick+1==CONTROL_HOP ? 0 : s->tick+1;
         if (++s->local_write==PITCH_RING) s->local_write=0;
         if (++w==INPUT_RING) w=0;

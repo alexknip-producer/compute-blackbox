@@ -24,6 +24,7 @@ static void reset(void)
     memset(&state,0,sizeof state);
     memset(port,0,sizeof port);
     port[LLFX_BPM]=120;
+    set(WET,6,61);
     const int32_t *input=raw;
     memcpy(port+LLFX_SNAPSHOT32_RAW,&input,sizeof input);
     for (unsigned v=0;v<VOICES;++v) {
@@ -31,7 +32,7 @@ static void reset(void)
         set(b+PITCH,6,24);
         set(b+DEGREE,5,14);
         set(b+DETUNE,7,50);
-        set(b+PAN,7,50);
+        set(b+PAN,4,7);
     }
 }
 
@@ -72,7 +73,7 @@ static void check_alias_and_glide(void)
     reset();
     set(ALGO,1,1);
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+PITCH,6,48);
     double energy=0;
     for (unsigned n=0;n<24000;++n) {
@@ -122,12 +123,48 @@ static void check_unrelated_edit(void)
     }
 }
 
+static void check_wet(void)
+{
+    reset();
+    set(FIRST_VOICE+VOL,6,63);
+    set(FIRST_VOICE+PAN,4,0);
+    set(WET,6,55); // -6 dB restores unity after the voice's +6 dB.
+    int32_t pcm[2]={524288,524288};
+    llfx_process(&state,port,pcm,1);
+    assert(abs(pcm[0]-524288)<=1 && !pcm[1]);
+    assert(fabsf(state.voice[0].gain-1.9952623f)<.00001f);
+    set(WET,6,61);
+    for (unsigned i=0;i<2000;++i) {
+        pcm[0]=pcm[1]=524288;
+        llfx_process(&state,port,pcm,1);
+    }
+    assert(abs(pcm[0]-(int)(524288*1.9952623f))<=4 && !pcm[1]);
+
+    // Build the loop with WET OFF and then reveal its existing tail.
+    reset();
+    set(FIRST_VOICE+VOL,6,61);
+    set(FIRST_VOICE+PAN,4,0);
+    set(LOOP_MS,8,16);
+    set(LOOP_FB,7,50);
+    set(WET,6,0);
+    set(DRY,6,61);
+    for (unsigned i=0;i<=1536;++i) {
+        if (i==32) set(WET,6,61);
+        pcm[0]=pcm[1]=i ? 0 : 1048576;
+        llfx_process(&state,port,pcm,1);
+        if (i==0) assert(pcm[0]==1048576 && pcm[1]==1048576);
+        else if (i<1536) assert(!pcm[0] && !pcm[1]);
+    }
+    assert(pcm[0]>120000 && pcm[0]==pcm[1]);
+}
+
 int main(void)
 {
     check_shift(0);
     check_shift(1);
     check_alias_and_glide();
     check_unrelated_edit();
+    check_wet();
     int32_t pcm[32];
     reset();
     set(DRY,6,61);
@@ -139,7 +176,7 @@ int main(void)
     // exactly the programmed period, with no extra sample of transport delay.
     reset();
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+TIME_MS,8,1);
     set(FIRST_VOICE+FB,7,50);
     set(LOOP_MS,8,2);
@@ -156,7 +193,7 @@ int main(void)
     // Zero-time unison is direct, including at the largest feedback setting.
     reset();
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+FB,7,95);
     set(LOOP_FB,7,95);
     for (unsigned i=0;i<64;++i) {
@@ -208,7 +245,7 @@ int main(void)
     // A whole note at 120 BPM is clamped to 1 s. The voice stays audible.
     set(SYNC,1,1);
     set(FIRST_VOICE+VOL,6,61);
-    set(FIRST_VOICE+PAN,7,0);
+    set(FIRST_VOICE+PAN,4,0);
     set(FIRST_VOICE+TIME_DIV,5,16);
     for (unsigned i=0;i<49000;++i) {
         pcm[0]=pcm[1]=1048576;
@@ -227,5 +264,5 @@ int main(void)
         llfx_process(&state,port,pcm,1);
         assert(pcm[0]==(i ? 0 : 524288) && pcm[1]==pcm[0]);
     }
-    puts("PASS isolated pitch, stereo dry, exact feedback timing, RAW tracking, diatonic hold and limited 1 s SYNC delays");
+    puts("PASS isolated pitch, stereo dry, exact feedback timing, DRY/WET/LOOP gain, RAW tracking, diatonic hold and limited 1 s SYNC delays");
 }

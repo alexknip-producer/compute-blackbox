@@ -1,8 +1,10 @@
-# QUADRAMASCHINE V3
+# QUADRAMASCHINE V4
 
 Four independent harmony voices share the mono input at the effect's position
 in the chain. DRY passes the original stereo channels. A voice at unison,
 zero detune and zero drift takes the direct path. VOL OFF fades the voice out.
+Factory settings use MONO and CHROMATIC with Voice A at −3 dB and +7 ST.
+Voices B, C and D start at OFF.
 
 ## Pitch and controls
 
@@ -55,22 +57,27 @@ LOOP TIME disables the return. The dry path stays outside the loop.
 
 Delay storage has 6 dB of headroom. Above 50% feedback, injection of new
 signal decreases as the return increases. The feedback percentage still
-sets the repeat-to-repeat gain. When the sum of the voice gains on either
-channel exceeds unity, the mixer trims all voices equally. A soft knee
-protects hot delay writes and the final dry/wet mix.
+sets the repeat-to-repeat gain. Voice VOL adds +3 and +6 dB above unity.
+The mixer reserves headroom for coherent voices based on gains up to 0 dB,
+so individual boosts remain audible. A soft knee protects hot delay writes
+and the final mix. WET sits next to DRY and adjusts the voices and LOOP
+together after the feedback paths. Both controls span OFF and −60 to 0 dB
+in 1 dB steps and default to 0 dB.
 
 ## Presets and installation
 
-V3 retains module ID `0x51554144`. Its 44 controls occupy a 32-byte
-snapshot (stable schema 2). The reserved TRACKING coordinate was removed.
-PAN has 101 positions, including center. V3 LLP and user Micro Presets
-round-trip all controls. V1/V2 layouts have no migration. Use firmware
-with LLFX MIDI I/O, starting with m8-midi-router-01. Unload the active
-instance before replacing it in the module library to free its state RAM.
+V4 retains module ID `0x51554144`. Its 45 controls occupy a 32-byte
+snapshot (stable schema 3). PAN uses 15 positions including center. V3
+snapshots recall the existing values except PAN on all four voices and
+Voice C VOL. Those fields use their factory defaults on first recall.
+Learned assignments for A PAN, C PAN and C VOL need to be learned again.
+V1 and V2 layouts have no migration. Use firmware with LLFX MIDI I/O,
+starting with m8-midi-router-01. Unload the active instance before updating
+the module library to free the state RAM needed for replacement.
 
 ## Listening and measurements
 
-The archive contains the DI, three matched single-voice renders and a stereo
+The V3 archive contains the DI, three matched single-voice renders and a stereo
 four-voice POLY example with cascading feedback and a long LOOP. Each
 single-voice WAV removes exactly its programmed predelay so that switching
 between files compares the bandwidth at the same instant in the performance.
@@ -93,7 +100,7 @@ both boundaries produced a maximum sample step of 0.001662 FS.
 
 ¹ Input tones from 14.4 or 7.2 kHz respectively to 24 kHz in 137 Hz steps.
 Each measurement used the final 48,000 frames after filter settling.
-The four-voice listening example peaked at −12.02 dBFS with zero clips.
+The V3 four-voice listening example peaked at −12.02 dBFS with zero clips.
 
 ### DMA8 and memory
 
@@ -106,16 +113,16 @@ flags during TIME edits and 120 → 80 → 160 BPM changes via MIDI Clock.
 
 | DMA8 run | Peak IRQ | Minimum slack |
 | --- | ---: | ---: |
-| Four voices, mixed rates | 138.58 µs | 28.09 µs |
-| Same graph with live TIME edits | 138.44 µs | 28.22 µs |
-| Master BPM changes and SYNC limit | 135.26 µs | 31.41 µs |
-| Mixed rates plus NEBELMASCHINE v8 at defaults | 156.28 µs | 10.38 µs |
-| All five lines at 12 kHz plus NEBELMASCHINE v8 at defaults | 158.74 µs | 7.93 µs |
+| Four voices, mixed rates | 139.18 µs | 27.48 µs |
+| Same graph with live TIME edits | 139.05 µs | 27.62 µs |
+| Master BPM changes and SYNC limit | 136.23 µs | 30.44 µs |
+| Mixed rates plus NEBELMASCHINE v8 at defaults | 156.96 µs | 9.70 µs |
+| All five lines at 12 kHz plus NEBELMASCHINE v8 at defaults | 159.36 µs | 7.30 µs |
 
 All captures completed with zero late blocks and zero DMA gaps. QUADRAMASCHINE
-declares **186,108 bytes** of private state and zero fixed transport latency.
-The LLFX image occupies **50,606 bytes** in the executable pool. The
-two-module chain used **253,744 bytes** of private state. These are
+declares **186,116 bytes** of private state and zero fixed transport latency.
+The LLFX image occupies **47,416 bytes** in the executable pool. The
+two-module chain used **253,752 bytes** of private state. These are
 emulator measurements. Physical pedal timing and listening were not measured.
 
 Reproduce these runs from the repository root with the pinned JieLi toolchain
@@ -123,7 +130,7 @@ and a fresh output directory.
 
 ```sh
 make m8 quadramaschine-test m8-test
-python3 tests/quadramaschine_compumulator.py build/m8-panel-library-01/*.fwsc /tmp/quad-v3
+python3 tests/quadramaschine_compumulator.py build/m8-panel-library-01/*.fwsc /tmp/quad-v4
 ```
 
 [Earlier POLY PITCH and QUADRAMASCHINE V1/V2 listening comparisons](../../../docs/bench-assets/quadramaschine-v2.zip)
