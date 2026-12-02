@@ -3,7 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
-  { version: "m9-ble-01", title: "Experimental M9 · BLE MIDI Foundation", digest: "64d317b539765e41d4b95953db32a01c3e1228c7b15e33931820de3c8bcddd50", linkOnly: true },
+  { version: "m9-ble-01", title: "Experimental M9 · BLE MIDI Foundation", digest: "64d317b539765e41d4b95953db32a01c3e1228c7b15e33931820de3c8bcddd50" },
   { version: "m8-panel-library-01", title: "Experimental M8 · m8-panel-library-01 · LLFX categories, panel shortcuts and library", digest: "e0167cbe38c3de8138b8e1aeaa7f4d15265c9a3b7df1b8f7af036eaf2a4cba6e" },
   { version: "m8-midi-router-01", title: "Experimental M8 · m8-midi-router-01 · Universal MIDI Router and LLFX MIDI I/O", digest: "6bc0f5a31a0ca7aeb4bdbb2b7f337567381d5dbe21977454e799a3f25d5743bf" },
   { version: "m8-preset-00-02", title: "Experimental M8 · m8-preset-00-02 · New empty preset opens CHAIN", digest: "20e9aa37c9abbc410d919cd73e4d4d34863433a813436ea860073966d93bad2e" },
@@ -115,9 +115,8 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-export function latestPublicVersion() {
-  return installerChoices()[0].version;
-}
+// Keep M8 selected until the M9 radio passes hardware acceptance.
+export const defaultVersion = "m8-panel-library-01";
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });

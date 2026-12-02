@@ -1,6 +1,6 @@
 # M9 BLE Foundation
 
-[Open experimental build m9-ble-01](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-01). Use Chrome or Edge and a USB data cable to install. The default installer build remains m8-panel-library-01. Use the same USB installer to roll back. The target is the existing 1 MiB Black Box layout with the app directory at 0x4000.
+Choose **Experimental M9 · BLE MIDI Foundation** in the installer’s **Firmware version** menu, or open the [direct link to m9-ble-01](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-01). Use Chrome or Edge and a USB data cable to install. The default installer build remains m8-panel-library-01. Use the same USB installer to roll back. The target is the existing 1 MiB Black Box layout with the app directory at 0x4000.
 
 ## Pedal controls
 
