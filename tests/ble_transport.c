@@ -6,7 +6,8 @@
 #include <string.h>
 #include "fm1_ble.h"
 
-static uint32_t registers[15];
+static uint32_t registers[16];
+#define FM1_BLE_T34 registers[15]
 #define FM1_CLK_CON1_BT registers[0]
 #define FM1_WL_BTEN registers[1]
 #define FM1_BLE_IEN registers[2]
@@ -87,6 +88,7 @@ static void test_rf(void)
     fm1_ble_rf_stat.bbp_timeouts=test_fault==BT_BBP;
     fm1_ble_rf_stat.spi_timeouts=test_fault==BT_SPI;
     fm1_ble_rf_stat.bad_op=test_fault==BT_PROGRAM;
+    bt_vco_probe(0,31,0x20081);
     test_crumb.now|=4;
     FM1_BT_PLL_TBL=test_fault==BT_PLL ? 0 : (uint32_t)(uintptr_t)fm1_ble_pll_tbl;
 }
@@ -95,8 +97,11 @@ static void test_bb(uint32_t base,uint32_t size)
 {
     FM1_BLE_CON=test_fault!=BT_ENGINE;
     FM1_BT_BLE_EN=1;
+    FM1_BLE_T34=FM1_BLE_T34_VALUE;
     FM1_BT_BB_BASE=base+(test_fault==BT_BASE ? 4 : 0);
-    FM1_BT_BB_END=base+size+(test_fault==BT_END ? 4 : 0);
+    FM1_BT_BB_END=0;
+    bt_end_written();
+    if (test_fault!=BT_END) FM1_BT_BB_END=base+size;
 }
 
 static uint8_t vm_sector[4096];
@@ -152,6 +157,11 @@ static void startup_tests(void)
         assert(!link.role && !link.ready && !link.reconnect && !rfs);
         BtDiagnostic d;
         bt_radio_diagnostic(&d);
+        if (test_fault==BT_END)
+            assert(d.samples==3 && !d.end_written && !d.end_final && d.end_target==d.base_target+sizeof bb &&
+                   d.pll_final==d.pll_target && d.base_final==d.base_target &&
+                   d.guard_head==BT_DMA_GUARD && d.guard_tail==~BT_DMA_GUARD && d.t34_final==0x0901);
+        assert(d.vco_steps==1 && d.bands[0]==31 && d.probes[0]==0x20081 && !d.vco_found);
         assert(d.vm_base==0xa5000 && d.vm_mask==15 && d.group==4 && d.step);
     }
     test_fault=0;

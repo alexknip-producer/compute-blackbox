@@ -73,7 +73,9 @@ enum { FM1_IRQ_BLE_RX = 29, FM1_IRQ_BLE_EVENT = 45 };       /* HW §10 */
 /* Values the fact sheet does not settle, named so nobody mistakes them for measurements. */
 #define FM1_BLE_STEP_DELAY_US 100u      /* HW §5.1 step 3: "a 240-unit delay" and "delays between steps", unit and
                                          * length unknown [M:s]; 100 us is a guess, generous for a power switch */
+#ifndef FM1_BLE_T34_VALUE
 #define FM1_BLE_T34_VALUE 0x0A01u       /* HW §5.5 step 3: stock V15 0x0A01, demo_ble 0x0901; [15:8] unknown (U5) */
+#endif
 
 FM1_INLINE void fm1_ble_sync(void) { __asm__ volatile("csync" ::: "memory"); }
 
@@ -253,6 +255,9 @@ static void fm1_ble_bb_init(uint32_t base, uint32_t size)
     FM1_BLE_T34 = FM1_BLE_T34_VALUE;                       /* step 3 */
     FM1_BT_BB_BASE = base;                                 /* step 4 (the block is zeroed by the caller) */
     FM1_BT_BB_END = base + size;
+#ifdef FM1_BB_END_WRITTEN
+    FM1_BB_END_WRITTEN();
+#endif
     FM1_BLE_CON |= 0x2000u;                                /* step 6 -> 0x6001 */
     FM1_BLE_CON |= 0x4000u;
     FM1_BLE_CON &= ~0x10u;

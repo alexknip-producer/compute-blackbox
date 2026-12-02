@@ -130,9 +130,22 @@ export async function installedEffects(link, paged = true, op = 5) {
 }
 
 export async function bluetoothDiagnostic(link) {
-  const bytes = await exchange(link, transaction()(58, 0), []);
+  const header = transaction();
   const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
                   "vcoSteps", "vcoFound", "vcoBand", "comparator"];
+  let bytes;
+  try {
+    bytes = await exchange(link, header(58, 1), []);
+    fields.push("samples", "pllTarget", "baseTarget", "endTarget", "endWritten", "pllFinal", "baseFinal", "endFinal",
+                "guardHead", "guardTail", "bands0", "bands1", "t34Final", ...Array.from({length:7}, (_, i) => "probe"+i));
+  } catch (error) {
+    if (error.pedalStatus !== 5) throw error;
+    try { bytes = await exchange(link, header(58, 0), []); }
+    catch (legacy) {
+      if (legacy.pedalStatus === 5) throw new Error("This firmware does not provide Bluetooth diagnostics.");
+      throw legacy;
+    }
+  }
   if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));

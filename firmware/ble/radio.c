@@ -11,6 +11,12 @@
 #define BLE_CONN_MAX 24u
 #define BLE_HW_IRQ_PRIO 1u
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
+static void bt_end_written(void);
+static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator);
+// BlackBox_023 le_hw_init writes 0x0901 to 0x28034 before BASE and END.
+#define FM1_BLE_T34_VALUE 0x0901u
+#define FM1_BB_END_WRITTEN() bt_end_written()
+#define FM1_VCO_PROBE(step,band,result) bt_vco_probe(step,band,result)
 #include "ble_stack.c"
 #include "ble_vm.c"
 
@@ -45,13 +51,31 @@ static volatile struct {
     BtDiagnostic diag;
 } radio __attribute__((section(".noinit.bt_saved")));
 static const uint32_t wf_regs[]={0x14040,0x14044,0x14048,0x1404c,0x14050,0x1405c};
-enum { BT_FAULT_TAG=0x42390200u };
+enum { BT_FAULT_TAG=0x42390400u };
 enum { RADIO_CLOCK=1, RADIO_FRONTEND, RADIO_BASEBAND };
 enum { BT_STEP_VM=16, BT_STEP_MEMORY, BT_STEP_CLOCK, BT_STEP_VERIFY };
 
 static volatile uint32_t dma_head __attribute__((section(".ble.dma.head")));
 static volatile uint32_t dma_tail __attribute__((section(".ble.dma.tail")));
 enum { BT_DMA_GUARD=0x94bde712u };
+
+static void bt_end_written(void)
+{
+    fm1_ble_sync();
+    radio.diag.end_written=FM1_BT_BB_END;
+    radio.diag.samples|=1u;
+}
+
+static void bt_vco_probe(unsigned step, unsigned band, uint32_t comparator)
+{
+    if (step>=7) return;
+    radio.diag.bands[step/4]|=band<<(8*(step%4));
+    radio.diag.probes[step]=comparator;
+    radio.diag.vco_steps=step+1;
+    radio.diag.vco_band=band;
+    radio.diag.comparator=comparator;
+    radio.diag.vco_found=!(comparator&(3u<<17));
+}
 
 int bt_radio_memory_ok(void)
 {
@@ -294,21 +318,26 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     radio.owned=RADIO_FRONTEND;
     fm1_ble_step(FM1_BLE_STEP_RF_INIT);
     rfs_rf_up(trims.x106,trims.x107,trims.x108,trims.x187);
-    radio.diag.vco_steps=fm1_ble_rf_stat.scan_steps;
-    radio.diag.vco_found=fm1_ble_rf_stat.scan_found;
-    radio.diag.vco_band=fm1_ble_rf_stat.scan_band;
-    radio.diag.comparator=fm1_ble_rf_stat.scan_result;
     if (fm1_ble_rf_stat.bbp_timeouts) { error=BT_BBP; goto failed; }
     if (fm1_ble_rf_stat.spi_timeouts) { error=BT_SPI; goto failed; }
     if (fm1_ble_rf_stat.bad_op) { error=BT_PROGRAM; goto failed; }
 
     radio.owned=RADIO_BASEBAND;
+    radio.diag.pll_target=(uint32_t)(uintptr_t)fm1_ble_pll_tbl;
+    radio.diag.base_target=(uint32_t)(uintptr_t)&bb;
+    radio.diag.end_target=radio.diag.base_target+sizeof bb;
     ble_hw_wl82_start(&trims); // RF is already up. Configures only the LE engine.
     fm1_ble_sync();
     fm1_ble_step(BT_STEP_VERIFY);
-    uint32_t expected[]={(uint32_t)(uintptr_t)fm1_ble_pll_tbl,(uint32_t)(uintptr_t)&bb,
-                         (uint32_t)(uintptr_t)&bb+sizeof bb};
+    uint32_t expected[]={radio.diag.pll_target,radio.diag.base_target,radio.diag.end_target};
     uint32_t observed[]={FM1_BT_PLL_TBL,FM1_BT_BB_BASE,FM1_BT_BB_END};
+    radio.diag.pll_final=observed[0];
+    radio.diag.base_final=observed[1];
+    radio.diag.end_final=observed[2];
+    radio.diag.t34_final=FM1_BLE_T34;
+    radio.diag.guard_head=dma_head;
+    radio.diag.guard_tail=dma_tail;
+    radio.diag.samples|=2u;
     for (unsigned i=0;i<3;++i) {
         if (expected[i]==observed[i]) continue;
         radio.diag.expected=expected[i];

@@ -8,6 +8,9 @@ enum { BT_OK, BT_NO_TRIMS, BT_VM_IO, BT_VM_CRC, BT_CLOCK, BT_BBP, BT_SPI, BT_PRO
 typedef struct {
     uint32_t step, group, op, address, vm_base, vm_mask, expected, observed;
     uint32_t vco_steps, vco_found, vco_band, comparator;
+    uint32_t samples, pll_target, base_target, end_target, end_written;
+    uint32_t pll_final, base_final, end_final, guard_head, guard_tail;
+    uint32_t t34_final, bands[2], probes[7]; // Up to seven bisection probes over 64 bands.
 } BtDiagnostic;
 void bt_radio_latch(unsigned error);
 unsigned bt_radio_boot(int interrupted);

@@ -155,6 +155,7 @@ m9-ble-test:
 	    -Ithird_party/optimist-ble/tests -Ithird_party/optimist-ble/src -c tests/ble_transport.c -o build/host/ble-test.o
 	$(CC) -no-pie -Wl,--gc-sections,-T,tests/ble-test.ld build/host/ble-test.o -o build/host/ble-transport
 	build/host/ble-transport
+	node tests/bluetooth_report.mjs
 
 .PHONY: m8 m8-test m7-test
 m8: tempo-delay

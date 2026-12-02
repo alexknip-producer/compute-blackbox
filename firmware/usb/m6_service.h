@@ -5,7 +5,11 @@
 static int store_service(const uint8_t *p, unsigned decoded)
 {
     static uint8_t last_activation[17];
-    uint8_t reply[8 + 33 * 4];
+#if COMPUTE_BLE
+    uint8_t reply[8 + 34 * 4]; // Extended Bluetooth diagnostic.
+#else
+    uint8_t reply[8 + 33 * 4]; // Four catalog entries.
+#endif
     if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
     memcpy(reply, p, 7);
     unsigned n = 8;
@@ -18,13 +22,21 @@ static int store_service(const uint8_t *p, unsigned decoded)
         return 1;
     }
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=1) {
         BtDiagnostic d;
         bt_radio_diagnostic(&d);
         uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
                           d.vm_mask,d.expected,d.observed,d.vco_steps,d.vco_found,d.vco_band,d.comparator};
         reply[7]=FX_OK;
         for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
+        if (fx_u16(p+5)==1) {
+            uint32_t extra[]={d.samples,d.pll_target,d.base_target,d.end_target,d.end_written,
+                              d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
+                              d.bands[0],d.bands[1],d.t34_final};
+            _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");
+            for (unsigned i=0;i<sizeof extra/sizeof *extra;++i,n+=4) ota_wr32(reply+n,extra[i]);
+            for (unsigned i=0;i<7;++i,n+=4) ota_wr32(reply+n,d.probes[i]);
+        }
         ota_send_msg(FX_REPLY,reply,n);
         return 1;
     }
@@ -93,7 +105,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[7] = store_ready ? FX_OK : FX_IO;
         if (store_ready) {
             unsigned skip = fx_u16(p+5);
-            for (unsigned i = 0; i < STORE_SLOTS && n < sizeof reply; ++i) {
+            for (unsigned i = 0; i < STORE_SLOTS && n + 33 <= sizeof reply; ++i) {
                 const StoreEntry *e = &library.entries[i];
                 if (!e->id || e->kind!=(p[0]==IR_LIST ? STORE_IR : STORE_FX)) continue;
                 if (skip) { --skip; continue; }

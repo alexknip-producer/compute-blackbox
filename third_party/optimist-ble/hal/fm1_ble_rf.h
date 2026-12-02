@@ -226,14 +226,20 @@ static void fm1_ble_vco_scan(uint32_t fine0)
         FM1_WL_VCO_EN |= 1u << 24;
         FM1_WL_VCO_BAND |= 1u << 18;
         fm1_delay_us(FM1_VCO_SETTLE_US);
-        FM1_WL_CAL_START |= 1u << 28;
+        /* Select comparator command 1, replacing any previous command nibble. */
+        FM1_WL_CAL_START = (FM1_WL_CAL_START & 0x0FFFFFFFu) | (1u << 28);
         for (i = 0; i < 8u; i++)
             FM1_WL_CAL_STROBE = 1;
         FM1_WL_CAL_STROBE = 0;
         r = FM1_WL_CAL_STROBE;
+#ifdef FM1_VCO_PROBE
+        FM1_VCO_PROBE(fm1_ble_rf_stat.scan_steps, b, r);
+#endif
         fm1_ble_rf_stat.scan_steps++;
         fm1_ble_rf_stat.scan_result = r;
         fm1_ble_rf_stat.scan_band = (uint8_t)b;
+        if ((r & (3u << 17)) == (3u << 17))
+            break;                                          /* contradictory flags: no search direction */
         if (r & 1u << 17)
             lo = b + 1u;                                    /* low: a higher band */
         else if (r & 1u << 18) {

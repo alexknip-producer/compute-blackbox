@@ -24,6 +24,7 @@ def run(package, dma, root):
     switch_off = {"bt.mode": 0, "bt.failure": 0}
     missing_trims = {"bt.mode": 0, "bt.failure": 1}
     request = [58, 1, 0, 0, 0, 0, 0]
+    extended = [58, 2, 0, 0, 0, 1, 0]
     scenario = {
         "events": [
             hold(1000, "home", 38000), check(41500, page=9),
@@ -33,6 +34,7 @@ def run(package, dma, root):
             hold(75000, "home", 2000), hold(79800, "home", 2000), check(86000, page=9),
             hold(88000, "push", 2400), check(95000, page=16, **missing_trims),
             dict(frame=96000, midi=service_frame(0x48, request).hex()),
+            dict(frame=99000, midi=service_frame(0x48, extended).hex()),
         ],
         "transitions": [dict(start=60000, end=74000, allow=["amp", "masked"])],
         "allow_dma_gap_frames": 32,
@@ -55,7 +57,8 @@ def run(package, dma, root):
     # the VM scan stage, with no stale RF operations or hardware register data.
     words = struct.pack("<14I", 0, 1, 16, *([0] * 11))
     reply = service_frame(0x49, [*request, 0, *words])
-    assert report["usb"]["midi_received"] == [list(reply)]
+    full = service_frame(0x49, [*extended, 0, *words, *bytes(20 * 4)])
+    assert report["usb"]["midi_received"] == [list(reply), list(full)]
     print(f"PASS DMA{dma}: OFF entry, VM failure, audio recovery, panel re-entry and USB report")
 
 
