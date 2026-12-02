@@ -1,6 +1,6 @@
 # M9 BLE Foundation
 
-Install the [experimental m9-ble-02 startup fix](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-02) with Chrome or Edge and a USB data cable. The same installer provides [rollback to the default m8-panel-library-01](https://alexknip-producer.github.io/compute-blackbox/?version=m8-panel-library-01) and the [previous m9-ble-01 experiment](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-01). All three use the existing 1 MiB Black Box layout with the app directory at 0x4000.
+The current firmware development baseline is **m9-ble-03** on `main`. It includes the Bluetooth MIDI startup fixes from m9-ble-02 and the DMA recovery changes from m8-dma-recover-01. Catalog reads keep I2S clocking on silent banks. After a stream stall, the watchdog schedules a muted restart at the original DMA size. [Install m9-ble-03](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-03) · [Roll back to m9-ble-02](https://alexknip-producer.github.io/compute-blackbox/?version=m9-ble-02)
 
 ## Startup diagnostics in m9-ble-02
 
@@ -52,6 +52,6 @@ DSPPOOL, Flash library, preset slots and module size limit retain their bounds. 
 3. At both fixed DMA sizes repeat with USB duplex, the USB editor, a MIDI burst and Wet Lane delay, Long CAB and NAM. Log max IRQ time, actual DMA size, run faults, missed CPU1 jobs, USB XRUNs and audible gaps. Include radio scan, connection, timeout, settings save and turning the radio OFF. A muted NOR save is an explicit setting operation. Assess uninterrupted streaming with settings held constant.
 4. Verify a warm reset from an active session leaves Bluetooth OFF with USB available. Cold-boot after normal shutdown and check the remembered role, device and retry setting. If the panel reports missing RF calibration or radio failure, record the board revision and USB build ID. Compare against the OFF run before claiming any BLE latency budget.
 
-Run `make m9-ble-test` for injected RF/MMIO failures and warm reset. Run `python3 tests/ble_startup.py build/m9-ble-02/*.fwsc 8` and repeat with `16` to exercise panel input, an empty factory VM, audio before and after the failure, menu re-entry and the exact USB diagnostic in the packaged firmware.
+Run `make m9-ble-test` for injected RF/MMIO failures and warm reset. Run `python3 tests/ble_startup.py build/m9-ble-03/*.fwsc 8` and repeat with `16` to exercise panel input, an empty factory VM, audio before and after the failure, menu re-entry and the exact USB diagnostic in the packaged firmware.
 
 Software validation covers BLE transport queues, sender timestamp wrap, overflow and the Chocolate advertisement fallback. The host model covers USB Audio, MIDI Router, Wet Lane, Long CAB and NAM admission. The actual Black Box radio, links and DMA timing with BLE active await hardware acceptance.

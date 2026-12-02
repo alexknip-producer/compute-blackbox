@@ -1,5 +1,7 @@
 ## Firmware releases
 
+Use the M9 Bluetooth MIDI profile (`make m9-ble`) for ongoing firmware development. The baseline is `m9-ble-03` on `main`.
+
 Commit and push firmware changes directly to `main`. Give every installable build its own immutable ID, including intermediate diagnostics and experiments. Publish it immediately in the public installer as part of the same change.
 
 Put the package and manifest in `web/firmware/<build>/`, add a visible entry and the manifest SHA-256 at the top of `web/catalog.js`, and update the installer module URLs. Label diagnostic and experimental versions explicitly. Keep previous versions available for rollback and keep the hardware-qualified default selected until a change of default is approved.
