@@ -160,6 +160,23 @@ export async function bluetoothDiagnostic(link) {
     if (report.calRows>47) throw new Error("Invalid VCO row count");
     report.thresholds=Array.from(run.subarray(names.length*4,names.length*4+report.calRows));
   }
+  if (report.samples & 8) {
+    const trace="bank divider comparator reject irq state connected ready connIrq maxTicks pending groupPending stop goodGuards substep";
+    const cpu="online retirement barred request complete rejected faults faultCpu dbg emu pc sp phase frames original fatal fatalPc fatalSp fatalDbg fatalEmu p33 soc watchdog";
+    const pages=[
+      ["trace",trace],["cpu",cpu],
+      ["crash","valid reason owned stage group op address samples starts adv eventIrq rxIrq events guards head middle tail fault lut rows probes zeroEnd expected observed pll base end written pllTarget baseTarget endTarget t34 vmBase vmMask"],
+      ["priorTrace",trace],["priorCpu",cpu],
+      ["rollback","valid ownership bootHead bootMiddle bootTail afterOwnership afterHead afterMiddle afterTail"]
+    ];
+    for (const [i,[name,layout]] of pages.entries()) {
+      const fields=layout.split(" ");
+      const data=await exchange(link,header(58,i+3),[]);
+      if (data.length!==fields.length*4) throw new Error("Incomplete "+name+" diagnostic page");
+      const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+      report[name]=Object.fromEntries(fields.map((field,k)=>[field,view.getUint32(k*4,true)]));
+    }
+  }
   return report;
 }
 

@@ -12,7 +12,9 @@ enum { BT_SETTINGS_TAG=0x39544542u };
 static const BtSettings bt_defaults={.role=BT_PERIPHERAL,.reconnect=1};
 
 static struct {
-    unsigned epoch, menu, choosing, flash_next;
+    unsigned epoch, menu, section, cursor[4], flash_next, refused_epoch;
+    unsigned refused_slot_plus_one;
+    char device_name[17];
     BtSettings settings, saved;
     BtDevice shown_device;
     uint32_t redraw_at;
@@ -23,7 +25,14 @@ static volatile uint32_t bt_active_cookie __attribute__((section(".noinit")));
 #ifndef BT_COOKIE_SYNC
 #define BT_COOKIE_SYNC() __asm__ volatile("csync" ::: "memory")
 #endif
-#define BT_ACTIVE_COOKIE 0x424c4539u
+#define BT_ACTIVE_COOKIE 0x424c4506u
+#define BT_ROLLBACK_COOKIE 0x42524206u
+void bt_rollback_started(void) { bt_active_cookie=BT_ROLLBACK_COOKIE; BT_COOKIE_SYNC(); }
+#if COMPUTE_WET
+int bt_cpu_available(void) { return worker_online() && !fm1_cpu1_barred(); }
+#include "ble_cpu.h"
+#define BT_PHASE(value) do { bt_cpu.phase=(value); bt_cpu_checkpoint(); } while (0)
+#endif
 
 static int ota_fread(uint32_t off, void *p, uint32_t n);
 static void bt_settings_load(void);
@@ -49,48 +58,69 @@ static void bt_reset_stream(void)
     bt.sx_size=0;
 }
 
-static void bt_stop(void)
+static void bt_close_stream(void)
 {
     if (!bt.mode) return;
     bt_radio_stop();
     bt_reset_stream();
     bt.mode=BT_OFF;
-    bt.choosing=bt.menu=0;
     bt.shown_device.valid=0;
+}
+
+static void bt_stop(void)
+{
+    bt_close_stream();
     bt_active_cookie=0;
 }
 
 static void bt_set(unsigned mode)
 {
     if (mode==bt.mode) return;
-    bt_stop();
     bt.failure=0;
-    if (!mode) return;
-    // VM raw reads take XIP offline. The RF crystal ramp also requires CPU1
-    // parked in SRAM. Reuse the bounded foreground pause and the original DMA.
-    int previous=store_pause_audio();
-    if (previous==-2) { bt.failure=BT_AUDIO; bt_radio_latch(BT_AUDIO); return; }
+    bt_cpu_begin();
     bt_active_cookie=BT_ACTIVE_COOKIE;
     BT_COOKIE_SYNC();
-    int result=bt_radio_start(mode,ota_fread);
-    if (!store_resume_audio(previous)) {
-        if (!result) { bt_radio_stop(); result=BT_AUDIO; }
+    bt_cpu_checkpoint();
+    int previous=store_pause_audio();
+    if (previous==-2) {
+        bt.failure=BT_AUDIO;
+        if (!bt.mode) bt_active_cookie=0;
+        bt_radio_latch(BT_AUDIO);
+        return;
     }
-    if (result) {
+    BT_PHASE(BT_HOLD);
+    int responsive=bt_cpu_handshake();
+    if (bt.mode) {
+        BT_PHASE(BT_RELEASE);
+        bt_close_stream();
+    }
+    BT_PHASE(BT_RF);
+    int result=BT_OK;
+    if (mode) result=responsive ? bt_radio_start(mode,ota_fread) : BT_AUDIO;
+    int started=mode && !result;
+    BT_PHASE(BT_WAKE);
+    if (responsive && !bt_cpu_handshake()) result=BT_AUDIO;
+    BT_PHASE(BT_RESUME);
+    if (!store_resume_audio(previous)) result=BT_AUDIO;
+    bt_cpu_checkpoint();
+    if (result || !mode) {
+        if (started) bt_radio_stop();
         bt_radio_latch(result);
         bt_active_cookie=0;
         bt.failure=result;
-        bt.choosing=bt.menu=0;
-        bt.shown_device.valid=0;
         return;
     }
+    BT_PHASE(BT_RUNNING);
     bt.mode=mode;
+    const char *name=bt_radio_local_name();
+    unsigned n=0;
+    for (;n+1<sizeof bt.device_name && name[n];++n) bt.device_name[n]=name[n];
+    bt.device_name[n]=0;
     bt.epoch=bt_radio_epoch();
 }
 
-static const char *bt_status(void)
+static const char *bt_error_text(void)
 {
-    if (bt.mode) return bt_radio_status();
     static const char *const errors[]={
         "OFF","E01 VM trims","E02 VM read","E03 VM187 CRC","E04 RF clock",
         "E05 BBP timeout","E06 RF SPI timeout","E07 RF opcode","E08 DMA memory",
@@ -98,6 +128,11 @@ static const char *bt_status(void)
         "E13 radio reset","E14 audio transition","E15 radio stalled","E16 RF timer"
     };
     return bt.failure<sizeof errors/sizeof *errors ? errors[bt.failure] : "Unknown RF code";
+}
+
+static const char *bt_status(void)
+{
+    return bt.mode ? bt_radio_status() : bt_error_text();
 }
 
 static void bt_midi_input(uint32_t packet,uint32_t ms,uint32_t frame)
@@ -143,7 +178,10 @@ static void bt_service(void)
 {
     unsigned fault=bt_radio_health();
     if (fault) {
-        bt_stop();
+        bt_set(BT_OFF);
+        // The hardware is already quiesced even if audio failed to drain.
+        if (bt.mode) bt_stop();
+        bt_active_cookie=0;
         bt_radio_latch(fault);
         bt.failure=fault;
         bt.settings.enabled=0;
@@ -166,39 +204,47 @@ static void bt_service(void)
     }
 }
 
-enum { BT_SWITCH, BT_ROLE, BT_NAME, BT_STATUS, BT_SCAN, BT_CONNECT, BT_AUTO, BT_FORGET };
+enum { BT_ROOT, BT_PER_MENU, BT_CEN_MENU, BT_SCAN_MENU };
+enum { BT_SWITCH, BT_NAME, BT_STATUS, BT_SCAN, BT_SELECTED, BT_CONNECT, BT_AUTO,
+       BT_FORGET, BT_BACK, BT_PER_ENTRY, BT_CEN_ENTRY };
+
+static int bt_here(void) { return bt.section && bt.section==bt.mode; }
 
 static unsigned bt_menu_count(void)
 {
-    if (!bt.mode) return 1;
-    if (bt.choosing && bt.mode==BT_CENTRAL) return 1+bt_radio_count();
-    if (bt.mode==BT_CENTRAL) return 8;
-    return bt_radio_busy() ? 5 : 4;
+    if (bt.section==BT_ROOT) return 3;
+    if (bt.section==BT_SCAN_MENU) return 1+(bt.mode==BT_CENTRAL ? bt_radio_count() : 0);
+    if (bt.section==BT_CEN_MENU) return 7;
+    return bt_here() && bt_radio_busy() ? 5 : 4;
 }
 
 static unsigned bt_menu_item(unsigned i)
 {
-    return bt.mode==BT_PERIPHERAL && i==4 ? BT_CONNECT : i;
+    static const uint8_t root[]={BT_PER_ENTRY,BT_CEN_ENTRY,BT_BACK};
+    static const uint8_t peripheral[]={BT_SWITCH,BT_NAME,BT_STATUS,BT_CONNECT,BT_BACK};
+    static const uint8_t central[]={BT_SWITCH,BT_SCAN,BT_SELECTED,BT_CONNECT,BT_AUTO,BT_FORGET,BT_BACK};
+    if (bt.section==BT_ROOT) return root[i];
+    if (bt.section==BT_CEN_MENU) return central[i];
+    return i==bt_menu_count()-1 ? BT_BACK : peripheral[i];
 }
 
 static const char *bt_menu_label(unsigned item)
 {
-    static const char *const labels[]={"Bluetooth","Mode","Device name","Connection status",
-                                       "Scan devices","Connect","Auto reconnect","Forget device"};
-    if (item>=sizeof labels/sizeof *labels) return "";
-    return item==BT_CONNECT && bt_radio_busy() ? "Disconnect" : labels[item];
+    static const char *const labels[]={"Bluetooth","Device name","Connection status","Scan devices",
+        "Selected device","Connect","Auto reconnect","Forget device","Back","Peripheral >","Central >"};
+    return item==BT_CONNECT && bt_here() && bt_radio_busy() ? "Disconnect" : labels[item];
 }
 
 static const char *bt_menu_value(unsigned item)
 {
     switch (item) {
-    case BT_SWITCH: return bt.mode ? "ON" : "OFF";
-    case BT_ROLE: return bt.settings.role==BT_CENTRAL ? "Central" : "Peripheral";
-    case BT_NAME: return bt.mode==BT_PERIPHERAL ? bt_radio_local_name() :
-                         bt.settings.device.valid ? bt.settings.device.name : "None selected";
-    case BT_STATUS: return bt_status();
+    case BT_SWITCH: return bt_here() ? "ON" : "OFF";
+    case BT_NAME: return bt.device_name[0] ? bt.device_name : "Available when ON";
+    case BT_SELECTED: return bt.settings.device.valid ? bt.settings.device.name : "None selected";
     case BT_AUTO: return bt.settings.reconnect ? "ON" : "OFF";
-    default: return "";
+    case BT_PER_ENTRY: return bt.mode==BT_PERIPHERAL ? bt_status() : "OFF";
+    case BT_CEN_ENTRY: return bt.mode==BT_CENTRAL ? bt_status() : "OFF";
+    default: return bt_here() || bt.failure ? bt_status() : "OFF";
     }
 }
 
@@ -217,7 +263,7 @@ static void bt_open_role(void)
 {
     bt_set(bt.settings.role);
     bt.settings.enabled=bt.mode!=BT_OFF;
-    if (bt.mode==BT_CENTRAL && bt.settings.reconnect)
+    if (!bt.failure && bt.mode==BT_CENTRAL && bt.settings.reconnect)
         bt_radio_connect(&bt.settings.device,1);
 }
 
@@ -228,67 +274,83 @@ static void bt_menu_turn(int step)
     panel_dirty=1;
 }
 
+static void bt_menu_enter(unsigned section)
+{
+    bt.cursor[bt.section]=bt.menu;
+    bt.section=section;
+    bt.menu=bt.cursor[section];
+    if (bt.menu>=bt_menu_count()) bt.menu=bt_menu_count()-1;
+    bt.shown_device.valid=0;
+}
+
+static void bt_menu_back(void)
+{
+    llp_message=0;
+    if (bt.section==BT_SCAN_MENU) {
+        if (bt.mode==BT_CENTRAL) bt_radio_end_scan();
+        bt_menu_enter(BT_CEN_MENU);
+    } else if (bt.section) bt_menu_enter(BT_ROOT);
+    else page=SETTINGS_HUB;
+    panel_dirty=1;
+}
+
 static void bt_menu_apply(void)
 {
     int save=0;
     llp_message=0;
-    if (!bt.mode) bt.choosing=bt.menu=0;
-    if (bt.menu>=bt_menu_count()) bt.menu=0;
-    if (bt.choosing) {
-        if (bt.menu && bt.shown_device.valid) {
+    if (bt.menu>=bt_menu_count()) bt.menu=bt_menu_count()-1;
+    if (bt.section==BT_SCAN_MENU) {
+        if (!bt.menu) bt_menu_back();
+        else if (bt.mode==BT_CENTRAL && bt.shown_device.valid) {
             bt.settings.device=bt.shown_device;
-            bt_radio_connect(&bt.settings.device,bt.settings.reconnect);
+            bt_menu_back();
             save=1;
         }
-        bt_radio_end_scan();
-        bt.choosing=0;
-        bt.menu=BT_SCAN;
-    } else {
-        switch (bt_menu_item(bt.menu)) {
-        case BT_SWITCH:
-            if (bt.mode) {bt_stop(); bt.settings.enabled=0;}
-            else bt_open_role();
-            // A failed first enable leaves the factory OFF preference intact.
-            save=bt.mode || bt.saved.enabled;
-            break;
-        case BT_ROLE:
-            bt.settings.role=bt.settings.role==BT_PERIPHERAL ? BT_CENTRAL : BT_PERIPHERAL;
+    } else switch (bt_menu_item(bt.menu)) {
+    case BT_PER_ENTRY: bt_menu_enter(BT_PER_MENU); break;
+    case BT_CEN_ENTRY: bt_menu_enter(BT_CEN_MENU); break;
+    case BT_BACK: bt_menu_back(); break;
+    case BT_SWITCH:
+        if (bt_here()) bt_set(BT_OFF);
+        else {
+            bt.settings.role=bt.section;
             bt_open_role();
-            save=1;
-            break;
-        case BT_SCAN:
-            bt_radio_scan();
-            bt.choosing=1;
-            bt.menu=0;
-            break;
-        case BT_CONNECT:
-            if (bt_radio_busy()) bt_radio_drop();
-            else if (bt.settings.device.valid)
-                bt_radio_connect(&bt.settings.device,bt.settings.reconnect);
-            else llp_message="Scan devices first";
-            break;
-        case BT_AUTO:
-            bt.settings.reconnect^=1;
-            bt_radio_auto(bt.settings.reconnect);
-            if (bt.settings.reconnect && !bt_radio_busy())
-                bt_radio_connect(&bt.settings.device,1);
-            save=1;
-            break;
-        case BT_FORGET:
-            bt_radio_forget();
-            memset(&bt.settings.device,0,sizeof bt.settings.device);
-            save=1;
-            break;
         }
+        bt.settings.enabled=bt.mode!=BT_OFF;
+        if (bt.mode) bt.settings.role=bt.mode;
+        save=bt.mode || bt.saved.enabled;
+        break;
+    case BT_SCAN:
+        if (bt_here() && !bt_radio_busy()) bt_radio_scan();
+        bt_menu_enter(BT_SCAN_MENU);
+        break;
+    case BT_CONNECT:
+        if (!bt_here()) llp_message="Enable Central first";
+        else if (bt_radio_busy()) bt_radio_drop();
+        else if (bt.settings.device.valid) bt_radio_connect(&bt.settings.device,bt.settings.reconnect);
+        else llp_message="Scan devices first";
+        break;
+    case BT_AUTO:
+        bt.settings.reconnect^=1;
+        if (bt_here()) {
+            bt_radio_auto(bt.settings.reconnect);
+            if (bt.settings.reconnect && !bt_radio_busy()) bt_radio_connect(&bt.settings.device,1);
+        }
+        save=1;
+        break;
+    case BT_FORGET:
+        if (bt_here()) bt_radio_forget();
+        memset(&bt.settings.device,0,sizeof bt.settings.device);
+        save=1;
+        break;
     }
     if (save && bt_settings_save()) llp_message="Bluetooth save failed";
-    if (bt.menu>=bt_menu_count()) bt.menu=0;
     panel_dirty=1;
 }
 
 static void bt_open_menu(void)
 {
-    bt.menu=bt.choosing=0;
+    bt_menu_enter(BT_ROOT);
     llp_message=0;
     page=BT_VIEW;
 }

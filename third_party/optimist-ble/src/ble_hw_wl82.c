@@ -658,9 +658,6 @@ static void hw_tx_service(void)
  * AdvA there (payload at RXPTR, the sheet's layout) or at offset 8 (the 2 header bytes at RXPTR) holds a packet to us.
  * To tell a new packet from an old one without CNTL, every RX buffer's first 40 bytes and its RXAHDR / RXDHDR /
  * RXSTAT are zeroed when armed. RAM only: no column read (op 2) on this path (see hw_adv_program's note). */
-#define HW_RX_POLL_US 600u              /* RX ISR poll for a late fill: a CONNECT_IND is 352 us on air at 1M */
-#define HW_RX_SETTLE_US 400u            /* a content-only find this soon after the IRQ waits for the packet's end */
-
 struct hw_adv_pdu {
     uint8_t *pdu;                       /* header (2) then payload, as ble_ll_hw_connect_ind takes it */
     uint8_t type, len, layout;
@@ -752,37 +749,13 @@ static void hw_rx_adv(uint32_t b)
         hw_adv_program();               /* not taken: the engine stopped advertising on it (model), so start again */
 }
 
-/* RX ISR, advertising: snapshot, look, and when nothing is there yet poll RAM a little (the IRQ may come at the
- * access address, before the packet's end); a content-only find waits for the packet's end (HW_RX_SETTLE_US) */
-static void hw_rx_adv_isr(uint32_t t0)
+/* A content-only buffer can still be filling at the RX interrupt. The event
+ * interrupt consumes it after packet end. Never spin in the audio IRQ budget. */
+static void hw_rx_adv_isr(void)
 {
-    uint8_t g = drv.gen, f;
-    uint32_t k, w = 0;
-    int b = hw_adv_find(&f);
-    unsigned budget=HW_RX_POLL_US*64u; // Also bound the wait if TIMER4 stops.
-    while (b < 0 && (w = (fm1_ticks() - t0) / FM1_TICKS_PER_US) < HW_RX_POLL_US && --budget)
-        b = hw_adv_find(&f);
-    if (b < 0) {
-#ifdef BLE_STOP_TIMEOUT
-        if (!budget) BLE_STOP_TIMEOUT();
-#endif
-        return;
-    }
-    budget=HW_RX_SETTLE_US*64u;
-    while (f >= HWF_TOG_PREV && !(CB->rxbufcntl[b] & 1u) && (fm1_ticks() - t0) / FM1_TICKS_PER_US < HW_RX_SETTLE_US && --budget)
-        ;                                                  /* content only: let the engine finish the packet */
-    if (!budget) {
-#ifdef BLE_STOP_TIMEOUT
-        BLE_STOP_TIMEOUT();
-#endif
-        return;
-    }
-    for (k = 0; k < 2u && b >= 0 && drv.state == HW_ADV && drv.gen == g; k++) {
-        hw_rx_adv((uint32_t)b);
-        if (drv.gen != g || drv.state != HW_ADV)
-            return;
-        b = hw_adv_find(&f);
-    }
+    uint32_t b=drv.rx_next & 1u;
+    if (!(CB->rxbufcntl[b] & 1u)) b^=1u;
+    if (CB->rxbufcntl[b] & 1u) hw_rx_adv(b);
 }
 
 /* event ISR, advertising: a packet the RX ISR did not see (an IRQ missed, or filled after its poll) */
@@ -924,6 +897,9 @@ static void hw_event_service(void)
 static void hw_isr_end(uint32_t t0)
 {
     uint32_t d = fm1_ticks() - t0;
+#ifdef BLE_IRQ_EXIT
+    BLE_IRQ_EXIT(d);
+#endif
     if (d > ble_hw_stat.isr_max_ticks)
         ble_hw_stat.isr_max_ticks = d;
 }
@@ -933,6 +909,9 @@ void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h
     uint32_t t0 = fm1_ticks();
     uint8_t conn = drv.state == HW_CONN;  /* a connection RX interrupt: the TX service at its end (HW §8.2 point 3) */
     fm1_ble_crumb_irqs++;
+#ifdef BLE_IRQ_BEFORE_ACK
+    BLE_IRQ_BEFORE_ACK(0);
+#endif
     fm1_ble_rx_ack(HW_LINK);
 #ifdef BLE_IRQ_ENTER
     if (!BLE_IRQ_ENTER(0)) return;
@@ -953,7 +932,7 @@ void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h
 #endif
     if (drv.state == HW_ADV) {
         RING_PUBLISH();
-        hw_rx_adv_isr(t0);
+        hw_rx_adv_isr();
         hw_isr_end(t0);
         return;
     }
@@ -967,6 +946,9 @@ void ble_wl82_event_irq(void)           /* IRQ 45, via isr_ble_event */
 {
     uint32_t t0 = fm1_ticks();
     fm1_ble_crumb_irqs++;
+#ifdef BLE_IRQ_BEFORE_ACK
+    BLE_IRQ_BEFORE_ACK(1);
+#endif
     fm1_ble_event_ack(HW_LINK);
 #ifdef BLE_IRQ_ENTER
     if (!BLE_IRQ_ENTER(1)) return;

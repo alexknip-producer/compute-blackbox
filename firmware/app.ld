@@ -33,6 +33,7 @@ SECTIONS {
         *ble-radio.o(.ble.dma.tail)
         *ble-radio.o(.bss* .sbss* COMMON)
         . = ALIGN(4); _ble_radio_end = .;
+        *(.ble.report)
         _ble_end = .;
     } > BLERAM
     .data : { _data_start = .; *(.data* .sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP

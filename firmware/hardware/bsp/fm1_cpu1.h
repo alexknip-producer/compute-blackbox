@@ -252,6 +252,9 @@ static void fm1_cpu1_retire(uint32_t why)
     fm1_cpu1_retired_cmp = fm1_cpu1_mb.complete;
     fm1_cpu1_gave_ms = fm1_uptime_ms() | 1u;
 #endif
+#ifdef FM1_CPU1_RETIRED
+    FM1_CPU1_RETIRED();
+#endif
     fm1_cpu1_mb.complete = fm1_cpu1_mb.request;
     FM1_CPU1_SYNC();
 }

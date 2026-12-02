@@ -18,6 +18,10 @@
 #if FM1_CPU1_RECORD
 #define FM1_CPU1_DIAG_STORAGE __attribute__((section(".cpu1_diag")))
 #endif
+#if COMPUTE_BLE
+void bt_cpu_checkpoint(void);
+#define FM1_CPU1_RETIRED() bt_cpu_checkpoint()
+#endif
 #include "fm1_cpu1.h"
 static unsigned worker_started;
 #define worker_sync fm1_cpu1_sync
@@ -87,6 +91,9 @@ static volatile struct { uint32_t magic, starts; } boot_log __attribute__((secti
 
 static void fm1_fault(const fm1_crash_t *crash)
 {
+#if COMPUTE_BLE
+    bt_cpu_checkpoint(); // Includes the fatal PC/SP before the boot loader can reuse SRAM.
+#endif
     (void)crash; // Vector, PC and registers remain in the BSP .noinit crash record.
     mute_hardware();
     fm1_reboot();
@@ -554,6 +561,16 @@ void fm1_cstart(void)
     extern uint32_t _rt_load[], _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
     uint32_t *dest, *src;
     fm1_cpu1_stop();
+#if COMPUTE_BLE
+    fm1_reset_reason();
+    const unsigned p33=fm1_boot.p3_rst, soc=fm1_boot.rst_src, wdt=fm1_boot.wdt_con;
+    if (bt_active_cookie==BT_ACTIVE_COOKIE) {
+        bt_cpu_capture();
+        bt_cpu.prior.reset_p33=p33;
+        bt_cpu.prior.reset_soc=soc;
+        bt_cpu.prior.watchdog=wdt;
+    }
+#endif
     fm1_time_init();
     if (boot_log.magic != 0x4d324254) {
         boot_log.starts = 0;
@@ -580,9 +597,12 @@ void fm1_cstart(void)
     // Each boot starts with BLE off. A warm reset during a radio session
     // leaves a breadcrumb for the Bluetooth page.
     memset(&bt,0,sizeof bt);
-    int interrupted=bt_active_cookie==BT_ACTIVE_COOKIE;
+    int interrupted=bt_active_cookie==BT_ACTIVE_COOKIE ? 1 : bt_active_cookie==BT_ROLLBACK_COOKIE ? 2 : 0;
     bt.failure=bt_radio_boot(interrupted);
     bt_active_cookie=0;
+    bt_cpu.phase=bt_cpu.original=0;
+    bt_cpu.baseline=fm1_crash.magic==FM1_CRASH_MAGIC ? fm1_crash.count : 0;
+    fm1_boot.p3_rst=p33; fm1_boot.rst_src=soc; fm1_boot.wdt_con=wdt;
 #endif
     fm1_guard_enable(FM1_GUARD_STACK | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
 #if COMPUTE_WET

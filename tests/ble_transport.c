@@ -30,7 +30,7 @@ static struct { unsigned bbp_timeouts, spi_timeouts, bad_op, scan_steps, scan_fo
 static uint32_t rf_mmio[0xc100];
 #define FM1_RF_REG(address) rf_mmio[((address)-0x10000u)/4]
 static unsigned test_irq_held, test_starts, test_fault;
-static struct { uint32_t now, op, addr, stop; } test_crumb;
+static struct { uint32_t now, op, addr, stop, gop; } test_crumb;
 #define fm1_ble_bc test_crumb
 #define fm1_ble_crumb_boot() ((void)memset(&test_crumb,0,sizeof test_crumb))
 #define fm1_ble_step(s) ((void)(test_crumb.now=0xb1000000u|(s)<<16|(test_crumb.now&255)))
@@ -63,15 +63,27 @@ static uint32_t receipt;
 #define clock_frame (receipt*48u)
 #define BT_COOKIE_SYNC() ((void)0)
 #include "../sdk/llfx/midi.h"
-enum { BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
-static unsigned page,panel_dirty,midi_now,test_paused,test_pauses,test_resumes,test_saves;
-static int store_pause_audio(void) { assert(!test_paused); test_paused=1; ++test_pauses; return 5; }
+enum { SETTINGS_HUB=9,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
+static unsigned page,panel_dirty,midi_now,test_paused,test_pause_failure,test_pauses,test_resumes,test_saves;
+static int store_pause_audio(void) { assert(!test_paused); if (test_pause_failure) return -2; test_paused=1; ++test_pauses; return 5; }
 static int store_resume_audio(int m) { assert(m==5 && test_paused); test_paused=0; ++test_resumes; return 1; }
 static unsigned wrapped(unsigned i,int step,unsigned n) { return (i+step+n)%n; }
 static void midi_register(unsigned src,int (*send)(const uint8_t *,unsigned)) { (void)src; (void)send; }
 static void midi_disconnect(unsigned src) { (void)src; }
 static void midi_ingest(LlfxMidiEvent *event,unsigned ms,unsigned now) { (void)event; (void)ms; (void)now; }
 static unsigned midi_message_size(unsigned status) { (void)status; return 3; }
+static unsigned test_worker=1,test_refuse,test_wake_failure;
+#define BT_PHASE(value) ((void)0)
+int bt_cpu_available(void) { return 1; }
+void bt_cpu_checkpoint(void) {}
+void bt_cpu_fault_snapshot(void) {}
+static void bt_cpu_begin(void) { test_worker=1; }
+static int bt_cpu_handshake(void) {
+    assert(test_paused);
+    if (test_refuse) return 0;
+    test_worker^=1;
+    return !(test_worker && test_wake_failure);
+}
 #include "../firmware/core/ble_service.h"
 static int bt_settings_save(void) { ++test_saves; bt.saved=bt.settings; return 0; }
 static char test_lcd[6][40];
@@ -129,7 +141,7 @@ static int read_vm(uint32_t off,void *out,uint32_t n)
 
 static int ota_fread(uint32_t off,void *out,uint32_t n)
 {
-    assert(test_paused);
+    assert(test_paused && !test_worker);
     return read_vm(off,out,n);
 }
 
@@ -207,9 +219,19 @@ static void startup_tests(void)
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_END && !radio.run.adv_starts);
 #endif
     test_zero_end=0;
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
+    for (unsigned i=0;i<65 && !radio.run.fault;++i) ble_wl82_rx_irq();
+    assert(radio.run.fault==BT_STALLED && test_irq_held && !FM1_BLE_CON);
+    bt_radio_stop();
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK && !test_irq_held);
     fm1_ble_step(FM1_BLE_STEP_RF_INIT);
+    uint32_t samples=radio.run.guard_samples;
+    dma_head=0xdeadbeef; // Simulate SPL reusing the low DMA arena.
     assert(bt_radio_boot(1)==BT_RESET && test_irq_held && !link.role);
+    assert(history.crash.guards==samples && history.crash.head==BT_DMA_GUARD);
+    assert(history.boot.boot_head==0xdeadbeef && !history.boot.after_head);
+    assert(history.boot.valid && !history.boot.after_ownership && radio.run.head==BT_DMA_GUARD);
+    assert(bt_radio_boot(2)==BT_RESET && history.crash.head==BT_DMA_GUARD && history.boot.boot_head==0xdeadbeef);
     assert(bt_radio_boot(0)==BT_RESET && radio.diag.step==FM1_BLE_STEP_RF_INIT);
     assert(bt_radio_start(BT_CENTRAL,read_vm)==BT_OK && !test_irq_held);
     bt_radio_stop();
@@ -247,6 +269,65 @@ static void calibration_tests(void)
     fk.tick_per_read=1;
 }
 
+// Feed the same RX buffers and interrupt bodies used on the pedal. The two
+// advertising interrupts bracket the arrival of a content-only CONNECT_IND.
+static void connect_peer(void)
+{
+    static const uint8_t peer[]={1,2,3,4,5,0x46};
+    static const uint8_t params[]={0xdb,0xac,0x9a,0xaf,0xa4,0xef,0x2d,3,
+        22,0,24,0,0,0,72,0,255,255,255,255,31,45};
+    unsigned b=CB->rxtog&1;
+    uint8_t *p=bb.rx[b].buf+HW_SWHDR;
+    memcpy(p,peer,6);
+    memcpy(p+6,drv.adv.adv+2,6);
+    ble_wl82_rx_irq();
+    assert(drv.state==HW_ADV);
+    memcpy(p+12,params,sizeof params);
+    CB->rxahdr[b]=0x2285;
+    CB->rxdhdr[b]=0x2200;
+    CB->rxstat[b]=0x9401;
+    CB->rxtog^=1;
+    fk.col3=0;
+    ble_wl82_event_irq();
+    assert(drv.state==HW_CONN && link.connected && bt_before_arm());
+}
+
+static void peer_packet(unsigned llid,const uint8_t *data,unsigned len)
+{
+    unsigned b=drv.rx_next;
+    memcpy(bb.rx[b].buf+HW_SWHDR,data,len);
+    CB->rxdhdr[b]=(len<<8)|(drv.rx_sn<<3)|llid;
+    CB->rxstat[b]=1;
+    CB->rxbufcntl[b]|=1;
+    ble_wl82_rx_irq();
+    ++fk.col3;
+    ble_wl82_event_irq();
+    assert(!radio.run.fault);
+}
+
+static void runtime_tests(void)
+{
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
+    for (unsigned round=0;round<2;++round) {
+        connect_peer();
+        // L2CAP CID 4, subscribe to notifications, then write PC and CC.
+        const uint8_t ccc[]={5,0,4,0,0x12,H_MIDI_CCC,0,1,0};
+        const uint8_t midi[]={11,0,4,0,0x52,H_MIDI_IO,0,0x80,0x80,0xc0,7,0x81,0xb0,11,100};
+        const uint8_t terminate[]={LL_TERMINATE_IND,0x13};
+        peer_packet(2,ccc,sizeof ccc);
+        assert(bt_radio_ready());
+        peer_packet(2,midi,sizeof midi);
+        uint32_t packet,ms,frame;
+        assert(bt_radio_receive(&packet,&ms,&frame) && packet==0x0007c00c);
+        assert(bt_radio_receive(&packet,&ms,&frame) && packet==0x640bb00b);
+        assert(trace.conn_irq && radio.run.conn_events);
+        peer_packet(3,terminate,sizeof terminate);
+        assert(!link.connected && drv.state==HW_ADV && !bt_radio_ready());
+    }
+    assert(radio.run.adv_starts==3 && bt_radio_memory_ok());
+    bt_radio_stop();
+}
+
 static void menu_tests(void)
 {
     bt.settings=bt_defaults;
@@ -254,32 +335,68 @@ static void menu_tests(void)
     bt_open_menu();
     bt_view();
     assert(page==BT_VIEW && !strcmp(test_lcd[1],"OFF") && test_starts==starts);
+    bt_menu_apply();
+    assert(bt.section==BT_PER_MENU && !bt.mode && test_starts==starts);
     test_fault=BT_BBP;
     bt_menu_apply();
+    bt_view();
     assert(!bt.mode && bt.failure==BT_BBP && test_starts==starts+1 && !test_saves);
-    for (unsigned i=0;i<10;++i) {
-        bt_open_menu();
-        bt_menu_turn(-1);
-        // Even stale selection/scan state must not access the stack in OFF.
-        bt.menu=~0u; bt.choosing=1;
-        bt_view();
-        assert(!strcmp(test_lcd[5],"E05 BBP timeout") && !strcmp(test_lcd[3],"Bluetooth"));
-    }
-    assert(test_starts==starts+1 && test_pauses==1 && test_resumes==1 && test_irq_held);
+    assert(bt.section==BT_PER_MENU && !strcmp(test_lcd[5],"E05 BBP timeout"));
     test_fault=0;
+    test_refuse=1;
     bt_menu_apply();
-    assert(bt.mode==BT_PERIPHERAL && bt_radio_memory_ok() && test_saves==1);
+    assert(bt.failure==BT_AUDIO && !bt.mode && test_starts==starts+1);
+    test_refuse=0;
+    test_wake_failure=1;
+    bt_menu_apply();
+    assert(!bt.mode && bt.failure==BT_AUDIO && !radio.owned && !bt_active_cookie);
+    test_wake_failure=0;
+    bt_menu_apply();
+    assert(bt.mode==BT_PERIPHERAL && bt_radio_memory_ok());
+    test_pause_failure=1;
+    bt_menu_apply();
+    bt_view();
+    assert(bt.mode==BT_PERIPHERAL && !strcmp(test_lcd[5],"E14 audio transition"));
+    test_pause_failure=0;
+    bt_menu_back();
+    bt_menu_turn(1);
+    bt_menu_apply();
+    assert(bt.section==BT_CEN_MENU && bt.mode==BT_PERIPHERAL);
+    bt_menu_turn(1);
+    bt_menu_apply();
+    assert(bt.section==BT_SCAN_MENU && bt_menu_count()==1 && bt.mode==BT_PERIPHERAL);
+    bt_menu_back();
+    assert(bt.menu==1);
+    bt_menu_turn(-1);
+    bt_menu_apply();
+    assert(bt.mode==BT_CENTRAL && bt.section==BT_CEN_MENU);
+    bt_menu_turn(1);
+    bt_menu_apply();
+    assert(drv.state==HW_SCAN);
+    bt_menu_back();
+    bt_service();
+    assert(drv.state==HW_OFF);
+    bt_menu_turn(-1);
+    bt_menu_apply();
+    assert(!bt.mode && !bt_active_cookie && !radio.owned);
+    bt_menu_back();
+    bt_menu_turn(-1);
+    bt_menu_apply();
+    bt_menu_apply();
+    assert(bt.mode==BT_PERIPHERAL);
     dma_tail=0;
     bt_service();
-    assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled);
-    bt_open_menu();
+    assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled && !bt_active_cookie);
     bt_view();
-    assert(!strcmp(test_lcd[5],"E08 DMA memory"));
+    assert(bt.section==BT_PER_MENU && !strcmp(test_lcd[5],"E08 DMA memory"));
+    assert(test_pauses==test_resumes && test_worker);
+
 }
 int main(void)
 {
     calibration_tests();
     startup_tests();
+    runtime_tests();
     menu_tests();
     uint32_t packet,ms,frame;
     const uint8_t sysex[]={0xf0,0x7d,1,2,0xf7};
