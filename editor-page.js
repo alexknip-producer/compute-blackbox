@@ -1,7 +1,7 @@
-import { orderedModules } from "./module-library.js?v=m8-midi-router-01";
-import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-midi-router-01";
+import { orderedModules } from "./module-library.js?v=m8-panel-library-01";
+import { upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m8-panel-library-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
-import { startEditor } from "./editor.js?v=m8-midi-router-01-quad-v2";
+import { startEditor } from "./editor.js?v=m8-panel-library-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
@@ -84,7 +84,7 @@ function showCatalog(entries) {
   list.replaceChildren();
   for (const item of catalog || []) {
     const label = item.damaged ? "Damaged effect " + item.id : item.name;
-    const parts=[item.category==="Effect" ? "" : item.category, label, "v"+item.version];
+    const parts=[item.category==="Other" ? "" : item.category, label, "v"+item.version];
     list.add(new Option(parts.filter(Boolean).join(" · "), String(item.id)));
   }
   if (!entries?.length) list.add(new Option(entries ? "No installed effects" : "Catalog unavailable", ""));
