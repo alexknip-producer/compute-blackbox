@@ -31,7 +31,7 @@ case "${1:-default}" in
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; id=m9-ble-order-01; b=build/$id; bench=0; fi
+        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; id=m9-ble-isolate-01; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
@@ -103,7 +103,7 @@ if [ "$wet" = 1 ]; then
 fi
 if [ "$ble" = 1 ]; then
     # Black Box M9 BLE profile: BB END can read zero with valid DMA bounds.
-    compile -DBT_EXPERIMENT_ZERO_END=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
+    compile -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
     service_obj="$service_obj $b/ble-radio.o"
 fi

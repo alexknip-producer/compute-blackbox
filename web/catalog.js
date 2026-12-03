@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-ble-isolate-01", title: "Experimental M9 · m9-ble-isolate-01 · Wi-Fi DMA isolation", digest: "a541544719f4caebc07e7db77e4a43400b49727984bfd05ea377c00db7b26fc5" },
   { version: "m9-ble-order-01", title: "Experimental M9 · m9-ble-order-01 · Audio before Baseband", digest: "d21e94a741386c7b58889feebf3801b1a247badb848e0c72dc2104f341c143d5" },
   { version: "m9-scale-diag-01", title: "Diagnostic M9 · m9-scale-diag-01 · Bluetooth CPU0", digest: "f5c43835ea8feaf04c6a65beaaf0fb65b66442f7b223854796c8603a712ad4cb" },
   { version: "m9-unified-01", title: "Experimental M9 · Unified BLE and tuner USB capture", digest: "bceb5ac61b73e85c7ac557da020cd73e5514a01623a2275a85bec5072feb0166" },

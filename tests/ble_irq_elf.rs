@@ -275,11 +275,11 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
 
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
-    assert_eq!(
-        args.len(),
-        3,
-        "expected ELF, Optimist VM extract and baseline|corrected"
+    assert!(
+        args.len() == 3 || (args.len() == 4 && args[3] == "wifi-dma-off"),
+        "expected ELF, Optimist VM extract, baseline|corrected and optional wifi-dma-off"
     );
+    let wifi_dma_off = args.len() == 4;
     let firmware = Firmware::load(Path::new(&args[0])).unwrap();
     let symbol = |name: &str| {
         *firmware
@@ -326,8 +326,24 @@ fn main() {
         } else {
             "bt_radio_start"
         };
+        if wifi_dma_off {
+            cpu.bus.start_mmio_trace(vec![(0x30f00, 0x30f1c)], false, 128);
+        }
         let rc = call(&mut cpu, symbol(init), &[1, symbol("ota_fread")]);
         assert_eq!(rc, 0);
+        if wifi_dma_off {
+            let trace = cpu.bus.take_mmio_trace().unwrap();
+            let writes: Vec<_> = trace.records.iter().filter(|e| e.write && !e.fault)
+                .map(|e| (e.address, e.value)).collect();
+            assert!(writes.iter().any(|&(address, value)| address == 0x30f00 && value != 0),
+                "the real captured RF program must run before isolation");
+            assert!(writes.ends_with(&[(0x30f04, 0xe00), (0x30f00, 0), (0x30f04, 0)]));
+            assert!(!writes.iter().any(|&(address, _)| address >= 0x30f10),
+                "no Wi-Fi transfer pointer or length may be armed");
+            assert_eq!(read(&cpu, 0x30f00), 0);
+            assert_eq!(read(&cpu, 0x30f04) & 0x37, 0);
+            println!("PASS exact ELF: captured Wi-Fi DMA enables withdrawn before audio/Baseband");
+        }
         if staged {
             assert_eq!(read(&cpu, symbol("radio")), 2); // RF owned, Baseband unclaimed.
             for irq in [29u32, 45] {
@@ -404,6 +420,10 @@ fn main() {
             );
         }
         assert_eq!(cpu.exception_entries, 0);
+        if wifi_dma_off {
+            assert_eq!(read(&cpu, 0x30f00), 0);
+            assert_eq!(read(&cpu, 0x30f04) & 0x37, 0);
+        }
         for (name, value) in [
             ("dma_head", 0x94bde712),
             ("dma_middle", 0x94bde712),

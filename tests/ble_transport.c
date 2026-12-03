@@ -117,6 +117,7 @@ static void test_rf(void)
     FM1_WL_BTEN=0xc0081;
     FM1_RF_REG(wf_regs[0])=0x14f;
     FM1_RF_REG(0x30f00u)=0x467;
+    FM1_RF_REG(0x30f04u)=0x37;
     fm1_ble_rf_stat.bbp_timeouts=test_fault==BT_BBP;
     fm1_ble_rf_stat.spi_timeouts=test_fault==BT_SPI;
     fm1_ble_rf_stat.bad_op=test_fault==BT_PROGRAM;
@@ -317,12 +318,20 @@ static void staged_start_tests(void)
     assert(bt_radio_prepare(BT_PERIPHERAL,read_vm)==BT_OK);
     assert(radio.owned==RADIO_FRONTEND && test_irq_held);
     assert(!radio.run.adv_starts && drv.state==HW_OFF);
+#if BT_EXPERIMENT_WIFI_DMA_OFF
+    assert(!FM1_RF_REG(0x30f00u) && !FM1_RF_REG(0x30f04u));
+#else
+    assert(FM1_RF_REG(0x30f00u)==0x467 && FM1_RF_REG(0x30f04u)==0x37);
+#endif
     bt_radio_stop();
     assert(!radio.owned && test_irq_held);
     assert(bt_radio_prepare(BT_PERIPHERAL,read_vm)==BT_OK);
     assert(bt_radio_activate()==BT_OK);
     assert(radio.owned==RADIO_BASEBAND && radio.run.adv_starts==1);
     assert(!test_irq_held && drv.state==HW_ADV);
+#if BT_EXPERIMENT_WIFI_DMA_OFF
+    assert(!FM1_RF_REG(0x30f00u) && !FM1_RF_REG(0x30f04u));
+#endif
     bt_radio_stop();
 }
 

@@ -4,6 +4,9 @@
 #ifndef BT_EXPERIMENT_ZERO_END
 #define BT_EXPERIMENT_ZERO_END 0
 #endif
+#ifndef BT_EXPERIMENT_WIFI_DMA_OFF
+#define BT_EXPERIMENT_WIFI_DMA_OFF 0
+#endif
 
 #define BLE_DEVICE_NAME "COMPUTE-"
 #define BLE_CENTRAL 1
@@ -455,6 +458,18 @@ static int bt_vm_read(void *context,uint32_t off,uint8_t *out,uint32_t n)
     return rc;
 }
 
+// The captured common RF program also enables the Wi-Fi frame transport
+// (Optimist WIFI-HW-FACTS section 2; Black Box V23 image offset 0x5eb3e).
+// COMPUTE has no Wi-Fi owner or frame buffers. These are NOT the BLE RAM
+// engine or ALNK registers. Keep the existing rollback sequence in one place.
+static void bt_wifi_dma_stop(void)
+{
+    FM1_RF_REG(0x30f04u)=0xe00u;
+    FM1_RF_REG(0x30f00u)=0;
+    FM1_RF_REG(0x30f04u)=0;
+    fm1_ble_sync();
+}
+
 int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
 {
     fm1_ble_irqs_hold(1);
@@ -531,6 +546,11 @@ int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     if (radio.run.calibration==BT_CAL_VALID && radio.run.lut_words!=128) { error=BT_PROGRAM; goto failed; }
     if (!bt_cal_finish()) { error=BT_CAL_TIMER; goto failed; }
     radio.run.lut_source=radio.run.calibration==BT_CAL_VALID ? 2 : 1;
+#if BT_EXPERIMENT_WIFI_DMA_OFF
+    // Controlled isolation experiment: remove the unused bus master after RF
+    // setup, before audio resumes. Keep shared RF clocks and BLE DMA intact.
+    bt_wifi_dma_stop();
+#endif
     bt_capture();
     return BT_OK;
 failed:
@@ -639,9 +659,7 @@ static void bt_release(int warm)
         FM1_BT_C40=radio.c40;
         // Group 3 of the RF program enables the shared PHY frame DMA. No
         // Wi-Fi owner exists in COMPUTE. Disable it before withdrawing clocks.
-        FM1_RF_REG(0x30f04u)=0xe00u;
-        FM1_RF_REG(0x30f00u)=0;
-        FM1_RF_REG(0x30f04u)=0;
+        bt_wifi_dma_stop();
         FM1_WL_BTEN=radio.enable;
         for (unsigned i=6;i>0;--i) FM1_RF_REG(wf_regs[i-1])=radio.wf[i-1];
         // Bit 14 belongs to the panel ADC.

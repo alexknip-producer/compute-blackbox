@@ -1,6 +1,6 @@
 import { orderedModules } from "./module-library.js?v=m9-voice-02";
-import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-order-01";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-order-01";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-isolate-01";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-isolate-01";
 import {startCopilot} from "./copilot.js?v=copilot-04";
 import { startEditor } from "./editor.js?v=m9-voice-02";
 import { sha256hex } from "./pxpkg.js";
