@@ -6,6 +6,7 @@
   "abi_minor": 4,
   "state_bytes": 40,
   "latency_frames": 0,
+  "metadata": {"hidden": ["BIAS"]},
   "parameters": [
     {
       "name": "HARMONICS",

@@ -31,7 +31,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->roll_pole=input_rolloff_pole(p[7]);
         s->filter_key=key;
     }
-    float gain=p[0]*.01f, bias=p[2]*.01f;
+    float gain=p[0]*.01f, bias=.5f;
     float q1_down=.75f+bias*.9f, q1_up=.16f+bias*.32f;
     float q2_up=3.1f+2.6f*bias, q2_down=5.1f-3.3f*bias;
     float knee=p[3]==0 ? .25f : p[3]==1 ? .65f : 1.65f;

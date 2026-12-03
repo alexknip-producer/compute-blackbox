@@ -41,4 +41,4 @@ with tempfile.TemporaryDirectory() as work:
     assert rms(cut=100,hz=40,amp=10000)<.2*rms(hz=40,amp=10000)
     assert rms(tone=100,hz=6000)>3*rms(tone=0,hz=6000)
     assert rms(clip=3,amp=1000000)<7*rms(clip=3,amp=100000)
-    assert render(bias=0)[0]!=render(bias=100)[0]
+    assert render(bias=0)[0]==render(bias=50)[0]==render(bias=100)[0]
