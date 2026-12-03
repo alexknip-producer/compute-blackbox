@@ -87,18 +87,25 @@ static int test_cab_host(int argc,char **argv)
     ir[len-1]^=1;
     assert(!fx_install(cab,n,order,0));
     FxInstance *cab_inst=fx_live.slot[order];
+    // Missing slot selects the lowest available valid IR and updates the
+    // control, including when a previously saved choice is unavailable.
+    fx_put(cab_inst->image,cab_inst->value,0,7);
+    // Micro presets validate the selected resource independently.
+    fx_put(cab_inst->image,cab_inst->value,0,0);
     MicroRecord bound;
     micro_capture(cab_inst,&bound);
     assert(!micro_resource(cab_inst,&bound) && bound.resource_kind==1);
     assert(!micro_check(cab_inst,&bound));
     bound.resource^=1;
     assert(micro_apply(cab_inst,&bound)==FX_NOT_INSTALLED);
+    fx_put(cab_inst->image,cab_inst->value,0,7);
     if (argc==6) {
         assert(!strcmp(argv[5],"duplex"));
         // With no wet owner, an idle mailbox between CAB phases still belongs to DSP.
         FxInstance *cab_only=fx_live.slot[order];
         fx_put(cab_only->image,cab_only->value,3,1);
         split_service();
+        assert(spl.bound && spl.ir_slot==0 && fx_get(cab_inst,0)==0);
         assert(spl.long_on && !wet.owner);
         for (unsigned frames=8;frames<=16;frames*=2)
             for (unsigned rate=44100;rate<=48000;rate+=3900)
@@ -119,7 +126,8 @@ static int test_cab_host(int argc,char **argv)
     clock_ticks+=1000000u*FM1_TICKS_PER_US;
     store_recover_audio();
     split_service(); // Same owner, slot and library revision.
-    assert(spl.bound && spl.long_on && spl.state_size==32508);
+    assert(spl.bound && spl.ir_slot==0 && fx_get(c,0)==0);
+    assert(spl.long_on && spl.state_size==32508);
     // The oversized delay fixture leaves room for the workspace but not
     // for the tail in the state pool. Both arenas must protect live data.
     SplitBuffers *buffers=spl.buffers;

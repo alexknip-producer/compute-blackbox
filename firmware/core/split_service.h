@@ -27,7 +27,7 @@ static unsigned split_load_ir(unsigned i, unsigned slot)
 static void split_service(void)
 {
     static FxInstance *target;
-    static uint8_t target_slot, entry;
+    static uint8_t target_slot, entry, selected_slot;
     static uint16_t retry_ms;
     static uint32_t revision, failed_at;
     _Static_assert(STORE_SLOTS<=UINT8_MAX,"IR directory index");
@@ -55,7 +55,24 @@ static void split_service(void)
         revision=library.revision;
         retry_ms=0;
         for (entry=0;entry<STORE_SLOTS;++entry)
-            if (library.entries[entry].kind==STORE_IR && library.entries[entry].id==slot+1) break;
+            if (library.entries[entry].kind==STORE_IR && library.entries[entry].id==slot+1 && !store_damaged[entry]) break;
+        selected_slot=slot;
+        if (entry==STORE_SLOTS) {
+            // The descriptor limits the valid resource IDs. Choose the lowest
+            // available slot, independent of the directory's physical order.
+            FxControl control=fx_control(inst->image,d[12]);
+            unsigned best=control.max+1;
+            for (unsigned i=0;i<STORE_SLOTS;++i) {
+                const StoreEntry *candidate=&library.entries[i];
+                if (candidate->kind!=STORE_IR || !candidate->id || store_damaged[i]) continue;
+                unsigned n=candidate->id-1;
+                if (n>=control.min && n<best && (n-control.min)%control.step==0) {
+                    best=n;
+                    entry=i;
+                }
+            }
+            if (entry<STORE_SLOTS) selected_slot=best;
+        }
         if (entry==STORE_SLOTS) {
             fm1_irq_off();
             if (spl.bound) split_epoch();
@@ -64,13 +81,19 @@ static void split_service(void)
             adaptive_notice("CAB IR missing");
         }
     }
-    if (entry<STORE_SLOTS && (!spl.bound || spl.ir_slot!=slot || spl.ir_generation!=library.entries[entry].generation) &&
+    if (entry<STORE_SLOTS && (!spl.bound || selected_slot!=slot || spl.ir_slot!=selected_slot || spl.ir_generation!=library.entries[entry].generation) &&
         (!retry_ms || fm1_ticks()-failed_at>=retry_ms*(1000u*FM1_TICKS_PER_US))) {
         int mode=park_preset_audio();
         unsigned rc=FX_AUDIO_BUSY;
         if (mode!=-2) {
             split_reap();
-            rc=split_load_ir(entry,slot);
+            rc=split_load_ir(entry,selected_slot);
+            if (!rc && selected_slot!=slot) {
+                // Commit only a fully validated resource, with audio parked.
+                fx_put(inst->image,inst->value,d[12],selected_slot);
+                slot=selected_slot;
+                target_slot=slot;
+            }
         }
         if (rc) {
             adaptive_notice(rc==FX_AUDIO_BUSY ? "CAB IR busy" : "CAB IR load failed");
@@ -78,7 +101,10 @@ static void split_service(void)
             if (retry_ms<8000) retry_ms=retry_ms ? 2*retry_ms : 250;
             // A structurally invalid file needs replacement or reselection.
             // Avoid periodically muting a working chain to reread it.
-            if (rc==FX_DAMAGED) entry=STORE_SLOTS;
+            if (rc==FX_DAMAGED) {
+                entry=STORE_SLOTS;
+                target=0; // Select another available resource on the next pass.
+            }
         } else retry_ms=0;
         if (mode!=-2 && !store_resume_audio(mode)) adaptive_notice(audio_stop_reason);
     }
