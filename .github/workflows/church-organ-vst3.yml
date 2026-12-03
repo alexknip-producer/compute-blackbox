@@ -20,7 +20,7 @@ jobs:
         run: |
           cmake -S ports/church-organ-vst3 -B organ-build -G 'Visual Studio 17 2022' -A x64 -T ClangCL -DVST3_SDK_ROOT="$PWD/sdk-vst3" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build organ-build --config Release --target church_organ church_organ_render validator --parallel 4
+          cmake --build organ-build --config Release --target church_organ church_organ_render church_organ_validate --parallel 4
       - name: Validate and render
         shell: pwsh
         run: |
@@ -33,7 +33,7 @@ jobs:
           "Stock validator exit: $LASTEXITCODE"
           $defaults = 'sdk-vst3/public.sdk/source/vst/testsuite/testbase.h'
           (Get-Content $defaults -Raw).Replace('defaultSampleRate {44100}', 'defaultSampleRate {48000}').Replace('kSampleRate = 44100', 'kSampleRate = 48000') | Set-Content $defaults
-          cmake --build organ-build --config Release --target validator --parallel 4
+          cmake --build organ-build --config Release --target church_organ_validate --parallel 4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $validator $bundle 2>&1 | Tee-Object organ-evidence/validator-48k.txt
           $validatorExit = $LASTEXITCODE

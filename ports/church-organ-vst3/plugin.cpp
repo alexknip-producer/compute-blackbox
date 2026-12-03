@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -31,6 +32,14 @@ constexpr ParamID kBypass = kControlCount;
 constexpr uint32 kStateVersion = 1;
 constexpr int32 kChunkFrames = 128;
 constexpr float kPcmScale = 8388608.f;
+static_assert (kControlCount < sizeof (uint64));
+static_assert (std::atomic<uint64>::is_always_lock_free);
+static_assert ([] {
+    for (const auto& control : kControls)
+        if (control.minimum < 0 || control.maximum > 255)
+            return false;
+    return true;
+} ());
 
 struct Settings
 {
@@ -41,6 +50,21 @@ struct Settings
     {
         for (size_t i = 0; i < kControlCount; ++i)
             set (i, kControls[i].initial);
+    }
+
+    explicit Settings (uint64 packed)
+    {
+        for (size_t i = 0; i < kControlCount; ++i)
+            set (i, (packed >> (8 * i)) & 255);
+        bypass = (packed >> (8 * kControlCount)) != 0;
+    }
+
+    uint64 pack () const
+    {
+        uint64 packed = static_cast<uint64> (bypass) << (8 * kControlCount);
+        for (size_t i = 0; i < kControlCount; ++i)
+            packed |= static_cast<uint64> (get (i)) << (8 * i);
+        return packed;
     }
 
     void set (size_t index, int value)
@@ -182,7 +206,10 @@ public:
         return AudioEffect::setActive (active);
     }
 
+    tresult PLUGIN_API setProcessing (TBool) override { return kResultOk; }
+
     uint32 PLUGIN_API getLatencySamples () override { return kLatency; }
+    // The input history and celeste tap drain within this many silent frames.
     uint32 PLUGIN_API getTailSamples () override { return 4096; }
 
     tresult PLUGIN_API setState (IBStream* stream) override
@@ -190,13 +217,13 @@ public:
         Settings loaded;
         if (!loaded.read (stream))
             return kResultFalse;
-        settings = loaded;
+        savedSettings.store (loaded.pack ());
         return kResultOk;
     }
 
     tresult PLUGIN_API getState (IBStream* stream) override
     {
-        return settings.write (stream) ? kResultOk : kResultFalse;
+        return Settings (savedSettings.load ()).write (stream) ? kResultOk : kResultFalse;
     }
 
     tresult PLUGIN_API process (ProcessData& data) override
@@ -205,7 +232,12 @@ public:
             return kResultFalse;
         if (data.numSamples && processSetup.sampleRate != LLFX_SAMPLE_RATE)
             return kResultFalse;
+        if (data.numOutputs == 1 && (data.outputs[0].numChannels < 0 ||
+                                     data.outputs[0].numChannels > 2))
+            return kResultFalse;
 
+        auto initial = savedSettings.load ();
+        Settings settings (initial);
         std::array<Automation, kControlCount + 1> automation {};
         if (auto* changes = data.inputParameterChanges)
         {
@@ -215,7 +247,7 @@ public:
                 if (queue && queue->getParameterId () <= kBypass)
                 {
                     auto& cursor = automation[queue->getParameterId ()];
-                    cursor.queue = queue;
+                    cursor = {queue};
                     cursor.advance (data.numSamples);
                 }
             }
@@ -229,7 +261,7 @@ public:
             for (ParamID id = 0; id <= kBypass; ++id)
             {
                 auto& cursor = automation[id];
-                while (cursor.queue && cursor.next == offset)
+                while (cursor.queue && cursor.next <= offset)
                 {
                     settings.apply (id, cursor.value);
                     cursor.advance (data.numSamples);
@@ -240,16 +272,21 @@ public:
             if (offset == data.numSamples)
                 break;
             if (data.numOutputs == 1 && data.outputs[0].numChannels > 0)
-                render (data, offset, end - offset, silent);
+                render (data, settings, offset, end - offset, silent);
             offset = end;
         }
         if (data.numSamples && data.numOutputs == 1)
             data.outputs[0].silenceFlags = silent & ((uint64 {1} << data.outputs[0].numChannels) - 1);
+        // A state restore on the control thread takes precedence over this block's automation.
+        const auto updated = settings.pack ();
+        if (updated != initial)
+            savedSettings.compare_exchange_strong (initial, updated);
         return kResultOk;
     }
 
 private:
-    void render (ProcessData& data, int32 offset, int32 frames, uint64& silent)
+    void render (ProcessData& data, const Settings& settings, int32 offset, int32 frames,
+                 uint64& silent)
     {
         auto& out = data.outputs[0];
         const auto* in = data.numInputs == 1 ? &data.inputs[0] : nullptr;
@@ -286,7 +323,7 @@ private:
         return bus->channelBuffers32[channel];
     }
 
-    Settings settings;
+    std::atomic<uint64> savedSettings {Settings ().pack ()};
     std::unique_ptr<void, decltype (&std::free)> state {std::calloc (1, kStateBytes), std::free};
 };
 

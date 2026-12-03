@@ -14,6 +14,7 @@ set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
 add_subdirectory("${VST3_SDK_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/sdk" EXCLUDE_FROM_ALL)
 list(APPEND CMAKE_MODULE_PATH "${VST3_SDK_ROOT}/cmake/modules")
 include(SMTG_AddVST3Library)
+add_custom_target(church_organ_validate DEPENDS validator)
 smtg_setup_platform_toolset()
 set(public_sdk_SOURCE_DIR "${VST3_SDK_ROOT}/public.sdk")
 
