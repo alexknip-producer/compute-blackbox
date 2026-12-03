@@ -346,9 +346,9 @@
       "category": "Cab",
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
-      "sha256": "e90084f00b9f974c034af18dfab3fe8a5222bbbb087134f4695c3bd39aac506c",
+      "sha256": "74670efbcc8a09f77361a0ac6c32d3177dbb99922c4aa2e346d31931c6ac90e8",
       "origin": "COMPUTE",
-      "packageBytes": 4560,
+      "packageBytes": 4592,
       "stateBytes": 4500,
       "splitStateBytes": 32508
     },
@@ -359,9 +359,9 @@
       "category": "Cab",
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-OPEN.llfx",
-      "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba",
+      "sha256": "1eae29253d6c7540773cf2902dac743b853ab9b11f75d88afcd28dab89e6823e",
       "origin": "COMPUTE",
-      "packageBytes": 11596,
+      "packageBytes": 11666,
       "stateBytes": 672,
       "splitStateBytes": 0
     },

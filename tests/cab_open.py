@@ -45,11 +45,24 @@ with tempfile.TemporaryDirectory() as tmp:
     assert call(process, state, params, pcm) == pcm
     params[4] = 0
     assert call(process, state, params, pcm) == [0]*16
+    # MIX OUT keeps the left input bit-exact and reproduces the same mono
+    # cabinet output on the right, including unequal stereo inputs.
+    for model in range(7):
+        a,b=State(),State()
+        params[:6]=[model,50,50,50,80,0]
+        for _ in range(32):
+            pcm=[rng.randrange(-1000000,1000000) for _ in range(16)]
+            params[5]=0
+            reference=call(process,a,params,pcm)
+            params[5]=1
+            mixed=call(process,b,params,pcm)
+            assert mixed[::2]==pcm[::2]
+            assert mixed[1::2]==reference[1::2]
     amp, Amp = module("build/modules/pedal-effects/ritmik-amp.llfx", Path(tmp)/"amp")
     pitch, Pitch = module("build/modules/pedal-effects/poly-pitch.llfx", Path(tmp)/"pitch")
     Params = ct.c_uint8*16
-    # Digest from the previous stereo amp/pitch on dual-mono input, with the
-    # same CAB OPEN between them. Includes SOLA searches and grain restarts.
+    # Digest of the current amp and pitch with CAB OPEN at MIX OUT off.
+    # Includes SOLA searches and grain restarts.
     for size in (8,16):
         chain = [(amp, Amp(), Params(3,60,50,50,50,50,70,35,0)),
                  (process, State(), Params(0,50,50,50,100)),
@@ -61,5 +74,5 @@ with tempfile.TemporaryDirectory() as tmp:
             for entry, state, knobs in chain:
                 block = call(entry,state,knobs,block)
             digest.update(struct.pack("<"+"i"*len(block),*block))
-        assert digest.hexdigest() == "cf2b01469bf83225a4f2bb7e5d0f87610cf96c0e42fdb5fb04dac429909fd2e3"
+        assert digest.hexdigest() == "699aa478f065b2c9d9df63fbb4866cb93250a89028e04d05fe5a7bf746a8d3c0"
 print("CAB OPEN: six reference responses, DMA8/16, stereo DI and mute passed")

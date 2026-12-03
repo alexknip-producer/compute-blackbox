@@ -216,7 +216,9 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
                 s->low+=alpha*(y-s->low);
                 y-=s->low;
             }
-            pcm[2*j]=pcm[2*j+1]=pcm24(y*gain);
+            int32_t wet=pcm24(y*gain);
+            if (!p[8]) pcm[2*j]=wet;
+            pcm[2*j+1]=wet;
         }
         s->pos=at+n;
         unsigned due=partitions_due(s->pos);

@@ -162,6 +162,24 @@ static int test_cab_host(int argc,char **argv)
         }
     }
     assert(!spl.misses && !spl.drops && wet.misses==wet_before && faults==dma.stats->faults && before_wait==foreground_waits);
+    // Head and CPU1 tail must both reach the right channel while the left
+    // remains the unscaled input. Reuse the same impulse reference above.
+    split_epoch();
+    fx_put(c->image,c->value,4,1);
+    for (unsigned t=0;t<8256;t+=8) {
+        int32_t in[16]={0}, out[16];
+        if (!t) { in[0]=65536; in[1]=-32768; }
+        m3_transfer(&unity,in,out,16);
+        run_job();
+        for (unsigned i=0;i<8;++i) {
+            unsigned at=t+i;
+            int y=at==0 ? 32768 : at==511 ? 8192 : at==512 ? 16384 : at==8191 ? 4096 : 0;
+            assert(abs(out[2*i]-(at==0 ? 65536 : 0))<=1);
+            assert(abs(out[2*i+1]-y)<=16);
+        }
+    }
+    fx_put(c->image,c->value,4,0);
+    split_epoch();
     // Hold the combined job across several return windows.
     int32_t zero[16]={0},out[16];
     unsigned limit=100;
