@@ -247,6 +247,16 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
             "PASS DMA8/16 scale samples, DSP output, first CPU0 snapshot and post-reset USB page"
         );
     }
+    if capabilities & 128 != 0 {
+        let saved=page(27);
+        assert_eq!(saved.len(),14);
+        assert_eq!(saved[1],6,"first wet rejection survived warm reset");
+        assert!(saved[8]>=20);
+        for (free, limit) in saved[10..].iter().zip([24320,7936,2560,256]) {
+            assert!(*free>0 && *free<=limit,"stack margin {free}/{limit}");
+        }
+        println!("PASS retained audio diagnostic; model stack marks USP/SSP {:?}", &saved[10..]);
+    }
     if capabilities & 32 != 0 {
         let expected = Path::new(&std::env::args().nth(1).unwrap())
             .parent()
@@ -271,6 +281,92 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
         (0x496, 0x02000498, 0xdeadbeef, 0x01c78000, 1)
     );
     println!("PASS injected exception frames, per-core overflow and warm restart retention");
+}
+
+// Use the linked SDK callback entry, physical arena, bank bits and real DSP.
+fn check_dma_windows(cpu: &mut Cpu, fw: &Firmware) {
+    let sym = |s: &str| fw.symbols[s];
+    let (arena, callback, master) = (sym("jl_heap"), sym("callback"), sym("master"));
+    let (history, wet) = (sym("dma_history"), sym("wet"));
+    let boot = read(cpu, sym("exception_log") + 4);
+    cpu.bus.write(history + 4, boot, 4).unwrap();
+    cpu.bus.write(sym("bt_active_cookie"), 0x424c4506, 4).unwrap();
+    cpu.bus.write(history + 8, 0, 4).unwrap();
+    for (mode, words) in [(6,16), (5,32), (4,64), (3,128), (7,256)] {
+        for banks in 0..4 {
+            call(cpu, sym("reset_audio_epoch"), &[mode]);
+            cpu.bus.write(sym("active_mode"), mode, 4).unwrap();
+            cpu.bus.write(sym("heap_bytes"), 16*words, 4).unwrap();
+            cpu.bus.write(0x12e00, ((banks&1)<<13) | ((banks&2)<<11), 4).unwrap();
+            cpu.bus.write(master + 8, 1<<23, 4).unwrap();
+            let rx = arena + (3-(banks&1))*4*words;
+            let tx = arena + (1-(banks>>1))*4*words;
+            for i in 0..4*words {
+                let address = arena + 4*i;
+                let sample = if (rx..rx+4*words).contains(&address) { 128 + 2*i } else { 0x718264 };
+                cpu.bus.write(address,sample,4).unwrap();
+            }
+            for dir in [banks&1, 1-(banks&1)] {
+                call(cpu, callback, &[dir, if dir==0 {rx} else {tx},4*words]);
+            }
+            for i in 0..4*words {
+                let address = arena + 4*i;
+                let expected = if (tx..tx+4*words).contains(&address) {
+                    64 + (rx-arena+address-tx)/4
+                } else if (rx..rx+4*words).contains(&address) {128 + 2*i} else {0x718264};
+                assert_eq!(read(cpu,address),expected,"DMA mode {mode} banks {banks} word {i}");
+            }
+            assert_eq!(read(cpu,history+8),0);
+        }
+    }
+
+    // Reproduce the observed out-of-block value at the pairing boundary.
+    let words = 16;
+    call(cpu, sym("reset_audio_epoch"), &[6]);
+    cpu.bus.write(sym("active_mode"),6,4).unwrap();
+    cpu.bus.write(sym("heap_bytes"),16*words,4).unwrap();
+    cpu.bus.write(0x12e00,0x3000,4).unwrap();
+    call(cpu,callback,&[1,arena,4*words]);
+    let foreign = 0x01c73f88;
+    let before = read(cpu,foreign);
+    cpu.bus.write(sym("dma")+20,foreign,4).unwrap(); // pending[TX]
+    call(cpu,callback,&[0,arena+8*words,4*words]);
+    assert_eq!(read(cpu,foreign),before);
+    assert_eq!(read(cpu,history+8),3);
+    assert_eq!(read(cpu,history+16),foreign);
+
+    let rx = arena+8*words;
+    let dispatch = sym("m3_dma_transfer");
+    let descriptor = read(cpu,sym("dma_window"));
+    for (window, offered_tx, offered_words) in [(descriptor,foreign,words),
+        (descriptor,arena,words+1), (descriptor^(1<<16),arena,words)] {
+        cpu.bus.write(sym("dma_window"),window,4).unwrap();
+        cpu.bus.write(history+8,0,4).unwrap();
+        assert_eq!(call(cpu,dispatch,&[master,rx,offered_tx,offered_words]),0);
+        assert_eq!(read(cpu,history+8),4);
+    }
+    cpu.bus.write(sym("dma_window"),descriptor,4).unwrap();
+    cpu.bus.write(history+8,0,4).unwrap();
+    // A different, internally consistent bank must not replace the original pair.
+    assert_eq!(call(cpu,sym("dma_slice"),&[master,0,descriptor^0x10001]),0);
+    assert_eq!(read(cpu,history+8),5);
+    for offset in [1, words, u32::MAX-1] {
+        cpu.bus.write(history+8,0,4).unwrap();
+        assert_eq!(call(cpu,sym("dma_slice"),&[master,offset,descriptor]),0);
+        assert_eq!(read(cpu,history+8),5);
+    }
+    for offset in [16,17] {
+        cpu.bus.write(history+8,0,4).unwrap();
+        cpu.bus.write(wet,arena,4).unwrap();
+        cpu.bus.write(wet+4,16,4).unwrap();
+        cpu.bus.write(wet+8,offset,4).unwrap();
+        assert_eq!(call(cpu,dispatch,&[master,rx,arena,words]),0);
+        assert_eq!(read(cpu,history+8),6);
+    }
+    cpu.bus.write(wet,0,4).unwrap();
+    assert_eq!(read(cpu,arena),0);
+    cpu.bus.write(sym("bt_active_cookie"),0,4).unwrap();
+    println!("PASS physical callback, DMA8/16/32/64/128, all bank pairs and bounded rejection paths");
 }
 
 fn main() {
@@ -354,30 +450,34 @@ fn main() {
             }
             // Execute the linked audio slicing code after RF setup. The model
             // does not reproduce Black Box's ADC/IIS driver and analog coupling.
-            let (master, arena) = (symbol("master"), symbol("jl_heap"));
-            for words in [16u32, 32] {
-                for (offset, value) in [
-                    (0, 50),
-                    (4, 1 << 23),
-                    (8, 1 << 23),
-                    (12, 0),
-                    (16, 0),
-                    (20, 0),
-                ] {
-                    cpu.bus.write(master + offset, value, 4).unwrap();
+            if firmware.symbols.contains_key("m3_dma_transfer") {
+                check_dma_windows(&mut cpu,&firmware);
+            } else {
+                let (master, arena) = (symbol("master"), symbol("jl_heap"));
+                for words in [16u32, 32] {
+                    for (offset, value) in [
+                        (0, 50),
+                        (4, 1 << 23),
+                        (8, 1 << 23),
+                        (12, 0),
+                        (16, 0),
+                        (20, 0),
+                    ] {
+                        cpu.bus.write(master + offset, value, 4).unwrap();
+                    }
+                    for i in 0..words {
+                        cpu.bus.write(arena + 512 + 4 * i, 128, 4).unwrap();
+                    }
+                    cpu.bus.write(arena + 4 * words, 0x1badbeef, 4).unwrap();
+                    call(
+                        &mut cpu,
+                        symbol("m3_transfer"),
+                        &[master, arena + 512, arena, words],
+                    );
+                    assert_eq!(read(&cpu, arena + 4 * words), 0x1badbeef);
+                    assert_eq!(read(&cpu, arena), 64);
+                    assert_eq!(read(&cpu, arena + 4 * (words - 1)), 64);
                 }
-                for i in 0..words {
-                    cpu.bus.write(arena + 512 + 4 * i, 128, 4).unwrap();
-                }
-                cpu.bus.write(arena + 4 * words, 0x1badbeef, 4).unwrap();
-                call(
-                    &mut cpu,
-                    symbol("m3_transfer"),
-                    &[master, arena + 512, arena, words],
-                );
-                assert_eq!(read(&cpu, arena + 4 * words), 0x1badbeef);
-                assert_eq!(read(&cpu, arena), 64);
-                assert_eq!(read(&cpu, arena + 4 * (words - 1)), 64);
             }
             assert_eq!(read(&cpu, symbol("radio")), 2);
             assert_eq!(call(&mut cpu, symbol("bt_radio_activate"), &[]), 0);

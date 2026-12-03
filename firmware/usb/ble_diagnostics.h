@@ -10,6 +10,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
 #if COMPUTE_SCALE_TRACE
         ScaleReport scale;
 #endif
+        DmaReport dma;
         BtRunDiagnostic run;
         BtTrace live, prior;
         BtCrash crash;
@@ -32,7 +33,10 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
             size=sizeof report.scale;
         } else
 #endif
-        if (page_id==13+2*EX_SLOTS) {
+        if (page_id==27) {
+            data=&report.dma;
+            size=sizeof report.dma;
+        } else if (page_id==13+2*EX_SLOTS) {
             data=BUILD_ID;
             size=sizeof BUILD_ID-1;
             _Static_assert(sizeof BUILD_ID<=sizeof reply-7,"Build ID reply");
@@ -94,11 +98,15 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     if (fx_u16(p+5)==1) {
         bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot);
         fm1_irq_off();
+        report.dma=dma_history.data.boot ? dma_history.data : (DmaReport){0};
         report.cpu=bt_cpu_read();
 #if COMPUTE_SCALE_TRACE
         report.scale=scale_trace_read();
 #endif
         fm1_irq_on();
+        // Walking the marks can take longer than one DMA8 period.
+        if (report.dma.boot && report.dma.boot==exception_log.boot)
+            dma_stack_read(report.dma.stack_free);
         report.cpu.reset_p33=fm1_boot.p3_rst;
         report.cpu.reset_soc=fm1_boot.rst_src;
         report.cpu.watchdog=fm1_boot.wdt_con;
@@ -148,7 +156,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|128u|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.bands[0],d.bands[1],d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");

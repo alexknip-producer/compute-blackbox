@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-ble-bounds-01", title: "Experimental M9 · m9-ble-bounds-01 · Bounded audio DMA", digest: "1d4d00721973d5ccefea234a4cd4addbdc22416ac9f196c2f2bedd3779b6e68b" },
   { version: "m9-ble-save-01", title: "Experimental M9 · m9-ble-save-01 · Save before radio startup", digest: "0a278c3044b782fd696154040d4c81b49e18d090ebe0a46839d00bb7deef9a20" },
   { version: "m9-ble-isolate-01", title: "Experimental M9 · m9-ble-isolate-01 · Wi-Fi DMA isolation", digest: "a541544719f4caebc07e7db77e4a43400b49727984bfd05ea377c00db7b26fc5" },
   { version: "m9-ble-order-01", title: "Experimental M9 · m9-ble-order-01 · Audio before Baseband", digest: "d21e94a741386c7b58889feebf3801b1a247badb848e0c72dc2104f341c143d5" },

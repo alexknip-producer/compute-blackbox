@@ -23,7 +23,13 @@ int master_db_tenths(unsigned position);
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
 
 #if COMPUTE_M3
+#if COMPUTE_BLE
+void dma_input_rejected(unsigned dir, int32_t *half, int bytes);
+void dma_pair_rejected(const int32_t *rx, const int32_t *tx, unsigned words);
+int m3_dma_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
+#else
 void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
+#endif
 #endif
 
 typedef enum { RX, TX } Direction;

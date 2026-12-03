@@ -209,7 +209,9 @@ static void wet_boundary(void)
 
 static unsigned wet_slice_room(void)
 {
-    return wet.owner ? wet.frames-wet.offset : EFFECT_FRAMES;
+    if (!wet.owner) return EFFECT_FRAMES;
+    if (wet.frames > WET_MAX || wet.offset >= wet.frames) return 0;
+    return wet.frames-wet.offset;
 }
 
 // Called once for every slice, including an empty graph. A removed effect

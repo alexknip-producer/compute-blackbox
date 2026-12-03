@@ -26,7 +26,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         return 1;
     }
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE)
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27))
         return bt_diagnostic_exchange(p);
 #endif
     if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {

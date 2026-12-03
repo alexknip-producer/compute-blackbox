@@ -43,12 +43,29 @@ static void callback(Direction dir, uint8_t *data, int len)
     unsigned banks = alnk_banks();
     uint32_t now = fm1_ticks();
     AudioStats *s = dma.stats;
+#if COMPUTE_BLE
+    // Validate the physical allocation independently of the SDK's callback pair.
+    if ((unsigned)active_mode >= MODE_COUNT) {
+        dma_reject(DMA_ARENA, dir==RX ? data : 0, dir==TX ? data : 0, len, 0, 0);
+        return;
+    }
+    s=&stats[active_mode];
+    if (dma.stats != s || dma.mode != &modes[active_mode] ||
+        heap_bytes != 4 * modes[active_mode].half_bytes || dma.base[TX] != jl_heap ||
+        dma.base[RX] != jl_heap + 2 * modes[active_mode].words) {
+        dma_reject(DMA_ARENA, dir==RX ? data : 0, dir==TX ? data : 0, len, 0, 0);
+#else
     if (heap_bytes != 4 * dma.mode->half_bytes) {
+#endif
         ++s->bad_address;
         ++s->faults;
         dma.pending[RX] = dma.pending[TX] = 0;
         return;
     }
+#if COMPUTE_BLE
+    unsigned window = (dma.mode->words << 2) | banks;
+    dma_window = ((~window & 0xffffu) << 16) | window;
+#endif
     unsigned completed = s->transfers;
     int32_t *written = dma_callback(&dma, &master, dir, (int32_t *)data, len, now, banks);
     dma_sync();

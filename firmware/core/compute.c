@@ -55,6 +55,9 @@ static void worker_health(void)
     fm1_irq_on();
 }
 #endif
+#if COMPUTE_BLE
+#include "dma_diagnostic.h"
+#endif
 #include "audio.h"
 static char *number(char *out, unsigned value);
 #if COMPUTE_M3
@@ -567,6 +570,7 @@ void fm1_cstart(void)
 #if COMPUTE_BLE
     fm1_reset_reason();
     exception_log_boot(fm1_boot.p3_rst);
+    dma_diag_boot(fm1_boot.p3_rst);
 #if COMPUTE_SCALE_TRACE
     scale_trace_boot(fm1_boot.p3_rst);
 #endif
@@ -619,6 +623,10 @@ void fm1_cstart(void)
     fm1_cpu1_bar_build(fx_crc32((const uint8_t *)BUILD_ID,sizeof BUILD_ID-1));
 #else
     fm1_cpu1_bar_build(0x57455431u);
+#endif
+#if COMPUTE_BLE
+    // CPU1 is still held and its BSS has now been cleared.
+    dma_mark_stack(fm1_cpu1_ustack, fm1_cpu1_sstack_top);
 #endif
     fm1_cpu1_start();
 #if FM1_CPU1_RECORD

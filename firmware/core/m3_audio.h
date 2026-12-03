@@ -189,6 +189,9 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 }
 #endif
 
+#if COMPUTE_BLE
+__attribute__((noinline))
+#endif
 static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     unsigned frames = words / 2;
@@ -306,11 +309,15 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
 }
 
+#if COMPUTE_BLE
+#include "dma_slices.h"
+#else
 void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
 #if COMPUTE_WET
     while (words) {
         unsigned frames = words/2, room = wet_slice_room();
+        if (!frames || !room) return;
         if (frames > EFFECT_FRAMES) frames = EFFECT_FRAMES;
         if (frames > room) frames = room;
         m3_slice(m, rx, tx, frames*2);
@@ -331,3 +338,4 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
     m3_slice(m, rx, tx, words);
 }
+#endif

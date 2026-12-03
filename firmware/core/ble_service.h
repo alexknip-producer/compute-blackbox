@@ -81,6 +81,13 @@ static void bt_set(unsigned mode)
 #if COMPUTE_SCALE_TRACE
     if (mode && bt_active_cookie!=BT_ACTIVE_COOKIE) scale_trace_begin(exception_log.boot);
 #endif
+#if COMPUTE_BLE
+    if (mode && bt_active_cookie!=BT_ACTIVE_COOKIE) {
+        fm1_irq_off();
+        dma_diag_begin();
+        fm1_irq_on();
+    }
+#endif
     bt_active_cookie=BT_ACTIVE_COOKIE;
     BT_COOKIE_SYNC();
     bt_cpu_checkpoint();

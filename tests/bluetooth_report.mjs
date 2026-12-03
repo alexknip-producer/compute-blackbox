@@ -108,3 +108,12 @@ for (const stage of [0,1,2]) {
     else assert.doesNotMatch(report,/0x03C28F56/);
   }
 }
+
+const bounded=await bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,143,...extra.slice(1)]};
+  if (page===27) return {words:[3,3,0x1c081c8,0x1c73f88,16,0,0,0xffbc0043,2,0,21000,7400,2400,100]};
+  return {words:Array([0,0,32,15,23,34,15,23,9][page]).fill(0)};
+}));
+const boundedText=formatBluetoothReport(bounded,device);
+for (const part of ["Audio DMA · boot 3","pending pair","TX 0x01C73F88","count 16 words","CPU1 2400 / 100"])
+  assert.ok(boundedText.includes(part),part);

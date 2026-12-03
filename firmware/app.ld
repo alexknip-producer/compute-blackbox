@@ -46,7 +46,7 @@ SECTIONS {
     .noinit (NOLOAD) : {
         *(.noinit*) *(.ble.core) . = ALIGN(4);
         _cpu1_diag_start = .; *(.cpu1_diag) . = ALIGN(4); _cpu1_diag_end = .;
-        *(.crash.history) *(.scale.history)
+        *(.crash.history) *(.scale.history) *(.dma.history)
     } > NOINIT
     _guard0 = 0x01C74000; _ustack_lo = 0x01C74100; _ustack_top = 0x01C7A000;
     _guard1 = 0x01C7A000; _sstack_lo = 0x01C7A100; _sstack_top = 0x01C7C000;
