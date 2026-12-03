@@ -371,6 +371,46 @@ static void runtime_tests(void)
     bt_radio_stop();
 }
 
+static void editor_transport_tests(void)
+{
+    assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
+    connect_peer();
+    uint8_t ccc[]={1,0}, first[20]={1,0,0,0,0,18}, last[10]={1,0,0,0,14,18};
+    assert(att_group_end(H_MIDI)==H_MIDI_CCC && att_group_end(H_EDITOR)==H_EDITOR_CCC);
+    assert(att_type_is(H_EDITOR_IO,V_EDITOR_D+3,16) && !att_type_is(H_MIDI_IO,V_EDITOR_D+3,16));
+    assert(att_write(H_EDITOR_CCC,ccc,2)==ATT_ERR_AUTHEN);
+    bll.enc_tx=1;
+    assert(att_write(H_EDITOR_CCC,ccc,2)==0 && bt_editor_access()==1 && !bt_radio_ready());
+    assert(att_write(H_EDITOR_IO,last,sizeof last)==ATT_ERR_OFFSET);
+    assert(att_write(H_EDITOR_IO,first,sizeof first)==0);
+    receipt+=3001;
+    assert(att_write(H_EDITOR_IO,last,sizeof last)==ATT_ERR_OFFSET);
+    assert(att_write(H_EDITOR_IO,first,sizeof first)==0);
+    assert(att_write(H_EDITOR_IO,last,sizeof last)==0);
+    uint8_t req[BT_EDITOR_REQUEST], reply[BT_EDITOR_REPLY]={0};
+    uint32_t generation;
+    int authorized;
+    assert(bt_editor_take(req,&generation,&authorized)==18 && !authorized);
+    assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.pending);
+    bt_editor_finish(generation,reply,sizeof reply);
+    for (unsigned i=0;i<10;++i) {
+        ed_notify();
+        assert(ed.sent==14*(i+1) && batt.buf[7]==14*i && batt.buf[8]==140);
+    }
+    assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.sent && !ed.pending);
+    bt_editor_toggle();
+    assert(bt_editor_access()==2);
+    first[0]=last[0]=2;
+    assert(!att_write(H_EDITOR_IO,first,sizeof first) && !att_write(H_EDITOR_IO,last,sizeof last));
+    assert(bt_editor_take(req,&generation,&authorized)==18 && authorized);
+    assert(!link.rx_write && !link.tx_write);
+    ble_att_reset();
+    bt_editor_finish(generation,reply,sizeof reply);
+    assert(!ed.reply_size && !bt_editor_access());
+    bt_radio_stop();
+    puts("PASS encrypted editor subscription, MTU 23, timeout, replay, MIDI isolation and link reset");
+}
+
 static int menu_has(unsigned action)
 {
     uint8_t rows[BT_MENU_MAX];
@@ -547,6 +587,7 @@ int main(void)
     startup_tests();
     staged_start_tests();
     runtime_tests();
+    editor_transport_tests();
     menu_tests();
     uint32_t packet,ms,frame;
     const uint8_t sysex[]={0xf0,0x7d,1,2,0xf7};

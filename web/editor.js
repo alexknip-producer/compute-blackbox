@@ -2,9 +2,9 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-preset-midi-01";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-ble-editor-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-voice-02";
-import {usePedal} from "./pedal-session.js?v=copilot-01";
+import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
 import {localModule} from "./nam.js?v=nam-dual-01";
@@ -91,36 +91,40 @@ export function startEditor(session) {
   const status=msg=>{$("library-status").textContent=msg;};
   let packageControls=[], refreshing=false, libraryRevision=null;
   function controls() {
+    const wireless=selectedDevice?.transport==="Bluetooth";
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
-    $("live-load").disabled=$("live-export").disabled=!used;
+    $("live-load").disabled=!used;
+    $("live-export").disabled=!used || wireless;
+    $("live-import").disabled=$("live-file").disabled=wireless;
     $("live-save").disabled=!state || state.active===255;
     $("live-copy").disabled=!selectedDevice?.presetColors || !state || Number($("live-presets").value)===state.active;
     $("preset-color").disabled=!selectedDevice?.presetColors;
-    $("library-remove").disabled=!ready || !installed.length;
+    $("library-remove").disabled=wireless || !ready || !installed.length;
     $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     const libraryReady=!!selectedDevice && libraryRevision!==null;
     for (const {row,box,updateButton} of packageControls) {
       const saved=installed.find(item=>item.id===row.id);
       box.checked=!!saved && !needsUpdate(row,saved);
       box.indeterminate=!libraryReady || needsUpdate(row,saved) || box.getAttribute("aria-busy")==="true";
-      box.disabled=!libraryReady || locked || working;
+      box.disabled=wireless || !libraryReady || locked || working;
       updateButton.hidden=!needsUpdate(row,saved);
       updateButton.textContent=saved?.damaged ? "Repair" : "Update available";
       updateButton.disabled=box.disabled;
     }
     const count=availableUpdates(online,installed).length;
     $("library-refresh").disabled=refreshing || working;
-    $("library-update-all").disabled=!selectedDevice || locked || working || refreshing;
+    $("library-update-all").disabled=wireless || !selectedDevice || locked || working || refreshing;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
-    $("library-local").disabled=!ready;
+    $("library-local").disabled=wireless || !ready;
     $("ir-controls").hidden=!selectedDevice?.split;
+    $("ir-file").disabled=$("ir-source").disabled=wireless;
     $("ir-remove").hidden=!selectedDevice?.irRemove;
-    $("ir-remove").disabled=!ready || !selectedDevice?.irRemove || !impulses.length;
+    $("ir-remove").disabled=wireless || !ready || !selectedDevice?.irRemove || !impulses.length;
     $("ir-installed").disabled=!ready || !impulses.length;
-    $("ir-install").disabled=!ready || !selectedDevice?.split;
+    $("ir-install").disabled=wireless || !ready || !selectedDevice?.split;
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
@@ -343,7 +347,7 @@ export function startEditor(session) {
       return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
     const nam=!!(selected.features&4) || (params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM ")));
-    if(cab || nam) {
+    if((cab || nam) && selectedDevice?.transport!=="Bluetooth") {
       const slot=cab ? params.find(p=>p.name==="Cabinet")?.value : i;
       const long=cab && !!params.find(p=>p.name==="Long")?.value;
       const device=selectedDevice;
@@ -499,6 +503,7 @@ export function startEditor(session) {
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
       h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+      ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
       h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
       h("div",{className:"params"},...widgets.filter(Boolean)));
   }
@@ -519,6 +524,9 @@ export function startEditor(session) {
     $("long-tap-mute").checked=s.longTapMute!==0;
     $("live-scene-cc").disabled=s.sceneCc===undefined;
     $("live-scene-cc").value=s.sceneCc ?? "";
+    $("live-clock").disabled=$("live-thru").disabled=s.midiClock===undefined;
+    $("live-clock").value=s.midiClock ?? 0;
+    $("live-thru").checked=!!s.midiThru;
     $("live-midi-bpm").disabled=s.midiBpm===undefined;
     $("live-midi-bpm").checked=!!s.midiBpm;
     $("live-bpm").disabled=s.bpm===undefined;
@@ -546,7 +554,7 @@ export function startEditor(session) {
   const probeAfter=new Map();
   const lastReadout=new Map();
   async function updateReadouts(link,device,s) {
-    if (document.hidden || $("block").closest("[hidden]")) return;
+    if (device.transport==="Bluetooth" || document.hidden || $("block").closest("[hidden]")) return;
     const slot=focusSlot, id=s.ids[slot], enabled=s.masks[s.scene]&~s.missing;
     const unique=id && s.ids.filter((other,i)=>other===id && (enabled&(1<<i))).length===1;
     const key=id+"/"+slot;
@@ -571,7 +579,7 @@ export function startEditor(session) {
     }
   }
   async function sync(link,device) {
-    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi);
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi);
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
@@ -581,7 +589,7 @@ export function startEditor(session) {
       paintInstalled();
       controls();
     }
-    if (device.split && s.ids.includes(0x43414231)) {
+    if (device.transport!=="Bluetooth" && device.split && s.ids.includes(0x43414231)) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
@@ -711,6 +719,7 @@ export function startEditor(session) {
     if (input.value!=="" && input.reportValidity()) send(edit.sceneCc,[Number(input.value)]);
     else input.value=state?.sceneCc ?? "";
   };
+  $("live-clock").onchange=$("live-thru").onchange=()=>send(edit.midiConfig,[Number($("live-clock").value),+$("live-thru").checked]);
   $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
   $("live-bpm").onchange=()=>{
     const input=$("live-bpm");
@@ -720,10 +729,10 @@ export function startEditor(session) {
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
   const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
-  let addState;
+  let addState,replacing=false;
   const addSource=()=>$("add-source").value;
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && !e.incompatible && e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))).map(e=>[
+    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && !e.incompatible && (selectedDevice?.transport==="Bluetooth" || (e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))))).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
   function paintInstalled() {
@@ -738,10 +747,14 @@ export function startEditor(session) {
       online.map(e=>[e.name+" · "+moduleDetails(e),e.file,e.category]);
     options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
-    $("add-apply").textContent=source==="installed" ? "Add to slot" : "Install and add";
+    $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
   }
-  function openAdd(s,first) {
-    const free=s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
+  function openAdd(s,first,replace=false) {
+    replacing=replace;
+    $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
+    for (const opt of $("add-source").options)
+      opt.disabled=opt.value!=="installed" && (replace || selectedDevice.transport==="Bluetooth");
+    const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
     if (!free.length) {status("No free slots");return;}
     addState=s;
     options($("add-position"),free,first ?? free[0][1]);
@@ -755,6 +768,7 @@ export function startEditor(session) {
   $("library-add").onclick=()=>openAdd(state);
   $("add-apply").onclick=()=>{
     const slot=Number($("add-position").value), source=addSource(), s=addState;
+    const op=replacing ? edit.replace : edit.add;
     const selection=$("add-module").value, files=Array.from($("add-file").files);
     const remote=online.find(row=>row.file===selection), device=selectedDevice;
     $("add-dialog").close();
@@ -776,7 +790,7 @@ export function startEditor(session) {
       }
       if (!effect) throw new Error("Module missing from the pedal library");
       if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
-      await editorEdit(link,rev,edit.add,[...le32(effect.id),...le32(effect.generation),slot]);
+      await editorEdit(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
       focusSlot=slot;
       $("tab-sound").click();
     });

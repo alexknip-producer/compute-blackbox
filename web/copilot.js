@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-preset-midi-01";
-import {usePedal} from "./pedal-session.js?v=copilot-01";
+import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-ble-editor-01";
+import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 
 const $=id=>document.getElementById("cp-"+id);
 const scenes=Array.from({length:4},(_,i)=>$("scene-"+i));
@@ -16,7 +16,7 @@ export function startCopilot({connect,disconnect,openLink}) {
   let visible=false, device=null, blocked=false, context=null, timer, wake=null, wakePending=false;
   let state=null, operating=false, pending=Promise.resolve();
   let connection="",notice="",noticeUntil=0,sceneWorking=false,queuedScene=null;
-  const supported=!!navigator.requestMIDIAccess && !!navigator.locks;
+  const supported=!!(navigator.requestMIDIAccess || navigator.bluetooth);
   function report(message) {notice=message;noticeUntil=Date.now()+4000;}
   function draw() {
     const play=state?.mode==="play", tuner=!!state && !play;
@@ -64,9 +64,9 @@ export function startCopilot({connect,disconnect,openLink}) {
       if (pitched) $("needle").style.left=Math.max(0,Math.min(100,state.cents+50))+"%";
     }
     const problem=Date.now()<noticeUntil ? notice : "";
-    const status=!supported ? "Use Android Chrome with USB OTG and MIDI access." :
+    const status=!supported ? "Use Chrome or Edge with Web Bluetooth or USB MIDI support." :
       device && !device.copilot && !blocked ? "Install Copilot firmware." :
-      problem || (state ? "USB connected" : connection || "Waiting for USB");
+      problem || (state ? (device.transport || "USB")+" connected · "+device.name : connection || "Waiting for USB");
     if ($("status").textContent!==status) $("status").textContent=status;
     $("status").dataset.kind=problem || !supported || (device && !device.copilot && !blocked) ? "error" : state ? "ok" : "";
   }
@@ -89,13 +89,13 @@ export function startCopilot({connect,disconnect,openLink}) {
   }
   function busy() {
     state=null;
-    connection="USB busy · waiting";
+    connection=(device?.transport || "USB")+" busy · waiting";
     draw();
   }
   function poll() {
     const ctx=context;
     if (!ctx || operating) return;
-    pending=borrow(ctx,link=>copilotState(link,!!ctx.device.presetMidi)).then(s=>{
+    pending=borrow(ctx,link=>copilotState(link,!!ctx.device.presetMidi,state)).then(s=>{
       if (ctx!==context) return;
       if (s) accept(s); else busy();
     }).catch(error=>{

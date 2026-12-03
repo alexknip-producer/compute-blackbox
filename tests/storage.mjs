@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
+import {upload,installedEffects,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 
@@ -128,7 +128,13 @@ try {
   assert((await effectCapabilities(link)).snapshot32);
   assert.throws(()=>checkModule(probe,...Array(15).fill(true),false),/32-byte/);
   await upload(link,probe,1,false,true);
-  await upload(link,probe,1,false);
+  await upload(link,kentaur.bytes,1,false);
+  const replacement=(await installedEffects(link)).find(entry=>entry.id===probeId);
+  const beforeReplace=await revision();
+  const replaceData=[...le32(probeId),...le32(replacement.generation),0];
+  await editorEdit(link,beforeReplace,edit.replace,replaceData);
+  assert.equal((await editorState(link)).ids[0],probeId);
+  await assert.rejects(editorEdit(link,beforeReplace,edit.replace,replaceData),e=>e.pedalStatus===5);
   const apply=(op,data)=>revision().then(rev=>editorEdit(link,rev,op,data));
   const controls=async()=> (await editorSlot(link,0,await revision(),false,true)).params;
   const values=async()=> (await controls()).map(p=>p.value);

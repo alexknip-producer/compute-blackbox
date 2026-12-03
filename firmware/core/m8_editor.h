@@ -2,7 +2,10 @@
 #include "micro_presets.h"
 enum { ED_STATE=35, ED_SLOT, ED_NAMES, ED_EDIT, ED_CHOICES, CP_STATE, CP_PREVIEW, CP_ACTION, ED_MICRO=50 };
 enum { ED_PARAM=1, ED_ENABLE, ED_REMOVE=4, ED_ADD, ED_ROUTE,
-       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC };
+       ED_SCENE, ED_NAME, ED_LOAD, ED_SAVE, ED_CREATE, ED_LATENCY, ED_GATE, ED_BPM, ED_MIDI_BPM, ED_SCENE_COLOR, ED_MOVE, ED_PRESET_COLOR, ED_SAVE_AS, ED_EMPTY, ED_OVERCLOCK, ED_COPY_CUSTOM, ED_LONG_TAP_MUTE, ED_TEMP, ED_SCENE_CC, ED_REPLACE, ED_MIDI_CONFIG };
+#if COMPUTE_BLE
+static unsigned editor_midi_config(unsigned clock,unsigned thru);
+#endif
 
 static uint32_t editor_hash(uint32_t hash, const void *data, unsigned n)
 {
@@ -17,6 +20,10 @@ static uint32_t editor_revision(void)
     llp_capture(&llp_edit);
     uint32_t stamp[]={llp_generation, library.revision, llp_active, llp_missing, master_bpm};
     uint32_t hash=editor_hash(2166136261u,stamp,sizeof stamp);
+#if COMPUTE_BLE
+    unsigned midi=midi_clock_source | (midi_thru<<2);
+    hash=editor_hash(hash,&midi,sizeof midi);
+#endif
     for (unsigned i=0; i<FX_SLOTS; ++i)
         if (fx_live.slot[i]) hash=editor_hash(hash,&fx_live.slot[i]->crc,4);
     return editor_hash(hash,&llp_edit,sizeof llp_edit);
@@ -24,11 +31,21 @@ static uint32_t editor_revision(void)
 
 static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
 {
+#if COMPUTE_BLE
+    if (op==ED_MIDI_CONFIG && n==2 && v[0]<=MIDI_CLOCK_BLE && v[1]<=1)
+        return editor_midi_config(v[0],v[1]);
+#endif
     if (op==ED_TEMP && !n) return llp_new();
     if (op==ED_NAME) return rename_preset(v,n);
-    if (op==ED_ADD && n==9) {
+    if ((op==ED_ADD || op==ED_REPLACE) && n==9) {
         for (unsigned i=0; i<STORE_SLOTS; ++i)
-            if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) return chain_add(i,v[8]);
+            if (!library.entries[i].kind && library.entries[i].id==fx_u32(v) && library.entries[i].generation==fx_u32(v+4)) {
+                if (op==ED_ADD) return chain_add(i,v[8]);
+                unsigned slot=v[8];
+                if (slot>=(fx_live.parallel ? 2 : FX_SLOTS) || !llp_edit.slot[slot].id) return FX_ORDER;
+                fx_upload.id=0;
+                return store_activate(library.entries[i].id,library.entries[i].generation,slot,fx_live.parallel);
+            }
         return FX_NOT_INSTALLED;
     }
     if (!n) return FX_FORMAT;
@@ -140,8 +157,10 @@ static unsigned copilot_exchange(const uint8_t *p,unsigned n,unsigned index,uint
             if (rc) return rc;
             panel_dirty=1;
         }
-    } else if (p[0]!=CP_STATE || n!=7 || index>1) return FX_FORMAT;
+    } else if (p[0]!=CP_STATE || (n!=7 && n!=11) || index>1) return FX_FORMAT;
     *size=copilot_state(out,extended);
+    if (p[0]==CP_STATE && n==11 && fx_u32(p+7)==editor_hash(2166136261u,out,*size))
+        *size=0;
     return FX_OK;
 }
 
@@ -155,7 +174,9 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
     if ((p[0]==ED_EDIT || p[0]==ED_MICRO) && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
-    if (p[0]==ED_STATE && n==7 && index<=4) {
+    if (p[0]==ED_STATE && (n==7 || n==12) && index<=5) {
+        if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
+            return FX_OK;
         memcpy(out,&rev,4);
         memcpy(out+4,&llp_generation,4);
         memcpy(out+8,&library.revision,4);
@@ -183,7 +204,10 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         if (index) out[(*size)++]=preset_color(&llp_edit);
         if (index>=2) out[(*size)++]=preset_clock_mode(&llp_edit);
         if (index>=3) out[(*size)++]=!llp_edit.long_tap_unmuted;
-        if (index==4) out[(*size)++]=llp_edit.scene_cc | ((llp_active>=0 && sound_changed())<<7);
+#if COMPUTE_BLE
+        if (index==5) out[118]|=(midi_clock_source<<1) | (midi_thru<<3);
+#endif
+        if (index>=4) out[(*size)++]=llp_edit.scene_cc | ((llp_active>=0 && sound_changed())<<7);
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;

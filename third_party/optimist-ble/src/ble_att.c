@@ -26,7 +26,13 @@ static const uint8_t ATT_BASE[16] = {0xFB, 0x34, 0x9B, 0x5F, 0x80, 0x00, 0x00, 0
                                      0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 enum { H_GAP = 1, H_NAME_D, H_NAME, H_APP_D, H_APP, H_PPCP_D, H_PPCP, H_GATT, H_SC_D, H_SC, H_SC_CCC, H_MIDI,
-       H_MIDI_D, H_MIDI_IO, H_MIDI_CCC, H_LAST = H_MIDI_CCC };
+       H_MIDI_D, H_MIDI_IO, H_MIDI_CCC,
+#ifdef COMPUTE_EDITOR_GATT
+       H_EDITOR, H_EDITOR_D, H_EDITOR_IO, H_EDITOR_CCC, H_LAST=H_EDITOR_CCC
+#else
+       H_LAST=H_MIDI_CCC
+#endif
+ };
 enum { A_R = 1, A_W = 2, A_SVC = 4, A_128 = 8 };   /* readable, writable, a service declaration, 128-bit type */
 enum { ATT_ERR_HANDLE = 0x01, ATT_ERR_READ = 0x02, ATT_ERR_WRITE = 0x03, ATT_ERR_PDU = 0x04, ATT_ERR_AUTHEN = 0x05,
        ATT_ERR_NOT_SUPP = 0x06, ATT_ERR_OFFSET = 0x07, ATT_ERR_NOT_FOUND = 0x0A, ATT_ERR_VAL_LEN = 0x0D,
@@ -42,6 +48,17 @@ static const uint8_t V_PPCP[] = {BLE_CONN_MIN & 0xFF, BLE_CONN_MIN >> 8, BLE_CON
 static const uint8_t V_SC[] = {0x01, 0x00, 0xFF, 0xFF};
 static const uint8_t V_MIDI_D[] = {0x16, H_MIDI_IO, 0, 0xF3, 0x6B, 0x10, 0x9D, 0x66, 0xF2, 0xA9, 0xA1,
                                    0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77};   /* read, write w/o rsp, notify */
+
+#ifdef COMPUTE_EDITOR_GATT
+/* 77cc0001/0002-b177-4cb0-9e45-e681bd6a9c01, ATT byte order. */
+#define EDITOR_UUID(lo) 0x01,0x9c,0x6a,0xbd,0x81,0xe6,0x45,0x9e,0xb0,0x4c,0x77,0xb1,lo,0,0xcc,0x77
+static const uint8_t V_EDITOR[]={EDITOR_UUID(1)};
+static const uint8_t V_EDITOR_D[]={0x18,H_EDITOR_IO,0,EDITOR_UUID(2)};
+static void ed_reset(void);
+static void ed_notify(void);
+static uint8_t ed_write(const uint8_t *,unsigned);
+static void ed_subscribe(unsigned);
+#endif
 
 static const struct {
     uint16_t type;                       /* 16-bit UUID (A_128: the MIDI I/O characteristic's) */
@@ -64,9 +81,26 @@ static const struct {
     {0x2803, A_R, 19, V_MIDI_D},
     {0, A_R | A_W | A_128, 0, 0},
     {0x2902, A_R | A_W, 2, 0},
+#ifdef COMPUTE_EDITOR_GATT
+    {0x2800, A_R | A_SVC, 16, V_EDITOR},
+    {0x2803, A_R, 19, V_EDITOR_D},
+    {0, A_W | A_128, 0, 0},
+    {0x2902, A_R | A_W, 2, 0},
+#endif
 };
 
+static const uint8_t *att_uuid128(uint16_t h)
+{
+#ifdef COMPUTE_EDITOR_GATT
+    if (h==H_EDITOR_IO) return V_EDITOR_D+3;
+#endif
+    return ATT_UUID_MIDI_IO;
+}
+
 static struct {
+#ifdef COMPUTE_EDITOR_GATT
+    uint8_t ccc_editor;
+#endif
     uint16_t mtu;
     uint8_t ccc_sc, ccc_midi;            /* the client's CCCD values (bit 0 notify, bit 1 indicate) */
     uint8_t sc_due, ind_wait;            /* a Service Changed indication to send / waiting for its confirmation */
@@ -78,6 +112,10 @@ static struct {
 
 BLE_API void ble_att_reset(void)
 {
+#ifdef COMPUTE_EDITOR_GATT
+    batt.ccc_editor=0;
+    ed_reset();
+#endif
     batt.mtu = 23;
     batt.ccc_sc = batt.ccc_midi = batt.sc_due = batt.ind_wait = 0;
     ble_midi_enc_reset(&batt.enc);
@@ -105,6 +143,9 @@ static void att_send(uint16_t n) { ble_ll_send(L2CAP_CID_ATT, batt.buf, n); }
 /* BLE_MIDI_NEED_ENC: the MIDI I/O value and its CCCD only over an encrypted link */
 static int att_need_enc(uint16_t h)
 {
+#ifdef COMPUTE_EDITOR_GATT
+    if (h==H_EDITOR_IO || h==H_EDITOR_CCC) return !ble_ll_encrypted();
+#endif
     return BLE_MIDI_NEED_ENC && (h == H_MIDI_IO || h == H_MIDI_CCC) && !ble_ll_encrypted();
 }
 
@@ -126,6 +167,9 @@ static uint8_t att_len(uint16_t h, const uint8_t **v)   /* an attribute's value 
     if (h == H_NAME)
         return ble_gap_name(v);
     batt.dyn[0] = h == H_SC_CCC ? batt.ccc_sc : batt.ccc_midi;
+#ifdef COMPUTE_EDITOR_GATT
+    if (h==H_EDITOR_CCC) batt.dyn[0]=batt.ccc_editor;
+#endif
     batt.dyn[1] = 0;
     *v = batt.dyn;
     return 2;
@@ -144,7 +188,7 @@ static uint16_t att_uuid16(const uint8_t *u, uint16_t n)
 static int att_type_is(uint16_t h, const uint8_t *u, uint16_t n)
 {
     if (ATT_DB[h].flags & A_128)
-        return n == 16u && ble_eq(u, ATT_UUID_MIDI_IO, 16);
+        return n == 16u && ble_eq(u, att_uuid128(h), 16);
     return ATT_DB[h].type == att_uuid16(u, n) && ATT_DB[h].type;
 }
 
@@ -182,7 +226,7 @@ static void att_find_info(const uint8_t *p)
             break;
         ble_wr16(batt.buf + k, h);
         if (fmt == 2u)
-            ble_cpy(batt.buf + k + 2u, ATT_UUID_MIDI_IO, 16);
+            ble_cpy(batt.buf + k + 2u, att_uuid128(h), 16);
         else
             ble_wr16(batt.buf + k + 2u, ATT_DB[h].type);
         k = (uint16_t)(k + 2u + ul);
@@ -317,6 +361,15 @@ static uint8_t att_write(uint16_t h, const uint8_t *v, uint16_t n)
         return ATT_ERR_WRITE;
     if (att_need_enc(h))
         return ATT_ERR_AUTHEN;
+#ifdef COMPUTE_EDITOR_GATT
+    if (h==H_EDITOR_IO) return ed_write(v,n);
+    if (h==H_EDITOR_CCC) {
+        if (ble_ll_central() || n!=2 || ble_rd16(v)>1) return ATT_ERR_PDU;
+        if (v[0]!=batt.ccc_editor) ed_subscribe(v[0]);
+        batt.ccc_editor=v[0];
+        return 0;
+    }
+#endif
     if (h == H_MIDI_IO) {
         ble_att_midi_packet(v, n);
         return 0;
@@ -453,4 +506,7 @@ BLE_API void ble_att_event(void)
         batt.ind_wait = 1;
     }
     att_midi_out();
+#ifdef COMPUTE_EDITOR_GATT
+    ed_notify();
+#endif
 }

@@ -105,7 +105,7 @@ def run():
         expect(cp("scene-0")).to_be_disabled()
         expect(cp("connect")).to_be_enabled()
         page.get_by_role("button", name="Connect pedal", exact=True).tap()
-        expect(cp("status")).to_have_text("USB connected")
+        expect(cp("status")).to_have_text("USB connected · COMPUTE")
         expect(cp("scene-0")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-0")).to_have_css("background-color", "rgb(66, 255, 255)")
         for i in (1, 2, 3):
@@ -129,13 +129,13 @@ def run():
         expect(cp("scene-1")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-2")).to_have_css("background-color", "rgb(48, 48, 48)")
         cp("next").tap()
-        expect(cp("number")).to_have_text("04")
+        expect(cp("number")).to_have_text("03")
         expect(cp("name")).to_have_text(model.names[1])
         assert model.slot == 3 and model.ops.count((42, 1)) == 1
         cp("next").tap()
-        expect(cp("number")).to_have_text("01")
+        expect(cp("number")).to_have_text("00")
         cp("prev").tap()
-        expect(cp("number")).to_have_text("04")
+        expect(cp("number")).to_have_text("03")
         assert model.slot == 3 and model.ops.count((42, 1)) == 3
         model.change_before_load = True
         cp("prev").tap()
@@ -192,20 +192,20 @@ def run():
         expect(cp("scene-0")).to_be_disabled()
         page.evaluate("window.plug()")
         cp("connect").tap()
-        expect(cp("status")).to_have_text("USB connected")
+        expect(cp("status")).to_have_text("USB connected · COMPUTE")
         assert page.evaluate("window.opens") == 1
         page.evaluate("""navigator.locks.request("compute-pedal-midi",()=>new Promise(r=>window.unlock=r));true""")
         expect(cp("status")).to_contain_text("USB busy")
         expect(cp("next")).to_be_disabled()
         page.evaluate("window.unlock()")
-        expect(cp("status")).to_have_text("USB connected")
+        expect(cp("status")).to_have_text("USB connected · COMPUTE")
         page.locator('#copilot a[href="#sound"]').tap()
         expect(page.locator("#editor-view")).to_be_visible()
         count = model.ops.count((40, 0))
         page.wait_for_timeout(450)
         assert model.ops.count((40, 0)) == count
         page.locator('a[href="#copilot"]').tap()
-        expect(cp("status")).to_have_text("USB connected")
+        expect(cp("status")).to_have_text("USB connected · COMPUTE")
         assert page.evaluate("window.opens") == 1
         page.evaluate("window.unplug(); window.plug()")
         model.caps = 63

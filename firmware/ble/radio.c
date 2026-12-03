@@ -43,7 +43,9 @@ static void bt_adv_started(void);
 #define FM1_EXTRA_CAL() bt_calibrate()
 #define FM1_CAL_WAIT(us) bt_cal_wait(us)
 #define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
+#define COMPUTE_EDITOR_GATT 1
 #include "ble_stack.c"
+#include "editor_transport.h"
 #include "ble_vm.c"
 
 enum { BT_QUEUE = 64, BT_RETRY_MS=1500, BT_INIT_TIMEOUT_MS=12000 };
@@ -944,7 +946,7 @@ const char *bt_radio_failure(void)
 enum BtConnection bt_radio_state(void)
 {
     if (link.closing) return BT_DISCONNECTING;
-    if (link.ready) return BT_CONNECTED;
+    if (link.ready || (link.role==BT_PERIPHERAL && ed.subscribed)) return BT_CONNECTED;
     if (link.role==BT_PERIPHERAL) {
         if (link.connected) return BT_CONNECTING;
         return drv.state==HW_ADV ? BT_ADVERTISING : BT_DISCONNECTED;
@@ -973,6 +975,52 @@ const char *bt_radio_name(unsigned index,char address[13])
     }
     address[12]=0;
     return address;
+}
+
+int bt_editor_access(void)
+{
+    return !ed.subscribed || link.closing ? 0 : ed.authorized ? 2 : 1;
+}
+
+void bt_editor_toggle(void)
+{
+    fm1_ble_irqs_hold(1);
+    if (ed.subscribed && !link.closing) ed.authorized^=1;
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
+}
+
+unsigned bt_editor_value_size(void) { return ble_att_mtu()-3; }
+
+unsigned bt_editor_take(uint8_t *request,uint32_t *generation,int *authorized)
+{
+    if (!ed.pending) return 0;
+    unsigned n=0;
+    fm1_ble_irqs_hold(1);
+    if (ed.pending && ed.subscribed && !link.closing && ble_ll_encrypted()) {
+        ed.pending=0;
+        if (bt_receipt_ms()-ed.touched<=3000) {
+            ed.running=1;
+            *generation=ed.generation;
+            *authorized=ed.authorized;
+            n=ed.total;
+            ble_cpy(request,ed.request,n);
+        }
+        ed.received=0;
+    }
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
+    return n;
+}
+
+void bt_editor_finish(uint32_t generation,const uint8_t *reply,unsigned n)
+{
+    fm1_ble_irqs_hold(1);
+    if (ed.running && generation==ed.generation && n && n<=sizeof ed.reply) {
+        ble_cpy(ed.reply,reply,n);
+        ++ed.completed;
+        ed.reply_size=n;
+        ed.sent=ed.running=0;
+    }
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
 }
 
 int bt_radio_ready(void) { return link.ready; }

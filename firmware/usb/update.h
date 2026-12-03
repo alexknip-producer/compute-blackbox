@@ -347,6 +347,9 @@ static void update_service(void)
     if (usb.uboot_req) recovery();
 #if COMPUTE_M5
     fx_service();
+#if COMPUTE_BLE
+    if (bt.mode==BT_PERIPHERAL && !usb.ota_req && !usb.uboot_req) wireless_editor_service();
+#endif
 #else
     ota_service();
 #endif

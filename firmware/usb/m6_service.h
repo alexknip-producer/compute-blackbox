@@ -10,26 +10,21 @@
 #endif
 #include "ble_diagnostics.h"
 #endif
-static int store_service(const uint8_t *p, unsigned decoded)
+enum { STORE_REPLY_BYTES=8+33*4 };
+static uint8_t last_activation[17];
+static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 {
-    static uint8_t last_activation[17];
-    uint8_t reply[8 + 33 * 4]; // Four catalog entries.
-    if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
     if ((p[0]>=STORAGE_INFO && p[0]<=STORAGE_PREFS && p[0]!=STORAGE_CHECK_FILE) || p[0]==STORAGE_WORK_INFO || p[0]==STORAGE_WORK_READ || p[0]==STORAGE_WORK_LOAD) {
         unsigned size=0;
-        reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,decoded-7,reply+8,&size) :
-                             storage_exchange(p,decoded-7,reply+8,&size);
-        ota_send_msg(FX_REPLY,reply,8+size);
-        return 1;
+        reply[7]=p[0]==STORAGE_PRESET ? llp_exchange(p,length,reply+8,&size) :
+                             storage_exchange(p,length,reply+8,&size);
+        return 8+size;
     }
-#if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27))
-        return bt_diagnostic_exchange(p);
-#endif
-    if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {
+
+    if (p[0]==SPL_STATS && length==7 && fx_u32(p+1) && !fx_u16(p+5)) {
         fm1_irq_off();
         unsigned stats[]={spl.peak/FM1_TICKS_PER_US,spl.overruns,spl.misses,spl.drops,
                           spl.long_on,spl.bound,spl.due_ticks/FM1_TICKS_PER_US,
@@ -37,30 +32,21 @@ static int store_service(const uint8_t *p, unsigned decoded)
         fm1_irq_on();
         reply[7]=FX_OK;
         for (unsigned i=0;i<sizeof stats/sizeof stats[0];++i,n+=4) ota_wr32(reply+n,stats[i]);
-        ota_send_msg(FX_REPLY,reply,n);
-        return 1;
-    }
-    if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {
-        // Reserve a complete worst-case ACK before executing a gesture. Only
-        // foreground enqueues here and the USB IRQ can only free more space.
-        enum { wire_bytes=2+((7+8+CP_PLAY_BYTES+1)*8+6)/7, packets=(wire_bytes+2)/3 };
-        if (!usb.config || so_w-so_r>SXQ-packets) return 1;
+        return n;
     }
     if ((p[0]>=ED_STATE && p[0]<=CP_ACTION) || p[0]==ED_MICRO) {
         unsigned size=0;
-        reply[7]=editor_exchange(p,decoded-7,reply+8,&size);
-        ota_send_msg(FX_REPLY,reply,8+size);
-        return 1;
+        reply[7]=editor_exchange(p,length,reply+8,&size);
+        return 8+size;
     }
     if (p[0]>=LLP_INFO && p[0]<=LLP_PUT) {
         unsigned size=0;
-        reply[7]=llp_exchange(p,decoded-7,reply+8,&size);
-        ota_send_msg(FX_REPLY,reply,8+size);
-        return 1;
+        reply[7]=llp_exchange(p,length,reply+8,&size);
+        return 8+size;
     }
 #endif
 #if COMPUTE_ADAPTIVE
-    if (p[0] == FX_SLOT_COUNT && decoded == 14 && fx_u32(p+1) && !fx_u16(p+5)) {
+    if (p[0] == FX_SLOT_COUNT && length == 7 && fx_u32(p+1) && !fx_u16(p+5)) {
         reply[7] = FX_OK;
         reply[n++] = FX_SLOTS;
 #if COMPUTE_WET
@@ -69,10 +55,14 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[n++] = 1; // live editor protocol
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
-        reply[n++] = 1; // preset Scene CC and dirty state in editor / Copilot
+#if COMPUTE_BLE
+        reply[n++] = 7; // MIDI clock source and thru, installed replacement, preset Scene CC
+#else
+        reply[n++] = 3; // replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
 #endif
-    } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {
+#endif
+    } else if (p[0] == FX_CLEAR_SLOT && length == 7 && fx_u32(p+1)) {
         unsigned slot = fx_u16(p+5);
         reply[7] = FX_BOUNDS;
         if (slot < FX_SLOTS) {
@@ -90,11 +80,11 @@ static int store_service(const uint8_t *p, unsigned decoded)
         }
     } else
 #endif
-    if ((p[0] == FX_LIST || (COMPUTE_M7 && p[0]==IR_LIST)) && decoded == 14 && fx_u32(p+1)) {
+    if ((p[0] == FX_LIST || (COMPUTE_M7 && p[0]==IR_LIST)) && length == 7 && fx_u32(p+1)) {
         reply[7] = store_ready ? FX_OK : FX_IO;
         if (store_ready) {
             unsigned skip = fx_u16(p+5);
-            for (unsigned i = 0; i < STORE_SLOTS && n + 33 <= sizeof reply; ++i) {
+            for (unsigned i = 0; i < STORE_SLOTS && n + 33 <= STORE_REPLY_BYTES; ++i) {
                 const StoreEntry *e = &library.entries[i];
                 if (!e->id || e->kind!=(p[0]==IR_LIST ? STORE_IR : STORE_FX)) continue;
                 if (skip) { --skip; continue; }
@@ -107,13 +97,13 @@ static int store_service(const uint8_t *p, unsigned decoded)
             }
         }
 #if COMPUTE_M7
-    } else if (p[0] == IR_REMOVE && decoded == 22 && fx_u32(p+1) && !fx_u16(p+5)) {
+    } else if (p[0] == IR_REMOVE && length == 15 && fx_u32(p+1) && !fx_u16(p+5)) {
         reply[7] = store_edit_ir(fx_u32(p+7), NULL, 0, fx_u32(p+11));
 #endif
-    } else if (p[0] == FX_REMOVE && decoded == 22 && fx_u32(p+1) && !fx_u16(p+5)) {
+    } else if (p[0] == FX_REMOVE && length == 15 && fx_u32(p+1) && !fx_u16(p+5)) {
         uint32_t id = fx_u32(p+7), generation = fx_u32(p+11);
         reply[7] = store_edit(id, 0, 0, generation);
-    } else if (p[0] == FX_ACTIVATE && decoded == 24 && fx_u32(p+1) && !fx_u16(p+5)) {
+    } else if (p[0] == FX_ACTIVATE && length == 17 && fx_u32(p+1) && !fx_u16(p+5)) {
         if (p[15] >= FX_SLOTS || p[16] > 1) reply[7] = FX_BOUNDS;
         else if (!memcmp(last_activation, p, sizeof last_activation)) reply[7] = FX_OK;
         else {
@@ -122,6 +112,26 @@ static int store_service(const uint8_t *p, unsigned decoded)
             if (!reply[7]) memcpy(last_activation, p, sizeof last_activation);
         }
     } else return 0;
-    ota_send_msg(FX_REPLY, reply, n);
-    return 1;
+    return n;
+}
+
+static int store_service(const uint8_t *p,unsigned decoded)
+{
+    if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
+#if COMPUTE_M7
+#if COMPUTE_BLE
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27))
+        return bt_diagnostic_exchange(p);
+#endif
+    if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {
+        // Reserve a complete worst-case ACK before executing a gesture. Only
+        // foreground enqueues here and the USB IRQ can only free more space.
+        enum { wire_bytes=2+((7+8+CP_PLAY_BYTES+1)*8+6)/7, packets=(wire_bytes+2)/3 };
+        if (!usb.config || so_w-so_r>SXQ-packets) return 1;
+    }
+#endif
+    uint8_t reply[STORE_REPLY_BYTES];
+    unsigned n=store_dispatch(p,decoded-7,reply);
+    if (n) ota_send_msg(FX_REPLY,reply,n);
+    return n!=0;
 }

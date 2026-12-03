@@ -298,6 +298,14 @@ static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigne
     return store_resume_audio(mode) ? rc : 1;
 }
 
+#if COMPUTE_BLE
+static unsigned editor_midi_config(unsigned clock,unsigned thru)
+{
+    if (clock==midi_clock_source && thru==midi_thru) return FX_OK;
+    return prefs_save_config(logo_enabled,default_live,preset_change,keep_last_state,clock,thru) ? FX_IO : FX_OK;
+}
+#endif
+
 static int prefs_save_all(unsigned logo,unsigned live,unsigned change,unsigned keep)
 {
     return prefs_save_config(logo,live,change,keep,midi_clock_source,midi_thru);

@@ -243,7 +243,7 @@ static void bt_service(void)
 }
 
 enum { BT_SWITCH, BT_MODE, BT_SETTINGS, BT_NAME, BT_STATUS, BT_SCAN, BT_CONNECT,
-       BT_CANCEL, BT_DISCONNECT, BT_AUTO, BT_FORGET, BT_RETRY, BT_MENU_MAX=5 };
+       BT_CANCEL, BT_DISCONNECT, BT_AUTO, BT_FORGET, BT_RETRY, BT_EDITOR_ACCESS, BT_MENU_MAX=5 };
 
 // One selector entry per supported role. Dual can be added when the radio supports it.
 static const struct { unsigned role; const char *label; } bt_roles[]={
@@ -273,6 +273,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
     } else if (bt.section==BT_DEVICE_MENU) {
         rows[n++]=BT_NAME;
         rows[n++]=BT_STATUS;
+        if (bt.mode==BT_PERIPHERAL && bt_editor_access()) rows[n++]=BT_EDITOR_ACCESS;
         if (bt.mode==BT_PERIPHERAL && (bt_radio_state()==BT_CONNECTED || bt_radio_state()==BT_CONNECTING))
             rows[n++]=BT_DISCONNECT;
     } else {
@@ -297,7 +298,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
 static const char *bt_menu_label(unsigned item)
 {
     static const char *const labels[]={"Bluetooth","Mode","Settings >","Device name","Connection status",
-        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry"};
+        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry","Editor writes"};
     return labels[item];
 }
 
@@ -309,6 +310,7 @@ static const char *bt_menu_value(unsigned item)
     case BT_NAME: return bt.device_name[0] ? bt.device_name : "--";
     case BT_AUTO: return bt.settings.reconnect ? "ON" : "OFF";
     case BT_STATUS: return bt_status();
+    case BT_EDITOR_ACCESS: return bt_editor_access()==2 ? "Allowed" : "Allow?";
     default: return "";
     }
 }
@@ -451,6 +453,7 @@ static void bt_menu_apply(void)
     if (rows[bt_menu_focus(rows,count)]!=item) return;
     int save=0;
     switch (item) {
+    case BT_EDITOR_ACCESS: bt_editor_toggle(); break;
     case BT_SETTINGS:
         bt_menu_enter(bt.settings.role==BT_CENTRAL ? BT_HOST_MENU : BT_DEVICE_MENU);
         break;
