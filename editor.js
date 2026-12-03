@@ -1,9 +1,9 @@
-import {delayReadouts} from "./delay-readouts.js";
+import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m8-panel-library-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m8-panel-library-01";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m9-voice-02";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-voice-02";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -49,7 +49,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -133,6 +133,8 @@ export function startEditor(session) {
     },skipBusy);
   }
   function reset() {
+    probeAfter.clear();
+    lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
     libraryRevision=null;
@@ -540,19 +542,28 @@ export function startEditor(session) {
     $("live-status").textContent=(s.active===254 ? "Preset 00 · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
+  const lastReadout=new Map();
   async function updateReadouts(link,device,s) {
+    if (document.hidden || $("block").closest("[hidden]")) return;
     const slot=focusSlot, id=s.ids[slot], enabled=s.masks[s.scene]&~s.missing;
     const unique=id && s.ids.filter((other,i)=>other===id && (enabled&(1<<i))).length===1;
-    let values;
-    if (device.midiIO && unique && (enabled&(1<<slot)) && !(probeAfter.get(id)>performance.now())) {
-      values=await delayReadouts(link,id);
+    const key=id+"/"+slot;
+    let values=lastReadout.get(key);
+    if (id && device.midiIO && (unique || device.managedVoice) && (enabled&(1<<slot)) && !(probeAfter.get(key)>performance.now())) {
+      values=await delayReadouts(link,id,slot,!unique);
       // A module without readouts needs only an occasional discovery request.
-      probeAfter.set(id,performance.now()+(values ? 0 : 5000));
+      probeAfter.set(key,performance.now()+(values ? 250 : 5000));
+      lastReadout.set(key,values);
     }
-    if (selectedDevice!==device || focusSlot!==slot || dragSlot) return;
+    if (!(enabled&(1<<slot))) values=null;
+    if (selectedDevice!==device || focusSlot!==slot || dragSlot || document.hidden || $("block").closest("[hidden]")) return;
     const block=$("block");
     for (const old of block.querySelectorAll(".delay-readout")) old.remove();
     for (const [k,text] of values || []) {
+      if (k==="status") {
+        block.prepend(h("output",{className:"delay-readout tracker-readout",textContent:text}));
+        continue;
+      }
       const widget=block.querySelector('[data-control-index="'+k+'"]');
       if (widget) widget.append(h("small",{className:"delay-readout",textContent:text}));
     }
@@ -745,7 +756,7 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
@@ -840,7 +851,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice);
       await upload(link,bytes,1,false,true);
     });
   };

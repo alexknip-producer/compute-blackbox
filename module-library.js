@@ -48,7 +48,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -176,7 +176,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     if (b[start+9]&4) {
       if (!midiIO) throw new Error("Module requires firmware with LLFX MIDI I/O.");
       const midi=start+base+(wideSnapshot ? 1+b[32] : 0), flags=b[midi];
-      if (!(flags&3) || flags>7 || b[midi+1]>15 || b[midi+2]>15 ||
+      if ((flags&8) && !managedVoice) throw new Error("Module requires managed MIDI voice support.");
+      if (!(flags&3) || flags>15 || ((flags&8) && (!(flags&2) || b[35])) || b[midi+1]>15 || b[midi+2]>15 ||
           v.getUint16(midi+5,true)>511 || b[33]===5 || ((flags&4) && b[35]!==2))
         throw new Error("Invalid LLFX MIDI configuration");
     }

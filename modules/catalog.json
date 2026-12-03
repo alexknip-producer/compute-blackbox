@@ -774,6 +774,16 @@
       "origin": "COMPUTE"
     },
     {
+      "id": 1296647252,
+      "version": 1,
+      "name": "MIDIMASCHINE",
+      "category": "Synth",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/midimaschine.llfx",
+      "sha256": "b2aa946c32c845bee67795a0b523a0c05a5d92b353c59d69715ff3717dbc45b0",
+      "origin": "COMPUTE"
+    },
+    {
       "id": 1161956100,
       "version": 1,
       "name": "MONO SYNTH",

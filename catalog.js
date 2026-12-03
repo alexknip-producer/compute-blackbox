@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-voice-02", title: "Experimental M9 · managed MIDI voices and MIDIMASCHINE", digest: "dedeac2ea8bd303a9a6f3509c702b05b7655efbfc2264d7f5591786a56e41199" },
   { version: "m9-ble-08", title: "Experimental M9 · m9-ble-08 · CPU1 SSP fix and retained crash contexts", digest: "b26f0ab26fd94e085158a149c72356597cd558334c8ef2e5b388f02346fc3a59" },
   { version: "m9-ble-07", title: "Experimental M9 · m9-ble-07 · Bluetooth Device and Host menus", digest: "2a2b8d0a1419a6d5f39a02881f70e9f88eb09ea2d5fd97abc8a8c005ef27ef9c" },
   { version: "m9-ble-06", title: "Experimental M9 · m9-ble-06 · BLE stability and CPU1 diagnostics", digest: "989bf3b0872e4c76558bc2b7af724fb50446d8958600975d00362d39b5c3e5c1" },
