@@ -36,6 +36,7 @@ int bt_cpu_available(void) { return worker_online() && !fm1_cpu1_barred(); }
 static int ota_fread(uint32_t off, void *p, uint32_t n);
 static void bt_settings_load(void);
 static int bt_settings_save(void);
+static int bt_settings_save_paused(void);
 static int bt_factory_reset(void);
 static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
@@ -95,6 +96,12 @@ static void bt_set(unsigned mode)
     if (bt.mode) {
         BT_PHASE(BT_RELEASE);
         bt_close_stream();
+    }
+    if (mode && responsive) {
+        // Persist the requested role in the existing audio pause, before RF
+        // acquires hardware. The retained session cookie already covers reset.
+        bt.settings.enabled=1;
+        if (bt_settings_save_paused()) llp_message="Bluetooth save failed";
     }
     BT_PHASE(BT_RF);
     int result=BT_OK;
@@ -336,7 +343,7 @@ static void bt_mode_apply(unsigned index)
         // An audio pause failure can leave the original role running.
         if (bt.mode) bt.settings.role=bt.mode;
     }
-    bt_save_menu();
+    if (!bt.mode) bt_save_menu();
 }
 
 static void bt_menu_apply(void)
@@ -361,7 +368,7 @@ static void bt_menu_apply(void)
         if (bt.mode) bt_set(BT_OFF);
         else bt_open_role();
         bt.settings.enabled=bt.mode!=BT_OFF;
-        save=bt.mode || bt.saved.enabled;
+        save=!bt.mode && bt.saved.enabled;
         break;
     case BT_MODE:
         bt_mode_open(bt_role_index());

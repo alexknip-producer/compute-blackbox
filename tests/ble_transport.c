@@ -87,6 +87,12 @@ static int bt_cpu_handshake(void) {
 #include "../firmware/core/ble_service.h"
 static unsigned mode_choice;
 static void bt_mode_open(unsigned index) { mode_choice=index; page=SETTING_PICK; }
+static int bt_settings_save_paused(void) {
+    assert(test_paused && !radio.owned && !test_worker && bt.settings.enabled);
+    ++test_saves;
+    bt.saved=bt.settings;
+    return 0;
+}
 static int bt_settings_save(void) { ++test_saves; bt.saved=bt.settings; return 0; }
 #include "../firmware/hardware/ettore/fonts.h"
 static char test_lcd[6][40];
@@ -392,8 +398,11 @@ static void menu_tests(void)
     test_wake_failure=1;
     bt_menu_apply();
     assert(!bt.mode && bt.failure==BT_AUDIO && !radio.owned && !bt_active_cookie);
+    assert(!bt.saved.enabled); // A rejected start corrects the persisted request.
     test_wake_failure=0;
+    unsigned saves=test_saves, pauses=test_pauses;
     bt_menu_apply();
+    assert(bt.saved.enabled && test_saves==saves+1 && test_pauses==pauses+1);
     assert(bt.mode==BT_CENTRAL && drv.state==HW_OFF);
     bt_menu_turn(-2);
     bt_menu_apply();

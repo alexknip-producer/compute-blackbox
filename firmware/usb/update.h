@@ -173,13 +173,16 @@ static int prefs_rewrite(uint32_t marker,const BtSettings *settings)
     return 0;
 }
 
-static int bt_settings_save(void)
+static int bt_settings_dirty(void)
 {
     bt.settings.tag=BT_SETTINGS_TAG;
     bt.settings.crc=bt_settings_crc(&bt.settings);
-    if (!memcmp(&bt.settings,&bt.saved,sizeof bt.saved)) return 0;
-    int mode=llp_pause();
-    if (mode==-2) return -1;
+    return memcmp(&bt.settings,&bt.saved,sizeof bt.saved)!=0;
+}
+
+// Caller owns a drained audio epoch with CPU1 idle.
+static int bt_settings_write_paused(void)
+{
     int rc;
     if (bt.flash_next+sizeof bt.settings<=BT_FLASH_END) {
         unsigned offset=bt.flash_next;
@@ -190,6 +193,21 @@ static int bt_settings_save(void)
         rc=prefs_read(&marker) || prefs_rewrite(marker,&bt.settings);
     }
     if (!rc) bt.saved=bt.settings;
+    return rc;
+}
+
+static int bt_settings_save_paused(void)
+{
+    if (!bt_settings_dirty()) return 0;
+    return store_supported ? bt_settings_write_paused() : -1;
+}
+
+static int bt_settings_save(void)
+{
+    if (!bt_settings_dirty()) return 0;
+    int mode=llp_pause();
+    if (mode==-2) return -1;
+    int rc=bt_settings_write_paused();
     return store_resume_audio(mode) ? rc : -1;
 }
 
