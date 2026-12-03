@@ -42,6 +42,12 @@ jobs:
           & $renderer $bundle organ-evidence/di.pcm organ-evidence/vst3-fixed.pcm fixed
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ((Get-FileHash organ-evidence/vst3-fixed.pcm).Hash -ne (Get-FileHash organ-evidence/vst3-variable.pcm).Hash) { throw 'DAW block boundaries changed rendered samples' }
+          # Match the silent frames processed by the LLFX before the emulator feeds DI.
+          python -c "from pathlib import Path; p=Path('organ-evidence'); (p/'di-preroll.pcm').write_bytes(bytes(26976*8)+(p/'di.pcm').read_bytes())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $renderer $bundle organ-evidence/di-preroll.pcm organ-evidence/vst3-preroll.pcm variable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Remove-Item organ-evidence/di-preroll.pcm
           Copy-Item $bundle organ-evidence -Recurse
           "Configured 48 kHz validator exit: $validatorExit" | Set-Content organ-evidence/validator-exit.txt
           if ($validatorExit) { exit $validatorExit }
