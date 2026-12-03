@@ -1,10 +1,9 @@
-# QUADRAMASCHINE V7
+# QUADRAMASCHINE V8
 
 Four independent pitch delays share the mono input at this effect's position
 in the chain. DRY passes the original stereo channels. Each voice returns
 only to its own pitch shifter. The factory preset uses MONO, CHROMATIC and
-Voice A at −3 dB and +7 ST, and Voice B at −6 dB and +12 ST.
-C and D start at OFF.
+Voice A at −3 dB and +7 ST. B, C and D start at OFF.
 
 ## Controls
 

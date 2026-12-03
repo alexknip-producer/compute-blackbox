@@ -14,7 +14,7 @@ static int test_quadramaschine_storage(const char *file)
     FxInstance *inst=fx_live.slot[0];
     assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,6)==54 && fx_get(inst,7)==31);
     assert(fx_get(inst,4)==61 && fx_meta_order(inst,4)==4 && fx_meta_order(inst,5)==5);
-    assert(fx_get(inst,14)==51 && fx_get(inst,15)==36);
+    assert(fx_get(inst,14)==0 && fx_get(inst,15)==24);
     // A cold probe can exceed every size while the warmed current setting
     // fits DMA8. A changed parameter must invalidate that measured allowance.
     assert(!set_latency(DMA48_64,80));

@@ -1,6 +1,6 @@
 {
   "id": "0x51554144",
-  "version": 7,
+  "version": 8,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
@@ -226,7 +226,7 @@
       "name": "B VOL",
       "min": 0,
       "max": 63,
-      "default": 51,
+      "default": 0,
       "step": 1,
       "bits": 6,
       "choices": [
@@ -243,7 +243,7 @@
       "name": "B PITCH",
       "min": 0,
       "max": 48,
-      "default": 36,
+      "default": 24,
       "step": 1,
       "bits": 6,
       "choices": [
