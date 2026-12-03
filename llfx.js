@@ -57,7 +57,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {incremental:!!(data[5]&16) && !!link.exchange, auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -359,11 +359,11 @@ export async function instanceLimits(link,rev) {
   return b;
 }
 
-export async function editorSlot(link,slot,rev,sequence=false,metadata=false) {
+export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
   const params = [];
   let name, category, count, features;
   for (let first=0; first===0 || first<count; first+=4) {
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [2] : sequence ? [1] : [])]);
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
     if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
     count=b[20];
     const stride=metadata ? 24 : 22;
@@ -376,20 +376,57 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false) {
     for (let i=base; i<b.length; i+=stride) {
       const choices=[];
       for (let start=0; start<b[i+21]; start+=8) {
-        const page=await exchange(link,transaction()(39,slot),[...le32(rev),params.length,start]);
+        const page=await exchange(link,transaction()(39,slot),[...le32(rev),params.length,start,...(definition ? [4] : [])]);
         if (page.length!==12*Math.min(8,b[i+21]-start)) throw new Error("Invalid LLFX choices");
         for (let j=0;j<page.length;j+=12) choices.push(stringAt(page.slice(j,j+12)));
       }
       params.push({name:stringAt(b.slice(i,i+12)),
       ...(metadata && b[i+22]!==255 ? {order:b[i+22],promoted:b[i+23]} : {}),
       min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
-      value:v.getUint16(i+18,true),ms:b[i+20]===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...(b[i+20]===5 ? {pitch:true} : {}),...(b[i+20]===2 || b[i+20]===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
+      value:v.getUint16(i+18,true),ms:(b[i+20]&31)===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...((b[i+20]&31)===5 ? {pitch:true} : {}),...((b[i+20]&31)===2 || (b[i+20]&31)===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
     }
   }
   return {name,category,params,features};
 }
 
-export async function editorNames(link,rev) {
+export async function editorValues(link,slot,rev,previous) {
+  const values=[];
+  let crc,signature,count;
+  for (let first=0; !first || first<count; first+=24) {
+    const known=!first && previous ? le32(previous.signature) : [];
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,3,...known]);
+    if (known.length && !b.length) return previous;
+    if (b.length<9) throw Error("Incomplete module values");
+    const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+    crc=view.getUint32(0,true);
+    signature=view.getUint32(4,true);
+    count=b[8];
+    if (b.length!==9+5*Math.min(24,count-first)) throw Error("Invalid module value page");
+    for (let i=9;i<b.length;i+=5)
+      values.push({value:view.getUint16(i,true),max:view.getUint16(i+2,true),hidden:!!(b[i+4]&1),readOnly:!!(b[i+4]&2)});
+  }
+  return {crc,signature,values};
+}
+
+export async function quickEdit(link,rev,op,data) {
+  const bytes=await editorEdit(link,rev,op|0x8000,data);
+  if (bytes.length!==(op===edit.param ? 9 : 7)) throw Error("Incomplete edit confirmation");
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  return {rev:v.getUint32(0,true),mask:v.getUint16(4,true),scene:bytes[6]&3,
+    dirty:!!(bytes[6]&128),value:bytes.length===9 ? v.getUint16(7,true) : undefined};
+}
+
+export async function editorNames(link,rev,sparse=false) {
+  if (sparse) {
+    const slots=Array(40).fill(null);
+    for (let first=0;first<40;) {
+      const b=await exchange(link,transaction()(37,256+first),le32(rev));
+      if (!b.length || (b.length-1)%18 || b[0]<=first || b[0]>40) throw Error("Invalid preset directory");
+      for (let i=1;i<b.length;i+=18) slots[b[i]]=stringAt(b.slice(i+1,i+18));
+      first=b[0];
+    }
+    return slots;
+  }
   const slots=[];
   while (slots.length<40) {
     const b=await exchange(link,transaction()(37,slots.length),le32(rev));

@@ -10,7 +10,7 @@
 <meta name="description" content="Edit COMPUTE signal chains, presets, scenes and LLFX modules, or use Copilot for live performance.">
 <link rel="stylesheet" href="compute.css?v=terminal">
 <link rel="stylesheet" href="installer.css?v=m8-ui-03">
-<link rel="stylesheet" href="editor.css?v=m9-voice-02">
+<link rel="stylesheet" href="editor.css?v=m9-ble-editor-02">
 <link rel="stylesheet" href="copilot.css?v=copilot-04">
 </head>
 <body><main class="wrap" id="editor-view">
@@ -33,7 +33,7 @@
   </section>
 
 
-  <p id="usb-note" hidden>Allow changes on the pedal under Bluetooth → Settings → Editor writes. Module installation, updates and removal, NAM and IR transfers, preset files, diagnostics, backup, restore and firmware updates require USB.</p>
+  <p id="usb-note" hidden>Module installation, updates and removal, NAM and IR transfers, preset files, diagnostics, backup, restore and firmware updates require USB.</p>
   <details class="card">
     <summary>Diagnostics</summary>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
@@ -51,6 +51,7 @@
     <label>Color <select id="save-as-color"></select></label>
     <div class="row"><button id="save-as-cancel" autofocus>Cancel</button><button id="save-as-write">Save</button></div>
   </dialog>
+  <output id="edit-timing"></output>
   <p id="library-status" class="msg" role="status"></p>
   <section class="card" id="live-editor">
 
@@ -207,4 +208,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=m9-aux-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m9-ble-editor-02"></script></body></html>

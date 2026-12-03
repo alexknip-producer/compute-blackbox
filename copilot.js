@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-ble-editor-01";
+import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-ble-editor-02";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 
 const $=id=>document.getElementById("cp-"+id);
@@ -11,16 +11,17 @@ function tileColor(rgb) {
   return {css:"rgb("+channels.map(v=>Math.round(255*v)).join(",")+")",luma:.2126*r+.7152*g+.0722*b};
 }
 
-export function startCopilot({connect,disconnect,openLink}) {
+export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
   const root=document.getElementById("copilot");
   let visible=false, device=null, blocked=false, context=null, timer, wake=null, wakePending=false;
   let state=null, operating=false, pending=Promise.resolve();
   let connection="",notice="",noticeUntil=0,sceneWorking=false,queuedScene=null;
+  let activeControl=null, nextGesture=null;
   const supported=!!(navigator.requestMIDIAccess || navigator.bluetooth);
   function report(message) {notice=message;noticeUntil=Date.now()+4000;}
   function draw() {
     const play=state?.mode==="play", tuner=!!state && !play;
-    const ready=!!context && !!state && !operating;
+    const ready=!!context && !!state && (!operating || device.transport==="Bluetooth");
     $("play").hidden=tuner;
     $("tuning").hidden=!tuner;
     $("connect").hidden=!!device?.copilot;
@@ -66,12 +67,14 @@ export function startCopilot({connect,disconnect,openLink}) {
     const problem=Date.now()<noticeUntil ? notice : "";
     const status=!supported ? "Use Chrome or Edge with Web Bluetooth or USB MIDI support." :
       device && !device.copilot && !blocked ? "Install Copilot firmware." :
-      problem || (state ? (device.transport || "USB")+" connected · "+device.name : connection || "Waiting for USB");
+      problem || (state ? (device.transport==="Bluetooth" ? "Ready · Bluetooth" : "USB connected")+" · "+device.name : connection || "Waiting for USB");
     if ($("status").textContent!==status) $("status").textContent=status;
     $("status").dataset.kind=problem || !supported || (device && !device.copilot && !blocked) ? "error" : state ? "ok" : "";
   }
   function accept(s) {
+    const first=!state;
     state=s;
+    if (first) onStage(device,"Ready");
     draw();
   }
   function schedule(delay) {
@@ -99,10 +102,25 @@ export function startCopilot({connect,disconnect,openLink}) {
       if (ctx!==context) return;
       if (s) accept(s); else busy();
     }).catch(error=>{
-      if (ctx===context) disconnect(error.message);
+      if (ctx!==context) return;
+      if (device.transport==="Bluetooth") {
+        state=null; report(error.message); onStage(device,"Synchronizing"); draw();
+      } else disconnect(error.message);
     }).finally(()=>{
       if (ctx===context && !operating) schedule(state?.mode==="tuner" ? 60 : 300);
     });
+  }
+  function gesture(control,run) {
+    if (device?.transport!=="Bluetooth") return run();
+    if (!context || !state) return;
+    if (operating) {
+      nextGesture={control,run,context,epoch:state.epoch,mode:state.mode};
+      return;
+    }
+    activeControl=control;
+    control.setAttribute("aria-busy","true");
+    run();
+    if (!operating) {control.removeAttribute("aria-busy");activeControl=null;}
   }
   async function perform(fn) {
     const ctx=context;
@@ -120,11 +138,19 @@ export function startCopilot({connect,disconnect,openLink}) {
       else state=result;
     } catch (error) {
       if (ctx!==context) return;
-      if (!error.pedalStatus) {disconnect(error.message);return;}
+      if (!error.pedalStatus && device.transport!=="Bluetooth") {disconnect(error.message);return;}
       report(error.pedalStatus===5 ? "Pedal changed. Select again." : error.message);
-      state=null;
+      state=null; onStage(device,"Synchronizing");
     } finally {
-      if (ctx===context) {operating=false;draw();schedule(0);}
+      if (ctx===context) {
+        operating=false;
+        activeControl?.removeAttribute("aria-busy");activeControl=null;
+        draw();schedule(0);
+        const next=nextGesture;
+        nextGesture=null;
+        if (next && state && next.epoch===state.epoch && next.mode===state.mode)
+          setTimeout(()=>{if (ctx===context && next.epoch===state?.epoch) gesture(next.control,next.run);},0);
+      }
     }
   }
   function changePreset(direction) {
@@ -133,8 +159,8 @@ export function startCopilot({connect,disconnect,openLink}) {
     const next=direction>0 ? slots.find(i=>i>slot) ?? slots[0] : slots.findLast(i=>i<slot) ?? slots.at(-1);
     if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next,!!device.presetMidi));
   }
-  $("prev").onclick=()=>changePreset(-1);
-  $("next").onclick=()=>changePreset(1);
+  $("prev").onclick=()=>gesture($("prev"),()=>changePreset(-1));
+  $("next").onclick=()=>gesture($("next"),()=>changePreset(1));
   async function selectScene(i) {
     if (state?.mode!=="play") return;
     if (sceneWorking) {queuedScene=i;return;}
@@ -148,11 +174,11 @@ export function startCopilot({connect,disconnect,openLink}) {
     if (next!==null && state?.epoch===epoch) selectScene(next);
     else draw();
   }
-  scenes.forEach((button,i)=>button.onclick=()=>selectScene(i));
-  $("tuner").onclick=()=>{
+  scenes.forEach((button,i)=>button.onclick=()=>gesture(button,()=>selectScene(i)));
+  $("tuner").onclick=()=>gesture($("tuner"),()=>{
     const cmd=state?.mode==="play" ? act.tunerOn : act.tunerOff;
     perform(link=>copilotAction(link,cmd,undefined,undefined,!!device.presetMidi));
-  };
+  });
   $("connect-pedal").onclick=$("connect").onclick=connect;
   $("full").hidden=!document.fullscreenEnabled;
   $("full").onclick=async()=>{
@@ -177,6 +203,7 @@ export function startCopilot({connect,disconnect,openLink}) {
   }
   function refresh() {
     context=visible && !document.hidden && !blocked && supported && device?.copilot ? {device} : null;
+    activeControl?.removeAttribute("aria-busy");activeControl=nextGesture=null;
     state=null;operating=sceneWorking=false;queuedScene=null;noticeUntil=0;
     if (!visible && document.fullscreenElement===root) document.exitFullscreen().catch(()=>{});
     clearTimeout(timer);

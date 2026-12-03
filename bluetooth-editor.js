@@ -5,7 +5,7 @@ import {identityFromText} from "./pxota.js?v=m9-ble-editor-01";
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
 export const bluetoothHelp="Web Bluetooth requires HTTPS and Chrome or Edge on Windows, or Chrome on Android.";
-const message="Bluetooth disconnected · reconnect";
+const message="Disconnected — Reconnect";
 const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50]);
 
 function within(promise,ms,reason) {
@@ -15,12 +15,13 @@ function within(promise,ms,reason) {
   })]).finally(()=>clearTimeout(timer));
 }
 
-export async function connectBluetooth(disconnected) {
+export async function connectBluetooth(disconnected,stage=()=>{}) {
   if (!navigator.bluetooth) throw new Error(bluetoothHelp);
+  stage("Connecting");
   const pedal=await navigator.bluetooth.requestDevice({
     filters:[{namePrefix:"COMPUTE-"}],optionalServices:[service]
   });
-  let io,serial=0,pending=null,closed=false,ready=false,chunk=14;
+  let io,serial=0,pending=null,closed=false,ready=false,chunk=14,modern=false,writing=null;
   function lost() {
     if (closed) return;
     closed=true;
@@ -31,7 +32,7 @@ export async function connectBluetooth(disconnected) {
   }
   function disconnect() {
     lost();
-    pedal.gatt.disconnect();
+    if (pedal.gatt.connected) pedal.gatt.disconnect();
   }
   function receive({target:{value}}) {
     if (!pending || value.byteLength<=6 || value.getUint32(0,true)!==serial) return;
@@ -60,12 +61,18 @@ export async function connectBluetooth(disconnected) {
           new DataView(fragment.buffer).setUint32(0,serial,true);
           fragment[4]=pos;fragment[5]=body.length;
           fragment.set(body.subarray(pos,pos+chunk),6);
-          await within(io.writeValueWithResponse(fragment),5000,"Bluetooth write timed out");
+          // A JS deadline cannot cancel an outstanding platform GATT operation.
+          if (writing) await within(writing,1500,"Bluetooth is still finishing the previous write");
+          writing=io.writeValueWithResponse(fragment).finally(()=>{writing=null;});
+          await within(writing,5000,"Bluetooth write timed out");
         }
         try {return await within(response,timeout,"Bluetooth reply timed out");}
         catch(error) {if (attempt || closed || error.message!=="Bluetooth reply timed out") throw error;}
       }
-    } catch(error) {disconnect();throw error;}
+    } catch(error) {
+      if (!pedal.gatt.connected) {lost();throw new Error(message);}
+      throw error;
+    }
     finally {pending=null;}
   }
   try {
@@ -75,28 +82,61 @@ export async function connectBluetooth(disconnected) {
       return server;
     });
     const server=await within(connecting,20000,"Bluetooth connection timed out");
+    stage("Discovering services");
     const gatt=await within(server.getPrimaryService(service),10000,"Editor service discovery timed out");
     io=await within(gatt.getCharacteristic(characteristic),10000,"Editor characteristic discovery timed out");
     io.addEventListener("characteristicvaluechanged",receive);
     await within(io.startNotifications(),30000,"Bluetooth pairing timed out");
+    const readable=!!io.properties?.read;
+    async function readStatus() {
+      const v=readable ? await within(io.readValue(),4000,"Editor status timed out") :
+        new DataView((await request(Uint8Array.of(1),2000)).buffer);
+      if (!readable && v.byteLength===1) return null; // original m9-ble-editor-01
+
+      if (v.byteLength!==6 || v.getUint8(0)!==2) throw new Error("Invalid editor link status");
+      return {decision:v.getUint8(1),serial:v.getUint32(2,true)};
+    }
+    if (readable) serial=(await readStatus()).serial;
     const identity=await request(Uint8Array.of(0),2000);
     const id=identityFromText(new TextDecoder().decode(identity.subarray(2)));
     if (identity[0] || !id || id.text!=="BlackBox_972") throw new Error("Unexpected COMPUTE editor identity");
     chunk=Math.max(14,Math.min(80,identity[1]-6));
+    let status=await readStatus();
+    modern=!!status;
+    if (modern) {
+      if (!status.decision) stage("Confirm on pedal");
+      const until=Date.now()+90000;
+      while (!status.decision && Date.now()<until) {
+        await new Promise(resolve=>setTimeout(resolve,300));
+        if (closed) throw new Error(message);
+        status=await readStatus();
+      }
+      if (status.decision!==1) throw new Error(status.decision===2 ? "Editor access denied on pedal" : "Confirmation timed out");
+    }
+    stage("Synchronizing");
     const link={
       get lost(){return closed;},close(){}, // Per-command lease, owned by this connection.
       async exchange(header,data,timeout) {
         if (!allowed.has(header[0])) throw new Error("This operation requires USB.");
-        const reply=await request(Uint8Array.from([...header,...data]),timeout);
-        if (reply.length<8 || !header.every((b,i)=>reply[i]===b)) throw new Error("Invalid Bluetooth editor reply");
-        return reply.subarray(7);
+        const compact=modern && header[0]===38 && (header[6]&128);
+        const gesture=modern && header[0]===42 && header[5]!==1; // preset loads may access Flash
+        const reply=await request(Uint8Array.from([...header,...data]),compact || gesture ? 900 : timeout);
+        if (!compact && (reply.length<8 || !header.every((b,i)=>reply[i]===b)))
+          throw new Error("Invalid Bluetooth editor reply");
+        const result=compact ? reply : reply.subarray(7);
+        if (modern && result[0]===18) {
+          disconnect();
+          throw new Error("Editor access revoked — Reconnect");
+        }
+        return result;
       }
     };
     ready=true;
     return {device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect};
   } catch(error) {
     disconnect();
-    if (error.name==="NotFoundError") throw new Error("Editor service unavailable. Select Device mode on a pedal running m9-ble-editor-01.");
+    if (error.name==="NotFoundError") throw new Error("Editor service unavailable. Select Device mode on a pedal running Wireless Editor firmware.");
+    if (error.name==="NetworkError") throw new Error("Could not connect to the pedal. Disconnect nRF Connect or another BLE client and reconnect.");
     throw error;
   }
 }

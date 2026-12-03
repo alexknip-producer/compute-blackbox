@@ -2,7 +2,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-aux-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-ble-editor-02";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-aux-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
@@ -75,9 +75,13 @@ export async function updateInstalled(link,catalog,device,status) {
 }
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
-export function startEditor(session) {
+export function startEditor(session,onStage=()=>{}) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
+  let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
+  const definitions=new Map(), samples=new Map(), intents=new Map();
+  let draining=false, activeIntent=null;
+  const interrupted=Symbol("foreground command");
   let bankColors=null, saveTarget=null;
   const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
   function colorOptions(select,selected) {
@@ -141,8 +145,8 @@ export function startEditor(session) {
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
-    libraryRevision=null;
-    state=null; names=[]; installed=[]; impulses=[]; $("ir-timing").textContent="";
+    rows=[]; samples.clear(); intents.clear(); detailDue=false;
+    state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
@@ -153,6 +157,11 @@ export function startEditor(session) {
     locked=blocked;
     const current=device?.editor ? device : null;
     if (current!==selectedDevice) {
+      if (current && (!current.incremental || cacheOwner!==current.inputId)) {
+        libraryRevision=bankRevision=irRevision=null;
+        names=[]; installed=[]; impulses=[]; bankColors=null; definitions.clear();
+      }
+      if (current) cacheOwner=current.inputId;
       selectedDevice=current;
       reset();
       if (current) window.setTimeout(poll,0);
@@ -160,7 +169,86 @@ export function startEditor(session) {
     controls();
   }
   function send(op,bytes,rev=state.rev) {
+    if (selectedDevice?.incremental && [edit.param,edit.enable,edit.scene].includes(op)) {
+      if (!state || locked || working) return;
+      const key=op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
+      if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
+      intents.set(key,{key,op,bytes,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
+      markPending();
+      if (!draining) {
+        draining=true;
+        pending=pending.then(drainEdits).finally(()=>{
+          draining=false;
+          if (selectedDevice && (!state || detailDue)) window.setTimeout(poll,0);
+        });
+      }
+      return;
+    }
     return transact(link=>editorEdit(link,rev,op,bytes));
+  }
+  function markPending() {
+    const chain=$("live-chain"), block=$("block");
+    for (const el of [...chain.querySelectorAll("[aria-busy]"),...block.querySelectorAll("[aria-busy]"),$("live-scenes")])
+      el.removeAttribute("aria-busy");
+    for (const intent of [activeIntent,...intents.values()]) {
+      if (!intent || intent.device!==selectedDevice) continue;
+      const [slot,field]=intent.bytes;
+      const el=intent.op===edit.scene ? $("live-scenes") : intent.op===edit.enable ?
+        chain.querySelector('[data-slot="'+slot+'"] .pw') :
+        slot===focusSlot && block.querySelector('[data-control-index="'+field+'"]');
+      if (el) el.setAttribute("aria-busy","true");
+    }
+  }
+  function updateMasks(s) {
+    for (const tile of $("live-chain").querySelectorAll("[data-slot]")) {
+      const i=Number(tile.dataset.slot), button=tile.querySelector(".pw");
+      if (s.missing & (1<<i)) continue;
+      const on=!!(s.masks[s.scene] & (1<<i));
+      if (tile.classList.contains("on")===on) continue;
+      tile.classList.toggle("on",on);
+      button.lastChild.textContent=on ? "On" : "Bypassed";
+      button.setAttribute("aria-label",rows.find(row=>row.i===i).name+(on?" bypass":" enable"));
+    }
+    for (const [i,button] of Array.from($("live-scenes").children).entries())
+      button.setAttribute("aria-pressed",String(s.scene===i));
+    paintStatus(s);
+  }
+  async function drainEdits() {
+    while (intents.size) {
+      const intent=intents.values().next().value;
+      intents.delete(intent.key);
+      activeIntent=intent;
+      try {
+        await withLink(intent.device,async link=>{
+          if (state!==intent.snapshot || (intent.op===edit.param && intent.scene!==state.scene))
+            throw Error("Pedal changed. Select the control again.");
+          const started=performance.now();
+          const ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          const confirmed=performance.now();
+          if (selectedDevice!==intent.device || state!==intent.snapshot) return;
+          state.rev=ack.rev; state.scene=ack.scene; state.masks[ack.scene]=ack.mask; state.dirty=ack.dirty;
+          if (intent.op===edit.param) {
+            const [slot,field]=intent.bytes;
+            const param=rows.find(row=>row.i===slot)?.params[field];
+            if (param) param.value=ack.value;
+            if (slot===focusSlot && !intents.has(intent.key))
+              $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
+            detailDue=true;
+          }
+          updateMasks(state);
+          requestAnimationFrame(()=>{
+            if (selectedDevice===intent.device)
+              $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
+                Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms";
+          });
+        });
+      } catch(error) {
+        if (intent.device===selectedDevice) {
+          intents.clear(); state=null; samples.clear(); detailDue=true; controls();
+          status(error.message); onStage(selectedDevice,"Synchronizing");
+        }
+      } finally {activeIntent=null; markPending();}
+    }
   }
   // EttoreBox sound view: the signal strip selects one block inspector.
   // Slot indices remain the device's actual indices, including missing LLFX.
@@ -172,6 +260,11 @@ export function startEditor(session) {
     const restoreFocus=chain.contains(document.activeElement);
     function select(i) {
       focusSlot=i;
+      if (selectedDevice?.incremental) {
+        const row=slots.find(item=>item.i===i);
+        if (row && !row.missing && samples.get(i)?.revision!==s.rev) row.loading=true;
+        detailDue=true; window.setTimeout(poll,0);
+      }
       paintChain(s,slots);
       chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     }
@@ -180,6 +273,12 @@ export function startEditor(session) {
         await editorEdit(link,s.rev,edit.move,[from,to]);
         focusSlot=to;
       });
+    }
+    function toggleSlot(i) {
+      const key=[edit.enable,i,""].join("/");
+      const last=intents.get(key) || (activeIntent?.key===key ? activeIntent : null);
+      const enabled=last?.device===selectedDevice ? last.bytes[1] : s.masks[s.scene]&(1<<i);
+      send(edit.enable,[i,+!enabled],s.rev);
     }
     function endDrag() {
       dragSlot=null;
@@ -207,13 +306,14 @@ export function startEditor(session) {
             if (i+step>=0 && i+step<(s.parallel?2:16)) moveSlot(i,i+step);
           } else if (slots[index+step]) select(slots[index+step].i);
         } else if (event.key===" " && !missing) {
-          event.preventDefault(); send(edit.enable,[i,+!on],s.rev);
+          event.preventDefault(); toggleSlot(i);
         }
       };
-      const power=h("button",{className:"pw",disabled:missing,onclick:()=>send(edit.enable,[i,+!on],s.rev)},
+      const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
         h("i",{}),missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
+      tile.dataset.slot=i;
       tile.style.setProperty("--c",categoryColor(category));
       tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
       dropTarget(tile,i);
@@ -240,6 +340,10 @@ export function startEditor(session) {
     const block=$("block");
     if (!selected) {
       block.replaceChildren();
+      return;
+    }
+    if (selected.loading) {
+      block.replaceChildren(h("output",{textContent:"Loading "+selected.name+" controls…"}));
       return;
     }
     const {i,name,params}=selected;
@@ -269,11 +373,14 @@ export function startEditor(session) {
         input.oninput=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
         input.oninput();
         input.onchange=()=>send(edit.param,[i,k,Number(input.value)+24,0],s.rev);
+        const confirmValue=n=>{input.value=n-24;input.oninput();};
         if (label.startsWith("STEP ")) {
-          steps.push(h("label",{className:"pitch-step"},label.slice(5),input,value));
+          const widget=h("label",{className:"pitch-step",confirmValue},label.slice(5),input,value);
+          widget.dataset.controlIndex=k;
+          steps.push(widget);
           return null;
         }
-        return h("label",{className:"prm"},label,input,value);
+        return h("label",{className:"prm",confirmValue},label,input,value);
       }
       const formantRate=s.ids[i]===0x53544d56 && p.choices &&
         ["TALK","SHIFT RATE","AUTO RATE"].includes(p.name);
@@ -286,9 +393,9 @@ export function startEditor(session) {
         // keep the original wire value, including TALK's AUTO at 201.
         const promoted=formantRate && p.promoted ? p.min+(p.promoted-1)*p.step : null;
         const first=p.min+p.step;
-        const position=promoted===null ? p.value :
-          p.value===promoted ? first : p.value>=first && p.value<promoted ? p.value+p.step : p.value;
-        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:position});
+        const position=n=>promoted===null ? n :
+          n===promoted ? first : n>=first && n<promoted ? n+p.step : n;
+        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:position(p.value)});
         const readValue=()=>{
           const n=Number(slider.value);
           if (promoted===null) return n;
@@ -307,7 +414,8 @@ export function startEditor(session) {
           const n=readValue();
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("div",{className:"prm"},h("span",{},p.name),slider,display);
+        return h("div",{className:"prm",confirmValue:n=>{slider.value=position(n);slider.oninput();}},
+          h("span",{},p.name),slider,display);
       }
       if (p.choices) {
         const pick=h("select",{});
@@ -322,7 +430,7 @@ export function startEditor(session) {
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{},sequencer && p.name==="MOM RETRIG" ? "MOMENTARY RETRIG" : p.name,pick);
+        return h("label",{confirmValue:n=>{pick.value=n;}},sequencer && p.name==="MOM RETRIG" ? "MOMENTARY RETRIG" : p.name,pick);
       }
       if (cab && (p.name==="Cabinet" || p.name==="Long")) {
         const pick=h("select",{});
@@ -331,7 +439,7 @@ export function startEditor(session) {
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
         pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
-        return h("label",{},p.name,pick);
+        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
       }
       const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
       const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
@@ -344,7 +452,7 @@ export function startEditor(session) {
         const n=Number(value.value);
         send(edit.param,[i,k,n&255,n>>8],s.rev);
       };
-      return h("div",{className:"prm"},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
+      return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
     const nam=!!(selected.features&4) || (params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM ")));
     if((cab || nam) && selectedDevice?.transport!=="Bluetooth") {
@@ -549,6 +657,9 @@ export function startEditor(session) {
     paintInstalled();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
+    paintStatus(s);
+  }
+  function paintStatus(s) {
     $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
@@ -578,10 +689,32 @@ export function startEditor(session) {
       if (widget) widget.append(h("small",{className:"delay-readout",textContent:text}));
     }
   }
+  async function loadDetail(link,device,s) {
+    const i=focusSlot, row=rows.find(r=>r.i===i);
+    if (!row || row.missing) {detailDue=false;return;}
+    const old=samples.get(i);
+    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null);
+    if (selectedDevice!==device || i!==focusSlot || s!==state) return;
+    sample.revision=s.rev;
+    if (sample===old && !row.loading) {detailDue=false;return;}
+    let schema=definitions.get(sample.crc);
+    if (!schema) {
+      schema=await editorSlot(link,i,s.rev,true,true,true);
+      if (device!==selectedDevice || i!==focusSlot || s!==state) return;
+      if (definitions.size>=64) definitions.delete(definitions.keys().next().value);
+      definitions.set(sample.crc,schema);
+    }
+    if (schema.params.length!==sample.values.length) throw Error("Module definition changed");
+    samples.set(i,Object.assign(sample,{id:s.ids[i]}));
+    Object.assign(row,schema,{loading:false,params:schema.params.map((p,k)=>({...p,...sample.values[k],
+      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}))});
+    detailDue=false;
+    paintChain(s,rows); markPending();
+  }
   async function sync(link,device) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi);
     if (selectedDevice!==device) return;
-    if (libraryRevision!==s.library || (s.missing && s.rev!==state?.rev)) {
+    if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
       installed=entries;
@@ -595,11 +728,28 @@ export function startEditor(session) {
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
         " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
     } else $("ir-timing").textContent="";
-    if (state && s.rev===state.rev && s.dma===state.dma) return updateReadouts(link,device,s);
-    const bank=!state || state.bank!==s.bank ? await editorNames(link,s.rev) : names;
-    const colors=device.presetColors && (!state || state.bank!==s.bank) ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
-    if (device.split && (!state || state.library!==s.library))
-      impulses=await installedEffects(link,true,12);
+    if (state && s.rev===state.rev && s.dma===state.dma) {
+      if (device.incremental && detailDue) return loadDetail(link,device,state);
+      return updateReadouts(link,device,s);
+    }
+    // Physical switches and parameter changes normally leave the bank and chain intact.
+    if (device.incremental && state && Object.keys(s).every(key=>{
+      if (["rev","masks","scene","dirty"].includes(key)) return true;
+      const a=state[key], b=s[key];
+      return a===b || (Array.isArray(b) && a?.length===b.length && b.every((v,i)=>v===a[i]));
+    })) {
+      Object.assign(state,s);
+      updateMasks(state);
+      detailDue=true;
+      return loadDetail(link,device,state);
+    }
+    const bank=bankRevision!==s.bank ? await editorNames(link,s.rev,device.incremental) : names;
+    const colors=device.presetColors && bankRevision!==s.bank ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
+    if (device.split && irRevision!==s.library) {
+      const entries=await installedEffects(link,true,12);
+      if (device!==selectedDevice) return;
+      impulses=entries; irRevision=s.library;
+    }
     const slots=[];
     for (const [i,id] of s.ids.entries()) {
       if (!id) continue;
@@ -608,18 +758,23 @@ export function startEditor(session) {
         const detail=file?.incompatible ? "Incompatible" : file?.damaged ? "Damaged" : file ? "Unloaded" : "Missing";
         slots.push({i,name:detail+" LLFX "+(file?.name || id.toString(16)),params:[],missing:true});
       }
-      else {
+      else if (device.incremental) {
+        const prior=state?.ids[i]===id && state.library===s.library && rows.find(row=>row.i===i && !row.missing);
+        slots.push(prior || {i,name:installed.find(e=>e.id===id)?.name || "LLFX "+id.toString(16),params:[],loading:true});
+      } else {
         const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
         if (id===0x5054534d && slot.features===undefined) slot.name="PITSCHMASCHINE";
         slots.push({i,...slot});
       }
     }
     if (device!==selectedDevice || dragSlot) return;
-    names=bank; bankColors=colors;
+    names=bank; bankColors=colors; bankRevision=s.bank; rows=slots;
     paint(s,slots);
     state=s;
     controls();
-    await updateReadouts(link,device,s);
+    onStage(device,"Ready");
+    if (device.incremental) {detailDue=true;await loadDetail(link,device,s);}
+    else await updateReadouts(link,device,s);
   }
   function transact(action,report=status) {
     if (working || locked || !selectedDevice) return;
@@ -648,12 +803,23 @@ export function startEditor(session) {
     return pending;
   }
   function poll() {
-    if (dragSlot || working || locked || pollBusy || !selectedDevice || document.hidden) return;
+    if (dragSlot || draining || working || locked || pollBusy || !selectedDevice || document.hidden) return;
     pollBusy=true;
     const device=selectedDevice;
-    pending=withLink(device,link=>sync(link,device),true).catch(e=>{
-      state=null;
+    pending=withLink(device,link=>{
+      const foregroundWaiting=()=>draining || working || device!==selectedDevice;
+      const background=device.incremental ? {exchange:async (...args)=>{
+        if (foregroundWaiting()) throw interrupted;
+        const result=await link.exchange(...args);
+        if (foregroundWaiting()) throw interrupted;
+        return result;
+      }} : link;
+      return sync(background,device);
+    },true).catch(e=>{
+      if (e===interrupted || device!==selectedDevice) return;
+      if (!device.incremental || !state || e.pedalStatus===5) state=null;
       controls();
+      if (!state) onStage(device,"Synchronizing");
       $("live-status").textContent=e.message;
     }).finally(()=>{pollBusy=false;});
   }
