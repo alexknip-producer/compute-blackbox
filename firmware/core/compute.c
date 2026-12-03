@@ -221,6 +221,11 @@ static void run(void)
     effect_route_prepare(&guitar_route, boot_route, _effect_storage,
                          (uintptr_t)_effect_storage_end - (uintptr_t)_effect_storage);
 #endif
+#if COMPUTE_BLE
+    cpu_audio_ticks=cpu_timer_ticks=0;
+    audio_phase=0;
+    memset(&audio_faults,0,sizeof audio_faults);
+#endif
     update_init();
     fm1_irq_enable_all();
 #if COMPUTE_M6
@@ -452,7 +457,7 @@ static void run(void)
 #if COMPUTE_BLE
              || bt.prompt || page==BT_VIEW || page==SETTINGS_HUB
 #endif
-             || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
+             || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,configured ? faults-dma_meter.fault_base : 0,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }

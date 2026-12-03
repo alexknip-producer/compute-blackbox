@@ -108,7 +108,7 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
 #endif
         if (half == p->base[dir] + active[dir] * words) ++s->active_reject;
         else ++s->bad_address;
-        ++s->faults;
+        audio_fault(s,half==p->base[dir]+active[dir]*words ? AF_ACTIVE : AF_ADDRESS);
         discard(p);
         return 0;
     }
@@ -116,12 +116,12 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
     unsigned period = p->mode->period_ticks;
     if (p->previous[dir] && ticks - p->at[dir] > period + period / 2) {
         ++s->long_interval[dir];
-        ++s->faults;
+        audio_fault(s,AF_INTERVAL_RX+dir);
     }
     p->at[dir] = ticks;
     if (p->previous[dir] == half) {
         ++s->repeated[dir];
-        ++s->faults;
+        audio_fault(s,AF_REPEAT_RX+dir);
         discard(p);
         if (dir == TX) {
             ++s->underruns;
@@ -134,7 +134,7 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
     unsigned elapsed = ticks - p->since;
     if (p->pending[dir] || (p->pending[1-dir] && elapsed >= period / 2)) {
         if (elapsed >= period / 2) ++s->expired;
-        ++s->faults;
+        audio_fault(s,elapsed>=period/2 ? AF_EXPIRED : AF_UNPAIRED);
         discard(p);
     }
     if (!p->pending[1-dir]) {
@@ -156,7 +156,7 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
         dma_pair_rejected(rx,tx,words);
 #endif
         ++s->underruns;
-        ++s->faults;
+        audio_fault(s,(rx==p->base[RX]+active[RX]*words || tx==p->base[TX]+active[TX]*words) ? AF_ACTIVE : AF_ADDRESS);
         return dir == TX ? silence(tx, words) : 0;
     }
     ++s->first[1-dir];
@@ -164,7 +164,7 @@ int32_t *dma_callback(DmaPair *p, Master *m, Direction dir, int32_t *half,
     unsigned silent = !m->remaining && !m->gain;
 #if COMPUTE_BLE
     if (!m3_dma_transfer(m, rx, tx, words)) {
-        ++s->faults;
+        audio_fault(s,AF_SLICE);
         ++s->underruns;
         return 0;
     }

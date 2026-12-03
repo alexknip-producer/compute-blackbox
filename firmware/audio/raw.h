@@ -41,6 +41,14 @@ typedef struct {
     uint32_t starts, start_failures, drain_timeouts, stalls;
 } AudioStats;
 
+enum { AF_INTERVAL_RX, AF_INTERVAL_TX, AF_REPEAT_RX, AF_REPEAT_TX, AF_UNPAIRED, AF_EXPIRED,
+       AF_ADDRESS, AF_ACTIVE, AF_SLICE, AF_RECLAIM, AF_SERVICE, AF_IRQ, AF_COUNT };
+#if COMPUTE_BLE
+void audio_fault(AudioStats *s,unsigned cause);
+#else
+static inline void audio_fault(AudioStats *s,unsigned cause) { (void)cause; ++s->faults; }
+#endif
+
 typedef struct {
     const AudioMode *mode;
     AudioStats *stats;

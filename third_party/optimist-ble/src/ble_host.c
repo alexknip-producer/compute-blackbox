@@ -63,7 +63,11 @@ BLE_API void ble_init(const uint8_t addr[6], uint8_t addr_random)
     ad[1] = 0x01;
     ad[2] = 0x06;
     ad[3] = 17;                                /* complete list of 128-bit service UUIDs: BLE-MIDI */
+#ifdef COMPUTE_EDITOR_GATT
+    ad[4] = 0x06;                              /* editor UUID is discoverable in GATT; advertised list is incomplete */
+#else
     ad[4] = 0x07;
+#endif
     ble_cpy(ad + 5, BLE_UUID_MIDI_SVC, 16);
     gap_name(addr);
     n = bgap.n;

@@ -58,6 +58,7 @@ static uint32_t test_vco_result(void)
 #define BT_VCO_RESULT() test_vco_result()
 #include "../firmware/ble/radio.c"
 
+volatile uint32_t cpu_audio_ticks,cpu_timer_ticks;
 static uint32_t receipt;
 #define usb_ms receipt
 #define clock_frame (receipt*48u)
@@ -371,6 +372,36 @@ static void runtime_tests(void)
     bt_radio_stop();
 }
 
+static void crypto_timing_tests(void)
+{
+    // FIPS-197 C.1 and a second key exercise cache rotation.
+    uint8_t key[16],plain[16],out[16],ref[16];
+    const uint8_t expected[16]={0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a};
+    for (unsigned i=0;i<16;++i) {key[i]=i;plain[i]=17*i;}
+    ccm_aes(key,plain,out);
+    assert(!memcmp(expected,out,16));
+    key[2]^=127;
+    ble_aes128(key,plain,ref);
+    ccm_aes(key,plain,out);
+    assert(!memcmp(ref,out,16));
+    key[2]^=127;
+    ccm_aes(key,plain,out);
+    assert(!memcmp(expected,out,16));
+    irq_timing=(BtIrqTiming){0};
+    unsigned step=fk.tick_per_read;
+    fk.tick_per_read=0;
+    fk.ticks=UINT32_MAX-100;
+    BtIrqStamp begin=bt_irq_stamp();
+    cpu_audio_ticks+=24000; cpu_timer_ticks+=1000; fk.ticks+=35018;
+    assert(bt_irq_elapsed(begin)==35018 && irq_timing.own_max==10018);
+    assert(irq_timing.audio==24000 && irq_timing.timer==1000);
+    begin=bt_irq_stamp();
+    fk.ticks+=12000;
+    bt_irq_elapsed(begin);
+    assert(irq_timing.wall==35018 && irq_timing.own_max==12000);
+    fk.tick_per_read=step;
+}
+
 static void editor_transport_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
@@ -378,6 +409,22 @@ static void editor_transport_tests(void)
     uint8_t ccc[]={1,0}, first[20]={1,0,0,0,0,18}, last[10]={1,0,0,0,14,18};
     assert(att_group_end(H_MIDI)==H_MIDI_CCC && att_group_end(H_EDITOR)==H_EDITOR_CCC);
     assert(att_type_is(H_EDITOR_IO,V_EDITOR_D+3,16) && !att_type_is(H_MIDI_IO,V_EDITOR_D+3,16));
+    const uint8_t subscribe[]={0x12,H_EDITOR_CCC,0,1,0};
+    const uint8_t discover[]={0x10,1,0,0xff,0xff,0,0x28};
+    ble_att_rx(discover,sizeof discover);
+    assert(att_work.len==sizeof discover);
+    unsigned wr=bll.wr,rd=bll.rd;
+    bll.wr=rd+BLE_LL_TX_RING-4;
+    ed_poll();
+    assert(att_work.len==sizeof discover);
+    bll.wr=wr;
+    ed_poll();
+    assert(!att_work.len && bll.ring[(wr+4)&LL_RING_MASK]==0x11);
+    ble_att_rx(subscribe,sizeof subscribe);
+    bll.enc_tx=1;
+    ed_poll();
+    assert(!ed.subscribed && batt.buf[4]==ATT_ERR_AUTHEN); // checked at receipt
+    bll.enc_tx=0;
     assert(att_write(H_EDITOR_CCC,ccc,2)==ATT_ERR_AUTHEN);
     bll.enc_tx=1;
     assert(att_write(H_EDITOR_CCC,ccc,2)==0 && bt_editor_access()==1 && !bt_radio_ready());
@@ -394,7 +441,12 @@ static void editor_transport_tests(void)
     assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.pending);
     bt_editor_finish(generation,reply,sizeof reply);
     for (unsigned i=0;i<10;++i) {
-        if (i) ed_notify();
+        if (i) {
+            unsigned before=ed.sent;
+            ed_event_credit();
+            assert(ed.sent==before);
+            ed_poll();
+        }
         assert(ed.sent==14*(i+1) && batt.buf[7]==14*i && batt.buf[8]==140);
     }
     assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.sent && !ed.pending);
@@ -428,7 +480,7 @@ static void editor_transport_tests(void)
     uint8_t actual[16];
     assert(!ble_host_ltk(rand,43,actual) && !ed.decision);
     assert(ble_host_ltk(rand,42,actual) && !memcmp(actual,key,16));
-    assert(!att_write(H_EDITOR_CCC,ccc,2) && bt_editor_access()==2);
+    assert(ed.subscribed && batt.ccc_editor && bt_editor_access()==2);
     bt_editor_revoke();
     assert(ed.decision==2 && !bt_editor_trusted());
     ble_att_reset();
@@ -613,6 +665,7 @@ int main(void)
     startup_tests();
     staged_start_tests();
     runtime_tests();
+    crypto_timing_tests();
     editor_transport_tests();
     menu_tests();
     uint32_t packet,ms,frame;

@@ -127,7 +127,7 @@ static int store_service(const uint8_t *p,unsigned decoded)
     if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
 #if COMPUTE_M7
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27))
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27 || fx_u16(p+5)==28))
         return bt_diagnostic_exchange(p);
 #endif
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {

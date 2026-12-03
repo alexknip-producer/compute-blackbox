@@ -2,25 +2,60 @@
 // One request and one replayable reply per subscribed peripheral link.
 // Fragment header: little-endian u32 serial, u8 offset, u8 total, then body.
 // Serial increases within the physical connection. Direction is implicit in the GATT operation.
-// ATT callbacks run in the radio IRQ. Only foreground executes editor commands.
+// Foreground services discovery, editor ATT requests, command execution and notifications.
 static struct {
-    uint32_t generation, current, completed, touched;
+    volatile uint32_t generation;
+    uint32_t current, completed, touched;
     uint8_t received, total, reply_size, sent, running;
     volatile uint8_t pending, subscribed, decision, requested, bonded;
     uint8_t request[BT_EDITOR_REQUEST], reply[BT_EDITOR_REPLY];
 } ed;
 
+// The fixed ATT bearer allows one outstanding request. Standard discovery
+// requests fit in 23 bytes, editor writes in 3 + 6 + BT_EDITOR_REQUEST.
+static struct {
+    volatile uint8_t len, credit;
+    uint8_t auth_error, pdu[9+BT_EDITOR_REQUEST];
+} att_work;
+
+static int ed_defer_att(const uint8_t *p,unsigned n)
+{
+    unsigned op=p[0], handle=n>=3 ? ble_rd16(p+1) : 0;
+    int editor=handle==H_EDITOR_IO || handle==H_EDITOR_CCC;
+    if (n>sizeof att_work.pdu ||
+        (op!=0x04 && op!=0x06 && op!=0x08 && op!=0x10 &&
+         !(editor && (op==0x0a || op==0x0c || op==0x12)))) return 0;
+    if (att_work.len) {
+        att_error(op,handle,0x0e); // invalid second outstanding request
+        return 1;
+    }
+    att_work.auth_error=editor && (op==0x0a || op==0x0c || op==0x12) && att_need_enc(handle);
+    ble_cpy(att_work.pdu,p,n);
+    RING_PUBLISH();
+    att_work.len=n;
+    return 1;
+}
+
+static void ed_event_credit(void) { att_work.credit=1; }
+
 static void ed_reset(void)
 {
+#if BLE_CCM_CACHE_ROUNDS && !defined(BLE_AES_HW)
+    ble_zero((uint8_t *)&ccm_schedule,sizeof ccm_schedule);
+#endif
+    att_work.len=att_work.credit=0;
     ++ed.generation;
     ed.current=ed.completed=ed.received=ed.total=ed.reply_size=ed.sent=0;
     ed.pending=ed.running=ed.subscribed=ed.requested=ed.bonded=ed.decision=0;
 }
 
+static uint8_t bonded_editor_ccc;
+
 static void ed_subscribe(unsigned on)
 {
     // CCC is subscription state. Permission and the replay watermark belong to the link.
     ed.subscribed=on;
+    if (ed.bonded) bonded_editor_ccc=on;
     if (!on) {ed.received=ed.pending=0; ed.sent=ed.reply_size;}
 }
 

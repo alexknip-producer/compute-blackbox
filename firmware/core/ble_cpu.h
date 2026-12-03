@@ -40,12 +40,15 @@ static BtCpu bt_cpu_read(void)
 void bt_cpu_checkpoint(void)
 {
     if (bt_active_cookie!=BT_ACTIVE_COOKIE) return;
+    unsigned sequence=bt_cpu.published;
+    BtCpu sample=bt_cpu_read(); // Allow ALNK during the periodic mailbox and crash-register reads.
     unsigned ie=fm1_icfg() & 0x200u;
     fm1_irq_off();
-    unsigned slot=(bt_cpu.published^1u)&1u;
-    bt_cpu.last[slot]=bt_cpu_read();
-    fm1_cpu1_sync(); // A reset during the copy leaves the preceding complete record selected.
-    bt_cpu.published=slot;
+    if (bt_cpu.published==sequence) {
+        bt_cpu.last[(sequence+1)&1u]=sample;
+        fm1_cpu1_sync();
+        bt_cpu.published=sequence+1;
+    }
     if (ie) fm1_irq_on();
 }
 

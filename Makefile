@@ -151,6 +151,9 @@ m9-ble:
 	sh tools/build.sh m9-ble
 m9-ble-test:
 	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCOMPUTE_M3=1 -DCOMPUTE_BLE=1 -Ifirmware/audio -Ibuild/host firmware/audio/mode.c firmware/audio/raw.c tests/audio.c -lm -o build/host/ble-audio
+	build/host/ble-audio
 	$(CC) -std=gnu11 -O2 -ffunction-sections -fdata-sections \
 	    -DBT_EXPERIMENT_ZERO_END=1 -DBT_EXPERIMENT_WIFI_DMA_OFF=1 -Ithird_party/optimist-ble/tests -Ithird_party/optimist-ble/src -c tests/ble_transport.c -o build/host/ble-test.o
 	$(CC) -no-pie -Wl,--gc-sections,-T,tests/ble-test.ld build/host/ble-test.o -o build/host/ble-transport

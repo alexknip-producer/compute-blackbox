@@ -54,6 +54,16 @@ const full=await bluetoothDiagnostic(linkFor(page=>{
   return {words};
 }));
 assert.deepEqual(historyPages,[1,2,3,4,5,6,7,8]);
+const timed=await bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,256,...extra.slice(1)]};
+  assert.equal(page,28);
+  return {words:[35018,24000,1000,12000,45,2, 1,0,0,0,0,0,0,0,0,0,0,0, 1,1,8,1,45]};
+}));
+const timingText=formatBluetoothReport({...full,timing:timed.timing},device);
+assert.match(timingText,/wall 1459.1 µs = BLE 417.4 µs \+ ALNK 1000.0 µs \+ TIMER5 41.7 µs/);
+assert.match(timingText,/Maximum BLE own time · 500.0 µs/);
+assert.match(timingText,/Last fault · late RX · DMA8 · start\/resume · during BLE IRQ 45/);
+
 const fullText=formatBluetoothReport(full,device);
 for (const part of ["CPU1 online","Retained crash snapshot","0x0002FC40","0x94BDE712","before ACK","both comparator bits asserted",
                     "retained BAR","0x02050000","(watchdog)","Warm boot before rollback","0xDEADBEEF","After rollback"])

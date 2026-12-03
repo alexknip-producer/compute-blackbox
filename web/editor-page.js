@@ -1,6 +1,6 @@
 import { orderedModules } from "./module-library.js?v=m9-aux-01";
-import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-editor-02";
-import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-power-01";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-editor-03";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=m9-ble-editor-02";
 import { startEditor } from "./editor.js?v=m9-ble-editor-02";
 import { sha256hex } from "./pxpkg.js";
@@ -19,8 +19,8 @@ const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-ble-editor-02";
-let wireless=null;
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-ble-editor-03";
+let wireless=null, reconnectPedal=null;
 function releaseWireless() {
   const prior=wireless;
   wireless=null;
@@ -134,11 +134,13 @@ async function connect() {
     // Invoke the chooser in the original click event, before waiting for locks.
     if (bluetooth) wireless=await connectBluetooth(pedal=>{
       if (wireless?.device.inputId!==pedal.id) return;
+      reconnectPedal=pedal;
       wireless=device=null;
       $("state").textContent="Disconnected — Reconnect";
       render();
-    },label=>stageText(null,label));
+    },label=>stageText(null,label),reconnectPedal);
     else if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
+    if (bluetooth) reconnectPedal=null;
     await editor?.idle();
     const updater=bluetooth ? null : await session.open();
     await usePedal(async()=>{
@@ -152,7 +154,7 @@ async function connect() {
           if (device.id.text === "BlackBox_972") Object.assign(device, await effectCapabilities(link));
           if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
         }
-        catch (error) { if (bluetooth) throw error; $("effect-status").textContent = error.message; }
+        catch (error) { if (bluetooth) throw new Error("Synchronizing — "+error.name+" · "+error.message); $("effect-status").textContent = error.message; }
         finally { link.close(); }
       }
     });
@@ -311,6 +313,7 @@ function selectTransport(value) {
 for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=>{
   releaseWireless();
   device=null;
+  reconnectPedal=null;
   selectTransport(selector.value);
 };
 $("connect").onclick = connect;

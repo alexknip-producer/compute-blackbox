@@ -894,9 +894,14 @@ static void hw_event_service(void)
     ble_ll_hw_event_end(counter, rx_ok);
 }
 
-static void hw_isr_end(uint32_t t0)
+#ifndef BLE_ISR_STAMP
+#define BLE_ISR_STAMP uint32_t
+#define BLE_ISR_NOW() fm1_ticks()
+#define BLE_ISR_ELAPSED(start) (fm1_ticks()-(start))
+#endif
+static void hw_isr_end(BLE_ISR_STAMP t0)
 {
-    uint32_t d = fm1_ticks() - t0;
+    uint32_t d = BLE_ISR_ELAPSED(t0);
 #ifdef BLE_IRQ_EXIT
     BLE_IRQ_EXIT(d);
 #endif
@@ -906,7 +911,7 @@ static void hw_isr_end(uint32_t t0)
 
 void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h) */
 {
-    uint32_t t0 = fm1_ticks();
+    BLE_ISR_STAMP t0 = BLE_ISR_NOW();
     uint8_t conn = drv.state == HW_CONN;  /* a connection RX interrupt: the TX service at its end (HW §8.2 point 3) */
     fm1_ble_crumb_irqs++;
 #ifdef BLE_IRQ_BEFORE_ACK
@@ -944,7 +949,7 @@ void ble_wl82_rx_irq(void)              /* IRQ 29, via isr_ble_rx (hal/fm1_ble.h
 
 void ble_wl82_event_irq(void)           /* IRQ 45, via isr_ble_event */
 {
-    uint32_t t0 = fm1_ticks();
+    BLE_ISR_STAMP t0 = BLE_ISR_NOW();
     fm1_ble_crumb_irqs++;
 #ifdef BLE_IRQ_BEFORE_ACK
     BLE_IRQ_BEFORE_ACK(1);

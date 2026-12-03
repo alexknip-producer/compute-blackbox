@@ -4,9 +4,26 @@
 #include "../core/m5_dma_meter.h"
 #endif
 static DmaPair dma;
+static int active_mode = -1;
+#if COMPUTE_BLE
+#include "../ble/radio.h"
+static struct {
+    uint32_t causes[AF_COUNT], transition_count, last_cause, last_frames, last_phase, last_ble;
+} audio_faults __attribute__((section(".ble.report")));
+static volatile unsigned audio_phase __attribute__((section(".ble.report"))); // 0 playback, 1 starting/resuming, 2 draining
+void audio_fault(AudioStats *s,unsigned cause)
+{
+    ++s->faults;
+    ++audio_faults.causes[cause];
+    audio_faults.transition_count+=audio_phase!=0;
+    audio_faults.last_cause=cause+1;
+    audio_faults.last_frames=(unsigned)active_mode<MODE_COUNT ? modes[active_mode].frames : 0;
+    audio_faults.last_phase=audio_phase;
+    audio_faults.last_ble=bt_active_vector();
+}
+#endif
 static Master master;
 static AudioStats stats[MODE_COUNT];
-static int active_mode = -1;
 #if COMPUTE_M7
 // During an LLP read the peripheral repeats two silent TX banks from SRAM.
 // Its IRQ is masked and active_mode is offline until the new graph is ready.
@@ -58,7 +75,7 @@ static void callback(Direction dir, uint8_t *data, int len)
     if (heap_bytes != 4 * dma.mode->half_bytes) {
 #endif
         ++s->bad_address;
-        ++s->faults;
+        audio_fault(s,AF_ADDRESS);
         dma.pending[RX] = dma.pending[TX] = 0;
         return;
     }
@@ -79,12 +96,12 @@ static void callback(Direction dir, uint8_t *data, int len)
         if (service > s->max_service_ticks) s->max_service_ticks = service;
         if (service >= dma.mode->period_ticks) {
             ++s->service_overruns;
-            ++s->faults;
+            audio_fault(s,AF_SERVICE);
         }
     }
     if (written && written == dma.base[TX] + ((after >> 1) & 1u) * dma.mode->words) {
         ++s->reclaimed; // ownership changed by the post-write sample
-        ++s->faults;
+        audio_fault(s,AF_RECLAIM);
     }
 #if COMPUTE_TRACE
     unsigned slot = trace_count % 64;
@@ -128,7 +145,7 @@ void fm1_alnk0_irq(void)
     if (elapsed > s->max_irq_ticks) s->max_irq_ticks = elapsed;
     if (elapsed >= dma.mode->period_ticks) {
         ++s->overruns;
-        ++s->faults;
+        audio_fault(s,AF_IRQ);
     }
 #if COMPUTE_M5
     if (s->transfers != transfers) {
@@ -241,7 +258,7 @@ static void reset_audio_epoch(unsigned id)
 #endif
 }
 
-static int start_audio(unsigned id)
+static int open_audio(unsigned id)
 {
     static struct iis_platform_data pins = {
         .channel_in = 2, .channel_out = 1, .port_sel = IIS_PORTA,
@@ -297,6 +314,11 @@ static int start_audio(unsigned id)
     fm1_irq_on();
     iis_channel_on(3, 0);
     fm1_irq_off();
+#if COMPUTE_BLE
+    // RX and TX are enabled sequentially inside the SDK. Drop pending edges
+    // from that muted setup interval, as on a parked-preset resume.
+    alnk_clear_pending_pair();
+#endif
     fm1_irq_attach(FM1_IRQ_ALNK0, isr_alnk0, 3);
     fm1_irq_on();
     int silent = wait_silent();
@@ -326,13 +348,32 @@ failed:
     return 0;
 }
 
+static int start_audio(unsigned id)
+{
+#if COMPUTE_BLE
+    audio_phase=1;
+#endif
+    int ok=open_audio(id);
+#if COMPUTE_BLE
+    audio_phase=0;
+#endif
+    return ok;
+}
+
 static int fade_to_silence(void)
 {
+#if COMPUTE_BLE
+    audio_phase=2;
+#endif
     fm1_irq_off();
     master_ramp(&master, 0);
     dma.silent_banks = 0;
     fm1_irq_on();
-    if (wait_silent()) return 1;
+    int silent=wait_silent();
+#if COMPUTE_BLE
+    audio_phase=0;
+#endif
+    if (silent) return 1;
     ++dma.stats->drain_timeouts;
     return 0;
 }

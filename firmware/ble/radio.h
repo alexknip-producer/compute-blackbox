@@ -38,6 +38,11 @@ typedef struct {
 } BtRollback;
 void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
                              BtTrace *prior,BtRollback *rollback);
+typedef struct {
+    uint32_t wall, audio, timer, own_max, vector, state;
+} BtIrqTiming;
+void bt_irq_timing_read(BtIrqTiming *out);
+unsigned bt_active_vector(void);
 void bt_cpu_checkpoint(void);
 int bt_cpu_available(void);
 void bt_cpu_fault_snapshot(void);

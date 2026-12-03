@@ -56,7 +56,8 @@ static const uint8_t V_EDITOR[]={EDITOR_UUID(1)};
 static const uint8_t V_EDITOR_D[]={0x1a,H_EDITOR_IO,0,EDITOR_UUID(2)};
 extern void bt_editor_status(uint8_t *out);
 static void ed_reset(void);
-static void ed_notify(void);
+static int ed_defer_att(const uint8_t *p,unsigned n);
+static void ed_event_credit(void);
 static uint8_t ed_write(const uint8_t *,unsigned);
 static void ed_subscribe(unsigned);
 #endif
@@ -150,32 +151,36 @@ static int att_need_enc(uint16_t h)
     return BLE_MIDI_NEED_ENC && (h == H_MIDI_IO || h == H_MIDI_CCC) && !ble_ll_encrypted();
 }
 
-static void att_error(uint8_t op, uint16_t h, uint8_t err)
+static uint16_t att_error_value(uint8_t *out,uint8_t op,uint16_t h,uint8_t err)
 {
-    batt.buf[0] = 0x01;
-    batt.buf[1] = op;
-    ble_wr16(batt.buf + 2, h);
-    batt.buf[4] = err;
-    att_send(5);
+    out[0]=0x01; out[1]=op;
+    ble_wr16(out+2,h);
+    out[4]=err;
+    return 5;
 }
 
-static uint8_t att_len(uint16_t h, const uint8_t **v)   /* an attribute's value */
+static void att_error(uint8_t op,uint16_t h,uint8_t err)
+{
+    att_send(att_error_value(batt.buf,op,h,err));
+}
+
+static uint8_t att_len(uint16_t h, const uint8_t **v,uint8_t *dyn)   /* an attribute's value */
 {
     if (ATT_DB[h].val || !ATT_DB[h].len) {
         *v = ATT_DB[h].val;
         return ATT_DB[h].len;
     }
 #ifdef COMPUTE_EDITOR_GATT
-    if (h==H_EDITOR_IO) {bt_editor_status(batt.dyn); *v=batt.dyn; return 6;}
+    if (h==H_EDITOR_IO) {bt_editor_status(dyn); *v=dyn; return 6;}
 #endif
     if (h == H_NAME)
         return ble_gap_name(v);
-    batt.dyn[0] = h == H_SC_CCC ? batt.ccc_sc : batt.ccc_midi;
+    dyn[0] = h == H_SC_CCC ? batt.ccc_sc : batt.ccc_midi;
 #ifdef COMPUTE_EDITOR_GATT
-    if (h==H_EDITOR_CCC) batt.dyn[0]=batt.ccc_editor;
+    if (h==H_EDITOR_CCC) dyn[0]=batt.ccc_editor;
 #endif
-    batt.dyn[1] = 0;
-    *v = batt.dyn;
+    dyn[1] = 0;
+    *v = dyn;
     return 2;
 }
 
@@ -207,113 +212,112 @@ static int att_range(const uint8_t *p, uint16_t *s, uint16_t *e)
 {
     *s = ble_rd16(p + 1);
     *e = ble_rd16(p + 3);
-    if (!*s || *s > *e) {
-        att_error(p[0], *s, ATT_ERR_HANDLE);
-        return 0;
-    }
-    return 1;
+    return *s && *s<=*e;
 }
 
-static void att_find_info(const uint8_t *p)
+static uint16_t att_find_info(uint8_t *out,uint16_t mtu,const uint8_t *p)
 {
     uint16_t s, e, h, k = 2;
     if (!att_range(p, &s, &e))
-        return;
-    batt.buf[0] = 0x05;
+        return att_error_value(out,p[0],s,ATT_ERR_HANDLE);
+    out[0] = 0x05;
     for (h = s; h <= e && h <= H_LAST; h++) {
         uint8_t fmt = ATT_DB[h].flags & A_128 ? 2u : 1u, ul = fmt == 2u ? 16u : 2u;
         if (k == 2u)
-            batt.buf[1] = fmt;
-        else if (batt.buf[1] != fmt)
+            out[1] = fmt;
+        else if (out[1] != fmt)
             break;
-        if (k + 2u + ul > batt.mtu)
+        if (k + 2u + ul > mtu)
             break;
-        ble_wr16(batt.buf + k, h);
+        ble_wr16(out + k, h);
         if (fmt == 2u)
-            ble_cpy(batt.buf + k + 2u, att_uuid128(h), 16);
+            ble_cpy(out + k + 2u, att_uuid128(h), 16);
         else
-            ble_wr16(batt.buf + k + 2u, ATT_DB[h].type);
+            ble_wr16(out + k + 2u, ATT_DB[h].type);
         k = (uint16_t)(k + 2u + ul);
     }
     if (k == 2u)
-        att_error(p[0], s, ATT_ERR_NOT_FOUND);
-    else
-        att_send(k);
+        return att_error_value(out,p[0],s,ATT_ERR_NOT_FOUND);
+    return k;
 }
 
-static void att_find_by_type(const uint8_t *p, uint16_t n)
+static uint16_t att_find_by_type(uint8_t *out,uint16_t mtu,const uint8_t *p, uint16_t n)
 {
     uint16_t s, e, h, k = 1, type = ble_rd16(p + 5);
     if (!att_range(p, &s, &e))
-        return;
-    batt.buf[0] = 0x07;
-    for (h = s; h <= e && h <= H_LAST && k + 4u <= batt.mtu; h++) {
+        return att_error_value(out,p[0],s,ATT_ERR_HANDLE);
+    out[0] = 0x07;
+    for (h = s; h <= e && h <= H_LAST && k + 4u <= mtu; h++) {
+        uint8_t dyn[6];
         const uint8_t *v;
         uint8_t vl;
         if ((ATT_DB[h].flags & A_128) || ATT_DB[h].type != type)
             continue;
-        vl = att_len(h, &v);
+        vl = att_len(h,&v,dyn);
         if (vl != n - 7u || !ble_eq(v, p + 7, vl))
             continue;
-        ble_wr16(batt.buf + k, h);
-        ble_wr16(batt.buf + k + 2u, (ATT_DB[h].flags & A_SVC) ? att_group_end(h) : h);
+        ble_wr16(out + k, h);
+        ble_wr16(out + k + 2u, (ATT_DB[h].flags & A_SVC) ? att_group_end(h) : h);
         k = (uint16_t)(k + 4u);
     }
     if (k == 1u)
-        att_error(p[0], s, ATT_ERR_NOT_FOUND);
-    else
-        att_send(k);
+        return att_error_value(out,p[0],s,ATT_ERR_NOT_FOUND);
+    return k;
 }
 
 /* Read By Type (0x08) and Read By Group Type (0x10): handle (+ group end) + value, all of one length */
-static void att_read_by(const uint8_t *p, uint16_t n)
+static uint16_t att_read_by(uint8_t *out,uint16_t mtu,const uint8_t *p, uint16_t n)
 {
     uint16_t s, e, h, k = 2, grp = p[0] == 0x10u, ul = (uint16_t)(n - 5u), t;
     if (ul != 2u && ul != 16u) {
-        att_error(p[0], 0, ATT_ERR_PDU);
-        return;
+        return att_error_value(out,p[0],0,ATT_ERR_PDU);
     }
     if (!att_range(p, &s, &e))
-        return;
+        return att_error_value(out,p[0],s,ATT_ERR_HANDLE);
     t = att_uuid16(p + 5, ul);
     if (grp && t != 0x2800u && t != 0x2801u) {
-        att_error(p[0], s, ATT_ERR_GROUP);
-        return;
+        return att_error_value(out,p[0],s,ATT_ERR_GROUP);
     }
-    batt.buf[0] = (uint8_t)(p[0] + 1u);
+    out[0] = (uint8_t)(p[0] + 1u);
     for (h = s; h <= e && h <= H_LAST; h++) {
+        uint8_t dyn[6];
         const uint8_t *v;
         uint32_t vl, el;
         if (!att_type_is(h, p + 5, ul))
             continue;
         if (!(ATT_DB[h].flags & A_R)) {
             if (k == 2u)
-                att_error(p[0], h, ATT_ERR_READ);
-            else
-                break;
-            return;
-        }
-        if (att_need_enc(h)) {
-            if (k==2u) {att_error(p[0],h,ATT_ERR_AUTHEN); return;}
+                return att_error_value(out,p[0],h,ATT_ERR_READ);
             break;
         }
-        vl = ble_min(att_len(h, &v), (uint32_t)batt.mtu - 2u - (grp ? 4u : 2u));
+        if (att_need_enc(h)) {
+            if (k==2u) return att_error_value(out,p[0],h,ATT_ERR_AUTHEN);
+            break;
+        }
+        vl = ble_min(att_len(h,&v,dyn), (uint32_t)mtu - 2u - (grp ? 4u : 2u));
         vl = ble_min(vl, 251u);
         el = (grp ? 4u : 2u) + vl;
         if (k == 2u)
-            batt.buf[1] = (uint8_t)el;
-        else if (batt.buf[1] != el || k + el > batt.mtu)
+            out[1] = (uint8_t)el;
+        else if (out[1] != el || k + el > mtu)
             break;
-        ble_wr16(batt.buf + k, h);
+        ble_wr16(out + k, h);
         if (grp)
-            ble_wr16(batt.buf + k + 2u, att_group_end(h));
-        ble_cpy(batt.buf + k + el - vl, v, vl);
+            ble_wr16(out + k + 2u, att_group_end(h));
+        ble_cpy(out + k + el - vl, v, vl);
         k = (uint16_t)(k + el);
     }
     if (k == 2u)
-        att_error(p[0], s, ATT_ERR_NOT_FOUND);
-    else
-        att_send(k);
+        return att_error_value(out,p[0],s,ATT_ERR_NOT_FOUND);
+    return k;
+}
+
+static uint16_t att_discovery(uint8_t *out,uint16_t mtu,const uint8_t *p,uint16_t n)
+{
+    if (p[0]==0x04 && n==5) return att_find_info(out,mtu,p);
+    if (p[0]==0x06 && n>=7) return att_find_by_type(out,mtu,p,n);
+    if ((p[0]==0x08 || p[0]==0x10) && n>=7) return att_read_by(out,mtu,p,n);
+    return att_error_value(out,p[0],0,ATT_ERR_PDU);
 }
 
 static void att_read(const uint8_t *p, uint16_t n)
@@ -337,7 +341,7 @@ static void att_read(const uint8_t *p, uint16_t n)
         att_error(p[0], h, ATT_ERR_AUTHEN);
         return;
     }
-    vl = att_len(h, &v);
+    vl = att_len(h,&v,batt.dyn);
     if (off > vl) {
         att_error(p[0], h, ATT_ERR_OFFSET);
         return;
@@ -401,7 +405,7 @@ static uint8_t att_write(uint16_t h, const uint8_t *v, uint16_t n)
     return 0;
 }
 
-BLE_API void ble_att_rx(const uint8_t *p, uint16_t n)
+static void att_dispatch(const uint8_t *p, uint16_t n)
 {
     uint8_t op, err;
     if (!n)
@@ -420,21 +424,8 @@ BLE_API void ble_att_rx(const uint8_t *p, uint16_t n)
         ble_wr16(batt.buf + 1, BLE_ATT_MTU_MAX);
         att_send(3);
         return;
-    case 0x04:
-        if (n != 5u)
-            break;
-        att_find_info(p);
-        return;
-    case 0x06:
-        if (n < 7u)
-            break;
-        att_find_by_type(p, n);
-        return;
-    case 0x08:
-    case 0x10:
-        if (n < 7u)
-            break;
-        att_read_by(p, n);
+    case 0x04: case 0x06: case 0x08: case 0x10:
+        att_send(att_discovery(batt.buf,batt.mtu,p,n));
         return;
     case 0x0A:
     case 0x0C:
@@ -463,6 +454,14 @@ BLE_API void ble_att_rx(const uint8_t *p, uint16_t n)
         return;
     }
     att_error(op, 0, ATT_ERR_PDU);
+}
+
+BLE_API void ble_att_rx(const uint8_t *p, uint16_t n)
+{
+#ifdef COMPUTE_EDITOR_GATT
+    if (n && !ble_ll_central() && ed_defer_att(p,n)) return;
+#endif
+    att_dispatch(p,n);
 }
 
 /* the queued MIDI events as notifications, at most BLE_MIDI_PER_EVENT a connection event */
@@ -515,6 +514,6 @@ BLE_API void ble_att_event(void)
     }
     att_midi_out();
 #ifdef COMPUTE_EDITOR_GATT
-    ed_notify();
+    ed_event_credit();
 #endif
 }

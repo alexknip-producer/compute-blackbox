@@ -11,10 +11,11 @@ GATT = """() => {
   Object.defineProperty(navigator,"requestMIDIAccess",{value:undefined});
   Object.defineProperty(navigator,"bluetooth",{value:{requestDevice:async options=>{
     if (!navigator.userActivation.isActive || options.filters[0].namePrefix!=="COMPUTE-") throw Error("chooser");
-    return pedal;
+    window.choosers=(window.choosers||0)+1;return pedal;
   }}});
-  pedal.gatt={connected:false,async connect(){if(window.competitor) throw new DOMException("busy","NetworkError");this.connected=true;decision=serial=0;cached=null;return this;},
+  pedal.gatt={connected:false,async connect(){if(window.competitor) throw new DOMException("busy","NetworkError");this.connected=true;window.readBeforeSubscribe=false;decision=serial=0;cached=null;return this;},
     async getPrimaryService(uuid){
+      if(window.failDiscovery) {window.failDiscovery=false;throw new DOMException("Windows GATT service unavailable","NetworkError");}
       if(uuid!=="77cc0001-b177-4cb0-9e45-e681bd6a9c01") throw Error("service");
       return {getCharacteristic:async id=>{
         if(id!=="77cc0002-b177-4cb0-9e45-e681bd6a9c01") throw Error("characteristic");
@@ -28,13 +29,18 @@ GATT = """() => {
   if (window.modern) {
     io.properties={read:true};
     io.readValue=async()=>{
+      window.readBeforeSubscribe=true;
       const v=new DataView(new ArrayBuffer(6));
       v.setUint8(0,2);v.setUint8(1,decision);v.setUint32(2,serial,true);
       return v;
     };
     window.decide=n=>decision=n;
   }
-  io.startNotifications=async()=>io;
+  io.startNotifications=async()=>{
+    if (window.modern && !window.readBeforeSubscribe) throw new DOMException("authentication required","NetworkError");
+    if (window.failSubscribe) throw new DOMException("CCCD write rejected","NetworkError");
+    return io;
+  };
   io.writeValueWithResponse=async frame=>{
     if(frame.length>20) throw Error("MTU exceeded");
     const header=frame.slice(0,6);
@@ -44,7 +50,7 @@ GATT = """() => {
     if(body.length!==header[5]) return;
     const next=new DataView(header.buffer,header.byteOffset).getUint32(0,true);
     if (window.modern) await new Promise(resolve=>setTimeout(resolve,25));
-    if (serial!==next) {cached=await modelRequest(body);serial=next;}
+    if (serial!==next) {cached=window.modern && body.length===1 && body[0]===1 ? [2,decision,next&255,next>>8&255,next>>16&255,next>>>24] : await modelRequest(body);serial=next;}
     if (window.dropEdit && (body[0]===38 || body[0]===42)) return;
     const reply=cached;
     for(let i=0;i<reply.length;i+=14){
@@ -206,8 +212,11 @@ def incremental():
         page.goto(ORIGIN+"/editor.html")
         page.evaluate("window.competitor=true")
         page.locator("#connect").click()
-        expect(page.locator("#state")).to_contain_text("nRF Connect")
-        page.evaluate("window.competitor=false")
+        expect(page.locator("#state")).to_contain_text("Connecting — NetworkError · busy")
+        page.evaluate("window.competitor=false;window.failSubscribe=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("Subscribing to notifications — NetworkError · CCCD write rejected")
+        page.evaluate("window.failSubscribe=false;window.failDiscovery=true")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         page.evaluate("decide(2)")
@@ -246,10 +255,12 @@ def incremental():
         page.evaluate("unplug()")
         expect(page.locator("#state")).to_have_text("Disconnected — Reconnect")
         requests.clear()
+        selections = page.evaluate("window.choosers")
         page.locator("#connect").click()
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         page.evaluate("decide(1)")
         expect(knob).to_have_value("24")
+        assert page.evaluate("window.choosers") == selections
         assert not any(op in (5, 12, 37) or (op == 36 and mode == 4) for op, _, mode in requests)
         page.get_by_role("link", name="Copilot", exact=True).click()
         expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")

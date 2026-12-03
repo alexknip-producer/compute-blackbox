@@ -96,9 +96,23 @@ static void test_clip(void)
     assert(output[0] == -8388608 && m.clipped);
 }
 
+#if COMPUTE_BLE
+static unsigned causes[AF_COUNT];
+void audio_fault(AudioStats *s,unsigned cause) { ++causes[cause]; ++s->faults; }
+void dma_input_rejected(unsigned dir,int32_t *p,int n) { (void)dir; (void)p; (void)n; }
+void dma_pair_rejected(const int32_t *rx,const int32_t *tx,unsigned n) { (void)rx; (void)tx; (void)n; }
+int m3_dma_transfer(Master *m,const int32_t *rx,int32_t *tx,unsigned n)
+{
+    raw_transfer(m,rx,tx,n);
+    return 1;
+}
+#endif
 static void test_dma(void)
 {
     AudioStats stats = {0};
+#if COMPUTE_BLE
+    memset(causes,0,sizeof causes);
+#endif
     int32_t ring[4 * MAX_FRAMES * SLOTS] = {0};
     int32_t *tx[] = {ring, ring + mode->words};
     int32_t *rx[] = {ring + 2 * mode->words, ring + 3 * mode->words};
@@ -162,6 +176,14 @@ static void test_dma(void)
     dma_callback(&q, &m, RX, rx[1], bytes, clock, 2);
     dma_callback(&q, &m, TX, tx[0], bytes, clock + 1, 2);
     assert(tx[0][0] == -1);
+#if COMPUTE_BLE
+    unsigned total=0;
+    for (unsigned i=0;i<AF_COUNT;++i) total+=causes[i];
+    assert(total==stats.faults && causes[AF_EXPIRED]==stats.expired);
+    assert(causes[AF_ADDRESS]==stats.bad_address && causes[AF_ACTIVE]==stats.active_reject);
+    for (unsigned i=0;i<2;++i)
+        assert(causes[AF_REPEAT_RX+i]==stats.repeated[i] && causes[AF_INTERVAL_RX+i]==stats.long_interval[i]);
+#endif
 
 }
 

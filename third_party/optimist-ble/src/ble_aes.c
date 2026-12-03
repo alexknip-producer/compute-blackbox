@@ -27,7 +27,17 @@ static const uint8_t ble_sbox[256] = {
 
 static uint8_t ble_xt(uint32_t x) { return (uint8_t)(x << 1 ^ (x >> 7) * 0x1Bu); }
 
-BLE_API void ble_aes128(const uint8_t key[16], const uint8_t in[16], uint8_t out[16])
+static void ble_next_key(uint8_t k[16],uint32_t rc)
+{
+    k[0] ^= (uint8_t)(ble_sbox[k[13]] ^ rc); /* the next round key */
+    k[1] ^= ble_sbox[k[14]];
+    k[2] ^= ble_sbox[k[15]];
+    k[3] ^= ble_sbox[k[12]];
+    for (unsigned i = 4; i < 16u; i++)
+        k[i] ^= k[i - 4u];
+}
+
+static void ble_aes_block(const uint8_t key[16], const uint8_t in[16], uint8_t out[16], const uint8_t *rounds)
 {
     uint8_t s[16], k[16], t[16];
     uint32_t i, r, rc = 1;
@@ -49,18 +59,44 @@ BLE_API void ble_aes128(const uint8_t key[16], const uint8_t in[16], uint8_t out
             s[i + 2] = (uint8_t)(a2 ^ x ^ ble_xt(a2 ^ a3));
             s[i + 3] = (uint8_t)(a3 ^ x ^ ble_xt(a3 ^ a0));
         }
-        k[0] ^= (uint8_t)(ble_sbox[k[13]] ^ rc); /* the next round key */
-        k[1] ^= ble_sbox[k[14]];
-        k[2] ^= ble_sbox[k[15]];
-        k[3] ^= ble_sbox[k[12]];
-        for (i = 4; i < 16u; i++)
-            k[i] ^= k[i - 4u];
-        rc = ble_xt(rc);
-        for (i = 0; i < 16u; i++)
-            s[i] ^= k[i];
+        if (rounds) {
+            for (i = 0; i < 16u; i++) s[i] ^= rounds[16u*r+i];
+        } else {
+            ble_next_key(k,rc);
+            rc = ble_xt(rc);
+            for (i = 0; i < 16u; i++) s[i] ^= k[i];
+        }
     }
     ble_cpy(out, s, 16);
 }
+
+BLE_API void ble_aes128(const uint8_t key[16], const uint8_t in[16], uint8_t out[16])
+{
+    ble_aes_block(key,in,out,0);
+}
+#endif
+
+#if BLE_CCM_CACHE_ROUNDS && !defined(BLE_AES_HW)
+// Both link directions use the same session key. Only the single-link radio
+// context calls CCM. Pairing and key derivation keep their one-shot AES path.
+static struct { uint8_t valid, keys[11*16]; } ccm_schedule;
+
+static void ccm_aes(const uint8_t key[16],const uint8_t in[16],uint8_t out[16])
+{
+    if (!ccm_schedule.valid || !ble_eq(key,ccm_schedule.keys,16)) {
+        uint8_t *k=ccm_schedule.keys;
+        ble_cpy(k,key,16);
+        for (unsigned round=1,rc=1;round<=10;++round,rc=ble_xt(rc)) {
+            ble_cpy(k+16,k,16);
+            k+=16;
+            ble_next_key(k,rc);
+        }
+        ccm_schedule.valid=1;
+    }
+    ble_aes_block(ccm_schedule.keys,in,out,ccm_schedule.keys);
+}
+#else
+#define ccm_aes ble_aes128
 #endif
 
 /* block 0 of the counter (A_i, flags 0x01) or MAC (B_0, flags 0x49) sequence */
@@ -83,18 +119,18 @@ static void ble_ccm_mic(const struct ble_ccm *c, uint8_t hdr, const uint8_t *p, 
     uint8_t x[16], b[16];
     uint32_t i, j;
     ble_ccm_block(c, 0x49u, len, b);
-    ble_aes128(c->key, b, x);
+    ccm_aes(c->key, b, x);
     x[0] ^= 0x00;                                /* B_1: the additional data's length (1) and the header */
     x[1] ^= 0x01;
     x[2] ^= (uint8_t)(hdr & 0xE3u);
-    ble_aes128(c->key, x, x);
+    ccm_aes(c->key, x, x);
     for (i = 0; i < len; i += 16) {
         for (j = 0; j < 16u && i + j < len; j++)
             x[j] ^= p[i + j];
-        ble_aes128(c->key, x, x);
+        ccm_aes(c->key, x, x);
     }
     ble_ccm_block(c, 0x01u, 0, b);
-    ble_aes128(c->key, b, b);
+    ccm_aes(c->key, b, b);
     for (i = 0; i < 4u; i++)
         mic[i] = (uint8_t)(x[i] ^ b[i]);
 }
@@ -105,7 +141,7 @@ static void ble_ccm_ctr(const struct ble_ccm *c, uint8_t *p, uint32_t len)
     uint32_t i, j;
     for (i = 0; i < len; i += 16) {
         ble_ccm_block(c, 0x01u, i / 16u + 1u, s);
-        ble_aes128(c->key, s, s);
+        ccm_aes(c->key, s, s);
         for (j = 0; j < 16u && i + j < len; j++)
             p[i + j] ^= s[j];
     }

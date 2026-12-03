@@ -28,8 +28,13 @@ static int bt_before_arm(void);
 static void bt_irq_enter(unsigned event);
 #define BLE_IRQ_BEFORE_ACK(event) bt_irq_enter(event)
 static int bt_irq_event(unsigned event);
-static void bt_irq_exit(uint32_t duration);
-#define BLE_IRQ_EXIT(duration) bt_irq_exit(duration)
+extern volatile uint32_t cpu_audio_ticks, cpu_timer_ticks;
+typedef struct { uint32_t tick, audio, timer; } BtIrqStamp;
+static BtIrqStamp bt_irq_stamp(void);
+static uint32_t bt_irq_elapsed(BtIrqStamp begin);
+#define BLE_ISR_STAMP BtIrqStamp
+#define BLE_ISR_NOW() bt_irq_stamp()
+#define BLE_ISR_ELAPSED(begin) bt_irq_elapsed(begin)
 static void bt_quiesce(unsigned error);
 static void bt_freeze(unsigned reason);
 static void bt_calibrate(void);
@@ -46,12 +51,16 @@ static void bt_adv_started(void);
 static void editor_key_used(int bonded);
 #define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
 #define COMPUTE_EDITOR_GATT 1
+#define BLE_CCM_CACHE_ROUNDS 1
 #include "ble_stack.c"
 #include "editor_transport.h"
 static uint8_t trusted_editor; // Names and BLE addresses do not identify a trusted editor.
 static void editor_key_used(int bonded)
 {
     ed.bonded=bonded;
+    // Windows can keep its CCCD registration when reconnecting with the same LTK.
+    // All editor data paths still require an encrypted connection.
+    batt.ccc_editor=ed.subscribed=bonded ? bonded_editor_ccc : 0;
     ed.decision=bonded && trusted_editor ? 1 : 0;
 }
 void bt_editor_status(uint8_t *out)
@@ -197,8 +206,10 @@ static int bt_before_arm(void)
 
 static void bt_adv_started(void) { ++radio.run.adv_starts; }
 
+static unsigned irq_state;
 static void bt_irq_enter(unsigned event)
 {
+    irq_state=drv.state;
     trace.irq=256u+(event ? 45 : 29); // If the ACK stalls, retain which write was attempted.
 }
 
@@ -224,12 +235,48 @@ static int bt_irq_event(unsigned event)
     return 1;
 }
 
-static void bt_irq_exit(uint32_t duration)
+static BtIrqTiming irq_timing __attribute__((section(".ble.report")));
+
+static BtIrqStamp bt_irq_stamp(void)
 {
+    BtIrqStamp s;
+    do {
+        s.audio=cpu_audio_ticks;
+        s.timer=cpu_timer_ticks;
+        s.tick=fm1_ticks();
+    } while (s.audio!=cpu_audio_ticks || s.timer!=cpu_timer_ticks);
+    return s;
+}
+
+unsigned bt_active_vector(void)
+{
+    return radio.owned==RADIO_BASEBAND && !radio.run.fault ? trace.irq & 255u : 0;
+}
+
+void bt_irq_timing_read(BtIrqTiming *out)
+{
+    int active=radio.owned==RADIO_BASEBAND && !radio.run.fault;
+    if (active) fm1_ble_irqs_hold(1);
+    *out=irq_timing;
+    if (active && !radio.run.fault) fm1_ble_irqs_hold(0);
+}
+
+static uint32_t bt_irq_elapsed(BtIrqStamp begin)
+{
+    BtIrqStamp end=bt_irq_stamp();
+    uint32_t duration=end.tick-begin.tick;
+    uint32_t audio=end.audio-begin.audio, timer=end.timer-begin.timer;
+    uint32_t own=duration-audio-timer;
+    if (own>irq_timing.own_max) irq_timing.own_max=own;
+    if (duration>irq_timing.wall) {
+        irq_timing.wall=duration; irq_timing.audio=audio; irq_timing.timer=timer;
+        irq_timing.vector=bt_active_vector(); irq_timing.state=irq_state;
+    }
     trace.state=drv.state;
     radio.run.conn_events=ble_hw_stat.events;
     if (trace.max_ticks<duration) trace.max_ticks=duration;
     trace.irq=0;
+    return duration;
 }
 
 static void bt_radio_history(BtTrace *live,BtCrash *crash,BtTrace *prior,BtRollback *rollback)
@@ -356,6 +403,7 @@ BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t lt
     // The host retains its active bond in RAM for this radio session.
     ed.bonded=1;
     trusted_editor=ed.decision==1;
+    bonded_editor_ccc=ed.subscribed;
     (void)rand; (void)ediv; (void)ltk;
 }
 
@@ -534,6 +582,7 @@ int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     // BLERAM is NOLOAD. Start from known state only when the user
     // enables a role, including after a prior warm reset.
     bt_clear_stack();
+    irq_timing=(BtIrqTiming){0};
     dma_head=dma_middle=BT_DMA_GUARD;
     dma_tail=~BT_DMA_GUARD;
     link.role=role;
@@ -729,6 +778,7 @@ void bt_radio_stop(void)
 
 unsigned bt_radio_boot(int interrupted)
 {
+    irq_timing=(BtIrqTiming){0};
     ble_hw_wl82_attach(); // boot only, install masked vectors before global IRQ enable
     if (interrupted) {
         if (interrupted==1 || history.crash.valid!=BT_HISTORY) {
@@ -884,9 +934,44 @@ static void bt_scan_report(uint8_t *pdu,unsigned n,uint16_t rssi,uint32_t now)
     }
 }
 
+// Build directory replies with both radio IRQs and ALNK enabled. Only mailbox
+// snapshots and the final admission to the shared LL TX ring need exclusion.
+static void ed_discover(unsigned len)
+{
+    uint8_t request[sizeof att_work.pdu], reply[BLE_ATT_MTU_MAX];
+    uint32_t generation=ed.generation;
+    uint16_t mtu=batt.mtu;
+    ble_cpy(request,att_work.pdu,len);
+    fm1_ble_irqs_hold(0);
+    unsigned size=att_discovery(reply,mtu,request,len);
+    fm1_ble_irqs_hold(1);
+    if (!radio.run.fault && ed.generation==generation && att_work.len==len &&
+        ble_ll_send(L2CAP_CID_ATT,reply,size)) att_work.len=0;
+}
+
+static void ed_poll(void)
+{
+    if (!att_work.len && !(att_work.credit && ed.subscribed && ed.sent<ed.reply_size)) return;
+    fm1_ble_irqs_hold(1);
+    if (!radio.run.fault && att_work.len && ble_ll_tx_room()>=batt.mtu) {
+        unsigned op=att_work.pdu[0];
+        if (op==0x04 || op==0x06 || op==0x08 || op==0x10) ed_discover(att_work.len);
+        else {
+            if (att_work.auth_error) att_error(op,ble_rd16(att_work.pdu+1),ATT_ERR_AUTHEN);
+            else att_dispatch(att_work.pdu,att_work.len);
+            att_work.len=0;
+        }
+    }
+    if (!radio.run.fault && att_work.credit) {
+        att_work.credit=0;
+        ed_notify();
+    }
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
+}
+
 void bt_radio_poll(uint32_t now)
 {
-    if (link.role!=BT_CENTRAL) return;
+    if (link.role!=BT_CENTRAL) { ed_poll(); return; }
     if (ble_ll_scanning() && !link.user_scan && !(link.selected && link.reconnect)) {
         fm1_ble_irqs_hold(1);
         ble_enable(0);

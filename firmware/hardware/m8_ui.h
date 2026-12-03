@@ -311,6 +311,18 @@ static void live_tile(unsigned i,uint16_t color,int active)
     lcd_rect(x,y+pad+FT_SM.h+36,w,h-pad-FT_SM.h-36,bg);
 }
 
+static const char *dma_fault_hint(void)
+{
+#if COMPUTE_BLE
+    static const char *const labels[AF_COUNT]={"DMA: late RX","DMA: late TX","DMA: repeat RX","DMA: repeat TX",
+        "DMA: unpaired RX/TX","DMA: pair expired","DMA: buffer bounds","DMA: active bank",
+        "DMA: slice rejected","DMA: TX reclaimed","DMA: service late","DMA: IRQ late"};
+    unsigned code=audio_faults.last_cause;
+    if (code && code<=AF_COUNT) return labels[code-1];
+#endif
+    return "DMA faults: see CPU";
+}
+
 static void live_view(unsigned faults)
 {
     static int preset;
@@ -339,7 +351,7 @@ static void live_view(unsigned faults)
         return;
     }
     const char *receipt=playing_receipt();
-    const char *hint=adaptive_warning ? adaptive_reason : faults ? "DMA faults: see CPU" : receipt ? receipt : "Feet: scenes   PARA: bank";
+    const char *hint=adaptive_warning ? adaptive_reason : faults ? dma_fault_hint() : receipt ? receipt : "Feet: scenes   PARA: bank";
     if (!(valid&32) || hint!=last_hint || (hint==preset_receipt && last_receipt!=preset_epoch)) {
         unsigned y=LIVE_TOP+2*LIVE_TILE_H;
         ft_box(0,y,240,hint,&FT_SM,(adaptive_warning || faults)?YEL:UI_DIM,BLK,1);
@@ -362,7 +374,7 @@ static void play_view(unsigned volume,unsigned clip,unsigned faults)
     cell(4,0,178,focus,NAME,service==CHAIN_SERVICE ? COMPUTE_CYAN : missing ? UI_DIM : WHT,UI_CARD,ft_width(&FT_SM,focus)>166 ? WRAPPED : FLAT);
     cell(4,1,62,missing ? "-" : service>=FX_SERVICE ? (fx_live.enabled&(1u<<fx_selected) ? "ON":"BYP") : "OPEN",MEDIUM,YEL,UI_CARD,FLAT);
     const char *receipt=playing_receipt();
-    if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : "DMA faults: see CPU",SMALL,YEL,BLK);
+    if (adaptive_warning || faults) line(5,adaptive_warning ? adaptive_reason : dma_fault_hint(),SMALL,YEL,BLK);
     else if (receipt) line(5,receipt,MEDIUM,WHT,BLK);
     else {
         cell(5,0,142,"Feet: presets",SMALL,UI_DIM,BLK,FLAT);
