@@ -41,6 +41,8 @@ static void usb_music_service(void)
         sx_size=0;
         midi_disconnect(LLFX_MIDI_USB);
     }
+    if (connected!=now_connected || (!now_connected && midi_transport[LLFX_MIDI_USB].send))
+        midi_register(LLFX_MIDI_USB,now_connected ? usb_music_send : 0);
     connected=now_connected;
     link=midi_out_link();
     uint32_t end=mi_w;

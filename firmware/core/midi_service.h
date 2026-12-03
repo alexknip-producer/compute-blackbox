@@ -71,14 +71,38 @@ static unsigned midi_type(unsigned status)
     return status==0xf0 ? 256 : status>=0xf8 ? 128 : 64;
 }
 
-static void midi_register(unsigned source,MidiTrySend *send)
+// Audio IRQ is masked by the caller. A port can disappear while a bank
+// has already been retired. Its previous receiver still owes a release.
+static void midi_voice_link_lost(unsigned source)
 {
-    if (source<2) midi_transport[source].send=send;
+    if (!midi_voices_ready) return;
+    for (unsigned i=0;i<FX_BANKS;++i) {
+        const LlfxMidiVoice *sent=&midi_voices[i].sent[source];
+        if (sent->velocity || sent->bend!=8192) {
+            midi_voices[i].release|=1u<<source;
+            midi_voice_pending|=1u<<i;
+        }
+    }
 }
 
-static void midi_panic_output(void)
+static void midi_register(unsigned source,MidiTrySend *send)
+{
+    if (source>=2) return;
+    midi_transport[source].send=send;
+    if (send) midi_voice_connected|=1u<<source;
+    else midi_voice_connected&=~(1u<<source);
+    fm1_irq_off();
+    if (!send) midi_voice_link_lost(source);
+    midi_voice_pending|=midi_voice_instances;
+    if (send && midi_voices_ready) for (unsigned i=0;i<FX_BANKS;++i)
+        if (midi_voices[i].release&(1u<<source)) midi_voice_pending|=1u<<i;
+    fm1_irq_on();
+}
+
+static void midi_panic_output(unsigned ports)
 {
     for (unsigned i=0;i<2;++i) {
+        if (!(ports&(1u<<i))) continue;
         midi_transport[i].panic|=midi_transport[i].note_channels;
         midi_transport[i].note_channels=0;
     }
@@ -91,7 +115,7 @@ static void midi_port_output(unsigned port,const LlfxMidiEvent *event)
     unsigned status=event->bytes[0], channel=1u<<(status&15);
     if (!transport->send(event->bytes,event->length)) {
         ++midi_tx_overruns;
-        midi_panic_output();
+        if (status<0xf0) midi_panic_output(1u<<port);
         return;
     }
     if (status<=0xf0) {
@@ -120,6 +144,7 @@ static void midi_disconnect(unsigned source)
 {
     if (source>=LLFX_MIDI_SOURCES) return;
     fm1_irq_off();
+    if (source<2) midi_voice_link_lost(source);
     midi_source_floor[source]=midi_rx_write;
     midi_source_floor[LLFX_MIDI_MODULE]=midi_rx_write;
     midi_last_reset=(1u<<source)|(1u<<LLFX_MIDI_MODULE);
@@ -127,7 +152,7 @@ static void midi_disconnect(unsigned source)
     fm1_irq_on();
     if (source<2) midi_echo_next[source]=0;
     if (midi_clock_port()==source) midi_reset_clock();
-    midi_panic_output();
+    midi_panic_output(source<2 ? 1u<<source : 3);
 }
 
 static void midi_deliver(const LlfxMidiEvent *event,unsigned bus,uint32_t visited)
@@ -189,6 +214,8 @@ static void midi_ingest(const LlfxMidiEvent *event,uint32_t received_ms,uint32_t
         midi_port_output(event->source^1,event);
 }
 
+#include "midi_voice.h"
+
 static void midi_service_output(uint32_t now)
 {
     midi_now=now;
@@ -208,6 +235,7 @@ static void midi_service_output(uint32_t now)
             transport->panic&=~(1u<<channel);
         }
     }
+    if (midi_voice_pending) midi_voice_service();
     uint32_t end=midi_tx_write;
     while (midi_tx_read!=end) {
         MidiOutput out=midi_output[midi_tx_read%MIDI_TX];

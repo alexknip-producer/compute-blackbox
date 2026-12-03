@@ -57,3 +57,9 @@ Global Settings selects USB, Internal or the reserved BLE input for Clock. The p
 A future transport binds a foreground send callback with `midi_register()`, calls `midi_ingest()` with complete messages and local frame/millisecond timestamps, and signals link loss with `midi_disconnect()`. The router and the DSP job interfaces stay the same. See the [packed test modules](../../tests/fixtures/midi/) for CPU0, wet and SPL1 examples.
 
 Run `make midi-emu-test` with the firmware toolchain and COMPUMULATOR dependencies installed to exercise musical USB MIDI and the editor on DMA8 and DMA16.
+
+## Managed monophonic output
+
+A synchronous ABI 1.4 module may declare `"midi_out": true, "midi_voice": true`. Operation 9 advertises the voice service in bit 7 of capability byte 4. MIDI metadata flag bit 3 selects the extended block. Earlier loaders reject this flag. Existing MIDI modules retain the original block prefix and message semantics.
+
+Set `block->desired` to the latest monophonic voice. Ports are a USB/BLE bit mask, channel is zero-based, bend uses the 14-bit wire value with 8192 at centre, and velocity zero releases the note. Change the strike counter to rearticulate the same key. The host owns delivery, retry and cleanup independently on each port. A busy port retains a single current target. The foreground sends individual Note Offs, restores bend and catches up after reconnection. `delivered[2]` identifies the notes accepted by each local transport. `connected` reports available ports, `slot` is the current zero-based slot, and `voice_reset` invalidates module gesture state after a lifecycle change. Use a separate MIDI channel for sources which need independent bends, as required by MIDI 1.0.

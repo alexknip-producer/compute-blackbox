@@ -514,7 +514,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
 #endif
 #if COMPUTE_M7
     fx_graph_tempo(next);
-    midi_graph_commit(next,restart);
+    midi_graph_commit(next,restart || ((services^old_services)&LOAD_REAMP));
     for (unsigned i=0;i<FX_SLOTS;++i)
         if (next->slot[i] && !(next->enabled & (1u<<i))) next->slot[i]->value[LLFX_FOOT_HELD]=0;
 #endif

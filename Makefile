@@ -457,3 +457,15 @@ stimmaschine-degrade-test: build/modules/pedal-effects/stimmaschine.llfx
 	mkdir -p build/host
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/stimmaschine_degrade.c -lm -o build/host/stimmaschine-degrade
 	build/host/stimmaschine-degrade
+
+MIDIMASCHINE_SRC := $(PEDAL_FX)/midimaschine
+pedal-effects: build/modules/pedal-effects/midimaschine.llfx
+build/modules/pedal-effects/midimaschine.llfx: $(MIDIMASCHINE_SRC)/module.json $(MIDIMASCHINE_SRC)/midimaschine.c $(MIDIMASCHINE_SRC)/pitch.h $(MIDIMASCHINE_SRC)/note.h sdk/llfx/llfx.h sdk/llfx/midi.h modules/ettorebox/math.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(MIDIMASCHINE_SRC)/midimaschine.c $@
+
+.PHONY: midimaschine-test
+midimaschine-test:
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx tests/midimaschine.c -lm -o build/host/midimaschine-test
+	build/host/midimaschine-test
+	node tests/delay_readouts.mjs

@@ -190,10 +190,12 @@ def set_parameters(preset, files, params):
         sequence = data[33] in (4, 6)
         snapshot = 32 if wide else 24 if sequence else 16
         meta = schema = 0
-        if wide and data[4]&128:
+        if packed and data[4]&128:
             end = 68 + 24*count + struct.unpack_from("<I",data,64)[0]
             meta = end - struct.unpack_from("<H",data,end-2)[0]
-            schema = data[meta+10+14*count]
+            if wide:
+                schema = data[meta+10+14*count]
+        stable = bool(meta and count and data[meta+11])
         if (packed and 68 + 24 * count > len(data) - 4) or (
             not packed and (count > 8 or 64 + 16 * count > len(data) - 4)
         ):
@@ -219,10 +221,10 @@ def set_parameters(preset, files, params):
             if type(value) != int or not low <= value <= high or not step or (value - low) % step:
                 raise ValueError(f"invalid {name} value {value}")
             if packed:
-                bit, width = data[meta+10+14*i:meta+12+14*i] if schema else d[20:22]
+                bit, width = data[meta+10+14*i:meta+12+14*i] if stable else d[20:22]
                 if not 0 < width <= 16 or bit + width > 8*snapshot or value >= (1 << width):
                     raise ValueError("invalid packed parameter")
-                bits |= value << bit
+                bits |= (value + int(stable and not schema)) << bit
             else:
                 struct.pack_into("<H", preset, offset + 4 + 2 * i, value)
         if set(overrides) - labels:
@@ -235,6 +237,7 @@ def set_parameters(preset, files, params):
                 stride = 16 if len(preset)==700 else 8
                 extra = 444 + slot*stride
                 preset[extra:extra+snapshot-16] = encoded[16:]
-            preset[offset + 22] = ord("Y" if schema else "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
+            preset[offset + 22] = ord("Y" if schema else "Q" if stable and sequence else "S" if stable else
+                                       "X" if wide else "W" if sequence else "N" if data[33]==3 else "P")
             if not preset[offset + 23] & 128:
                 preset[offset + 23] = ord("4")

@@ -1,0 +1,178 @@
+{
+  "id": "0x4d494454",
+  "version": 1,
+  "name": "MIDIMASCHINE",
+  "category": "SYN",
+  "abi_minor": 4,
+  "state_bytes": 2716,
+  "latency_frames": 0,
+  "raw_input": true,
+  "host_controls": true,
+  "midi_in": {
+    "sources": [
+      "usb"
+    ],
+    "types": [
+      "sysex"
+    ]
+  },
+  "midi_out": true,
+  "midi_voice": true,
+  "parameters": [
+    {
+      "name": "INSTRUMENT",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "Guitar",
+        "Bass"
+      ]
+    },
+    {
+      "name": "RESPONSE",
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "Fast",
+        "Balanced",
+        "Clean"
+      ]
+    },
+    {
+      "name": "SENSITIVITY",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "VELOCITY",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "Off",
+        "On"
+      ]
+    },
+    {
+      "name": "PITCH BEND",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "Off",
+        "+/-2",
+        "+/-12"
+      ]
+    },
+    {
+      "name": "MIDI CH",
+      "min": 1,
+      "max": 16,
+      "default": 1,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MIDI OUTPUT",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "USB",
+        "BT",
+        "Both"
+      ]
+    },
+    {
+      "name": "HOLD LATCH",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "Off",
+        "On"
+      ]
+    },
+    {
+      "name": "DRY LEVEL",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "PEDAL HOLD",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "unit": "pedal_hold"
+    }
+  ],
+  "metadata": {
+    "hidden": [
+      "PEDAL HOLD"
+    ],
+    "stable": {
+      "INSTRUMENT": [
+        0,
+        8
+      ],
+      "RESPONSE": [
+        8,
+        8
+      ],
+      "SENSITIVITY": [
+        16,
+        8
+      ],
+      "VELOCITY": [
+        24,
+        8
+      ],
+      "PITCH BEND": [
+        32,
+        8
+      ],
+      "MIDI CH": [
+        40,
+        8
+      ],
+      "MIDI OUTPUT": [
+        48,
+        8
+      ],
+      "HOLD LATCH": [
+        56,
+        8
+      ],
+      "DRY LEVEL": [
+        64,
+        8
+      ],
+      "PEDAL HOLD": [
+        72,
+        8
+      ]
+    }
+  }
+}

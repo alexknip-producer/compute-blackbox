@@ -45,6 +45,9 @@ def module_metadata(spec):
         raise ValueError("MIDI I/O requires packed ABI 1.4 and a supported port")
     if type(midi_tail) is not bool or (midi_tail and (not midi or not spec.get("split"))):
         raise ValueError("MIDI split tail requires SPL1 and MIDI I/O")
+    voice = spec.get("midi_voice", False)
+    if type(voice) is not bool or (voice and (not midi_out or spec.get("split") or spec.get("async_wet"))):
+        raise ValueError("managed MIDI voice requires synchronous MIDI output")
     midi_fields = b""
     if midi:
         rx = midi_in or {}
@@ -52,7 +55,7 @@ def module_metadata(spec):
         types = ("note", "poly_pressure", "cc", "pc", "channel_pressure", "bend", "common", "realtime", "sysex")
         def mask(values, names):
             return sum(1 << names.index(value) for value in set(values))
-        flags = int(midi_in is not None) | (int(midi_out) << 1) | (int(midi_tail) << 2)
+        flags = int(midi_in is not None) | (int(midi_out) << 1) | (int(midi_tail) << 2) | (int(voice) << 3)
         channels, bus = rx.get("channels", 65535), rx.get("bus", 0)
         if not 0 <= channels <= 65535 or not 0 <= bus <= 15:
             raise ValueError("invalid MIDI channel mask or bus")

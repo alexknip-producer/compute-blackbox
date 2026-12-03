@@ -73,3 +73,7 @@ The fixed-point convolution and residual assembly in `modules/nam/kernels.inc` c
 The factory model in `modules/nam/reference.namb` and its packed copy in NAM.llfx come from NeuralAmpModelerCore via TONE3000 Embedded. The two test excerpts under `tests/fixtures/nam` are the first 3,072 mono frames of TONE3000's golden input and NAMCore golden output. The browser reads TONE3000's NAMB v1 format. MIT notices are in LICENSES/NeuralAmpModelerCore-MIT.txt and LICENSES/TONE3000-MIT.txt. [TONE3000 Embedded files and notices](https://github.com/tone-3000/embedded/tree/b84b60c652cb386ea341be50b8c665ae8a489cff)
 
 The NAM Layer Split hand-off and moving layer boundary adapt EttoreBox v40.5 pxn_lp_a and pxn_lp_b (GPL-3.0). https://github.com/steponme82/ettorebox/blob/510f765ccc87809f6457d7df11ffeaa6cb87b028/engine/px_nam.c
+
+## MIDIMASCHINE
+
+The mono tracker adapts Cycfi Q's edge-based period prediction, fractional edge timing and bitstream autocorrelation to a bounded C implementation for LLFX. Q is MIT-licensed, © 2014–2026 Joel de Guzman. The module uses COMPUTE's GPL-3.0-only SDK and scalar math. Cycfi's GPLv3 Hz Audio-to-MIDI project was consulted for its multichannel architecture. Its code and the Q test recordings are external to this distribution. [Q source revision](https://github.com/cycfi/q/tree/b813c798bd0c12e02c7b8f0abe4944fb17cb8458) · [MIT notice](modules/pedal-effects/midimaschine/LICENSE-Cycfi.txt) · [Hz Audio-to-MIDI](https://github.com/cycfi/hz_audio_to_midi/tree/0b37fa87dc607136a2a3585601cf25b41a51bce0)

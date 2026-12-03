@@ -33,6 +33,29 @@ static unsigned midi_last_reset;
 static unsigned midi_rx_overruns, midi_tx_overruns;
 static volatile unsigned midi_output_lost;
 
+enum { MIDI_VOICE=8 };
+typedef struct {
+    LlfxMidiVoice desired, sent[2];
+    uint8_t release, reset, slot;
+} MidiVoiceState;
+static MidiVoiceState midi_voices[FX_BANKS] __attribute__((section(".fx_states")));
+static uint8_t midi_voices_ready;
+static volatile uint32_t midi_voice_pending, midi_voice_instances;
+static volatile uint8_t midi_voice_connected;
+
+// Called with the audio IRQ masked. Keep sent notes until each port has
+// accepted its own Note Off, even if the instance bank is immediately reused.
+static void midi_voice_clear(uint32_t instances)
+{
+    for (uint32_t active=instances;active;active&=active-1) {
+        unsigned i=__builtin_ctz(active);
+        midi_voices[i].desired.velocity=0;
+        midi_voices[i].release=3;
+        midi_voices[i].reset=1;
+    }
+    midi_voice_pending|=instances;
+}
+
 static void midi_barrier(void) { __asm__ volatile("" ::: "memory"); }
 
 static void midi_port_set(uint8_t *parameters,LlfxMidiBlock *block)
@@ -43,6 +66,14 @@ static void midi_port_set(uint8_t *parameters,LlfxMidiBlock *block)
 // Called in the same IRQ-masked section as graph publication.
 static void midi_graph_commit(const FxSetup *next,int restart)
 {
+    if (!midi_voices_ready) {
+        memset(midi_voices,0,sizeof midi_voices);
+        for (unsigned i=0;i<FX_BANKS;++i) {
+            midi_voices[i].sent[0].bend=8192;
+            midi_voices[i].sent[1].bend=8192;
+        }
+        midi_voices_ready=1;
+    }
     uint32_t listeners=0;
     int changed=restart || next->enabled!=fx_live.enabled;
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -51,11 +82,28 @@ static void midi_graph_commit(const FxSetup *next,int restart)
         changed |= inst!=fx_live.slot[i];
     }
     if ((listeners || midi_listeners) && changed) {
-        ++midi_generation;
-        if (midi_listeners) midi_output_lost=1;
+        uint32_t legacy=midi_listeners&~midi_voice_instances;
+        uint32_t previous=midi_voice_instances;
+        midi_voice_instances=0;
         for (unsigned i=0;i<FX_SLOTS;++i) {
             FxInstance *inst=next->slot[i];
-            if (inst && inst->midi_flags) {
+            if (inst && (inst->midi_flags&MIDI_VOICE) && (next->enabled&(1u<<i))) {
+                midi_voice_instances|=1u<<(inst-fx_instances);
+                if (!(previous&(1u<<(inst-fx_instances)))) midi_voices[inst-fx_instances].reset=1;
+                midi_voices[inst-fx_instances].slot=i;
+            }
+        }
+        midi_voice_clear(restart ? previous : previous&~midi_voice_instances);
+        // A managed voice entering/leaving the graph has its own cleanup.
+        // Leave unrelated legacy producers' queued messages and notes intact.
+        int reset_legacy=restart || legacy!=(listeners&~midi_voice_instances);
+        if (reset_legacy) {
+            ++midi_generation;
+            if (legacy) midi_output_lost=1;
+        }
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *inst=next->slot[i];
+            if (inst && inst->midi_flags && (reset_legacy || (inst->midi_flags&MIDI_VOICE))) {
                 inst->midi_read=midi_rx_write;
                 inst->midi_reset=midi_reset_generation-1;
             }
@@ -78,6 +126,16 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
     if (inst->midi_reset!=job->reset_generation) {
         block->reset=job->reset_generation-inst->midi_reset==1 ? midi_last_reset : MIDI_RESET_ALL;
         inst->midi_reset=job->reset_generation;
+    }
+    if (inst->midi_flags&MIDI_VOICE) {
+        MidiVoiceState *v=&midi_voices[inst-fx_instances];
+        block->desired=v->desired;
+        block->delivered[0]=v->sent[0];
+        block->delivered[1]=v->sent[1];
+        block->connected=midi_voice_connected;
+        block->voice_reset=v->reset;
+        block->slot=v->slot;
+        v->reset=0;
     }
     if (inst->midi_flags&MIDI_IN) {
         uint32_t end=midi_rx_write, at=inst->midi_read;
@@ -117,6 +175,15 @@ static void midi_job_end(const MidiJob *job,const FxInstance *inst)
     const LlfxMidiBlock *block=&job->block;
     if (!(inst->midi_flags&MIDI_OUT) || job->generation!=midi_generation ||
         job->reset_generation!=midi_reset_generation) return;
+    if (inst->midi_flags&MIDI_VOICE) {
+        MidiVoiceState *v=&midi_voices[inst-fx_instances];
+        const LlfxMidiVoice *d=&block->desired;
+        if (d->note<128 && d->velocity<128 && d->channel<16 && d->ports<4 && d->bend<16384 &&
+            memcmp(&v->desired,d,sizeof *d)) {
+            v->desired=*d;
+            midi_voice_pending|=1u<<(inst-fx_instances);
+        }
+    }
     for (unsigned i=0;i<block->written && i<LLFX_MIDI_BLOCK_EVENTS;++i) {
         const LlfxMidiOutput *out=&block->output[i];
         if (!out->length || out->length>LLFX_MIDI_MAX_BYTES || out->offset>=block->frames) continue;

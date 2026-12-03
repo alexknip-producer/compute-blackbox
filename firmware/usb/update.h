@@ -313,9 +313,6 @@ static void update_init(void)
 #endif
     fm1_irq_off();
     usb_start();
-#if COMPUTE_M7
-    midi_register(LLFX_MIDI_USB,usb_music_send);
-#endif
     fm1_timer5_start(isr_timer5, 2, TIMER5_PERIOD);
 }
 static void update_service(void)

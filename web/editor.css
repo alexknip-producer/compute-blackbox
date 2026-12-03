@@ -104,3 +104,5 @@
 .voice-columns .prm span {grid-column:1/-1}
 .voice-columns select {width:100%;min-width:0}
 .delay-readout {grid-column:1/-1; font-variant-numeric:tabular-nums}
+
+.tracker-readout { display:block; grid-column:1 / -1; padding:.5rem; font-variant-numeric:tabular-nums; }

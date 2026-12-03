@@ -137,6 +137,40 @@ static int test_midi_router(char **files)
     midi_service_output(931);
     assert(!tempo_clock.active && midi_test_ble_count==2 &&
            midi_test_ble[0]==0xb0 && midi_test_ble[1]==120);
+    // Exercise the same physical egress used by synchronous managed voices.
+    // The test MIDI Thru note above belongs to the legacy transport.
+    midi_thru=0;
+    mo_r=mo_w;
+    MidiVoiceState *voice=&midi_voices[0];
+    voice->desired=(LlfxMidiVoice){.note=43,.channel=5,.velocity=92,.ports=3,.bend=8200,.strike=1};
+    midi_voice_instances=midi_voice_pending=1;
+    midi_service_output(932);
+    assert(midi_test_tx()==0x4008e50e && midi_test_tx()==0x5c2b9509);
+    unsigned ble_count=midi_test_ble_count;
+    midi_register(LLFX_MIDI_BLE,NULL);
+    midi_disconnect(LLFX_MIDI_BLE);
+    midi_service_output(933);
+    assert(mo_w==mo_r && midi_test_ble_count==ble_count);
+    voice->desired.note=47;
+    midi_voice_pending|=1;
+    midi_service_output(934);
+    assert(midi_test_tx()==0x002b8508 && midi_test_tx()==0x5c2f9509 && mo_r==mo_w);
+    midi_register(LLFX_MIDI_BLE,midi_test_send_ble);
+    midi_service_output(935);
+    assert(midi_test_ble_count==ble_count+4 && midi_test_ble[1]==47 && mo_w==mo_r);
+    // Retire the bank while disconnected. Reconnect still owes the old
+    // individual Note Off and centre bend, even after removal from the graph.
+    midi_register(LLFX_MIDI_BLE,NULL);
+    midi_disconnect(LLFX_MIDI_BLE);
+    midi_voice_clear(1);
+    midi_voice_instances=0;
+    midi_service_output(936);
+    assert(midi_test_tx()==0x002f8508 && midi_test_tx()==0x4000e50e && mo_r==mo_w);
+    ble_count=midi_test_ble_count;
+    midi_register(LLFX_MIDI_BLE,midi_test_send_ble);
+    midi_service_output(937);
+    assert(midi_test_ble_count==ble_count+2 && midi_test_ble[0]==0xe5);
+    assert(!voice->sent[0].velocity && !voice->sent[1].velocity);
     puts("PASS MIDI USB I/O, SysEx, explicit buses, echo, Learn, Clock, reset, overflow, wet and transport adapter");
     return 0;
 }

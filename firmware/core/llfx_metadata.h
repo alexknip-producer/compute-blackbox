@@ -46,7 +46,7 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
         if (p[33]==5 || ((d[0]&4) && p[35]!=2)) return FX_ABI;
-        if (!(d[0]&3) || d[0]>7 || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
+        if (!(d[0]&3) || d[0]>15 || ((d[0]&8) && (!(d[0]&2) || p[35])) || d[1]>15 || d[2]>15 || fx_u16(d+5)>511) return FX_FORMAT;
     }
     uint8_t used[256]={0}, order[256]={0};
     unsigned limit=8*fx_snapshot_bytes(p);

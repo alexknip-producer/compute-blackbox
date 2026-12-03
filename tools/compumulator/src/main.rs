@@ -225,6 +225,11 @@ fn main_run() -> Result<()> {
     let mut ei = 0;
     let mut trace = fs::File::create("blocks.jsonl")?;
     let mut history = Vec::new();
+    let mut midi_received = Vec::new();
+    let mut midi_frames = Vec::new();
+    let mut voice_changes = Vec::new();
+    let voice_watch = watches.get("midi_voice_pending");
+    let mut last_pending = 0;
     let mut pc0 = BTreeMap::<u32, u64>::new();
     let mut last_block = blocks;
     let counters = watches
@@ -285,6 +290,18 @@ fn main_run() -> Result<()> {
         if let Err(e) = run(&mut m, 97 + samples % 157) {
             failure = Some(e.to_string());
             break;
+        }
+        let observed_frame = (m.soc.periph.cycles - start_tick) * 48000 / hz;
+        for message in m.soc.usb.midi_take() {
+            midi_received.push(message);
+            midi_frames.push(observed_frame);
+        }
+        if let Some(address) = voice_watch {
+            let pending = m.soc.read32(address[0]);
+            if pending != last_pending {
+                voice_changes.push((observed_frame, pending));
+                last_pending = pending;
+            }
         }
         samples = samples.wrapping_add(53);
         let weight = m.soc.periph.cycles - now;
@@ -366,6 +383,10 @@ fn main_run() -> Result<()> {
         fs::write(path, &m.soc.flash.mem[0x40000..0xa3000])?;
     }
     epochs.push(json!({"start":epoch_start,"end":pcm.len()/8,"ranges":current_ranges,"ticks":[pc0,c1_total]}));
+    let usb_report = json!({"product":m.soc.usb.product(),"midi_pending":m.soc.usb.midi_pending(),
+        "out_packets":m.soc.usb.playback_packets-usb_out,"out_lost":m.soc.usb.playback_lost-usb_lost,
+        "rate":m.soc.usb.audio_rate,"packets":m.soc.usb.audio_packets-usb_packets,
+        "underruns":m.soc.usb.audio_underruns-usb_underruns,"midi_received":midi_received,"midi_frames":midi_frames,"voice_pending_changes":voice_changes});
     let report = json!({"failure":failure,"boot_ms":start_ms,"mode":j["mode"],"clock_mhz":b.clock.mhz(),"capture_clock_mhz":capture_clock,"pll2_transitions":b.clock.transitions,"capture_start_tick":start_tick,
         "rate":b.rate,"last_dma_frames":b.last_words/2,"rx_address":b.adr[1],"tx_address":b.adr[0],
         "blocks":b.blocks-blocks,"irqs":b.irq_count-irq,"irq_peak_us":b.irq_peak as f64*scale,
@@ -376,10 +397,7 @@ fn main_run() -> Result<()> {
         "instructions":[m.cpu.insn_count-instructions[0],m.cpu1.as_ref().map_or(0,|c|c.insn_count)-instructions[1]],
         "final_pc":[m.cpu.pc,m.cpu1.as_ref().map(|c|c.pc)],"ticks_per_second":hz,"capture_ticks":end_tick.saturating_sub(start_tick),
         "sampled_stack_peak_bytes":stack_use,"epochs":epochs,"module_ranges":ranges,"before":before,"after":after,
-        "events":history,"usb":{"product":m.soc.usb.product(),"midi_pending":m.soc.usb.midi_pending(),
-        "out_packets":m.soc.usb.playback_packets-usb_out,"out_lost":m.soc.usb.playback_lost-usb_lost,
-        "rate":m.soc.usb.audio_rate,"packets":m.soc.usb.audio_packets-usb_packets,
-        "underruns":m.soc.usb.audio_underruns-usb_underruns,"midi_received":m.soc.usb.midi_take()}});
+        "events":history,"usb":usb_report});
     fs::write("machine.json", serde_json::to_vec(&report)?)?;
     Ok(())
 }

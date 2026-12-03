@@ -17,12 +17,22 @@ typedef struct {
     uint8_t bytes[LLFX_MIDI_MAX_BYTES];
 } LlfxMidiOutput;
 
+// A velocity of zero releases the voice. Change strike to articulate the same key.
+typedef struct {
+    uint16_t bend;
+    uint8_t note, velocity, channel, ports, strike, reserved;
+} LlfxMidiVoice;
+
 typedef struct {
     uint32_t frame;
     uint8_t frames, count, reset, capacity;
     uint8_t written;
     LlfxMidiEvent input[LLFX_MIDI_BLOCK_EVENTS];
     LlfxMidiOutput output[LLFX_MIDI_BLOCK_EVENTS];
+    // Available only with midi_voice metadata. The host supplies the last
+    // delivered voice on each port and accepts one latest desired state.
+    LlfxMidiVoice desired, delivered[2];
+    uint8_t connected, voice_reset, slot;
 } LlfxMidiBlock;
 
 static inline LlfxMidiBlock *llfx_midi(const uint8_t *parameters)

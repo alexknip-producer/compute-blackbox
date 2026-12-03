@@ -706,6 +706,9 @@ static unsigned llp_recall(int slot,const LlpPreset *preset,int old_mode,int rem
     if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;
     fx_foot(LLFX_FOOT_UP,0);
     fx_foot(LLFX_FOOT_DOWN,0);
+    fm1_irq_off();
+    midi_voice_clear(midi_voice_instances);
+    fm1_irq_on();
     ++preset_epoch;
     llp_active=slot;
     llp_edit=p;
@@ -844,6 +847,9 @@ static unsigned llp_scene(unsigned scene)
         unsigned rc=fx_publish_route(&next,1);
         if (rc) return rc;
     }
+    fm1_irq_off();
+    midi_voice_clear(midi_voice_instances);
+    fm1_irq_on();
     llp_edit.scene=scene;
     llp_learning=0;
     if (!keep_last_state)
