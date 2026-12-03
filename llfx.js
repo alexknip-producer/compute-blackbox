@@ -160,6 +160,14 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const fields=["reason","boot","pc","stage","slot","expected","entry","leaving"];
     report.scale=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
   }
+  if ((report.samples & 128) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,27),[]);
+    const fields=["boot","reason","rx","tx","count","offset","room","window","completed","inSlice",
+                  "c0User","c0Irq","c1User","c1Irq"];
+    if (bytes.length!==4*fields.length) throw new Error("Incomplete audio DMA diagnostic");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    report.dma=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
+  }
   if (report.samples & 4) {
     const run=await exchange(link,header(58,2),[]);
     const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",

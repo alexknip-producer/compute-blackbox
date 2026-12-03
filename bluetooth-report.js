@@ -86,6 +86,17 @@ export function formatBluetoothReport(d, device,scope="full") {
   lines.splice(2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
   if (d.buildId) lines.splice(2,0,"Build ID "+d.buildId);
   lines.push(...traceLines(d.trace));
+  if (d.dma?.boot) {
+    const a=d.dma;
+    const reasons=["none","arena geometry","SDK half or length","pending pair","transfer entry","slice cursor or length","wet room"];
+    lines.push("", "Audio DMA · boot "+a.boot+" · completed blocks "+a.completed,
+      "First rejection · "+(reasons[a.reason] ?? a.reason)+" · bank descriptor "+hex(a.window));
+    if (a.reason) lines.push("RX "+hex(a.rx)+" · TX "+hex(a.tx)+" · count "+a.count+
+      (a.reason<=2 ? " bytes" : " words")+" · offset "+a.offset+" words · room/step "+a.room);
+    if (a.inSlice) lines.push("Last dispatched slice started at word "+(a.inSlice-1));
+    lines.push("Untouched stack bytes (USP / SSP) · CPU0 "+a.c0User+" / "+a.c0Irq+
+      " · CPU1 "+a.c1User+" / "+a.c1Irq);
+  }
   if (d.scale) {
     const s=d.scale;
     const source=["Last session sample","First CPU0 exception","Warm reset"][s.reason] ?? "Unknown capture";
