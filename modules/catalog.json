@@ -962,6 +962,16 @@
       "file": "ettorebox/wah.llfx",
       "sha256": "fd8eb9e83904ba8da8ca79ea4bb7c6373f281da933fa03af1a6631713e295ce3",
       "origin": "LEGACY"
+    },
+    {
+      "id": 1431519821,
+      "version": 1,
+      "name": "USBMASCHINE",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/usbmaschine.llfx",
+      "sha256": "7e9da5201160e5d75d4f39b03f1058ffebc1de5ebdca108131e3431487069d9b"
     }
   ]
 }

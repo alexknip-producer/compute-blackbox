@@ -2,8 +2,8 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-ble-editor-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-voice-02";
+import {instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-aux-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-aux-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -49,7 +49,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -731,8 +731,14 @@ export function startEditor(session) {
   const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
   let addState,replacing=false;
   const addSource=()=>$("add-source").value;
+  let limits=[];
+  function availableForAdd(row) {
+    const ids=addState.ids, pos=Number($("add-position").value);
+    const copies=ids.filter((id,i)=>id===row.id && !(replacing && i===pos)).length;
+    return !ids.some((id,i)=>id===row.id && limits[i] && copies>=limits[i]);
+  }
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || (!e.damaged && !e.incompatible && (selectedDevice?.transport==="Bluetooth" || (e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))))).map(e=>[
+    return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible && (selectedDevice?.transport==="Bluetooth" || (e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))))).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
   function paintInstalled() {
@@ -744,12 +750,19 @@ export function startEditor(session) {
     $("add-file").hidden=!local;
     $("add-module").hidden=local;
     const rows=source==="installed" ? installedRows(false) :
-      online.map(e=>[e.name+" · "+moduleDetails(e),e.file,e.category]);
+      online.filter(availableForAdd).map(e=>[e.name+" · "+moduleDetails(e),e.file,e.category]);
     options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
     $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
     $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
   }
-  function openAdd(s,first,replace=false) {
+  async function openAdd(s,first,replace=false) {
+    try {
+      limits=[];
+      const device=selectedDevice;
+      if (device.auxAudio) await withLink(device,async link=>{limits=await instanceLimits(link,s.rev);});
+      if (device!==selectedDevice) return;
+    } catch (e) {status(e.message);return;}
+
     replacing=replace;
     $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
     for (const opt of $("add-source").options)
@@ -777,8 +790,9 @@ export function startEditor(session) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
+        if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
         await upload(link,bytes,1,false,true);
@@ -872,7 +886,7 @@ export function startEditor(session) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio);
       await upload(link,bytes,1,false,true);
     });
   };

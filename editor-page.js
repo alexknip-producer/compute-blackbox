@@ -1,8 +1,8 @@
-import { orderedModules } from "./module-library.js?v=m9-voice-02";
-import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-ble-editor-01";
+import { orderedModules } from "./module-library.js?v=m9-aux-01";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m9-aux-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-power-01";
 import {startCopilot} from "./copilot.js?v=m9-ble-editor-01";
-import { startEditor } from "./editor.js?v=m9-ble-editor-01";
+import { startEditor } from "./editor.js?v=m9-aux-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-ble-editor-01";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-aux-01";
 let wireless=null;
 function releaseWireless() {
   const prior=wireless;
