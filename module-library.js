@@ -22,9 +22,33 @@ export function moduleOrigin(row,catalog) {
 
 const moduleNames=new Intl.Collator("en",{sensitivity:"base",numeric:true});
 export function orderedModules(entries,catalog=[]) {
-  return entries.map(row=>({...row,category:categoryName(row.category),origin:moduleOrigin(row,catalog)}))
+  return entries.map(row=>{
+    const published=catalog.find(item=>item.id===row.id && item.version===row.version);
+    return {...row,category:categoryName(row.category),origin:moduleOrigin(row,catalog),
+      packageBytes:row.packageBytes ?? published?.packageBytes,
+      stateBytes:row.stateBytes ?? published?.stateBytes,
+      splitStateBytes:row.splitStateBytes ?? published?.splitStateBytes};
+  })
     .sort((a,b)=>categoryIndex(a.category)-categoryIndex(b.category) || moduleNames.compare(a.name,b.name) ||
       b.version-a.version || a.id-b.id);
+}
+
+export function moduleMemory(bytes) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const stateBytes=view.getUint16(26,true)+65536*view.getUint16(38,true);
+  let splitStateBytes=0;
+  if (bytes[35]===2) {
+    const labels=bytes[6]===4 ? 68+24*bytes[32]+view.getUint32(64,true) : 64+16*bytes[32];
+    const payload=bytes[6]===4 ? Math.ceil(labels/16)*16 : labels;
+    splitStateBytes=view.getUint32(payload+4,true);
+  }
+  return {packageBytes:bytes.length,stateBytes,splitStateBytes};
+}
+export function memoryDetails(row) {
+  if (!Number.isInteger(row.packageBytes) || !Number.isInteger(row.stateBytes)) return "";
+  const size=bytes=>(bytes/1024).toFixed(1)+" KiB";
+  return "File "+size(row.packageBytes)+" · State "+size(row.stateBytes)+
+    (row.splitStateBytes ? " + split state "+size(row.splitStateBytes) : "");
 }
 
 export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/main/web/modules/catalog.json";
