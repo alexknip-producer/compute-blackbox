@@ -149,6 +149,10 @@ export async function bluetoothDiagnostic(link, scope="full") {
   if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const report=Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));
+  if (report.samples & 32) {
+    const id=await exchange(link,header(58,25),[]);
+    report.buildId=new TextDecoder().decode(id);
+  }
   if (report.samples & 4) {
     const run=await exchange(link,header(58,2),[]);
     const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",

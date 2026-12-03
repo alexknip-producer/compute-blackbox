@@ -84,9 +84,11 @@ export function formatBluetoothReport(d, device,scope="full") {
   }
   if (!d.cpu) return (scope==="cpu" ? ["CPU1 Diagnostics unavailable with this firmware."] : lines).join("\n");
   lines.splice(2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
+  if (d.buildId) lines.splice(2,0,"Build ID "+d.buildId);
   lines.push(...traceLines(d.trace));
   if (scope==="bluetooth") return lines.join("\n");
   if (scope==="cpu") lines.splice(0,lines.length,"COMPUTE · "+device.id.text);
+  if (scope==="cpu" && d.buildId) lines.push("Build ID "+d.buildId);
   lines.push("","CPU1 Diagnostics · live",...cpuLines(d.cpu),resetLines(d.cpu));
   const c=d.crash;
   if (!c.valid) lines.push("","No retained BLE crash snapshot.");
