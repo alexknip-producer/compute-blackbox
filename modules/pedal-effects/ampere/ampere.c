@@ -3,8 +3,8 @@
 // Resistance in kOhm, current in mA; a BE capacitor companion is dt/C.
 #include "../input-rolloff.h"
 #define RCAP(nF) (1.e6f/(48000.f*(nF)))
-#define INPUT_VOLTS 1.f
-#define OUTPUT_COUNTS (8388608.f*.4f)
+#define INPUT_VOLTS 1.99526231f // +6 dB before the first transistor
+#define OUTPUT_COUNTS (8388608.f*.4f*.501187234f) // -6 dB wet trim
 #define BASE_KNEE .028f
 #define SAT_BASE_R .55f
 

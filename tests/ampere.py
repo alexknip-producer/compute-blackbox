@@ -22,8 +22,8 @@ with tempfile.TemporaryDirectory() as work:
     src,wet,peak=render()
     half_ratios=[]
     for bias in (0,50,100):
-        wave=render(hz=220,bias=bias)[1]
-        assert wave==render(16,hz=220,bias=bias)[1]
+        wave=render(hz=220,amp=750000,bias=bias)[1]
+        assert wave==render(16,hz=220,amp=750000,bias=bias)[1]
         settled=wave[-4096::2]
         half_ratios.append(max(settled)/abs(min(settled)))
     assert min(half_ratios[0],half_ratios[2]) < half_ratios[1] < max(half_ratios[0],half_ratios[2])
