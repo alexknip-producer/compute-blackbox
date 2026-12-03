@@ -61,6 +61,15 @@ static void aux_transfer_test(FxInstance *inst)
 }
 static int test_aux_resources(const char *file)
 {
+    UsbStream stream={0};
+    uint32_t samples[8];
+    usb_stream_set(&stream,48000,1);
+    stream.playing=1;
+    stream.recover=1;
+    assert(!usb_take_ready(&stream,samples,8) && !stream.underruns);
+    usb_stream_set(&stream,48000,1);
+    stream.playing=1;
+    assert(!usb_take_ready(&stream,samples,8) && stream.recover && stream.underruns==1);
     static uint8_t bytes[8192];
     unsigned n=read_file(file,bytes,sizeof bytes);
     assert(!fx_install(bytes,n,0,0));

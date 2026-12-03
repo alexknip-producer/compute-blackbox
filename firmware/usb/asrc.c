@@ -192,7 +192,8 @@ int usb_take_ready(UsbStream *s, uint32_t *out, unsigned n)
         return 1;
     } else {
         if (s->playing) {
-            ++s->underruns;
+            // A requested route re-prime deliberately retires a valid queue.
+            if (!s->recover) ++s->underruns;
             s->playing = 0;
             s->recover = 1;
         }
