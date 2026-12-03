@@ -223,14 +223,8 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
     if (processed_load & LOAD_IN) {
         const int32_t *send = send_gated ? rx : raw;
-        int level = tuner_level;
         for (unsigned i = 0; i < frames; ++i) {
-            if (level != target) level += step;
             int32_t left = send[2*i], right = send[2*i+1];
-            if (level != RAMP_FRAMES) {
-                left = tuner_scale(left, level);
-                right = tuner_scale(right, level);
-            }
             packet[i] = (uint16_t)(left >> 8) | (uint32_t)(uint16_t)(right >> 8) << 16;
         }
         usb_push(&usb_audio.capture, packet, frames);

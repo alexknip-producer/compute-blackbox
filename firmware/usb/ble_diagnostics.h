@@ -23,7 +23,11 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     if (page_id>=9) {
         const void *data=report.state;
         unsigned size=sizeof report.state;
-        if (page_id==12+2*EX_SLOTS) {
+        if (page_id==13+2*EX_SLOTS) {
+            data=BUILD_ID;
+            size=sizeof BUILD_ID-1;
+            _Static_assert(sizeof BUILD_ID<=sizeof reply-7,"Build ID reply");
+        } else if (page_id==12+2*EX_SLOTS) {
             data=report.legacy;
             size=sizeof report.legacy;
         } else if (page_id>=10+2*EX_SLOTS) {
@@ -132,7 +136,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|28u,d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|60u,d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.bands[0],d.bands[1],d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");

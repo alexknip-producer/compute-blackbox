@@ -171,7 +171,20 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
         cpu.sr[14] = sp;
         words
     };
-    assert_ne!(page(1)[14] & 16, 0);
+    let capabilities = page(1)[14];
+    assert_ne!(capabilities & 16, 0);
+    if capabilities & 32 != 0 {
+        let expected = Path::new(&std::env::args().nth(1).unwrap())
+            .parent()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let data: Vec<_> = page(25).into_iter().flat_map(u32::to_le_bytes).collect();
+        assert_eq!(&data[..expected.len()], expected.as_bytes());
+    }
     assert_eq!(page(9), [1, 1, 1, 4, 6, 2, 3, 5]);
     let first = [page(10), page(11)].concat();
     assert_eq!(first[0], 1);

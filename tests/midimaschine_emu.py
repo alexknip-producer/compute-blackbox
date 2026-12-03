@@ -13,7 +13,7 @@ MODULE = ROOT / "web/modules/pedal-effects-v1/midimaschine.llfx"
 DRIVE = MODULE.with_name("KENTAUR.llfx")
 
 
-def run(firmware, folder, name, modules, signal, dma, config):
+def run(firmware, folder, name, modules, signal, dma, config, *, capture=False):
     config["require_execution"] = [p.name for p in modules]
     scenario = folder / (name + ".json")
     scenario.write_text(json.dumps(config))
@@ -21,6 +21,7 @@ def run(firmware, folder, name, modules, signal, dma, config):
     args = [ROOT / "tools/compumulator.sh", "run", "--mode", "strict", "--mhz", "360",
             "--firmware", firmware, "--input", signal, "--dma", str(dma),
             "--scenario", scenario, "--out", out]
+    if capture: args.append("--usb-capture")
     for path in modules:
         args += ["--module", path]
     subprocess.run(args, cwd=ROOT, check=True)
@@ -50,7 +51,7 @@ def check_tuner(firmware, folder):
         dict(frame=96500, expect={"tuning":0}),
     ]
     report=run(firmware, folder, "tuner-mute", [MODULE,MODULE.with_name("schwarzloch.llfx")],
-               signal, 8, {"parameters":{"0":{"HOLD LATCH":1,"PITCH BEND":2}}, "events":events})
+               signal, 8, {"parameters":{"0":{"HOLD LATCH":1,"PITCH BEND":2}}, "events":events}, capture=True)
     usb=report["usb"]
     trace=list(zip(usb["midi_frames"],usb["midi_received"]))
     notes=[(at,msg[:2]) for at,msg in trace if msg[0] in (0x80,0x90)]
@@ -62,6 +63,10 @@ def check_tuner(firmware, folder):
         assert not any(wav.readframes(23000))
         wav.setpos(96000)
         assert any(wav.readframes(1000))
+    with wave.open(str(folder / "tuner-mute/usb.wav"),"rb") as wav:
+        wav.setpos(75000)
+        samples=struct.unpack("<2000h",wav.readframes(1000))
+        assert max(samples)>5000 and min(samples)<-5000, "USB capture muted in tuner"
     print("PASS DMA8 tuner: latched note released, bend centered, wet output silent, tracking resumed",trace)
 
 

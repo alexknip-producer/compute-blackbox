@@ -15,8 +15,8 @@ function linkFor(answer) {
     send(frame) {
       const header=unpack7(frame.slice(1,-1)).slice(6,13);
       assert.equal(header[0],58);
-      const {status=0,words=[]}=answer(header[5]);
-      const body=[...header,status];
+      const {status=0,words=[],bytes=[]}=answer(header[5]);
+      const body=[...header,status,...bytes];
       for (const word of words) for (let shift=0;shift<32;shift+=8) body.push((word>>>shift)&255);
       reply=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((a,b)=>a+b,0)&255]),0xf7];
       return true;
@@ -75,8 +75,9 @@ assert.doesNotMatch(empty,/Warning|DMA guard head/);
 console.log("PASS Bluetooth SysEx report, raw comparator probes, legacy firmware and incomplete snapshots");
 
 const journal=await bluetoothDiagnostic(linkFor(page=>{
-  if (page===1) return {words:[...baseline,31,...extra.slice(1)]};
+  if (page===1) return {words:[...baseline,63,...extra.slice(1)]};
   if (page===9) return {words:[0,1,1,2,0,1,0,0]};
+  if (page===25) return {bytes:[...new TextEncoder().encode("m9-unified-01")]};
   if (page===24) return {words:[7,1,0x496,...Array(30).fill(1)]};
   if (page>=22) return {words:[1,...Array(28).fill(0xc0ffee)]};
   if (page>=10) {
@@ -86,6 +87,7 @@ const journal=await bluetoothDiagnostic(linkFor(page=>{
   return {words:Array([0,0,32,15,23,34,15,23,9][page]).fill(0)};
 }));
 const contexts=formatBluetoothReport(journal,device);
+assert.match(contexts,/Build ID m9-unified-01/);
 for (const part of ["Capture 1 · CPU0 · concurrent","Capture 1 · CPU1 · concurrent","Capture 2 · CPU0",
   "completed stage 1/3","RETS 0xDEADBEEF","r15 0x10203040","AXI_RD_INV_ID [0x01EEE370] 0xDEADBEEF",
   "CPU1 journal full","Peer CPU1 debug mirror","0x00C0FFEE","BSP fatal record","PC 0x00000496"]) assert.ok(contexts.includes(part),part);
