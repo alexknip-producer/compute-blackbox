@@ -14,6 +14,38 @@ static int test_quadramaschine_storage(const char *file)
     FxInstance *inst=fx_live.slot[0];
     assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,6)==54 && fx_get(inst,7)==31);
     assert(fx_get(inst,4)==61 && fx_meta_order(inst,4)==4 && fx_meta_order(inst,5)==5);
+    assert(fx_get(inst,14)==51 && fx_get(inst,15)==36);
+    // A cold probe can exceed every size while the warmed current setting
+    // fits DMA8. A changed parameter must invalidate that measured allowance.
+    assert(!set_latency(DMA48_64,80));
+    FxSetup measured_graph={.slot={inst},.enabled=1};
+    assert(!fx_publish(&measured_graph));
+    unsigned saved8=inst->ticks8, saved16=inst->ticks16;
+    inst->ticks8=inst->ticks16=400*FM1_TICKS_PER_US;
+    memset(inst->window_ticks,0,sizeof inst->window_ticks);
+    inst->budget_frames=0;
+    memset(timings,0,sizeof timings);
+    observing=0;
+    assert(plan_graph(&measured_graph,0,-1,90).mode<0);
+    uint32_t key=fx_budget_key(inst);
+    for (unsigned frame=0;frame<48000;frame+=8)
+        fx_budget_observe(inst,8,40*FM1_TICKS_PER_US,key);
+    assert(plan_graph(&measured_graph,0,-1,90).mode==DMA48_8);
+    GraphKey before_key=graph_key(&measured_graph,0);
+    unsigned value=fx_get(inst,0);
+    fx_put(inst->image,inst->value,0,value==0 ? 1 : 0);
+    GraphKey after_key=graph_key(&measured_graph,0);
+    assert(memcmp(&before_key,&after_key,sizeof before_key));
+    assert(plan_graph(&measured_graph,0,-1,90).mode<0);
+    fx_put(inst->image,inst->value,0,value);
+    fixed_mode=-1;
+    clock_ticks+=2100000u*FM1_TICKS_PER_US;
+    next_event=clock_ticks+period;
+    adaptive_pending=0;
+    adaptive_service();
+    mode_is(8);
+    puts("PASS measured LLFX admission, parameter invalidation and automatic DMA64 to DMA8");
+    inst->ticks8=saved8; inst->ticks16=saved16;
     unsigned values[38];
     for (unsigned i=0;i<38;++i) {
         FxControl c=fx_control(bytes,i);

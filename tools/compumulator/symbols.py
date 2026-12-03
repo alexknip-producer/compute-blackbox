@@ -113,7 +113,7 @@ def debug_fields(elf):
                 // 4
             )
             for i in range(count):
-                for member in ["image", "crc", "state"]:
+                for member in ["image", "crc", "state", "ticks8", "ticks16", "budget_key", "budget_frames", "budget_peak", "budget_previous", "budget_block"]:
                     field = next((c for c in instance["children"] if c.get("name") == member), None)
                     if field is not None:
                         fields[f"slot{i}.{member}"] = ("fx_live", 4 * i, 4, field["data_member_location"])

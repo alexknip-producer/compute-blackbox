@@ -2,6 +2,7 @@
 // Included by the LLFX runtime. TIMER5 may query admission, but only the
 // foreground can replace a graph, drain the serializer or open a DMA epoch.
 typedef struct {
+    uint32_t parameters;
     uint32_t image[FX_SLOTS]; // validated file CRC of each active slot
 #if COMPUTE_M7
     uint16_t enabled, mhz, split, services;
@@ -19,7 +20,12 @@ typedef struct {
     unsigned used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
 
-static GraphTiming timings[12], *observing;
+static GraphTiming timings[12]
+#if COMPUTE_M7
+    __attribute__((section(".fx_states")))
+#endif
+    ;
+static GraphTiming *observing;
 #if COMPUTE_WET
 // Measured subset retained between opening the two duplex interfaces.
 static GraphTiming *usb_baseline;
@@ -70,6 +76,7 @@ static GraphKey graph_key(const FxSetup *graph, unsigned services)
         if (inst && (graph->enabled & (1u << i))) {
             key.enabled |= 1u << i;
             key.image[i] = inst->crc;
+            key.parameters=(key.parameters^fx_budget_key(inst))*16777619u;
         }
     }
     key.split = key.enabled && graph->parallel && graph->slot[0] && graph->slot[1];
@@ -188,6 +195,12 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
     int pinned = fixed;
     if (pinned < 0 && (services & (LOAD_IN | LOAD_OUT)))
         pinned = active_mode >= 0 ? active_mode : last_stream_mode;
+    unsigned measured_slots=0;
+    for (unsigned slot=0;slot<FX_SLOTS;++slot) {
+        const FxInstance *inst=graph->slot[slot];
+        if ((d.key.enabled&(1u<<slot)) && inst->budget_key==fx_budget_key(inst))
+            measured_slots|=1u<<slot;
+    }
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
@@ -206,8 +219,9 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
             if (d.key.enabled & (1u << slot)) {
                 const FxInstance *inst = graph->slot[slot];
+                unsigned live=(measured_slots&(1u<<slot)) ? fx_budget_cost(inst,frames) : 0;
                 unsigned measured = frames > 16 ? inst->window_ticks[j-3] : 0;
-                unsigned cost=measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
+                unsigned cost=live ? live : measured ? measured : calls * (frames == 8 ? inst->ticks8 : inst->ticks16);
 #if COMPUTE_M7
                 if (clock_domain==396) cost=(cost*10+10)/11;
 #endif
@@ -564,6 +578,8 @@ static unsigned set_latency(int mode, unsigned limit)
 
 static void adaptive_service(void)
 {
+    static uint32_t reconsidered;
+
     if (resume_mode >= 0 && active_mode < 0) return;
 #if COMPUTE_M7
     if (nam_lane.failed && nam_lane.owner) {
@@ -578,6 +594,19 @@ static void adaptive_service(void)
     unsigned services = requested_services();
     if (!adaptive_pending && services == adaptive_services) {
         retry_services = 0;
+        // Revisit a reduced workload in the foreground. USB keeps its
+        // admitted DMA epoch until the stream closes.
+        uint32_t now=fm1_ticks();
+        if (fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
+            now-reconsidered<2000000u*FM1_TICKS_PER_US) return;
+        reconsidered=now;
+        fm1_irq_off();
+        DmaDecision candidate=plan_graph(&fx_live,services,fixed_mode,dsp_limit);
+        int smaller=candidate.mode>=0 && modes[candidate.mode].frames<modes[active_mode].frames;
+        int changed=observing && memcmp(&candidate.key,&observing->key,sizeof candidate.key);
+        fm1_irq_on();
+        if (!smaller && !changed) return;
+        commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
         return;
     }
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;

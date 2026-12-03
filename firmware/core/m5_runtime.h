@@ -35,6 +35,8 @@ typedef struct {
 #endif
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
+    uint32_t budget_key, budget_frames, budget_peak, budget_previous;
+    unsigned budget_block;
     uint8_t *state;
 #if COMPUTE_M7
     uint8_t value[LLFX_MIDI_PORT_BYTES];
@@ -606,6 +608,65 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
     return FX_OK;
 }
 
+#if COMPUTE_ADAPTIVE
+// Only user controls and tempo determine this epoch. Host pointers and
+// transient button/attack bytes must never invalidate a measured budget.
+static uint32_t fx_budget_key(const FxInstance *inst)
+{
+    uint32_t key=2166136261u;
+    const uint8_t *values=inst->value+fx_parameter_offset(inst->image);
+    unsigned bytes=inst->image[6]==4 ? fx_snapshot_bytes(inst->image) :
+        inst->image[32]*(inst->image[6]>=2 ? 2 : 1);
+    unsigned i=0;
+    for (;i+4<=bytes;i+=4) {
+        uint32_t word;
+        __builtin_memcpy(&word,values+i,4);
+        key=(key^word)*16777619u;
+    }
+    for (;i<bytes;++i) key=(key^values[i])*16777619u;
+#if COMPUTE_M7
+    key=(key^inst->value[LLFX_BPM])*16777619u;
+#endif
+    return key;
+}
+
+static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,uint32_t key)
+{
+#if COMPUTE_M7
+    if (clock_domain==396) ticks=(ticks*11+9)/10;
+#endif
+    if (key!=inst->budget_key || !inst->budget_block) {
+        inst->budget_key=key;
+        inst->budget_block=frames;
+        inst->budget_frames=inst->budget_peak=inst->budget_previous=0;
+    }
+    if (frames!=inst->budget_block) {
+        unsigned calls=(frames+inst->budget_block-1)/inst->budget_block;
+        inst->budget_peak*=calls;
+        inst->budget_previous*=calls;
+        inst->budget_block=frames;
+    }
+    if (ticks>inst->budget_peak) inst->budget_peak=ticks;
+    inst->budget_frames+=frames;
+    if (inst->budget_frames>=96000) {
+        inst->budget_previous=inst->budget_peak;
+        inst->budget_peak=0;
+        inst->budget_frames=48000;
+    }
+}
+
+// One second of actual rendering is required. Retain two windows of peaks,
+// including control transitions, and reserve 25% plus 2 us per invocation.
+static unsigned fx_budget_cost(const FxInstance *inst,unsigned frames)
+{
+    if (inst->budget_frames<48000) return 0;
+    unsigned peak=inst->budget_peak>inst->budget_previous ? inst->budget_peak : inst->budget_previous;
+    unsigned cost=(peak*5+3)/4+2*FM1_TICKS_PER_US;
+    unsigned calls=(frames+inst->budget_block-1)/inst->budget_block;
+    return cost*calls;
+}
+#endif
+
 #if COMPUTE_M7
 #include "midi_router.h"
 #endif
@@ -646,7 +707,13 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     // The ringing instance is already being rendered once by sync_tail_finish.
     if (sync_tails.ringing && (sync_tails.ringing & (1u<<(inst-fx_instances)))) return;
 #endif
+#if COMPUTE_ADAPTIVE
+    uint32_t key=fx_budget_key(inst), begin=fm1_ticks();
+#endif
     inst->process(inst->state, inst->value, stereo, frames);
+#if COMPUTE_ADAPTIVE
+    fx_budget_observe(inst,frames,fm1_ticks()-begin,key);
+#endif
 #if COMPUTE_WET
     inst->value[FX_CONTROL_BYTES]=0; // synchronous discontinuity consumed
 #endif
