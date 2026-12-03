@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import assert from "node:assert/strict";
 import {readdir,readFile} from "node:fs/promises";
-import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor} from "../web/module-library.js";
+import {orderedModules,moduleCatalog, downloadModule, checkModule, catalogURL, panelButton, categoryName, categoryColor, moduleMemory, memoryDetails} from "../web/module-library.js";
 
 const root=new URL("../web/modules/",import.meta.url);
 const source=new URL(".",catalogURL).href;
@@ -49,6 +49,9 @@ for (const file of await readdir(sources,{recursive:true})) {
 }
 for (const row of rows) {
   const bytes=await downloadModule(row);
+  assert.deepEqual(moduleMemory(bytes),{
+    packageBytes:row.packageBytes,stateBytes:row.stateBytes,splitStateBytes:row.splitStateBytes
+  },row.name+" catalog memory sizes");
   const tag=new TextDecoder().decode(bytes.slice(40,60)).split("\0")[1];
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
@@ -79,6 +82,11 @@ for (const row of rows) {
   assert.throws(()=>checkModule(bytes),/CRC/);
   await assert.rejects(downloadModule({...row,sha256:"0".repeat(64)}),/SHA-256/);
 }
+assert.equal(memoryDetails(rows.find(row=>row.name==="ZERFALLMASCHINE")), "File 9.7 KiB · State 49.4 KiB");
+assert.equal(memoryDetails({}), "");
+const matching=orderedModules([{id:rows[0].id,version:rows[0].version,name:"Installed"}],rows)[0];
+assert.equal(matching.stateBytes,rows[0].stateBytes);
+assert.equal(orderedModules([{id:rows[0].id,version:999,name:"Unknown"}],rows)[0].stateBytes,undefined);
 const unordered=[
   {id:4,name:"B",category:"SFX",version:1}, {id:3,name:"JCM2000",category:"AMP",version:1},
   {id:2,name:"Glitsch",category:"SFX",version:1}, {id:1,name:"jcm900",category:"AMP",version:1}];

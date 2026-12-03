@@ -3,7 +3,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-ble-editor-02";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-aux-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=zerfall-memory-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -15,7 +15,7 @@ function h(tag,props,...children) {
   node.append(...children);
   return node;
 }
-const moduleDetails=row=>[row.origin,"V"+row.version,row.variant].filter(Boolean).join(" · ");
+const moduleDetails=row=>[row.origin,"V"+row.version,row.variant,memoryDetails(row)].filter(Boolean).join(" · ");
 function options(select,rows,keep) {
   const items=[], groups=new Map();
   for (const [label,value,category] of rows) {

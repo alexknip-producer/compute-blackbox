@@ -9,7 +9,10 @@
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/computressor.llfx",
-      "sha256": "72cc91dfe8c0457ec7cc7c52735f653a7575d83854f5164df00527beb3e21eb3"
+      "sha256": "72cc91dfe8c0457ec7cc7c52735f653a7575d83854f5164df00527beb3e21eb3",
+      "packageBytes": 2346,
+      "stateBytes": 40,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953538,
@@ -19,7 +22,10 @@
       "panelButton": "FX",
       "file": "ettorebox/opto-la-2.llfx",
       "sha256": "69a37f8596a32ee8a6f08ad489403005b35133c3a5d44897fb0c6fccb0552f12",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 826,
+      "stateBytes": 28,
+      "splitStateBytes": 0
     },
     {
       "id": 1330860378,
@@ -29,7 +35,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/orange-squeezer.llfx",
       "sha256": "f60dba267c3b2e4f6429fda1cb0e053af67bad3ae8e296bb4ab07b33d5532f17",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 664,
+      "stateBytes": 28,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953539,
@@ -39,7 +48,10 @@
       "panelButton": "FX",
       "file": "ettorebox/slow-swell.llfx",
       "sha256": "c6d41b739f6f3a7fbc691e5946273447b71f7077f3c61c5db2d49345d9dad19d",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1168,
+      "stateBytes": 556,
+      "splitStateBytes": 0
     },
     {
       "id": 1397838664,
@@ -49,7 +61,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/squash.llfx",
       "sha256": "064530ae37322aaa4303df7fa3211d56805ebd2cdde6f8c3ff9fa9636db3a24a",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 504,
+      "stateBytes": 16,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953537,
@@ -59,7 +74,10 @@
       "panelButton": "FX",
       "file": "ettorebox/studio.llfx",
       "sha256": "d2afe09f5c48ffdf4e90ae3f2d8bfaf87d626e700962e83e7bb70c38e944a1fd",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1050,
+      "stateBytes": 32,
+      "splitStateBytes": 0
     },
     {
       "id": 1095585844,
@@ -69,7 +87,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/ampere.llfx",
       "sha256": "0021b0af2c928f380c7144b930dfdc60ae3089580d0208d81162e6835b3d3903",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1718,
+      "stateBytes": 76,
+      "splitStateBytes": 0
     },
     {
       "id": 1263292238,
@@ -79,7 +100,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/KENTAUR.llfx",
       "sha256": "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 2902,
+      "stateBytes": 176,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954306,
@@ -89,7 +113,10 @@
       "panelButton": "FX",
       "file": "ettorebox/m77-od.llfx",
       "sha256": "3624fd2640f79e2979ae20ae34d5112fc4f9611040f2140eb03809bb8b6659a5",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3116,
+      "stateBytes": 324,
+      "splitStateBytes": 0
     },
     {
       "id": 1297434192,
@@ -99,7 +126,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/muff-pro.llfx",
       "sha256": "446c36f7b7d6f3c1334d9252230d141bc430e5e83ba3b8dd03f5b6a5fa58cf0d",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 5038,
+      "stateBytes": 120,
+      "splitStateBytes": 0
     },
     {
       "id": 1346720323,
@@ -109,7 +139,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/percolator.llfx",
       "sha256": "e75d651176dd5a563d51426ac8391759e8c5b7817efcfdf1daf6063fa3d903f8",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1514,
+      "stateBytes": 40,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954307,
@@ -119,7 +152,10 @@
       "panelButton": "FX",
       "file": "ettorebox/swede-hm-2.llfx",
       "sha256": "125b5d363fb40364e485e78b0ee8957a6df699cfcfbd0a70ef2ee9696c9cef04",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2516,
+      "stateBytes": 292,
+      "splitStateBytes": 0
     },
     {
       "id": 1414352217,
@@ -129,7 +165,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/tommy.llfx",
       "sha256": "4d0668cb789cca8a12a3e000e92f5262187ca865051e46cdbdad0b20220f2b55",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1068,
+      "stateBytes": 48,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954308,
@@ -139,7 +178,10 @@
       "panelButton": "FX",
       "file": "ettorebox/treble-boost.llfx",
       "sha256": "93992b869b85f2a8f8a0c9fceaf6396d168d5c300ef9ab8132edbec351a81e8d",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3698,
+      "stateBytes": 300,
+      "splitStateBytes": 0
     },
     {
       "id": 1414679878,
@@ -149,7 +191,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/triangle-muff.llfx",
       "sha256": "bdbd597ad69aadd4ad8c84810d6f1a6c27b88421ff8c95957ead06746f7524fa",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1868,
+      "stateBytes": 104,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954304,
@@ -159,7 +204,10 @@
       "panelButton": "FX",
       "file": "ettorebox/ts9.llfx",
       "sha256": "646e58c869d8553a6680b3b1aae8240730863edd75cd720bf365899e0caa2a22",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2922,
+      "stateBytes": 292,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954567,
@@ -169,7 +217,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/5150.llfx",
       "sha256": "e4b1c69ed30f34f9ebbbaece25f062a77a578dfc59f174e279ac57a3aafedc7b",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4832,
+      "stateBytes": 668,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954561,
@@ -179,7 +230,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/ac15-tb.llfx",
       "sha256": "d6c6b148b9172f4afd19bc46723231a2d1d01af28f8805ee07d70430b4db1ba1",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4832,
+      "stateBytes": 620,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954563,
@@ -189,7 +243,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/jcm2000.llfx",
       "sha256": "6bda1084bcf3ac9092dd15cd69f3538ebef4e7a84711776fc059e5f133ec4e40",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4856,
+      "stateBytes": 668,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954562,
@@ -199,7 +256,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/jcm900.llfx",
       "sha256": "b03583f57d6180b9fde541397b68d65433f010397ca26be084f00d0ef5c7ab39",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4808,
+      "stateBytes": 620,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954564,
@@ -209,7 +269,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/mark-iv.llfx",
       "sha256": "e4c1280260a8e5f39393e5928e37a79514c9d20f427dae88ac8ff49f1825a4c8",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4848,
+      "stateBytes": 668,
+      "splitStateBytes": 0
     },
     {
       "id": 1312902468,
@@ -219,7 +282,10 @@
       "panelButton": "AMP",
       "file": "pedal-effects-v1/NAM-DUAL.llfx",
       "sha256": "1cb6ec4ad859129d715d4ff9ac718d64ac53c851c3a5650fe29a650fdf58dc01",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 17002,
+      "stateBytes": 89452,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954566,
@@ -229,7 +295,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/pro-mod.llfx",
       "sha256": "0b3a9da88e011101b889b847acf2d4cebcb54fa43dc503b315cc59465c522ccc",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4828,
+      "stateBytes": 668,
+      "splitStateBytes": 0
     },
     {
       "id": 1381253453,
@@ -239,7 +308,10 @@
       "panelButton": "AMP",
       "file": "pedal-effects-v1/ritmik-amp.llfx",
       "sha256": "eed58150d1716ec817fadaf62660709d5c0a081ec37efdfcad11d1a72e9c66aa",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3986,
+      "stateBytes": 272,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954565,
@@ -249,7 +321,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/shirley.llfx",
       "sha256": "36d81b2b3083884af08c884bd58a9c45705a305d7ff8276ccd0a05f125647df5",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4800,
+      "stateBytes": 620,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954560,
@@ -259,7 +334,10 @@
       "panelButton": "AMP",
       "file": "ettorebox/twin.llfx",
       "sha256": "dd2bbf8018166f5f736f7751e782b07ef3007e0297a42696addbe4d2fd1c7ef2",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 5770,
+      "stateBytes": 524,
+      "splitStateBytes": 0
     },
     {
       "id": 1128350257,
@@ -269,7 +347,10 @@
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-IR.llfx",
       "sha256": "e90084f00b9f974c034af18dfab3fe8a5222bbbb087134f4695c3bd39aac506c",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4560,
+      "stateBytes": 4500,
+      "splitStateBytes": 32508
     },
     {
       "id": 1128353616,
@@ -279,7 +360,10 @@
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-OPEN.llfx",
       "sha256": "89a662c8a3f1270f05df3d8368231cdd80717192fbf00c71d4244c60a05496ba",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 11596,
+      "stateBytes": 672,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955072,
@@ -289,7 +373,10 @@
       "panelButton": "FX",
       "file": "ettorebox/5-band.llfx",
       "sha256": "f4f8152dc7377ec599b085b6fd77893c94fb9fb7396880ed752f67a3d5659d0d",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2366,
+      "stateBytes": 152,
+      "splitStateBytes": 0
     },
     {
       "id": 1162948912,
@@ -299,7 +386,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-10.llfx",
       "sha256": "2ba38c3011691d715c8b9d8ed496797764ef53be41e431443eb669349f21cf5c",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 5756,
+      "stateBytes": 824,
+      "splitStateBytes": 0
     },
     {
       "id": 1162954549,
@@ -309,7 +399,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-5.llfx",
       "sha256": "59cc3595a93c5916747fb53742a777e07b9b7d6d714c44ebbb7079f2803c9508",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4116,
+      "stateBytes": 428,
+      "splitStateBytes": 0
     },
     {
       "id": 1162956850,
@@ -319,7 +412,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/parametric-eq.llfx",
       "sha256": "d104b22a9efda81b5d64c4deb0616a327b17d9f4ba58ff876968c6a4db6098e2",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4582,
+      "stateBytes": 196,
+      "splitStateBytes": 0
     },
     {
       "id": 1162957652,
@@ -329,7 +425,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/studio-eq.llfx",
       "sha256": "382b88663f98b7069cd229f4f670dda34dc7390732623c05e1630d9e9c8e43d8",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 5588,
+      "stateBytes": 416,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953796,
@@ -339,7 +438,10 @@
       "panelButton": "FX",
       "file": "ettorebox/detune.llfx",
       "sha256": "d6151240d209af867b3d9a4a075803301199250f66ed8ee42161298fad758348",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1848,
+      "stateBytes": 8320,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953797,
@@ -349,7 +451,10 @@
       "panelButton": "FX",
       "file": "ettorebox/low-octave.llfx",
       "sha256": "cb205de054510078d85fce3372141c9e0e728fc735e2f7c9291aeb8bc8152531",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4584,
+      "stateBytes": 620,
+      "splitStateBytes": 0
     },
     {
       "id": 1161953792,
@@ -359,7 +464,10 @@
       "panelButton": "FX",
       "file": "ettorebox/octaver.llfx",
       "sha256": "eeb0d7ddab2d15c4c9b87c1acb5705556a6a5560ed4f6684d66fb8ff9e02bdcb",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2990,
+      "stateBytes": 208,
+      "splitStateBytes": 0
     },
     {
       "id": 1347703629,
@@ -369,7 +477,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
       "sha256": "491f4c35d97da0be2f47e87ad3668e3a12b500d48feec26be92617cf58470755",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 10604,
+      "stateBytes": 33536,
+      "splitStateBytes": 0
     },
     {
       "id": 1347371860,
@@ -379,7 +490,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly-octave.llfx",
       "sha256": "b76fb8ba40eab795d166965eeb463466ad7dc600798fc36ec9cb486a64f9dde5",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4092,
+      "stateBytes": 16776,
+      "splitStateBytes": 0
     },
     {
       "id": 1347374160,
@@ -389,7 +503,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly-pitch.llfx",
       "sha256": "5ac03462e47c23f9866b0b132a5bef614f2c608f181859e54b879097af5a8e04",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4156,
+      "stateBytes": 16724,
+      "splitStateBytes": 0
     },
     {
       "id": 1212240461,
@@ -399,7 +516,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/polyharm.llfx",
       "sha256": "7e8cb1da074aab604264e75891d321719112cb2f802193c97201072059850ad4",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 9670,
+      "stateBytes": 18136,
+      "splitStateBytes": 0
     },
     {
       "id": 1364541764,
@@ -409,7 +529,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/quadramaschine.llfx",
       "sha256": "da05b4dcfac6ec95e3d18faf8da46f74520bff5755d078f1b5921373ee1a762d",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 42204,
+      "stateBytes": 161452,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955335,
@@ -419,7 +542,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/bias-tremolo.llfx",
       "sha256": "0dae59aa384b4a37c24b5d454dd1d57ffe155819328ddec9b4a6b1a4bb79701c",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 964,
+      "stateBytes": 24,
+      "splitStateBytes": 0
     },
     {
       "id": 1128612680,
@@ -429,7 +555,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/ce-chorus.llfx",
       "sha256": "7a1e8869596001581cd441a7a20f2d2b66146852f50374d5131eebbd3b318445",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 998,
+      "stateBytes": 4648,
+      "splitStateBytes": 0
     },
     {
       "id": 1145654606,
@@ -439,7 +568,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/dimension.llfx",
       "sha256": "8e46c931045ce0c099119bff0f17716bce7993cbb1132a483f1773602b13ca52",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 732,
+      "stateBytes": 2808,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955330,
@@ -449,7 +581,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/flanger.llfx",
       "sha256": "b4aa1a2e6c7ad6eb8aa358506d452ae208f0bb6583bc92c628e7aaf161b190dd",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1444,
+      "stateBytes": 4136,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955336,
@@ -459,7 +594,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/harmonic-trem.llfx",
       "sha256": "0cc2b991e4a263cd2f9fc5efe56ba99f8e7a62eb34d63c126904a33bcfbc990c",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1704,
+      "stateBytes": 48,
+      "splitStateBytes": 0
     },
     {
       "id": 1296651092,
@@ -469,7 +607,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/MISTRESS.llfx",
       "sha256": "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1358,
+      "stateBytes": 2356,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955334,
@@ -479,7 +620,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/opto-tremolo.llfx",
       "sha256": "fff9e586ac88c086329c3ab0585bb7b28a1711d2e9466809f7f9573a9320f45a",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1092,
+      "stateBytes": 32,
+      "splitStateBytes": 0
     },
     {
       "id": 1346910512,
@@ -489,7 +633,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phase-90.llfx",
       "sha256": "6c84fbb17808361343ae20589f2a06dc10262bd8ebe192304b1d908cdd1dd936",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 764,
+      "stateBytes": 36,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955337,
@@ -499,7 +646,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/rotary.llfx",
       "sha256": "6640637dc6063008951830a16553b1a35a960c35b3fc80568ead580f9f207ac0",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1800,
+      "stateBytes": 592,
+      "splitStateBytes": 0
     },
     {
       "id": 1398034254,
@@ -509,7 +659,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/small-stone.llfx",
       "sha256": "8996c6d63fa7cb6a9bbbd940c385bc2ab6efba70dd950d3a577882e67a246440",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 844,
+      "stateBytes": 44,
+      "splitStateBytes": 0
     },
     {
       "id": 1398035796,
@@ -519,7 +672,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/stutter.llfx",
       "sha256": "1e783135655d856c0c5761f646f8a5e49d8436f1a75589cae325b00f9549c6f8",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1210,
+      "stateBytes": 40,
+      "splitStateBytes": 0
     },
     {
       "id": 1447641669,
@@ -529,7 +685,10 @@
       "panelButton": "MOD",
       "file": "pedal-effects-v1/uni-vibe.llfx",
       "sha256": "eb77da25fff02ca8ec5bb7b2c04140c4562882b3f2bd7dc5e34f082b7bdb9cf9",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1004,
+      "stateBytes": 44,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955338,
@@ -539,7 +698,10 @@
       "panelButton": "MOD",
       "file": "ettorebox/vibrato.llfx",
       "sha256": "ce3b61384119f94ce9da414b0f3ab941bfaf780168dac0d1a06cfb71e8e49b63",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1028,
+      "stateBytes": 2080,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955585,
@@ -549,7 +711,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/analog-bbd.llfx",
       "sha256": "d0008539f8e79a28382e7ba7c00b7467a1798f9f00d3773618d53993b9976ed9",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3320,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1145326681,
@@ -560,7 +725,10 @@
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
       "variant": "CPU1 wet · tempo sync",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 2060,
+      "stateBytes": 97164,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955591,
@@ -570,7 +738,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/dual-tap.llfx",
       "sha256": "9ab4661638949989fafb84022a3b5fb7d8cb62efe800beff9b5f7664e92f0169",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3524,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955590,
@@ -580,7 +751,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/lo-fi.llfx",
       "sha256": "c4375c957da2c9648831ebcd274a80f7ba3322ddb67be9e2b0b2caf4bae77e1f",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3630,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955586,
@@ -590,7 +764,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/memory-man.llfx",
       "sha256": "602fc4a9c778c36529eb69f22c2f9d80a417efd50c04552ed0dc667545bcd0ce",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2912,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1380275780,
@@ -600,7 +777,10 @@
       "panelButton": "DLY",
       "file": "pedal-effects-v1/reverse-delay.llfx",
       "sha256": "0dd11ff0a1db79bfc7611e4ccd685ba598827724a3b1794bdceb8b1ec9b424cc",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1548,
+      "stateBytes": 97180,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955588,
@@ -610,7 +790,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/space-echo.llfx",
       "sha256": "68f46d024ec5d561ff483f7734c3bcb622b5d124376b6005c8f2376d91a4e606",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 4724,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1161955587,
@@ -620,7 +803,10 @@
       "panelButton": "DLY",
       "file": "ettorebox/tape-ep-3.llfx",
       "sha256": "d1efb2e700532b368d0a4a2a9f1d005648a070e9f9ce7e50813f8b67fc79589f",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3506,
+      "stateBytes": 98260,
+      "splitStateBytes": 0
     },
     {
       "id": 1095582292,
@@ -630,7 +816,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/ambient.llfx",
       "sha256": "4ad41b38b1b84f9cd8e0807bf621564dde19c0565613ee79c9fb8b1b226a8c46",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3834,
+      "stateBytes": 34980,
+      "splitStateBytes": 0
     },
     {
       "id": 1129596996,
@@ -640,7 +829,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/cathedral.llfx",
       "sha256": "c8ffbca9b7adffa53b5a28d1cdf01452e084389278e0e2667990b9f97e859652",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4072,
+      "stateBytes": 34980,
+      "splitStateBytes": 0
     },
     {
       "id": 1195463748,
@@ -650,7 +842,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/gated.llfx",
       "sha256": "73df36985ebda9511ef5b364b9bd204d27ee642247ae4e4421b0a836f047b345",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4400,
+      "stateBytes": 18608,
+      "splitStateBytes": 0
     },
     {
       "id": 1212238924,
@@ -660,7 +855,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/hall.llfx",
       "sha256": "54d5ae99337092b483fb91caff4f0166c24cd1db9bcf9ba2bb409b94d6436bb2",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3966,
+      "stateBytes": 34980,
+      "splitStateBytes": 0
     },
     {
       "id": 1347174740,
@@ -670,7 +868,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/plate.llfx",
       "sha256": "4a1ae322300fc326a7cac8585378874247e55241e8ce372a2c86402655bb818c",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3468,
+      "stateBytes": 34912,
+      "splitStateBytes": 0
     },
     {
       "id": 1380929357,
@@ -680,7 +881,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/room.llfx",
       "sha256": "ce636334d8aec179b70da1e582fc347c3796c2455dd85dd7715be460933e70b5",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3964,
+      "stateBytes": 10404,
+      "splitStateBytes": 0
     },
     {
       "id": 1396918362,
@@ -691,7 +895,10 @@
       "file": "pedal-effects-v1/schwarzloch.llfx",
       "sha256": "a8c3301351f56c3c142499b6053cf783233d1125d07caea0d8936a93b01adcf5",
       "variant": "CPU1 wet",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4954,
+      "stateBytes": 65732,
+      "splitStateBytes": 0
     },
     {
       "id": 1397246285,
@@ -701,7 +908,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/shimmer.llfx",
       "sha256": "1a6224e14a674f7026037e36f995bf662a3700cd168f22d1573708b65bc7bbd9",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 4834,
+      "stateBytes": 43244,
+      "splitStateBytes": 0
     },
     {
       "id": 1397772871,
@@ -711,7 +921,10 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/spring.llfx",
       "sha256": "23da66a50dbdc27668d23b0fb9505a29e28f40901ee787e9002a409fb2444e5b",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 3838,
+      "stateBytes": 10428,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956103,
@@ -721,7 +934,10 @@
       "panelButton": "FX",
       "file": "ettorebox/12-string.llfx",
       "sha256": "757cf6539926216ab6d5cdcc0ce507e183185ff7051f45ef274aed30d1b3aaf0",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1636,
+      "stateBytes": 8324,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956104,
@@ -731,7 +947,10 @@
       "panelButton": "FX",
       "file": "ettorebox/acoustic.llfx",
       "sha256": "a3d087ad189566f371947ba618f2d00e3ccf734e4169dbbd641320c3d9fe6033",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2478,
+      "stateBytes": 4292,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956106,
@@ -741,7 +960,10 @@
       "panelButton": "FX",
       "file": "ettorebox/baritone.llfx",
       "sha256": "b70d29ee550fbfc4cbc175378bcfd9b2c553367cd22e590ba4a355790f675b49",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2544,
+      "stateBytes": 8812,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956102,
@@ -751,7 +973,10 @@
       "panelButton": "FX",
       "file": "ettorebox/bass-synth.llfx",
       "sha256": "f9f494c4989ce35758e5ecc69a38c84f6f5034a2628c8cc4110bfa833c9a0234",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1940,
+      "stateBytes": 284,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956099,
@@ -761,7 +986,10 @@
       "panelButton": "FX",
       "file": "ettorebox/choir.llfx",
       "sha256": "d7e71e809d613dc6ad52bdef0b48ff7e1827666050052e122b1d9f271d494ebd",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 6062,
+      "stateBytes": 12720,
+      "splitStateBytes": 0
     },
     {
       "id": 1129271879,
@@ -771,7 +999,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/church-organ.llfx",
       "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 1742,
+      "stateBytes": 10432,
+      "splitStateBytes": 0
     },
     {
       "id": 1296647252,
@@ -781,7 +1012,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/midimaschine.llfx",
       "sha256": "eafad63741d71a0d02a5db34007135ccac1c1efe274034aea1bd5a4731f1a4b5",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 5946,
+      "stateBytes": 2720,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956100,
@@ -791,7 +1025,10 @@
       "panelButton": "FX",
       "file": "ettorebox/mono-synth.llfx",
       "sha256": "59a4bd5cb31ea4d2944670fbc3fa73330f4a1d1d03cd2dbcae96418d65e9b79a",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3166,
+      "stateBytes": 10040,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956096,
@@ -801,7 +1038,10 @@
       "panelButton": "FX",
       "file": "ettorebox/organ.llfx",
       "sha256": "43dc537f5812104fd62a1c882a24ad78c663d659fc314c4b9aafd2bad23446ff",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 3814,
+      "stateBytes": 8460,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956107,
@@ -811,7 +1051,10 @@
       "panelButton": "FX",
       "file": "ettorebox/pad.llfx",
       "sha256": "b748170b4059df8b6dacd9eed87b232075de164680c58f3f896908adfd4d8909",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 6540,
+      "stateBytes": 12844,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956101,
@@ -821,7 +1064,10 @@
       "panelButton": "FX",
       "file": "ettorebox/pwm-synth.llfx",
       "sha256": "589edc694e653f8d41d92ef2c46877be10cd232baa32ac24a5e99e8d59bc5a92",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2210,
+      "stateBytes": 288,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956105,
@@ -831,7 +1077,10 @@
       "panelButton": "FX",
       "file": "ettorebox/sitar.llfx",
       "sha256": "fa2669c9796917b883369bdc1c4dea27c871aad0c9f2b00b0ad913c635457eb3",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2332,
+      "stateBytes": 8540,
+      "splitStateBytes": 0
     },
     {
       "id": 1398033750,
@@ -841,7 +1090,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/stimmaschine.llfx",
       "sha256": "b355f73cb05e3c457b31d9ed52b2850318f893e7988b4ed8fac7d2af0e70af1c",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 11456,
+      "stateBytes": 300,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956098,
@@ -851,7 +1103,10 @@
       "panelButton": "FX",
       "file": "ettorebox/strings.llfx",
       "sha256": "0928e0de912c516d1e6bb3cc510670d8c5d0de0e0956de760ae75592d9adbab9",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 5914,
+      "stateBytes": 12720,
+      "splitStateBytes": 0
     },
     {
       "id": 1161956108,
@@ -861,7 +1116,10 @@
       "panelButton": "FX",
       "file": "ettorebox/tape-flute.llfx",
       "sha256": "3e3f97687b39db9de6cc1302937dd90596148131896b0f2683ad1ddbe6f8f0e2",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 7012,
+      "stateBytes": 10036,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954049,
@@ -871,7 +1129,10 @@
       "panelButton": "FX",
       "file": "ettorebox/auto-wah.llfx",
       "sha256": "ef9baf837a632ed4e41fff1a6bd62720aad7675c4d7d70eb6902dacee8addb55",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1086,
+      "stateBytes": 44,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954051,
@@ -881,7 +1142,10 @@
       "panelButton": "FX",
       "file": "ettorebox/bitcrusher.llfx",
       "sha256": "af35480844d510a1b5a3eeb7ab3300b5a8070570aacc22e2879946946e3f5ffb",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 722,
+      "stateBytes": 24,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954048,
@@ -891,7 +1155,10 @@
       "panelButton": "FX",
       "file": "ettorebox/envelope-wah.llfx",
       "sha256": "f09424d264602ec477fa8b10f2cdc36320d4e2b95a16146bc03862d66cbe2704",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 898,
+      "stateBytes": 40,
+      "splitStateBytes": 0
     },
     {
       "id": 1196181844,
@@ -901,7 +1168,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/glitschmaschine.llfx",
       "sha256": "79c53077ba255724978d76f79d829bab5c02bce7aa7ee06dd70bb4e313d922e4",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 7962,
+      "stateBytes": 64032,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954053,
@@ -911,7 +1181,10 @@
       "panelButton": "FX",
       "file": "ettorebox/lo-fi-radio.llfx",
       "sha256": "afcce65e00ac6e861419987381bc024b2de9b3c3899cfd0b6daae8c0bc74c291",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 2224,
+      "stateBytes": 68,
+      "splitStateBytes": 0
     },
     {
       "id": 1313161804,
@@ -921,7 +1194,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/nebelmaschine.llfx",
       "sha256": "25f77178c5beef8c8477949f5406f215ba3394dda6df78f854b2840c60ed15d2",
-      "origin": "COMPUTE"
+      "origin": "COMPUTE",
+      "packageBytes": 11532,
+      "stateBytes": 67636,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954050,
@@ -931,7 +1207,10 @@
       "panelButton": "FX",
       "file": "ettorebox/ring-mod.llfx",
       "sha256": "c4f04b22e3a9a88f3c715faec60c928c79a9f6dbf60f584ac168ccde08c7ccf2",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 918,
+      "stateBytes": 28,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954052,
@@ -941,7 +1220,10 @@
       "panelButton": "FX",
       "file": "ettorebox/slicer.llfx",
       "sha256": "e8b2928214a4fc54f2a77cbda8caa16966046b8ff9355e6c89196745b6c9b6ea",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 912,
+      "stateBytes": 32,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954054,
@@ -951,7 +1233,10 @@
       "panelButton": "FX",
       "file": "ettorebox/square-synth.llfx",
       "sha256": "6343c49c7fea124eacab60ea0c5660571e1a24f5261ecda259940281533eccd2",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1008,
+      "stateBytes": 80,
+      "splitStateBytes": 0
     },
     {
       "id": 1161954055,
@@ -961,7 +1246,10 @@
       "panelButton": "FX",
       "file": "ettorebox/wah.llfx",
       "sha256": "fd8eb9e83904ba8da8ca79ea4bb7c6373f281da933fa03af1a6631713e295ce3",
-      "origin": "LEGACY"
+      "origin": "LEGACY",
+      "packageBytes": 1664,
+      "stateBytes": 40,
+      "splitStateBytes": 0
     },
     {
       "id": 1431519821,
@@ -971,7 +1259,10 @@
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/usbmaschine.llfx",
-      "sha256": "7e9da5201160e5d75d4f39b03f1058ffebc1de5ebdca108131e3431487069d9b"
+      "sha256": "7e9da5201160e5d75d4f39b03f1058ffebc1de5ebdca108131e3431487069d9b",
+      "packageBytes": 2938,
+      "stateBytes": 48,
+      "splitStateBytes": 0
     },
     {
       "id": 1515341389,
@@ -982,7 +1273,10 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/zerfallmaschine.llfx",
       "variant": "Experimental · spectral decay",
-      "sha256": "c266bbc01a56426f742abe72c816c0bb96c5b684bffd455ab2645397ed9d4128"
+      "sha256": "c266bbc01a56426f742abe72c816c0bb96c5b684bffd455ab2645397ed9d4128",
+      "packageBytes": 9890,
+      "stateBytes": 50540,
+      "splitStateBytes": 0
     }
   ]
 }
