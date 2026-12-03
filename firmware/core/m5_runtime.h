@@ -25,7 +25,7 @@ enum { FX_SLOTS = COMPUTE_ADAPTIVE ? 16 : 2, FX_BANKS = COMPUTE_ADAPTIVE ? 2 * F
 enum { FX_OK, FX_FORMAT, FX_ABI, FX_BOUNDS, FX_CRC, FX_ORDER, FX_MODE,
        // 7..9 are the original Flash protocol errors (m6_store.h).
        FX_STATE_RAM=10, FX_CODE_RAM, FX_INSTANCES, FX_SLOT_USED, FX_PARALLEL,
-       FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING };
+       FX_NOT_INSTALLED, FX_AUDIO_BUSY, FX_UPDATE_PENDING, FX_INSTANCE_LIMIT=21, FX_AUX_BUSY };
 typedef struct {
     const uint8_t *image;
     LlfxProcess *process;
@@ -39,7 +39,7 @@ typedef struct {
     unsigned budget_block;
     uint8_t *state;
 #if COMPUTE_M7
-    uint8_t value[LLFX_MIDI_PORT_BYTES];
+    uint8_t value[LLFX_AUX_PORT_BYTES];
 #else
     uint8_t value[LLFX_SEQUENCE_PATTERNS+sizeof(void *)];
 #endif
@@ -673,7 +673,7 @@ static unsigned fx_budget_cost(const FxInstance *inst,unsigned frames)
 #if COMPUTE_WET
 enum { FX_WORKER_PORT_BYTES=
 #if COMPUTE_M7
-    LLFX_MIDI_PORT_BYTES
+    LLFX_AUX_PORT_BYTES
 #else
     LLFX_PROCESS_BYTES
 #endif
@@ -733,6 +733,18 @@ static void fx_process_raw(void *opaque,int32_t *stereo,unsigned frames)
     // Detached synchronous tails may run later with a zero-input block.
     fx_raw_input_port(inst->image,inst->value,NULL);
 }
+static unsigned fx_aux_routes(void)
+{
+    // One selector per physical port, resolved once at the slice boundary.
+    unsigned flags=0;
+    for (unsigned j=0;j<2;++j) {
+        FxInstance *inst=guitar_route.aux[j];
+        if (!inst) continue;
+        const uint8_t *d=fx_resources(inst->image)+1+3*j;
+        if (fx_meta_condition(inst,d[0],1,fx_u16(d+1))) flags|=1u<<j;
+    }
+    return flags;
+}
 static void fx_process_midi(void *opaque,int32_t *stereo,unsigned frames)
 {
     FxInstance *inst=opaque;
@@ -742,6 +754,20 @@ static void fx_process_midi(void *opaque,int32_t *stereo,unsigned frames)
     else fx_process(inst,stereo,frames);
     midi_job_end(&midi_sync_job,inst);
     midi_port_set(inst->value,NULL);
+}
+static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
+{
+    FxInstance *inst=opaque;
+    LlfxAuxAudio port={
+        guitar_route.aux[0]==inst ? aux_slice.send : NULL,
+        guitar_route.aux[1]==inst ? aux_slice.input : NULL,
+        guitar_route.aux[0]==inst && aux_slice.send_valid, clock_frame
+    };
+    llfx_aux_set(inst->value,&port);
+    if (inst->midi_flags) fx_process_midi(inst,stereo,frames);
+    else if (fx_raw_input_requested(inst->image)) fx_process_raw(inst,stereo,frames);
+    else fx_process(inst,stereo,frames);
+    llfx_aux_set(inst->value,NULL);
 }
 #endif
 
@@ -758,6 +784,24 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
+    FxInstance *owners[2]={0};
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=next->slot[i];
+        if (!inst) continue;
+        const uint8_t *d=fx_resources(inst->image);
+        if (!d) continue;
+        if (d[0]) {
+            unsigned copies=0;
+            for (unsigned k=0;k<FX_SLOTS;++k)
+                copies+=next->slot[k] && fx_u32(next->slot[k]->image+12)==fx_u32(inst->image+12);
+            if (copies>d[0]) return FX_INSTANCE_LIMIT;
+        }
+        if (!(next->enabled & (1u<<i))) continue;
+        for (unsigned j=0;j<2;++j) if (fx_u16(d+2+3*j)) {
+            if (owners[j]) return FX_AUX_BUSY;
+            owners[j]=inst;
+        }
+    }
     unsigned split_count=0, resident=0;
     for (unsigned i=0;i<FX_SLOTS;++i) {
         if (!split_effect(next->slot[i])) continue;
@@ -781,7 +825,8 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
 #if COMPUTE_M7
         if (slots[i].enabled) {
-            if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
+            if (owners[0]==next->slot[i] || owners[1]==next->slot[i]) slots[i].instance.process=fx_process_aux;
+            else if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
             else if (fx_raw_input_requested(next->slot[i]->image)) slots[i].instance.process=fx_process_raw;
         }
 #endif
@@ -797,6 +842,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     if (!effect_route_prepare(&route, branches, storage, sizeof *storage)) return FX_BOUNDS;
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
+    route.aux[0]=owners[0]; route.aux[1]=owners[1];
     for (unsigned i=0;i<route.count;++i) {
         FxInstance *inst=route.active[i].state;
         if (inst->retrig_field || inst->peak_request) route.attack_listeners |= 1u<<i;
@@ -982,6 +1028,12 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     // Exercise raw-reading modules during admission, with a scratch input
     // independent of the writable profiling signal and the live DMA banks.
     int32_t input[EFFECT_FRAMES*SLOTS];
+    int32_t send[2*EFFECT_FRAMES];
+    LlfxAuxAudio port={send,input,1,0};
+    if (fx_resources(inst->image)) {
+        memcpy(input,signal,frames*SLOTS*sizeof *input);
+        llfx_aux_set(params,&port);
+    }
     if (fx_raw_input_requested(inst->image)) {
         memcpy(input,signal,frames*SLOTS*sizeof *input);
         fx_raw_input_port(inst->image,params,input);
@@ -990,6 +1042,9 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     CpuStamp begin = cpu_stamp();
     inst->process(inst->state, params, signal, frames);
     CpuStamp end = cpu_stamp();
+#if COMPUTE_M7
+    if (fx_resources(inst->image)) llfx_aux_set(params,NULL);
+#endif
     unsigned span = end.tick - begin.tick, irq = end.interrupts - begin.interrupts;
     return span > irq ? span - irq : 0;
 }

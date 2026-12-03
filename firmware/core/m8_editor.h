@@ -211,6 +211,15 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         return FX_OK;
     }
     if (n<11 || fx_u32(p+7)!=rev) return FX_ORDER;
+    if (p[0]==ED_STATE && index==6 && n==11) {
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *inst=fx_live.slot[i];
+            const uint8_t *d=inst ? fx_resources(inst->image) : NULL;
+            out[i]=d ? d[0] : 0;
+        }
+        *size=FX_SLOTS;
+        return FX_OK;
+    }
     if (p[0]==ED_MICRO && index<FX_SLOTS && n>=13 && n<=sizeof last_edit) {
         unsigned rc=micro_exchange(fx_live.slot[index],p+11,n-11,out,size);
         if (!rc && p[11]>=MP_LOAD) {

@@ -30,6 +30,7 @@ typedef struct {
     int32_t *scratch;
 #if COMPUTE_M7
     unsigned attack_listeners; // Active LLFX requiring input peaks or attack events.
+    void *aux[2]; // Active owners of the send and return endpoints.
     unsigned raw_input; // At least one active synchronous LLFX borrows RX.
 #endif
 } EffectRoute;

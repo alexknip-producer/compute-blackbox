@@ -13,6 +13,10 @@ enum { LOAD_EFFECTS = 0 };
 
 #if COMPUTE_M7
 #include "llfx.h"
+#include "aux_audio.h"
+static LlfxAuxAudio aux_slice;
+static int32_t aux_pcm[2][2*EFFECT_FRAMES];
+static unsigned fx_aux_routes(void);
 // Foreground requests listening and an optional fade. The callback owns attenuation and
 // timestamps onsets before any in-place gate or LLFX processing.
 static struct {
@@ -224,6 +228,30 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         rx = tx;
     }
     uint32_t packet[16]; // USB processing operates on at most 16 stereo frames per call.
+#if COMPUTE_M7
+    // REAMP owns the physical output. Tuner keeps standard USB monitoring.
+    static void *previous[2];
+    static unsigned xruns[2];
+    unsigned routes=0;
+    if ((guitar_route.aux[0] || guitar_route.aux[1]) &&
+        (processed_load & (LOAD_EFFECTS|LOAD_REAMP|LOAD_TUNER))==LOAD_EFFECTS)
+        routes=fx_aux_routes();
+    if (routes || previous[0] || previous[1]) {
+        for (unsigned j=0;j<2;++j) {
+            UsbStream *stream=j ? &usb_audio.playback : &usb_audio.capture;
+            void *owner=routes & (1u<<j) ? guitar_route.aux[j] : NULL;
+            if ((owner!=previous[j] || (owner && xruns[j]!=stream->overruns)) && stream->enabled)
+                stream->recover=1; // TIMER5 invalidates both queues and outstanding CPU1 jobs
+            xruns[j]=stream->overruns;
+            previous[j]=owner;
+        }
+    }
+    aux_slice.send=(routes&1) && (processed_load&LOAD_IN) && !usb_audio.capture.recover ?
+        aux_pcm[0] : NULL;
+    aux_slice.send_valid=aux_slice.send && usb_audio.capture.playing;
+    aux_slice.input=NULL;
+    if (!(routes&1))
+#endif
     if (processed_load & LOAD_IN) {
         const int32_t *send = send_gated ? rx : raw;
         for (unsigned i = 0; i < frames; ++i) {
@@ -234,7 +262,20 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
     if (processed_load & LOAD_OUT)
 #if COMPUTE_WET
-        usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
+        {
+#if COMPUTE_M7
+            int valid=usb_take_ready(&usb_audio.playback, (processed_load & LOAD_REAMP) || (routes&2) ? packet : NULL,frames);
+            if ((routes&2) && valid) {
+                for (unsigned i=0;i<frames;++i) {
+                    aux_pcm[1][2*i]=(int16_t)packet[i]*256;
+                    aux_pcm[1][2*i+1]=(int16_t)(packet[i]>>16)*256;
+                }
+                aux_slice.input=aux_pcm[1];
+            }
+#else
+            usb_take_ready(&usb_audio.playback, processed_load & LOAD_REAMP ? packet : 0, frames);
+#endif
+        }
 #else
         usb_convert(&usb_audio.playback, packet, frames,
                     usb_audio.playback.rate / usb_audio.clock.core_hz);
@@ -271,6 +312,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
+    if (aux_slice.send) {
+        for (unsigned i=0;i<frames;++i)
+            packet[i]=(uint16_t)(aux_pcm[0][2*i]>>8) | (uint32_t)(uint16_t)(aux_pcm[0][2*i+1]>>8)<<16;
+        usb_push(&usb_audio.capture,packet,frames);
+    }
     rx=scene_transition(raw,rx,tx,frames);
     llp_observe_audio(raw, rx, words);
 #endif

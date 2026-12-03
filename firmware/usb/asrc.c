@@ -179,7 +179,7 @@ void usb_publish_block(UsbStream *s, const UsbAsrcBlock *b)
 }
 
 // ALNK (playback) or EP4 (capture). A missing USB packet only silences USB.
-void usb_take_ready(UsbStream *s, uint32_t *out, unsigned n)
+int usb_take_ready(UsbStream *s, uint32_t *out, unsigned n)
 {
     unsigned r = s->consumed, fill = s->produced - r;
     FENCE();
@@ -189,6 +189,7 @@ void usb_take_ready(UsbStream *s, uint32_t *out, unsigned n)
             for (unsigned i = 0; i < n; ++i) out[i] = s->ready[(r+i) & (USB_READY_FRAMES-1)];
         FENCE();
         s->consumed = r + n;
+        return 1;
     } else {
         if (s->playing) {
             ++s->underruns;
@@ -198,5 +199,6 @@ void usb_take_ready(UsbStream *s, uint32_t *out, unsigned n)
         if (out)
             for (unsigned i = 0; i < n; ++i) out[i] = 0;
     }
+    return 0;
 }
 #endif

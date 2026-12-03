@@ -123,6 +123,8 @@ static const char *module_result(unsigned rc)
     case FX_INSTANCES: return "No free FX instances";
     case FX_SLOT_USED: return "Slot already occupied";
     case FX_PARALLEL: return "Parallel: slots 1-2";
+    case FX_INSTANCE_LIMIT: return "Instance limit";
+    case FX_AUX_BUSY: return "AUX port occupied";
     case FX_UPDATE_PENDING: return "Installed; route rejected";
     case FX_NOT_INSTALLED: return "Module missing/changed";
     case FX_AUDIO_BUSY: return "Audio did not stop";
@@ -500,6 +502,16 @@ static unsigned add_menu_open(uint32_t exclude)
     for (unsigned i=0;i<STORE_SLOTS;++i) {
         const StoreEntry *entry=&library.entries[i];
         if (!library_choice(i) || entry->id==exclude) continue;
+        unsigned copies=0,limit=0;
+        for (unsigned slot=0;slot<FX_SLOTS;++slot) {
+            FxInstance *inst=fx_live.slot[slot];
+            if (inst && fx_u32(inst->image+12)==entry->id) {
+                ++copies;
+                const uint8_t *d=fx_resources(inst->image);
+                if (d && d[0] && (!limit || d[0]<limit)) limit=d[0];
+            }
+        }
+        if (limit && copies>=limit) continue;
         unsigned category=llfx_category(entry->name), at=count++;
         while (at && (category<groups[at-1] ||
                (category==groups[at-1] && library_name_before(entry,&library.entries[add_modules[at-1]])))) {

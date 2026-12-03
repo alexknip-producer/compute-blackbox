@@ -257,3 +257,48 @@ rate) pairs and F7. Rate is 48, 24 or 12, with bit 6 set when the selected
 division exceeds the available delay. The editor matches the token and ID
 and attaches each readout to its control. It polls a unique enabled instance
 of the selected module. Bypassed modules have no live readouts.
+
+### AUX audio and instance limits
+
+Synchronous packed 48 kHz modules can borrow one stereo send and one stereo
+return during a CPU0 call. Include `aux_audio.h` and use `llfx_aux(parameters)`.
+The host owns the storage. Each non-null endpoint contains exactly `2 * frames`
+interleaved signed PCM24 words. Write every send word, leave the input untouched
+and discard both addresses before returning. A null send cannot accept frames.
+A writable send can still be priming; `send_valid` means the sink has started
+consuming its audio. A non-null input is valid, including digital zero.
+`frame` is the wrapping 48 kHz frame counter at the beginning of the slice.
+
+For either key in `aux_audio`, use `true` for unconditional routing, omit
+the key for no request, or supply a selector and a list of active values.
+For example, `{"send":["MODE",[0,1]],"return":["MODE",[0,2]]}` makes MODE
+0 duplex, 1 send-only and 2 return-only. The graph reserves declared directions
+for enabled instances and resolves the selector in the audio callback.
+Independent send-only and return-only modules can coexist. Bypass releases
+the ports. The optional `max_instances` integer (1–255) limits copies of a
+stable module ID throughout one preset, including bypassed slots. Omission
+allows any count that fits the normal graph budgets.
+
+These declarations use LMD1 flags byte 9 bit 3. Seven bytes follow the MIDI
+record, before legacy layouts: limit (0 for unlimited), then for each of send
+and return a one-based selector field and a little-endian 16-bit value mask.
+With selector 0, mask 0 disables the direction and mask 1 enables it.
+The optional AUX pointer follows the MIDI pointer. Existing port offsets,
+snapshots and the entry signature are unchanged. Capability reply byte 5
+bit 3 covers both declarations. ED_STATE index 6 with the current live
+revision returns 16 per-slot instance limits. Status 21 reports an instance
+limit and 22 reports an occupied AUX direction.
+
+The experimental Black Box backend maps AUX to UAC stereo capture/playback
+through its existing ASRC. Global REAMP has priority. Tuner uses the normal
+USB monitoring path and retains its physical-output mute. The audio IRQ
+never waits for the host. A direction changing owners requests a stream
+re-prime; queued ASRC results from its old epoch are discarded. Profiling
+uses independent scratch PCM instead of consuming live endpoint data.
+
+USBMASCHINE LOOP fades to local audio if either direction is unavailable.
+RETURN adds playback to local audio; SEND passes local stereo at unity.
+Full wet uses external audio, including a DAW sending silence. A live but
+misconfigured DAW cannot be distinguished from intentional silence. The
+module introduces no local buffering. USB, ASRC and host buffers delay the
+external path, so intermediate MIX can produce comb filtering.

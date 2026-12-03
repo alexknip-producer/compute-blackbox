@@ -166,7 +166,7 @@ m8: tempo-delay
 tempo-delay:
 	python3 sdk/llfx/build.py modules/digital-delay/tempo.json modules/digital-delay/delay.c build/modules/DIGITAL-DELAY-TEMPO.llfx
 
-m8-test: nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
+m8-test: build/modules/pedal-effects/usbmaschine.llfx nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay build/modules/pedal-effects/room.llfx build/modules/pedal-effects/reverse-delay.llfx build/modules/pedal-effects/stimmaschine.llfx build/host/fixtures/raw-input.llfx
 	python3 sdk/llfx/categories.py --check
 	$(CC) -std=c11 -Wall -Wextra -Werror tests/preset_clock.c -o build/host/preset-clock
 	build/host/preset-clock
@@ -178,6 +178,9 @@ m8-test: nam m7-test build/modules/pedal-effects/quadramaschine.llfx tempo-delay
 	node tests/editor.mjs
 	node tests/storage.mjs
 	build/host/wet --metadata build/modules/pedal-effects/stimmaschine.llfx
+	build/host/wet --aux-audio build/modules/pedal-effects/usbmaschine.llfx
+	$(CC) -std=c11 -O2 -Wall -Werror -Isdk/llfx tests/usbmaschine.c -o build/host/usbmaschine
+	build/host/usbmaschine
 	build/host/wet --raw-input build/host/fixtures/raw-input.llfx
 	node tests/raw_input.mjs
 	build/host/wet --snapshot32 $(SNAPSHOT32_FIXTURE)
@@ -224,6 +227,8 @@ pedal-effects: $(PEDAL_LLFX) pitschmaschine nebelmaschine schwarzloch ritmik-amp
 
 build/modules/pedal-effects/%.llfx: $(PEDAL_FX)/%.json $(PEDAL_FX)/%.c $(wildcard $(PEDAL_FX)/*.h) sdk/llfx/build.py sdk/llfx/llfx.h
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+build/modules/pedal-effects/usbmaschine.llfx: sdk/llfx/aux_audio.h sdk/llfx/midi.h
 
 build/modules/pedal-effects/reverse-delay.llfx: modules/digital-delay/side.h sdk/llfx/levels.h
 

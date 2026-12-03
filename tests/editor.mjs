@@ -55,6 +55,9 @@ for (const row of rows) {
   assert.equal(row.category,categoryName(tag),row.name);
   assert.equal(row.origin,row.file.startsWith("ettorebox/") ? "LEGACY" : "COMPUTE");
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
+  if (row.name==="USBMASCHINE") {
+    assert.throws(()=>checkModule(bytes,...Array(18).fill(true),false),/resource declarations/);
+  }
   if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
   if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);
@@ -86,7 +89,7 @@ assert.deepEqual(["COMP","CMP","Dynamics","PITCH","PIT","Glitch","Cabinet"].map(
 assert.equal(categoryColor("COMP"),categoryColor("CMP"));
 const sorted=orderedModules(rows);
 assert.deepEqual([...new Set(sorted.map(row=>row.category))],
-                 ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX"]);
+                 ["Comp","Drive","Amp","Cab","EQ","Pitch","Modulation","Delay","Reverb","Synth","SFX","Other"]);
 assert.equal(sorted.find(row=>row.name==="COMPUTRESSOR").category,"Comp");
 assert.equal(sorted.find(row=>row.name==="STUDIO").category,"Comp");
 const fetchPackage=globalThis.fetch;

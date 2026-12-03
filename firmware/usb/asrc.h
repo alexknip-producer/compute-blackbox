@@ -43,5 +43,5 @@ typedef struct {
 void usb_prepare(UsbStream *s, UsbAsrcBlock *b, float ratio, int offload, unsigned quantum);
 void usb_filter_block(UsbAsrcBlock *b);
 void usb_publish_block(UsbStream *s, const UsbAsrcBlock *b);
-void usb_take_ready(UsbStream *s, uint32_t *out, unsigned n);
+int usb_take_ready(UsbStream *s, uint32_t *out, unsigned n);
 #endif

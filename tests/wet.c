@@ -50,6 +50,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "storage_model.h"
 #include "llfx_metadata.h"
 #include "raw_input.h"
+#include "aux_resources.h"
 #include "snapshot32.h"
 #include "quadramaschine_storage.h"
 #include "midi_router.h"
@@ -161,6 +162,7 @@ int main(int argc, char **argv)
 #if COMPUTE_M7
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--metadata")) return test_metadata_update(argv[2]);
+    if (argc==3 && !strcmp(argv[1],"--aux-audio")) return test_aux_resources(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--raw-input")) return test_raw_input(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--quadramaschine"))
         return test_quadramaschine_storage(argv[2]);

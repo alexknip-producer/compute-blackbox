@@ -28,6 +28,13 @@ static const uint8_t *fx_midi_meta(const uint8_t *p)
     return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p) ? 1+p[32] : 0);
 }
 
+// Resource record follows MIDI and precedes migration layouts.
+static const uint8_t *fx_resources(const uint8_t *p)
+{
+    const uint8_t *m=fx_metadata(p);
+    if (!m || !(m[9]&8)) return NULL;
+    return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p)?1+p[32]:0)+((m[9]&META_MIDI)?META_MIDI_BYTES:0);
+}
 static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
 {
     const uint8_t *m=fx_param(p,p[32])+labels;
@@ -37,11 +44,21 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
     if (size<base+2) return FX_FORMAT;
     unsigned midi_offset=base;
     if (m[9]&META_MIDI) base+=META_MIDI_BYTES;
+    unsigned resource_offset=base;
+    if (m[9]&8) base+=7;
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI)) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8)) ||
         ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)) || size!=base+row*m[8]+2)
         return FX_FORMAT;
+    if (m[9]&8) {
+        const uint8_t *d=m+resource_offset;
+        for (unsigned j=1;j<=4;j+=3) {
+            unsigned mask=fx_u16(d+j+1);
+            if (d[j]>p[32] || (!d[j] && mask>1) || (d[j] && !mask)) return FX_FORMAT;
+            if (mask && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
+        }
+    }
     if ((m[9]&META_RAW_INPUT) && (p[35] || p[33]==5)) return FX_ABI;
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
@@ -195,6 +212,7 @@ static const uint8_t *fx_legacy_layout(const uint8_t *p,unsigned tag,unsigned co
     const uint8_t *d=m+META_HEADER+META_CONTROL*p[32];
     if (fx_wide(p)) d+=1+p[32];
     if (m[9]&META_MIDI) d+=META_MIDI_BYTES;
+    if (m[9]&8) d+=7;
     for (unsigned i=0;i<m[8];++i,d+=META_LAYOUT+2*p[32])
         if (d[0]==tag && d[1]==count && (!hash || hash==fx_u32(d+2))) return d+META_LAYOUT;
     return NULL;
