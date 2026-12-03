@@ -53,7 +53,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "percolator.llfx",
-      "sha256": "e75d651176dd5a563d51426ac8391759e8c5b7817efcfdf1daf6063fa3d903f8"
+      "sha256": "27190fee4c06d20aa621516f2c76c91fa5ab6d17664b5c3a44bac24d62367363"
     },
     {
       "id": 1296651092,
@@ -145,7 +145,7 @@
       "panelButton": "DLY",
       "file": "DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
-      "variant": "CPU1 wet \u00b7 tempo sync"
+      "variant": "CPU1 wet · tempo sync"
     },
     {
       "id": 1297434192,

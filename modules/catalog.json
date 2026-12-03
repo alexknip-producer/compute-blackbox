@@ -138,9 +138,9 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "pedal-effects-v1/percolator.llfx",
-      "sha256": "e75d651176dd5a563d51426ac8391759e8c5b7817efcfdf1daf6063fa3d903f8",
+      "sha256": "27190fee4c06d20aa621516f2c76c91fa5ab6d17664b5c3a44bac24d62367363",
       "origin": "COMPUTE",
-      "packageBytes": 1514,
+      "packageBytes": 1550,
       "stateBytes": 40,
       "splitStateBytes": 0
     },
