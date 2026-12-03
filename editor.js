@@ -114,8 +114,8 @@ export function startEditor(session,onStage=()=>{}) {
       box.checked=!!saved && !needsUpdate(row,saved);
       box.indeterminate=!libraryReady || needsUpdate(row,saved) || box.getAttribute("aria-busy")==="true";
       box.disabled=wireless || !libraryReady || locked || working;
-      updateButton.hidden=!needsUpdate(row,saved);
-      updateButton.textContent=saved?.damaged ? "Repair" : "Update available";
+      updateButton.hidden=!saved;
+      updateButton.textContent=saved?.damaged ? "Repair" : needsUpdate(row,saved) ? "Update available" : "Reinstall";
       updateButton.disabled=box.disabled;
     }
     const count=availableUpdates(online,installed).length;
@@ -434,9 +434,9 @@ export function startEditor(session,onStage=()=>{}) {
         };
         return h("label",{confirmValue:n=>{pick.value=n;}},sequencer && p.name==="MOM RETRIG" ? "MOMENTARY RETRIG" : p.name,pick);
       }
-      if (cab && (p.name==="Cabinet" || p.name==="Long")) {
+      if (cab && (p.name==="Cabinet" || p.name==="Long" || p.name==="MIX OUT")) {
         const pick=h("select",{});
-        const rows=p.name==="Long" ? [["Off",0],["On",1]]
+        const rows=(p.name==="Long" || p.name==="MIX OUT") ? [["Off",0],["On",1]]
           : impulses.filter(e=>e.id>=p.min && e.id<=p.max).map(e=>[e.name+" · "+e.id,e.id]);
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
@@ -992,13 +992,13 @@ export function startEditor(session,onStage=()=>{}) {
     const updateButton=h("button",{type:"button",hidden:true});
     const feedback=h("output",{className:"package-status"});
     const report=message=>{ feedback.textContent=message; status(message); };
-    function changePackage(add) {
+    function changePackage(add,force=false) {
       const device=selectedDevice;
       box.setAttribute("aria-busy","true");
       report(add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
-        if (add && (!current || needsUpdate(row,current))) await installOnline(link,row,device);
+        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device);
         if (!add && current) await removeEffect(link,current);
         const entries=await installedEffects(link);
         const saved=entries.find(item=>item.id===row.id);
@@ -1015,7 +1015,7 @@ export function startEditor(session,onStage=()=>{}) {
       });
     }
     box.onchange=()=>changePackage(box.checked);
-    updateButton.onclick=()=>changePackage(true);
+    updateButton.onclick=()=>changePackage(true,true);
     const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
     download.setAttribute("aria-label","Download "+row.name);
     download.onclick=async()=>{
