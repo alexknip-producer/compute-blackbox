@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+
+constexpr auto kName = "@name@";
+constexpr auto kVersion = "@version@.0.0";
+constexpr unsigned kStateBytes = @state_bytes@;
+constexpr unsigned kLatency = @latency@;
+constexpr struct Control
+{
+    const char16_t* name;
+    int minimum, maximum, initial, step;
+} kControls[] = {
+@controls@};

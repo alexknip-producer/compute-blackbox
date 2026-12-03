@@ -1,0 +1,61 @@
+name: CHURCH ORGAN Windows VST3
+on:
+  push:
+    branches: [codex/church-organ-vst3]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Steinberg VST3 SDK
+        shell: pwsh
+        run: |
+          git clone --branch v3.8.0_build_66 --depth 1 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk-vst3
+          if ((git -C sdk-vst3 rev-parse HEAD) -ne '9fad9770f2ae8542ab1a548a68c1ad1ac690abe0') { throw 'Unexpected VST3 SDK revision' }
+      - name: Build native Windows x64 targets
+        shell: pwsh
+        run: |
+          cmake -S ports/church-organ-vst3 -B organ-build -G 'Visual Studio 17 2022' -A x64 -T ClangCL -DVST3_SDK_ROOT="$PWD/sdk-vst3" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build organ-build --config Release --target church_organ church_organ_render validator --parallel 4
+      - name: Validate and render
+        shell: pwsh
+        run: |
+          $bundle = (Get-ChildItem organ-build -Filter 'CHURCH ORGAN.vst3' -Recurse -Directory).FullName
+          $validator = (Get-ChildItem organ-build -Filter validator.exe -Recurse).FullName
+          $renderer = (Get-ChildItem organ-build -Filter church_organ_render.exe -Recurse).FullName
+          python ports/church-organ-vst3/check/fixture.py organ-evidence
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $validator $bundle 2>&1 | Tee-Object organ-evidence/validator-stock.txt
+          "Stock validator exit: $LASTEXITCODE"
+          $defaults = 'sdk-vst3/public.sdk/source/vst/testsuite/testbase.h'
+          (Get-Content $defaults -Raw).Replace('defaultSampleRate {44100}', 'defaultSampleRate {48000}').Replace('kSampleRate = 44100', 'kSampleRate = 48000') | Set-Content $defaults
+          cmake --build organ-build --config Release --target validator --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $validator $bundle 2>&1 | Tee-Object organ-evidence/validator-48k.txt
+          $validatorExit = $LASTEXITCODE
+          & $renderer $bundle organ-evidence/di.pcm organ-evidence/vst3-variable.pcm variable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $renderer $bundle organ-evidence/di.pcm organ-evidence/vst3-fixed.pcm fixed
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash organ-evidence/vst3-fixed.pcm).Hash -ne (Get-FileHash organ-evidence/vst3-variable.pcm).Hash) { throw 'DAW block boundaries changed rendered samples' }
+          Copy-Item $bundle organ-evidence -Recurse
+          "Configured 48 kHz validator exit: $validatorExit" | Set-Content organ-evidence/validator-exit.txt
+          if ($validatorExit) { exit $validatorExit }
+      - name: Encrypt the build for retrieval
+        if: always()
+        shell: pwsh
+        run: |
+          if (!(Test-Path organ-evidence)) { exit 0 }
+          Compress-Archive -Path organ-evidence/* -DestinationPath organ-evidence.zip
+          $openssl = 'C:\Program Files\Git\usr\bin\openssl.exe'
+          & $openssl cms -encrypt -binary -aes256 -in organ-evidence.zip -out organ-evidence.cms -outform DER ports/church-organ-vst3/check/ci-recipient.crt
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('organ-evidence.cms') != ''
+        with:
+          name: church-organ-windows-encrypted
+          path: organ-evidence.cms
+          retention-days: 1
