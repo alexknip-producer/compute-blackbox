@@ -23,7 +23,7 @@ typedef struct {
 #define MIDI_STORAGE __attribute__((section(".noinit.midi")))
 static MidiInput midi_input[MIDI_RX] MIDI_STORAGE;
 static MidiOutput midi_output[MIDI_TX] MIDI_STORAGE;
-static MidiJob midi_sync_job MIDI_STORAGE;
+static MidiJob midi_sync_job __attribute__((section(".fx_states")));
 static MidiJob midi_wet_job MIDI_STORAGE;
 static MidiJob midi_split_job MIDI_STORAGE;
 static volatile uint32_t midi_rx_write, midi_tx_write, midi_tx_read, midi_generation, midi_reset_generation;
