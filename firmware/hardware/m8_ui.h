@@ -1020,17 +1020,23 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
 {
     static unsigned due;
     static uint32_t updated;
-    if (tap_mode) { tap_view(); return 1; }
-    if (page==TUNER) {tuner_view(); return 1;}
-    if (page==ABOUT_VIEW) {about_view(); return 1;}
+#if COMPUTE_BLE
+    int prompt=bt.prompt!=0;
+#else
+    int prompt=0;
+#endif
+    if (!prompt && tap_mode) { tap_view(); return 1; }
+    if (!prompt && page==TUNER) {tuner_view(); return 1;}
+    if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
-    if (!preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
+    if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
 #if FM1_CPU1_RECORD
     if (page==CPU_VIEW && cpu_diag_page) screen=13;
 #endif
+    if (prompt) screen=14;
     if (!screen) { back_paint_pending=0; return 0; }
     if (page!=back_paint_page) back_paint_pending=0;
     CpuStamp begin={0};
@@ -1049,6 +1055,14 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
         }
 #if FM1_CPU1_RECORD
         if (screen==13) cpu1_view();
+#endif
+#if COMPUTE_BLE
+        if (prompt) {
+            line(1,"Allow editor?",NAME,YEL,BLK);
+            cell(3,0,120,"Allow",MEDIUM,bt.allow?BLK:WHT,bt.allow?YEL:BLK,FLAT);
+            cell(3,1,120,"Deny",MEDIUM,bt.allow?WHT:BLK,bt.allow?BLK:YEL,FLAT);
+            line(5,"Turn and press PARA",SMALL,UI_DIM,BLK);
+        }
 #endif
         if (screen==2) chain_view();
         if (screen==3) edit_view();

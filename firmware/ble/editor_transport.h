@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // One request and one replayable reply per subscribed peripheral link.
 // Fragment header: little-endian u32 serial, u8 offset, u8 total, then body.
-// Serial starts at one per subscription. Direction is implicit in the GATT operation.
+// Serial increases within the physical connection. Direction is implicit in the GATT operation.
 // ATT callbacks run in the radio IRQ. Only foreground executes editor commands.
 static struct {
-    uint32_t generation, completed, touched;
+    uint32_t generation, current, completed, touched;
     uint8_t received, total, reply_size, sent, running;
-    volatile uint8_t pending, subscribed, authorized;
+    volatile uint8_t pending, subscribed, decision, requested, bonded;
     uint8_t request[BT_EDITOR_REQUEST], reply[BT_EDITOR_REPLY];
 } ed;
 
 static void ed_reset(void)
 {
     ++ed.generation;
-    ed.completed=ed.received=ed.total=ed.reply_size=ed.sent=0;
-    ed.pending=ed.running=ed.subscribed=ed.authorized=0;
+    ed.current=ed.completed=ed.received=ed.total=ed.reply_size=ed.sent=0;
+    ed.pending=ed.running=ed.subscribed=ed.requested=ed.bonded=ed.decision=0;
 }
 
 static void ed_subscribe(unsigned on)
 {
-    ed_reset();
+    // CCC is subscription state. Permission and the replay watermark belong to the link.
     ed.subscribed=on;
+    if (!on) {ed.received=ed.pending=0; ed.sent=ed.reply_size;}
 }
 
 static uint8_t ed_write(const uint8_t *p,unsigned n)
@@ -33,15 +34,16 @@ static uint8_t ed_write(const uint8_t *p,unsigned n)
     if (serial==ed.completed || ed.pending || ed.running) {
         // While executing or replaying, only accept the identical fragments.
         int cached=serial==ed.completed && !ed.received && !ed.pending && !ed.running;
-        int executing=serial==ed.completed+1u && (ed.pending || ed.running);
+        int executing=serial==ed.current && (ed.pending || ed.running);
         if ((!cached && !executing) || p[5]!=ed.total || !ble_eq(ed.request+p[4],p+6,n-6))
             return 0x0e;
         if (cached && p[4]+n-6u==p[5]) ed.sent=0;
         return 0;
     }
-    if (serial!=ed.completed+1u) return 0x0e;
+    if (serial<=ed.completed || serial<ed.current) return 0x0e;
+    if (serial!=ed.current && p[4]) return ATT_ERR_OFFSET;
     if (bt_receipt_ms()-ed.touched>3000) ed.received=0;
-    if (!p[4]) {ed.received=0; ed.total=p[5];}
+    if (!p[4]) {ed.current=serial; ed.received=0; ed.total=p[5];}
     if (p[4]!=ed.received || p[5]!=ed.total) return ATT_ERR_OFFSET;
     ble_cpy(ed.request+ed.received,p+6,n-6);
     ed.received+=n-6;

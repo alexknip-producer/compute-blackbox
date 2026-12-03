@@ -18,7 +18,8 @@ static struct {
     char device_name[17];
     BtSettings settings, saved;
     BtDevice shown_device, target;
-    uint32_t redraw_at;
+    uint32_t redraw_at, prompt;
+    uint8_t allow;
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
@@ -39,6 +40,25 @@ static void bt_settings_load(void);
 static int bt_settings_save(void);
 static int bt_settings_save_paused(void);
 static int bt_factory_reset(void);
+static int editor_prompt_turn(void)
+{
+    if (!bt.prompt) return 0;
+    bt.allow^=1;
+    panel_dirty=1;
+    return 1;
+}
+static int editor_prompt_buttons(unsigned keys,unsigned up)
+{
+    uint32_t prompt=bt.mode==BT_PERIPHERAL ? bt_editor_prompt() : 0;
+    if (bt.prompt!=prompt) {
+        if (prompt && (keys || up)) return 0; // let a prior gesture finish before opening
+        bt.prompt=prompt; bt.allow=1; panel_dirty=1;
+    }
+    if (!bt.prompt) return 0;
+    if (up & KEY_PUSH) {bt_editor_decide(bt.prompt,bt.allow);bt.prompt=0;panel_dirty=1;}
+    else if (up & KEY_HOME) {bt_editor_decide(bt.prompt,0);panel_dirty=1;}
+    return 1;
+}
 static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
 static const char *llp_message;
@@ -273,7 +293,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
     } else if (bt.section==BT_DEVICE_MENU) {
         rows[n++]=BT_NAME;
         rows[n++]=BT_STATUS;
-        if (bt.mode==BT_PERIPHERAL && bt_editor_access()) rows[n++]=BT_EDITOR_ACCESS;
+        if (bt.mode==BT_PERIPHERAL && bt_editor_trusted()) rows[n++]=BT_EDITOR_ACCESS;
         if (bt.mode==BT_PERIPHERAL && (bt_radio_state()==BT_CONNECTED || bt_radio_state()==BT_CONNECTING))
             rows[n++]=BT_DISCONNECT;
     } else {
@@ -298,7 +318,7 @@ static unsigned bt_menu_items(uint8_t rows[BT_MENU_MAX])
 static const char *bt_menu_label(unsigned item)
 {
     static const char *const labels[]={"Bluetooth","Mode","Settings >","Device name","Connection status",
-        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry","Editor writes"};
+        "Scan devices >","Connect","Cancel","Disconnect","Auto reconnect","Forget device","Retry","Forget editor"};
     return labels[item];
 }
 
@@ -310,7 +330,6 @@ static const char *bt_menu_value(unsigned item)
     case BT_NAME: return bt.device_name[0] ? bt.device_name : "--";
     case BT_AUTO: return bt.settings.reconnect ? "ON" : "OFF";
     case BT_STATUS: return bt_status();
-    case BT_EDITOR_ACCESS: return bt_editor_access()==2 ? "Allowed" : "Allow?";
     default: return "";
     }
 }
@@ -453,7 +472,7 @@ static void bt_menu_apply(void)
     if (rows[bt_menu_focus(rows,count)]!=item) return;
     int save=0;
     switch (item) {
-    case BT_EDITOR_ACCESS: bt_editor_toggle(); break;
+    case BT_EDITOR_ACCESS: bt_editor_revoke(); break;
     case BT_SETTINGS:
         bt_menu_enter(bt.settings.role==BT_CENTRAL ? BT_HOST_MENU : BT_DEVICE_MENU);
         break;

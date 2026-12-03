@@ -406,8 +406,15 @@ static void panel_effect_turn(int step, int shifted)
 #define panel_service_name() services[service]
 #endif
 
+#if COMPUTE_BLE
+static int editor_prompt_turn(void);
+static int editor_prompt_buttons(unsigned keys,unsigned up);
+#endif
 static void panel_adjust(int step, int shifted)
 {
+#if COMPUTE_BLE
+    if (editor_prompt_turn()) return;
+#endif
 #if COMPUTE_M7
     if (tap_mode) { if (!(auto_tap.mode & AUTO_LISTEN)) tempo_adjust(step); return; }
 #endif
@@ -640,6 +647,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned down = keys & ~stable, up = stable & ~keys;
     stable = keys;
 #if COMPUTE_M7
+#if COMPUTE_BLE
+    if (editor_prompt_buttons(keys,up)) {
+        pending_tap=second_tap=push_pending=0;
+        return 0;
+    }
+#endif
     unsigned para_consumed=para_used, mod_consumed=mod_used;
     if (!((keys|raw) & KEY_PUSH)) para_shift=para_used=0;
     if (!((keys|raw) & KEY_MOD)) mod_used=0;

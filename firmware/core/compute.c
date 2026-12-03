@@ -450,7 +450,7 @@ static void run(void)
         }
         if ((configured || tap_mode
 #if COMPUTE_BLE
-             || page==BT_VIEW || page==SETTINGS_HUB
+             || bt.prompt || page==BT_VIEW || page==SETTINGS_HUB
 #endif
              || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,faults,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;

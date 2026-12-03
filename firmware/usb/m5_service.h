@@ -24,6 +24,10 @@ static void wireless_editor_service(void)
         reply[1]=bt_editor_value_size();
         memcpy(reply+2,FELUCCA_ID_PTR,len);
         size=2+len;
+    } else if (n==1 && p[0]==1) {
+        // Also works when the central cached the original write/notify declaration.
+        bt_editor_status(reply);
+        size=6;
     } else if (n>=7) {
         memcpy(reply,p,7);
         size=8;
@@ -44,7 +48,8 @@ static void wireless_editor_service(void)
             else reply[7]=FX_FORMAT;
         }
     }
-    bt_editor_finish(generation,reply,size);
+    unsigned skip=n>=7 && p[0]==ED_EDIT && (p[6]&0x80) ? 7 : 0;
+    bt_editor_finish(generation,reply+skip,size-skip);
 }
 #endif
 static void fx_service(void)

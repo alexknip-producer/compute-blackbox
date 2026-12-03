@@ -43,9 +43,22 @@ static void bt_adv_started(void);
 #define FM1_EXTRA_CAL() bt_calibrate()
 #define FM1_CAL_WAIT(us) bt_cal_wait(us)
 #define FM1_LUT_WORD(entry,cmd,data) bt_lut_word(entry,cmd,data)
+static void editor_key_used(int bonded);
+#define COMPUTE_EDITOR_KEY_USED(bonded) editor_key_used(bonded)
 #define COMPUTE_EDITOR_GATT 1
 #include "ble_stack.c"
 #include "editor_transport.h"
+static uint8_t trusted_editor; // Names and BLE addresses do not identify a trusted editor.
+static void editor_key_used(int bonded)
+{
+    ed.bonded=bonded;
+    ed.decision=bonded && trusted_editor ? 1 : 0;
+}
+void bt_editor_status(uint8_t *out)
+{
+    out[0]=2; out[1]=ed.decision;
+    for (unsigned i=0;i<4;++i) out[2+i]=ed.current>>(8*i);
+}
 #include "ble_vm.c"
 
 enum { BT_QUEUE = 64, BT_RETRY_MS=1500, BT_INIT_TIMEOUT_MS=12000 };
@@ -341,6 +354,8 @@ BLE_API void ble_app_state(void)
 BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
 {
     // The host retains its active bond in RAM for this radio session.
+    ed.bonded=1;
+    trusted_editor=ed.decision==1;
     (void)rand; (void)ediv; (void)ltk;
 }
 
@@ -979,13 +994,30 @@ const char *bt_radio_name(unsigned index,char address[13])
 
 int bt_editor_access(void)
 {
-    return !ed.subscribed || link.closing ? 0 : ed.authorized ? 2 : 1;
+    return !ed.subscribed || link.closing ? 0 : ed.decision==1 ? 2 : 1;
 }
 
-void bt_editor_toggle(void)
+uint32_t bt_editor_prompt(void)
+{
+    return ed.requested && !ed.decision && bt_editor_access() ? ed.generation : 0;
+}
+
+void bt_editor_decide(uint32_t generation,int allow)
 {
     fm1_ble_irqs_hold(1);
-    if (ed.subscribed && !link.closing) ed.authorized^=1;
+    if (generation && generation==bt_editor_prompt()) {
+        ed.decision=allow ? 1 : 2;
+        if (ed.bonded) trusted_editor=allow;
+    }
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
+}
+
+int bt_editor_trusted(void) { return trusted_editor || ed.decision==1; }
+void bt_editor_revoke(void)
+{
+    fm1_ble_irqs_hold(1);
+    trusted_editor=0;
+    if (ed.requested || ed.decision==1) ed.decision=2;
     if (!radio.run.fault) fm1_ble_irqs_hold(0);
 }
 
@@ -1001,7 +1033,8 @@ unsigned bt_editor_take(uint8_t *request,uint32_t *generation,int *authorized)
         if (bt_receipt_ms()-ed.touched<=3000) {
             ed.running=1;
             *generation=ed.generation;
-            *authorized=ed.authorized;
+            *authorized=ed.decision==1;
+            if (ed.total==1 && ed.request[0]==0) ed.requested=1;
             n=ed.total;
             ble_cpy(request,ed.request,n);
         }
@@ -1016,9 +1049,10 @@ void bt_editor_finish(uint32_t generation,const uint8_t *reply,unsigned n)
     fm1_ble_irqs_hold(1);
     if (ed.running && generation==ed.generation && n && n<=sizeof ed.reply) {
         ble_cpy(ed.reply,reply,n);
-        ++ed.completed;
+        ed.completed=ed.current;
         ed.reply_size=n;
         ed.sent=ed.running=0;
+        ed_notify(); // Make the first fragment available for the next radio event.
     }
     if (!radio.run.fault) fm1_ble_irqs_hold(0);
 }

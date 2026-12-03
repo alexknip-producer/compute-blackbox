@@ -13,7 +13,7 @@ GATT = """() => {
     if (!navigator.userActivation.isActive || options.filters[0].namePrefix!=="COMPUTE-") throw Error("chooser");
     return pedal;
   }}});
-  pedal.gatt={connected:false,async connect(){this.connected=true;return this;},
+  pedal.gatt={connected:false,async connect(){if(window.competitor) throw new DOMException("busy","NetworkError");this.connected=true;decision=serial=0;cached=null;return this;},
     async getPrimaryService(uuid){
       if(uuid!=="77cc0001-b177-4cb0-9e45-e681bd6a9c01") throw Error("service");
       return {getCharacteristic:async id=>{
@@ -24,7 +24,16 @@ GATT = """() => {
     disconnect(){this.connected=false;pedal.dispatchEvent(new Event("gattserverdisconnected"));}
   };
   window.unplug=()=>pedal.gatt.disconnect();
-  let body=[];
+  let body=[], decision=0, serial=0, cached=null;
+  if (window.modern) {
+    io.properties={read:true};
+    io.readValue=async()=>{
+      const v=new DataView(new ArrayBuffer(6));
+      v.setUint8(0,2);v.setUint8(1,decision);v.setUint32(2,serial,true);
+      return v;
+    };
+    window.decide=n=>decision=n;
+  }
   io.startNotifications=async()=>io;
   io.writeValueWithResponse=async frame=>{
     if(frame.length>20) throw Error("MTU exceeded");
@@ -33,7 +42,11 @@ GATT = """() => {
     if(header[4]!==body.length) throw Error("offset");
     body.push(...frame.slice(6));
     if(body.length!==header[5]) return;
-    const reply=await modelRequest(body);
+    const next=new DataView(header.buffer,header.byteOffset).getUint32(0,true);
+    if (window.modern) await new Promise(resolve=>setTimeout(resolve,25));
+    if (serial!==next) {cached=await modelRequest(body);serial=next;}
+    if (window.dropEdit && (body[0]===38 || body[0]===42)) return;
+    const reply=cached;
     for(let i=0;i<reply.length;i+=14){
       header[4]=i;header[5]=reply.length;
       io.value=new DataView(Uint8Array.from([...header,...reply.slice(i,i+14)]).buffer);
@@ -48,6 +61,8 @@ def run():
     authorized = False
     unchanged = []
     def request(body):
+        if body == [1]:
+            return [1]
         if body == [0]:
             return [0, 20, *b"BlackBox_972"]
         op, index = body[0], int.from_bytes(body[5:7], "little")
@@ -107,7 +122,7 @@ def run():
         page.wait_for_timeout(1200)
         assert 35 in unchanged
         page.locator('a[href="#copilot"]').tap()
-        expect(page.locator("#cp-status")).to_contain_text("Bluetooth connected · COMPUTE-0123")
+        expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth · COMPUTE-0123")
         page.locator("#cp-tuner").tap()
         expect(page.locator("#cp-status")).to_contain_text("Editor writes")
         authorized = True
@@ -118,10 +133,137 @@ def run():
         page.wait_for_timeout(500)
         assert 40 in unchanged
         page.evaluate("window.unplug()")
-        expect(page.locator("#cp-status")).to_contain_text("Bluetooth disconnected")
+        expect(page.locator("#cp-status")).to_contain_text("Disconnected — Reconnect")
         browser.close()
     print("PASS wireless editor and Copilot without Web MIDI, authorization, state sync, tuner and disconnect")
 
 
+def incremental():
+    requests, writes = [], []
+    rev, mask, value, scene = 1, 3, 10, 0
+    tuning = False
+
+    def request(body):
+        nonlocal rev, mask, value, scene, tuning
+        if body == [1]:
+            return [1]
+        if body == [0]:
+            return [0, 20, *b"BlackBox_972"]
+        op, index = body[0], int.from_bytes(body[5:7], "little")
+        requests.append((op, index, body[12] if op == 36 else None))
+        data = b""
+        if op == 9:
+            data = bytes([16, 255, 1, 255, 255, 31])
+        elif op == 35:
+            if len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
+                data = bytearray(132)
+                struct.pack_into("<III", data, 0, rev, 1, 1)
+                data[17] = scene
+                struct.pack_into("<H", data, 26 + 2 * scene, mask)
+                struct.pack_into("<II", data, 53, 101, 102)
+        elif op == 5:
+            data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
+                            for n, name in [(101, b"Effect A"), (102, b"Effect B")])
+        elif op == 37:
+            data = bytes(56) if index == 40 else struct.pack("<BB17s", 40, 0, b"Current")
+        elif op == 36:
+            if body[12] == 3:
+                if len(body) == 13 or int.from_bytes(body[13:17], "little") != value:
+                    data = struct.pack("<IIBHHB", index + 10, value, 1, value, 99, 0)
+            else:
+                assert body[12] == 4
+                data = struct.pack("<20sBB12sHHHHBBBB", b"Effect A", 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
+        elif op == 38:
+            assert int.from_bytes(body[7:11], "little") == rev
+            arg = index & 0x7fff
+            writes.append((arg, body[-2] if arg == 1 else body[-1]))
+            rev += 1
+            if arg == 2:
+                mask = (mask & ~(1 << body[11])) | (body[12] << body[11])
+            elif arg == 1:
+                value = int.from_bytes(body[-2:], "little")
+            else:
+                assert arg == 7
+                scene = body[-1]
+            return [0, *struct.pack("<IHB", rev, mask, scene | 128), *(struct.pack("<H", value) if arg == 1 else b"")]
+        elif op in (40, 42):
+            if op == 42:
+                tuning = (index & 255) == 2
+            data = struct.pack("<BBbH", 2, 69, -2, 442) if tuning else bytes(40)
+        else:
+            assert op == 12, op
+        return [*body[:7], 0, *data]
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(ORIGIN+"/**", serve)
+        page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
+        page.expose_function("modelRequest", request)
+        page.add_init_script("window.modern=true;("+GATT+")()")
+        page.goto(ORIGIN+"/editor.html")
+        page.evaluate("window.competitor=true")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_contain_text("nRF Connect")
+        page.evaluate("window.competitor=false")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        page.evaluate("decide(2)")
+        expect(page.locator("#state")).to_contain_text("denied")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        page.evaluate("decide(1)")
+        expect(page.locator("#state")).to_contain_text("Ready · Bluetooth")
+        knob = page.get_by_role("spinbutton", name="Gain value")
+        expect(knob).to_have_value("10")
+        assert all(i == 0 for op, i, mode in requests if op == 36)
+        requests.clear()
+        power = page.locator('[data-slot="0"] .pw')
+        power.click()
+        expect(power).to_have_text("Bypassed")
+        expect(page.locator("#edit-timing")).to_contain_text("Total")
+        print("Chromium MTU 23 bypass:", page.locator("#edit-timing").inner_text())
+        page.wait_for_timeout(450)
+        assert not any(op in (5, 12, 36, 37) for op, _, _ in requests), requests
+        knob.evaluate("""el=>{for(let n=11;n<=16;n++){el.value=n;el.dispatchEvent(new Event('change'));}}""")
+        page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
+        expect(knob).to_have_value("16")
+        assert [v for op, v in writes if op == 1] == [16], writes
+        rev += 1
+        value = 24
+        expect(knob).to_have_value("24")
+        assert all(mode != 4 for op, _, mode in requests if op == 36)
+        page.locator("#live-scenes button").nth(2).click()
+        expect(page.locator("#live-scenes button").nth(2)).to_have_attribute("aria-pressed", "true")
+        page.evaluate("window.dropEdit=true")
+        power.click()
+        expect(page.locator("#library-status")).to_contain_text("timed out")
+        expect(power).to_have_text("On")
+        assert sum(op == 2 for op, _ in writes) == 2
+        page.evaluate("window.dropEdit=false")
+        page.evaluate("unplug()")
+        expect(page.locator("#state")).to_have_text("Disconnected — Reconnect")
+        requests.clear()
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        page.evaluate("decide(1)")
+        expect(knob).to_have_value("24")
+        assert not any(op in (5, 12, 37) or (op == 36 and mode == 4) for op, _, mode in requests)
+        page.get_by_role("link", name="Copilot", exact=True).click()
+        expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")
+        page.evaluate("window.dropEdit=true")
+        page.locator("#cp-tuner").click()
+        expect(page.locator("#cp-note")).to_have_text("A")
+        assert sum(op == 42 for op, _, _ in requests) == 1
+        page.evaluate("unplug()")
+        expect(page.locator("#cp-status")).to_have_text("Disconnected — Reconnect")
+        assert not errors, errors
+        browser.close()
+    print("PASS Allow/Deny, local edits, parameter coalescing, physical changes, lost ACK, replay and reconnect")
+
+
 if __name__ == "__main__":
     run()
+    incremental()

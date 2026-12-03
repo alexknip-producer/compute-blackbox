@@ -106,3 +106,6 @@
 .delay-readout {grid-column:1/-1; font-variant-numeric:tabular-nums}
 
 .tracker-readout { display:block; grid-column:1 / -1; padding:.5rem; font-variant-numeric:tabular-nums; }
+
+#copilot button[aria-busy=true], #live-chain .pw[aria-busy=true], #block [aria-busy=true], #live-scenes[aria-busy=true] {opacity:.65;cursor:progress}
+#edit-timing {font-size:.8rem;color:var(--muted)}

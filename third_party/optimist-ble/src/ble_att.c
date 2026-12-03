@@ -53,7 +53,8 @@ static const uint8_t V_MIDI_D[] = {0x16, H_MIDI_IO, 0, 0xF3, 0x6B, 0x10, 0x9D, 0
 /* 77cc0001/0002-b177-4cb0-9e45-e681bd6a9c01, ATT byte order. */
 #define EDITOR_UUID(lo) 0x01,0x9c,0x6a,0xbd,0x81,0xe6,0x45,0x9e,0xb0,0x4c,0x77,0xb1,lo,0,0xcc,0x77
 static const uint8_t V_EDITOR[]={EDITOR_UUID(1)};
-static const uint8_t V_EDITOR_D[]={0x18,H_EDITOR_IO,0,EDITOR_UUID(2)};
+static const uint8_t V_EDITOR_D[]={0x1a,H_EDITOR_IO,0,EDITOR_UUID(2)};
+extern void bt_editor_status(uint8_t *out);
 static void ed_reset(void);
 static void ed_notify(void);
 static uint8_t ed_write(const uint8_t *,unsigned);
@@ -84,7 +85,7 @@ static const struct {
 #ifdef COMPUTE_EDITOR_GATT
     {0x2800, A_R | A_SVC, 16, V_EDITOR},
     {0x2803, A_R, 19, V_EDITOR_D},
-    {0, A_W | A_128, 0, 0},
+    {0, A_R | A_W | A_128, 6, 0},
     {0x2902, A_R | A_W, 2, 0},
 #endif
 };
@@ -107,7 +108,7 @@ static struct {
     struct ble_midi_enc enc;
     struct ble_midi_dec dec;
     uint8_t buf[BLE_ATT_MTU_MAX];        /* responses and notifications */
-    uint8_t dyn[2];                      /* a RAM value read out */
+    uint8_t dyn[6];                      /* a RAM value read out */
 } batt;
 
 BLE_API void ble_att_reset(void)
@@ -164,6 +165,9 @@ static uint8_t att_len(uint16_t h, const uint8_t **v)   /* an attribute's value 
         *v = ATT_DB[h].val;
         return ATT_DB[h].len;
     }
+#ifdef COMPUTE_EDITOR_GATT
+    if (h==H_EDITOR_IO) {bt_editor_status(batt.dyn); *v=batt.dyn; return 6;}
+#endif
     if (h == H_NAME)
         return ble_gap_name(v);
     batt.dyn[0] = h == H_SC_CCC ? batt.ccc_sc : batt.ccc_midi;
@@ -288,6 +292,10 @@ static void att_read_by(const uint8_t *p, uint16_t n)
             else
                 break;
             return;
+        }
+        if (att_need_enc(h)) {
+            if (k==2u) {att_error(p[0],h,ATT_ERR_AUTHEN); return;}
+            break;
         }
         vl = ble_min(att_len(h, &v), (uint32_t)batt.mtu - 2u - (grp ? 4u : 2u));
         vl = ble_min(vl, 251u);

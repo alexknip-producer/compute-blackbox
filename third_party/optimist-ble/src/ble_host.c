@@ -300,11 +300,18 @@ BLE_API void ble_host_encrypted(void) {}
 BLE_API int ble_host_ltk(const uint8_t rand[8], uint16_t ediv, uint8_t ltk[16])
 {
 #if BLE_SMP_LEGACY
-    if (ble_smp_stk(rand, ediv, ltk))           /* a pairing's short-term key first */
+    if (ble_smp_stk(rand, ediv, ltk)) {           /* a pairing's short-term key first */
+#ifdef COMPUTE_EDITOR_KEY_USED
+        COMPUTE_EDITOR_KEY_USED(0);
+#endif
         return 1;
+    }
 #endif
     if (!bhs_key.valid || ediv != bhs_key.ediv || !ble_eq(rand, bhs_key.rand, 8))
         return 0;
+#ifdef COMPUTE_EDITOR_KEY_USED
+    COMPUTE_EDITOR_KEY_USED(1);
+#endif
     ble_cpy(ltk, bhs_key.ltk, 16);
     return 1;
 }

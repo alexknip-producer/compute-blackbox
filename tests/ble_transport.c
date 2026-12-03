@@ -63,7 +63,7 @@ static uint32_t receipt;
 #define clock_frame (receipt*48u)
 #define BT_COOKIE_SYNC() ((void)0)
 #include "../sdk/llfx/midi.h"
-enum { SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL, FLAT };
+enum { KEY_PUSH=16, KEY_HOME=2, SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL, FLAT };
 static unsigned page,panel_dirty,midi_now,test_paused,test_pause_failure,test_pauses,test_resumes,test_saves;
 static int store_pause_audio(void) { assert(!test_paused); if (test_pause_failure) return -2; test_paused=1; ++test_pauses; return 5; }
 static int store_resume_audio(int m) { assert(m==5 && test_paused); if (radio.owned==RADIO_FRONTEND) { assert(test_irq_held && drv.state==HW_OFF && !radio.run.adv_starts); } test_paused=0; ++test_resumes; return 1; }
@@ -394,19 +394,45 @@ static void editor_transport_tests(void)
     assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.pending);
     bt_editor_finish(generation,reply,sizeof reply);
     for (unsigned i=0;i<10;++i) {
-        ed_notify();
+        if (i) ed_notify();
         assert(ed.sent==14*(i+1) && batt.buf[7]==14*i && batt.buf[8]==140);
     }
     assert(att_write(H_EDITOR_IO,last,sizeof last)==0 && !ed.sent && !ed.pending);
-    bt_editor_toggle();
+    uint8_t identify[]={3,0,0,0,0,1,0};
+    assert(!bt_editor_prompt() && !att_write(H_EDITOR_IO,identify,sizeof identify));
+    assert(bt_editor_take(req,&generation,&authorized)==1 && !authorized && bt_editor_prompt());
+    bt_editor_finish(generation,reply,1);
+    const uint8_t rand[8]={7}, key[16]={8};
+    ble_host_set_key(rand,42,key);
+    ble_app_bond(rand,42,key);
+    unsigned previous_mode=bt.mode, previous_page=page;
+    bt.mode=BT_PERIPHERAL;
+    assert(editor_prompt_buttons(0,0) && bt.prompt && bt.allow);
+    assert(editor_prompt_turn() && !bt.allow);
+    assert(editor_prompt_turn() && bt.allow);
+    assert(editor_prompt_buttons(0,KEY_PUSH) && !bt.prompt && page==previous_page);
+    bt.mode=previous_mode;
     assert(bt_editor_access()==2);
-    first[0]=last[0]=2;
+    ccc[0]=0;
+    assert(!att_write(H_EDITOR_CCC,ccc,2));
+    ccc[0]=1;
+    assert(!att_write(H_EDITOR_CCC,ccc,2) && bt_editor_access()==2 && !bt_editor_prompt());
+    assert(att_write(H_EDITOR_IO,first,sizeof first));
+    first[0]=last[0]=4;
     assert(!att_write(H_EDITOR_IO,first,sizeof first) && !att_write(H_EDITOR_IO,last,sizeof last));
     assert(bt_editor_take(req,&generation,&authorized)==18 && authorized);
     assert(!link.rx_write && !link.tx_write);
     ble_att_reset();
     bt_editor_finish(generation,reply,sizeof reply);
     assert(!ed.reply_size && !bt_editor_access());
+    uint8_t actual[16];
+    assert(!ble_host_ltk(rand,43,actual) && !ed.decision);
+    assert(ble_host_ltk(rand,42,actual) && !memcmp(actual,key,16));
+    assert(!att_write(H_EDITOR_CCC,ccc,2) && bt_editor_access()==2);
+    bt_editor_revoke();
+    assert(ed.decision==2 && !bt_editor_trusted());
+    ble_att_reset();
+    assert(ble_host_ltk(rand,42,actual) && !ed.decision);
     bt_radio_stop();
     puts("PASS encrypted editor subscription, MTU 23, timeout, replay, MIDI isolation and link reset");
 }

@@ -56,7 +56,7 @@ static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
 #if COMPUTE_BLE
-        reply[n++] = 15; // AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
+        reply[n++] = 31; // AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
 #else
         reply[n++] = 11; // AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
@@ -117,6 +117,13 @@ static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 
 static int store_service(const uint8_t *p,unsigned decoded)
 {
+#if COMPUTE_M7
+    if (p[0]==ED_EDIT && (p[6]&0x80)) {
+        uint8_t reply[8]; memcpy(reply,p,7); reply[7]=FX_FORMAT;
+        ota_send_msg(FX_REPLY,reply,sizeof reply);
+        return 1;
+    }
+#endif
     if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
 #if COMPUTE_M7
 #if COMPUTE_BLE

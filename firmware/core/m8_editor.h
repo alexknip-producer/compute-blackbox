@@ -171,8 +171,13 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     *size=0;
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned index=fx_u16(p+5);
+    int quick=p[0]==ED_EDIT && (index&0x8000);
+    if (quick) {
+        index&=0x7fff;
+        if (index!=ED_PARAM && index!=ED_ENABLE && index!=ED_SCENE) return FX_FORMAT;
+    }
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
-    if ((p[0]==ED_EDIT || p[0]==ED_MICRO) && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
+    if (!quick && (p[0]==ED_EDIT || p[0]==ED_MICRO) && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
     uint32_t rev=editor_revision();
     if (p[0]==ED_STATE && (n==7 || n==12) && index<=5) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
@@ -220,6 +225,25 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         *size=FX_SLOTS;
         return FX_OK;
     }
+    if (p[0]==ED_SLOT && (n==13 || n==17) && p[12]==3 && index<FX_SLOTS) {
+        FxInstance *inst=fx_live.slot[index];
+        unsigned first=p[11];
+        if (!inst || (first && first>=inst->image[32])) return FX_ORDER;
+        const uint8_t *image=inst->image;
+        uint32_t signature=editor_hash(inst->crc,inst->value+fx_parameter_offset(image),fx_snapshot_bytes(image));
+        if (n==17 && !first && signature==fx_u32(p+13)) return FX_OK;
+        memcpy(out,&inst->crc,4); memcpy(out+4,&signature,4);
+        out[8]=image[32]; *size=9;
+        for (unsigned i=first;i<image[32] && i<first+24;++i) {
+            uint8_t *d=out+*size;
+            FxControl c=fx_view_control(inst,i);
+            unsigned value=fx_display_value(inst,i);
+            memcpy(d,&value,2); memcpy(d+2,&c.max,2);
+            d[4]=(!fx_field_visible(inst,i)) | ((!fx_writable(inst,i))<<1);
+            *size+=5;
+        }
+        return FX_OK;
+    }
     if (p[0]==ED_MICRO && index<FX_SLOTS && n>=13 && n<=sizeof last_edit) {
         unsigned rc=micro_exchange(fx_live.slot[index],p+11,n-11,out,size);
         if (!rc && p[11]>=MP_LOAD) {
@@ -227,6 +251,17 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             panel_dirty=1;
         }
         return rc;
+    }
+    if (p[0]==ED_NAMES && n==11 && index>=256 && index<256+LLP_SLOTS) {
+        unsigned i=index-256;
+        *size=1;
+        for (;i<LLP_SLOTS && *size<1+7*(FX_SLOTS+2);++i) if (llp_exists(i)) {
+            out[(*size)++]=i;
+            memcpy(out+*size,llp_groups[i/8].name[i%8],FX_SLOTS+1);
+            *size+=FX_SLOTS+1;
+        }
+        out[0]=i;
+        return FX_OK;
     }
     if (p[0]==ED_NAMES && n==11 && index==LLP_SLOTS) {
         memcpy(out,preset_palette,sizeof preset_palette);
@@ -245,11 +280,11 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         }
         return FX_OK;
     }
-    if (p[0]==ED_CHOICES && n==13 && index<FX_SLOTS) {
+    if (p[0]==ED_CHOICES && (n==13 || (n==14 && p[13]==4)) && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned field=p[11], first=p[12];
         if (!inst || field>=inst->image[32]) return FX_BOUNDS;
-        FxControl c=fx_view_control(inst,field);
+        FxControl c=n==14 ? fx_control(inst->image,field) : fx_view_control(inst,field);
         unsigned count=1+(c.max-c.min)/c.step;
         if (!fx_choice(inst->image,field,c.min) || first>=count) return FX_BOUNDS;
         for (unsigned i=first; i<count && i<first+8; ++i) {
@@ -258,14 +293,14 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         }
         return FX_OK;
     }
-    if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2))) && index<FX_SLOTS) {
+    if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2 || p[12]==4))) && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned first=p[11];
         if (!inst || (first%4 || (first && first>=inst->image[32]))) return FX_BOUNDS;
         memcpy(out,inst->image+40,20);
         out[20]=inst->image[32];
         *size=21;
-        if (n==13 && p[12]==2) {
+        if (n==13 && p[12]>=2) {
             out[(*size)++]=fx_pitsch(inst) | ((inst->image[35]==2)<<1) |
                            ((inst->image[33]==5)<<2);
         }
@@ -274,7 +309,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             uint8_t *d=out+*size;
             memset(d,0,22);
             memcpy(d,param,(inst->image[6]==2 || inst->image[6]==3) ? 8 : 12);
-            FxControl c=fx_view_control(inst,i);
+            FxControl c=n==13 && p[12]==4 ? fx_control(inst->image,i) : fx_view_control(inst,i);
             unsigned value=fx_display_value(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;
@@ -285,7 +320,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             if (n==13 && !fx_field_visible(inst,i)) d[20]|=32;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
             *size+=22;
-            if (n==13 && p[12]==2) {
+            if (n==13 && p[12]>=2) {
                 const uint8_t *meta=fx_metadata_control(inst->image,i);
                 unsigned special=fx_meta_promoted(inst,i);
                 d[22]=meta ? meta[2] : 255;
@@ -298,6 +333,17 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     if (p[0]!=ED_EDIT || n>sizeof last_edit) return FX_FORMAT;
     unsigned rc=editor_action(index,p+11,n-11);
     if (!rc) {
+        if (quick) {
+            uint32_t updated=editor_revision();
+            memcpy(out,&updated,4);
+            memcpy(out+4,&llp_edit.enabled[llp_edit.scene],2);
+            out[6]=llp_edit.scene | ((llp_active>=0 && sound_changed())<<7);
+            *size=7;
+            if (index==ED_PARAM) {
+                unsigned value=fx_display_value(fx_live.slot[p[11]],p[12]);
+                memcpy(out+7,&value,2); *size=9;
+            }
+        }
         memcpy(last_edit,p,n);
         last_size=n;
         panel_dirty=1;
