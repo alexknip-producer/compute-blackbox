@@ -3,6 +3,11 @@
 #include "storage_management.h"
 #endif
 #if COMPUTE_BLE
+#if COMPUTE_SCALE_TRACE
+#define BT_SCALE_PAGE 1
+#else
+#define BT_SCALE_PAGE 0
+#endif
 #include "ble_diagnostics.h"
 #endif
 static int store_service(const uint8_t *p, unsigned decoded)
@@ -21,7 +26,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         return 1;
     }
 #if COMPUTE_BLE
-    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=13+2*EX_SLOTS)
+    if (p[0]==58 && decoded==14 && fx_u32(p+1) && fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE)
         return bt_diagnostic_exchange(p);
 #endif
     if (p[0]==SPL_STATS && decoded==14 && fx_u32(p+1) && !fx_u16(p+5)) {

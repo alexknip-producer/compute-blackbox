@@ -2,6 +2,9 @@
 #pragma once
 #include <stdint.h>
 
+#define BT_ACTIVE_COOKIE 0x424c4506u
+extern volatile uint32_t bt_active_cookie;
+
 enum { BT_OFF, BT_PERIPHERAL, BT_CENTRAL };
 enum { BT_OK, BT_NO_TRIMS, BT_VM_IO, BT_VM_CRC, BT_CLOCK, BT_BBP, BT_SPI, BT_PROGRAM,
        BT_DMA_LAYOUT, BT_PLL, BT_BASE, BT_END, BT_ENGINE, BT_RESET, BT_AUDIO, BT_STALLED, BT_CAL_TIMER };

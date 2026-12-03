@@ -7,6 +7,9 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     unsigned n=8;
     // Page 1 freezes a transaction. The linker keeps this RAM outside the radio reset arena.
     static struct {
+#if COMPUTE_SCALE_TRACE
+        ScaleReport scale;
+#endif
         BtRunDiagnostic run;
         BtTrace live, prior;
         BtCrash crash;
@@ -23,6 +26,12 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     if (page_id>=9) {
         const void *data=report.state;
         unsigned size=sizeof report.state;
+#if COMPUTE_SCALE_TRACE
+        if (page_id==26) {
+            data=&report.scale;
+            size=sizeof report.scale;
+        } else
+#endif
         if (page_id==13+2*EX_SLOTS) {
             data=BUILD_ID;
             size=sizeof BUILD_ID-1;
@@ -86,6 +95,9 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
         bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot);
         fm1_irq_off();
         report.cpu=bt_cpu_read();
+#if COMPUTE_SCALE_TRACE
+        report.scale=scale_trace_read();
+#endif
         fm1_irq_on();
         report.cpu.reset_p33=fm1_boot.p3_rst;
         report.cpu.reset_soc=fm1_boot.rst_src;
@@ -136,7 +148,7 @@ static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
     reply[7]=FX_OK;
     for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
     if (fx_u16(p+5)==1) {
-        uint32_t extra[]={d.samples|60u,d.pll_target,d.base_target,d.end_target,d.end_written,
+        uint32_t extra[]={d.samples|60u|(64u*BT_SCALE_PAGE),d.pll_target,d.base_target,d.end_target,d.end_written,
                           d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
                           d.bands[0],d.bands[1],d.t34_final};
         _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");

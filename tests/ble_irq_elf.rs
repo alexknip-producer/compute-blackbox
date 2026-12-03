@@ -56,6 +56,69 @@ fn wait_for(cpu: &mut Cpu, idle_pc: u32, done: impl Fn(&Cpu) -> bool) {
     panic!("radio event timeout, PC {:#010x}", cpu.pc);
 }
 
+// Exercise both direct calls in the production raw_transfer stereo loop. Observe
+// the actual call instruction's RETS and SP independently of the probe.
+fn check_scale_return(cpu: &mut Cpu, fw: &Firmware) -> Vec<u32> {
+    let sym = |name: &str| fw.symbols[name];
+    let scratch = (sym("ota_dec") + 3) & !3;
+    let (rx, tx) = (scratch + 32, scratch + 160);
+    let sample = sym("scale_sample");
+    let boot = read(cpu, sym("exception_log") + 4);
+    cpu.bus.write(sym("scale_history") + 4, boot, 4).unwrap();
+    cpu.interrupts_enabled = false;
+    let input = [0x7fffffu32, 0x800000, 32, 0xffffe0];
+    let output = [0x7fffffu32, 0xff800000, 64, (-64i32) as u32];
+    let mut slot = 0;
+    let mut rets = 0;
+    for words in [16, 32] {
+        for active in [false, true] {
+            cpu.bus
+                .write(
+                    sym("bt_active_cookie"),
+                    if active { 0x424c4506 } else { 0 },
+                    4,
+                )
+                .unwrap();
+            cpu.bus.write(sample, 0, 4).unwrap();
+            for (i, value) in [0, 2 << 24, 2 << 24, 0, 0, 0].into_iter().enumerate() {
+                cpu.bus.write(scratch + 4 * i as u32, value, 4).unwrap();
+            }
+            for i in 0..words {
+                cpu.bus.write(rx + 4 * i, input[i as usize % 4], 4).unwrap();
+                cpu.bus.write(tx + 4 * i, 0, 4).unwrap();
+            }
+            let sp = cpu.sr[14];
+            cpu.pc = sym("raw_transfer");
+            cpu.sr[3] = RETURN;
+            cpu.r[..4].copy_from_slice(&[scratch, rx, tx, words]);
+            let mut visits = 0;
+            for _ in 0..12000 {
+                if cpu.pc == RETURN {
+                    break;
+                }
+                if cpu.pc == sym("scale_traced") {
+                    visits += 1;
+                    slot = cpu.sr[14] - 4;
+                    rets = cpu.sr[3];
+                }
+                cpu.step().unwrap();
+            }
+            assert_eq!((cpu.pc, cpu.sr[14]), (RETURN, sp));
+            assert_eq!(visits, if active { words } else { 0 });
+            for i in 0..words {
+                assert_eq!(read(cpu, tx + 4 * i), output[i as usize % 4]);
+            }
+            if active {
+                let actual: Vec<_> = (0..5).map(|i| read(cpu, sample + 4 * i)).collect();
+                assert_eq!(actual, [2, slot, rets, rets, rets]);
+            } else {
+                assert_eq!(read(cpu, sample), 0);
+            }
+        }
+    }
+    vec![1, boot, 0x02010000, 2, slot, rets, rets, rets]
+}
+
 // Exercise the real exception stub with known entry registers. The model lacks
 // silicon bus-master attribution. Supply register values only for this fixture.
 fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
@@ -71,6 +134,10 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
         cpu.bus.write(0x1eee360 + 4 * i, 0x100 + i, 4).unwrap();
     }
     let base = sym("exception_log");
+    let scale_report = firmware
+        .symbols
+        .contains_key("scale_traced")
+        .then(|| check_scale_return(cpu, firmware));
     let mut original = Vec::new();
     for (n, core) in [0u32, 1, 1, 0, 1, 0, 0, 1].into_iter().enumerate() {
         cpu.interrupts_enabled = false;
@@ -173,6 +240,13 @@ fn check_journal(cpu: &mut Cpu, firmware: &Firmware) {
     };
     let capabilities = page(1)[14];
     assert_ne!(capabilities & 16, 0);
+    if let Some(expected) = scale_report {
+        assert_ne!(capabilities & 64, 0);
+        assert_eq!(page(26), expected);
+        println!(
+            "PASS DMA8/16 scale samples, DSP output, first CPU0 snapshot and post-reset USB page"
+        );
+    }
     if capabilities & 32 != 0 {
         let expected = Path::new(&std::env::args().nth(1).unwrap())
             .parent()

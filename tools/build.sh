@@ -15,6 +15,7 @@ adaptive=0
 wet=0
 m7=0
 ble=0
+scale_trace=0
 version=70
 slot=0x9D740
 package_flags=
@@ -30,7 +31,7 @@ case "${1:-default}" in
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; id=m9-unified-01; b=build/$id; bench=0; fi
+        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; id=m9-scale-diag-01; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
@@ -69,7 +70,7 @@ python3 tools/gains.py > "$b/gains.inc"
 compile() {
     "$cc" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffunction-sections -fdata-sections \
         -fno-builtin -Wall -Werror=implicit-function-declaration -Wno-unused-function \
-        -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
+        -DCOMPUTE_SCALE_TRACE=$scale_trace -DCOMPUTE_BLE=$ble -DCOMPUTE_M7=$m7 -DFM1_CPU1=$wet -DFM1_CPU1_RECORD=$m7 -DFM1_CPU1_FALLBACK=1 -DCOMPUTE_WET=$wet -DCOMPUTE_ADAPTIVE=$adaptive -DCOMPUTE_M3=$m3 -DCOMPUTE_M4=$m4 -DCOMPUTE_M5=$m5 -DCOMPUTE_M6=$m6 -Isdk/llfx -I"$bsp" -Ifirmware/hardware -Ifirmware/audio -Ifirmware/usb -I"$b" "$@"
 }
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
@@ -79,12 +80,18 @@ compile -c firmware/audio/mode.c -o "$b/mode.o"
 compile -c firmware/audio/raw.c -o "$b/raw.o"
 "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$b/iis.o"
 service_obj=
+if [ "$scale_trace" = 1 ]; then
+    compile -S firmware/audio/raw.c -o "$b/raw.s"
+    python3 tools/scale_probe.py "$b/raw.s" "$b/scale_probe.S"
+    compile -c "$b/scale_probe.S" -o "$b/scale_probe.o"
+    service_obj="$b/scale_probe.o"
+fi
 if [ "$m3" = 1 ]; then
     compile -c firmware/audio/gate.c -o "$b/gate.o"
     compile -c firmware/audio/tuner.c -o "$b/tuner.o"
     python3 tools/usb_filter.py > "$b/usb_coeff.inc"
     compile -c firmware/usb/asrc.c -o "$b/asrc.o"
-    service_obj="$b/asrc.o $b/gate.o $b/tuner.o"
+    service_obj="$service_obj $b/asrc.o $b/gate.o $b/tuner.o"
 fi
 if [ "$m4" = 1 ]; then
     compile -c firmware/audio/effect_route.c -o "$b/effect_route.o"

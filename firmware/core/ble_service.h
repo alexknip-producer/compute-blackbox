@@ -21,11 +21,10 @@ static struct {
     uint8_t mode, sending, sx_size, failure;
     uint8_t sx[LLFX_MIDI_MAX_BYTES];
 } bt __attribute__((section(".ble.core")));
-static volatile uint32_t bt_active_cookie __attribute__((section(".noinit")));
+volatile uint32_t bt_active_cookie __attribute__((section(".noinit")));
 #ifndef BT_COOKIE_SYNC
 #define BT_COOKIE_SYNC() __asm__ volatile("csync" ::: "memory")
 #endif
-#define BT_ACTIVE_COOKIE 0x424c4506u
 #define BT_ROLLBACK_COOKIE 0x42524206u
 void bt_rollback_started(void) { bt_active_cookie=BT_ROLLBACK_COOKIE; BT_COOKIE_SYNC(); }
 #if COMPUTE_WET
@@ -78,6 +77,9 @@ static void bt_set(unsigned mode)
     if (mode==bt.mode) return;
     bt.failure=0;
     bt_cpu_begin();
+#if COMPUTE_SCALE_TRACE
+    if (mode && bt_active_cookie!=BT_ACTIVE_COOKIE) scale_trace_begin(exception_log.boot);
+#endif
     bt_active_cookie=BT_ACTIVE_COOKIE;
     BT_COOKIE_SYNC();
     bt_cpu_checkpoint();

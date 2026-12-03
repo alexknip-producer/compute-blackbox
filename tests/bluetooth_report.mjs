@@ -92,3 +92,19 @@ for (const part of ["Capture 1 · CPU0 · concurrent","Capture 1 · CPU1 · conc
   "completed stage 1/3","RETS 0xDEADBEEF","r15 0x10203040","AXI_RD_INV_ID [0x01EEE370] 0xDEADBEEF",
   "CPU1 journal full","Peer CPU1 debug mirror","0x00C0FFEE","BSP fatal record","PC 0x00000496"]) assert.ok(contexts.includes(part),part);
 assert.match(fullText,/Raw exception registers are unavailable over USB/);
+
+for (const stage of [0,1,2]) {
+  const snapshot=await bluetoothDiagnostic(linkFor(page=>{
+    if (page===1) return {words:[...baseline,79,...extra.slice(1)]};
+    if (page===26) return {words:[1,3,0xdead0040,stage,0x1c7bdac,0x2020f56,0x2020f56,0x3c28f56]};
+    return {words:Array([0,0,32,15,23,34,15,23,9][page]).fill(0)};
+  }));
+  for (const scope of ["full","bluetooth"]) {
+    const report=formatBluetoothReport(snapshot,device,scope);
+    assert.match(report,/CPU0 scale return · First CPU0 exception · boot 3/);
+    if (!stage) assert.match(report,/No complete entry sample/);
+    if (stage===1) assert.match(report,/Before pop not captured/);
+    if (stage===2) assert.match(report,/Before pop 0x03C28F56 · MISMATCH/);
+    else assert.doesNotMatch(report,/0x03C28F56/);
+  }
+}

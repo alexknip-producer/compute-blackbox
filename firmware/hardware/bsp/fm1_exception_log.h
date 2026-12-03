@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#if COMPUTE_SCALE_TRACE
+#include "fm1_scale_trace.h"
+#endif
 // One writer per core. The first three entries on each core survive warm reset.
 enum { EX_PER_CORE=3, EX_SLOTS=2*EX_PER_CORE };
 typedef struct {
@@ -40,6 +43,10 @@ static void exception_log_boot(unsigned reset)
 void __attribute__((used,noinline)) fm1_log_exception(const uint32_t *f,const uint32_t *etm)
 {
     unsigned ticks=fm1_ticks(), c=fm1_cnum();
+#if COMPUTE_SCALE_TRACE
+    if (!c && scale_history.live_boot==exception_log.boot && bt_active_cookie==BT_ACTIVE_COOKIE)
+        scale_trace_save(1,f[16]);
+#endif
     unsigned bank=c*0x200u, order=0, slot=0;
     volatile ExceptionEntry *row=exception_log.core[c];
     for (;slot<EX_PER_CORE && row[slot].order;++slot) order=row[slot].order;

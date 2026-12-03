@@ -153,6 +153,13 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const id=await exchange(link,header(58,25),[]);
     report.buildId=new TextDecoder().decode(id);
   }
+  if ((report.samples & 64) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,26),[]);
+    if (bytes.length!==32) throw new Error("Incomplete scale return diagnostic");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const fields=["reason","boot","pc","stage","slot","expected","entry","leaving"];
+    report.scale=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
+  }
   if (report.samples & 4) {
     const run=await exchange(link,header(58,2),[]);
     const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",

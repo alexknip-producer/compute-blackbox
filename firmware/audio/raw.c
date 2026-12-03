@@ -2,6 +2,11 @@
 #include "raw.h"
 #include "gains.inc"
 
+#if COMPUTE_SCALE_TRACE
+#include "../ble/radio.h"
+extern int32_t scale_traced(int32_t word, Master *m);
+#endif
+
 void master_set(Master *m, unsigned position)
 {
     if (position > 100 || m->position == position) return;
@@ -37,6 +42,19 @@ static int32_t scale(int32_t word, Master *m)
     return (int32_t)(scaled / GAIN_ONE);
 }
 
+static inline __attribute__((always_inline)) void scale_block(Master *m, const int32_t *rx,
+        int32_t *tx, unsigned words, int32_t (*apply)(int32_t, Master *))
+{
+    for (unsigned i = 0; i < words; i += 2) {
+        if (m->remaining) {
+            --m->remaining;
+            m->gain = m->remaining ? m->gain + m->increment : m->target;
+        }
+        tx[i] = apply(rx[i], m);
+        tx[i + 1] = apply(rx[i + 1], m);
+    }
+}
+
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     if (m->remaining == 0 && m->gain == GAIN_ONE) {
@@ -50,14 +68,13 @@ void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
             tx[i] = (int32_t)((int64_t)pcm24(rx[i]) * gain / GAIN_ONE);
         return;
     }
-    for (unsigned i = 0; i < words; i += 2) {
-        if (m->remaining) {
-            --m->remaining;
-            m->gain = m->remaining ? m->gain + m->increment : m->target;
-        }
-        tx[i] = scale(rx[i], m);
-        tx[i + 1] = scale(rx[i + 1], m);
+#if COMPUTE_SCALE_TRACE
+    if (bt_active_cookie == BT_ACTIVE_COOKIE) {
+        scale_block(m, rx, tx, words, scale_traced);
+        return;
     }
+#endif
+    scale_block(m, rx, tx, words, scale);
 }
 
 static int32_t *silence(int32_t *half, unsigned words)

@@ -567,6 +567,9 @@ void fm1_cstart(void)
 #if COMPUTE_BLE
     fm1_reset_reason();
     exception_log_boot(fm1_boot.p3_rst);
+#if COMPUTE_SCALE_TRACE
+    scale_trace_boot(fm1_boot.p3_rst);
+#endif
     const unsigned p33=fm1_boot.p3_rst, soc=fm1_boot.rst_src, wdt=fm1_boot.wdt_con;
     if (bt_active_cookie==BT_ACTIVE_COOKIE) {
         bt_cpu_capture();
