@@ -42,7 +42,7 @@ static void init(unsigned frames)
     midi_voices[0].sent[0].bend=midi_voices[0].sent[1].bend=8192;
     t=count=blocked=midi_voice_pending=0; midi_voice_connected=3; dma=frames; phase=0;
     memset(p,0,sizeof p); p[RESPONSE]=1; p[SENSITIVITY]=50; p[VELOCITY]=1;
-    p[CHANNEL]=1; p[DRY]=100; p[9]=1;
+    p[CHANNEL]=1; p[DRY]=100; p[PEDAL_HOLD]=1; p[TRANSPOSE]=TRANSPOSE_ZERO;
     LlfxMidiBlock *m=&block; memcpy(p+LLFX_SNAPSHOT32_PORT_BYTES,&m,sizeof m);
 }
 static void play(float hz,float amplitude,unsigned frames)
@@ -110,6 +110,38 @@ static void hold(unsigned latch)
     p[LLFX_FOOT_HELD]=0; play(0,0,4800); balanced_events();
     p[LLFX_FOOT_HELD]=1; play(0,0,16000); assert(!tracker.held);
 }
+static void transpose(void)
+{
+    init(8); p[OUTPUT]=2; p[BEND]=2; p[TRANSPOSE]=48;
+    play(220,.3,7200);
+    assert(tracker.note.recognized==57 && ons(0,81)==1 && ons(1,81)==1);
+    play(233.08,.3,7200);
+    unsigned bend=tracker.target.bend;
+    assert(bend>8192 && ons(0,81)==1);
+    p[TRANSPOSE]=47;
+    play(233.08,.3,8);
+    assert(ons(0,81)==2 && abs((int)tracker.target.bend-(int)bend)<1000);
+    p[LLFX_FOOT_HELD]=1;
+    play(233.08,.3,8);
+    assert(tracker.held);
+    unsigned frozen=count;
+    p[TRANSPOSE]=0;
+    play(233.08,.3,7200);
+    assert(count==frozen);
+    p[LLFX_FOOT_HELD]=0;
+    play(233.08,.3,8);
+    assert(!tracker.held && ons(0,34)==1 && ons(1,34)==1);
+    play(0,0,4800); balanced_events();
+
+    init(8); p[INSTRUMENT]=1;
+    play(30.8677,.3,12000); assert(ons(0,23)==1);
+    p[TRANSPOSE]=0;
+    play(30.8677,.3,8); balanced_events();
+    p[TRANSPOSE]=1;
+    play(30.8677,.3,8); assert(ons(0,0)==1);
+    play(0,0,4800); balanced_events();
+}
+
 static void recorded_pcm(int bass)
 {
     init(8);
@@ -141,7 +173,7 @@ int main(int argc,char **argv)
         play(0,0,4800); balanced_events();
     }
     init(16); p[INSTRUMENT]=1; play(27.5,.4,12000); assert(ons(0,21)==1);
-    hold(0); hold(1);
+    hold(0); hold(1); transpose();
     init(8); play(220,.28,7200); play(277.18,.28,7200);
     assert(ons(0,57)==1 && ons(0,61)==1);
     play(277.18,.028,4000); play(277.18,.48,7200); assert(ons(0,61)==2);

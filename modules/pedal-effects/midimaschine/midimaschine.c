@@ -7,11 +7,12 @@ typedef struct {
     NoteEngine note;
     LlfxMidiVoice target;
     unsigned gesture_frames, held, down, consumed, cancel, configuration;
-    unsigned last_strike, last_bend, instrument;
+    unsigned last_strike, last_bend, instrument, transpose;
 } Tracker;
-_Static_assert(sizeof(Tracker)==2716,"update the manifest when tracker RAM changes");
+_Static_assert(sizeof(Tracker)==2720,"update the manifest when tracker RAM changes");
 
-enum { INSTRUMENT, RESPONSE, SENSITIVITY, VELOCITY, BEND, CHANNEL, OUTPUT, LATCH, DRY };
+enum { INSTRUMENT, RESPONSE, SENSITIVITY, VELOCITY, BEND, CHANNEL, OUTPUT, LATCH, DRY, PEDAL_HOLD, TRANSPOSE };
+enum { TRANSPOSE_ZERO=24 };
 #define MODULE_ID 0x4d494454u
 
 static int current(const NoteEngine *n,unsigned response)
@@ -79,24 +80,28 @@ static void voice(Tracker *s,const uint8_t *p)
     LlfxMidiVoice *v=&s->target;
     v->ports=p[OUTPUT]==2 ? 3 : 1u<<p[OUTPUT];
     v->channel=p[CHANNEL]-1;
-    if (!n->recognized) {
+    int shift=(int)p[TRANSPOSE]-TRANSPOSE_ZERO;
+    int key=(int)n->recognized+shift;
+    if (!n->recognized || key<0 || key>127) {
         v->velocity=0;
         v->bend=8192;
         return;
     }
     unsigned range=p[BEND]==2 ? 12 : p[BEND]*2;
     int attack=s->last_strike!=n->strike;
-    int replace=!v->velocity || attack || (!range && v->note!=n->recognized) ||
-                (range && absv(n->pitch-v->note)>range+.06f);
+    float pitch=n->pitch+shift;
+    int replace=!v->velocity || attack || s->transpose!=p[TRANSPOSE] ||
+                (!range && v->note!=key) || (range && absv(pitch-v->note)>range+.06f);
     if (replace) {
         ++v->strike;
-        v->note=n->recognized;
+        v->note=key;
+        s->transpose=p[TRANSPOSE];
         v->velocity=p[VELOCITY] ? n->velocity : 100;
         s->last_strike=n->strike;
     }
     if (replace || n->ms-s->last_bend>=8) {
         int bend=8192;
-        if (range) bend=(int)smaller(16383,larger(0,8192.f+8192.f*(n->pitch-v->note)/range));
+        if (range) bend=(int)smaller(16383,larger(0,8192.f+8192.f*(pitch-v->note)/range));
         if (replace || absv(bend-(int)v->bend)>=8 || !range) v->bend=bend;
         s->last_bend=n->ms;
     }
