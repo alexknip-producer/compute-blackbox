@@ -41,6 +41,25 @@ assert.deepEqual(pages,[1,2]);
 const run=formatBluetoothReport(experimental,device);
 for (const value of ["experimental start","event IRQ observed","IRQ45 9 · IRQ29 2","middle 0x94BDE712","calibrated bank fields 128/128","Divider thresholds 98 99 100 101"]) assert.ok(run.includes(value),value);
 assert.match(formatBluetoothReport({...experimental,lutSource:1,calibration:2,advEvents:0},device),/using captured channel banks/);
+const historyPages=[];
+const full=await bluetoothDiagnostic(linkFor(page=>{
+  historyPages.push(page);
+  if (page===1) return {words:[...baseline,15,...extra.slice(1)]};
+  const words=Array([0,0,32,15,23,34,15,23,9][page]).fill(0);
+  if (page===4) words[0]=1;
+  if (page===5) {words[0]=1;words[1]=13;words[3]=3;words[4]=14;words[6]=0x2fc40;words[14]=0x94bde712;}
+  if (page===6) {words[0]=47;words[1]=105;words[2]=0x60081;words[3]=4;words[4]=285;}
+  if (page===7) {words[1]=3;words[2]=1;words[16]=0x2050000;words[20]=4;}
+  if (page===8) {words[0]=1;words[2]=0xdeadbeef;}
+  return {words};
+}));
+assert.deepEqual(historyPages,[1,2,3,4,5,6,7,8]);
+const fullText=formatBluetoothReport(full,device);
+for (const part of ["CPU1 online","Retained crash snapshot","0x0002FC40","0x94BDE712","before ACK","both comparator bits asserted",
+                    "retained BAR","0x02050000","(watchdog)","Warm boot before rollback","0xDEADBEEF","After rollback"])
+  assert.ok(fullText.includes(part),part);
+assert.doesNotMatch(formatBluetoothReport(full,device,"bluetooth"),/Warm boot/);
+assert.match(formatBluetoothReport(full,device,"cpu"),/CPU1 Diagnostics/);
 const requests=[];
 const legacy=await bluetoothDiagnostic(linkFor(page=>{
   requests.push(page);
@@ -54,3 +73,20 @@ const empty=formatBluetoothReport({...modern,samples:0,vcoSteps:0},device);
 assert.match(empty,/samples unavailable/);
 assert.doesNotMatch(empty,/Warning|DMA guard head/);
 console.log("PASS Bluetooth SysEx report, raw comparator probes, legacy firmware and incomplete snapshots");
+
+const journal=await bluetoothDiagnostic(linkFor(page=>{
+  if (page===1) return {words:[...baseline,31,...extra.slice(1)]};
+  if (page===9) return {words:[0,1,1,2,0,1,0,0]};
+  if (page===24) return {words:[7,1,0x496,...Array(30).fill(1)]};
+  if (page>=22) return {words:[1,...Array(28).fill(0xc0ffee)]};
+  if (page>=10) {
+    const order=page===12 ? 2 : 1;
+    return {words:page%2 ? Array(13).fill(0xdeadbeef) : [order,page===12 ? 1 : 3,...Array(30).fill(0x10203040)]};
+  }
+  return {words:Array([0,0,32,15,23,34,15,23,9][page]).fill(0)};
+}));
+const contexts=formatBluetoothReport(journal,device);
+for (const part of ["Capture 1 · CPU0 · concurrent","Capture 1 · CPU1 · concurrent","Capture 2 · CPU0",
+  "completed stage 1/3","RETS 0xDEADBEEF","r15 0x10203040","AXI_RD_INV_ID [0x01EEE370] 0xDEADBEEF",
+  "CPU1 journal full","Peer CPU1 debug mirror","0x00C0FFEE","BSP fatal record","PC 0x00000496"]) assert.ok(contexts.includes(part),part);
+assert.match(fullText,/Raw exception registers are unavailable over USB/);

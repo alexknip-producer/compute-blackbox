@@ -177,13 +177,19 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
 {
     /* the stack limit at CPU1's EMU bank, over both its stacks less the lowest 256 bytes (a stack that runs
      * down traps before it reaches what lies below), and EMU_CON bit 2 and bits 16..20 off, bit 3 on */
-    uint32_t lo = (uint32_t)(uintptr_t)fm1_cpu1_ustack + 256u, hi = (uint32_t)(uintptr_t)fm1_cpu1_sstack_top - 1u;
+    uint32_t lo = (uint32_t)(uintptr_t)fm1_cpu1_ustack + 256u;
+    uint32_t top = (uint32_t)(uintptr_t)fm1_cpu1_sstack_top;
     uint32_t done;
-    *(volatile uint32_t *)0x1EEF2D8u = hi;
+    /* The empty SSP loaded by fm1_cpu1_entry is a legal stack pointer.
+     * WL82 debug_init programs cpu1_sstack_end itself as EMU_SSP_H. */
+    *(volatile uint32_t *)0x1EEF2D8u = top;
     *(volatile uint32_t *)0x1EEF2DCu = lo;
-    *(volatile uint32_t *)0x1EEF2E0u = hi;
+    *(volatile uint32_t *)0x1EEF2E0u = top - 1u;
     *(volatile uint32_t *)0x1EEF2E4u = lo;
     FM1_C1_EMU_CON = (FM1_C1_EMU_CON & ~((1u << 2) | (0x1Fu << 16))) | (1u << 3);
+#if COMPUTE_BLE
+    *(volatile uint32_t *)0x1EEF3C0u |= 1u; /* CPU1 ETM branch trace */
+#endif
     done = fm1_cpu1_mb.complete;
     FM1_CPU1_SYNC();
     fm1_cpu1_mb.ready = 1;
@@ -251,6 +257,9 @@ static void fm1_cpu1_retire(uint32_t why)
     fm1_cpu1_retired_req = fm1_cpu1_mb.request;
     fm1_cpu1_retired_cmp = fm1_cpu1_mb.complete;
     fm1_cpu1_gave_ms = fm1_uptime_ms() | 1u;
+#endif
+#ifdef FM1_CPU1_RETIRED
+    FM1_CPU1_RETIRED();
 #endif
     fm1_cpu1_mb.complete = fm1_cpu1_mb.request;
     FM1_CPU1_SYNC();

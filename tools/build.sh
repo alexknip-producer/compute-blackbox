@@ -30,7 +30,7 @@ case "${1:-default}" in
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; id=m9-voice-01; b=build/$id; bench=0; fi
+        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; id=m9-voice-02; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2
@@ -96,7 +96,7 @@ if [ "$wet" = 1 ]; then
 fi
 if [ "$ble" = 1 ]; then
     zero_end=0
-    if [ "$id" = m9-voice-01 ]; then zero_end=1; fi
+    if [ "$id" = m9-voice-02 ]; then zero_end=1; fi
     compile -DBT_EXPERIMENT_ZERO_END="$zero_end" -iquote firmware/ble -Ithird_party/optimist-ble/src -Ithird_party/optimist-ble/hal \
         -c firmware/ble/radio.c -o "$b/ble-radio.o"
     service_obj="$service_obj $b/ble-radio.o"

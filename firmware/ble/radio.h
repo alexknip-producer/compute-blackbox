@@ -18,7 +18,27 @@ typedef struct {
     uint32_t calibration, probes, coarse_bank, rows, divider, bank, lut_words, elapsed_us, lut_source;
     uint8_t thresholds[48];
 } BtRunDiagnostic;
-void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup);
+// All wire pages consist of little-endian 32-bit words. Capture on request only.
+typedef struct {
+    uint32_t bank, divider, comparator, reject, irq, state, connected, ready;
+    uint32_t conn_irq, max_ticks, pending, group_pending, last_stop, good_guards, substep;
+} BtTrace;
+typedef struct {
+    uint32_t valid, reason, owned, stage, group, op, address, samples;
+    uint32_t starts, adv, event_irq, rx_irq, events, guards, head, middle, tail, fault;
+    uint32_t lut, rows, probes, zero_end, expected, observed, pll, base, end, written;
+    uint32_t pll_target, base_target, end_target, t34, vm_base, vm_mask;
+} BtCrash;
+typedef struct {
+    uint32_t valid, ownership, boot_head, boot_middle, boot_tail;
+    uint32_t after_ownership, after_head, after_middle, after_tail;
+} BtRollback;
+void bt_radio_run_diagnostic(BtRunDiagnostic *out,BtDiagnostic *startup,BtTrace *live,BtCrash *crash,
+                             BtTrace *prior,BtRollback *rollback);
+void bt_cpu_checkpoint(void);
+int bt_cpu_available(void);
+void bt_cpu_fault_snapshot(void);
+void bt_rollback_started(void);
 unsigned bt_radio_health(void);
 void bt_radio_latch(unsigned error);
 unsigned bt_radio_boot(int interrupted);

@@ -129,7 +129,7 @@ export async function installedEffects(link, paged = true, op = 5) {
   throw new Error("Invalid pedal catalog size");
 }
 
-export async function bluetoothDiagnostic(link) {
+export async function bluetoothDiagnostic(link, scope="full") {
   const header = transaction();
   const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
                   "vcoSteps", "vcoFound", "vcoBand", "comparator"];
@@ -159,6 +159,49 @@ export async function bluetoothDiagnostic(link) {
     names.forEach((name,i)=>{report[name]=values.getUint32(i*4,true);});
     if (report.calRows>47) throw new Error("Invalid VCO row count");
     report.thresholds=Array.from(run.subarray(names.length*4,names.length*4+report.calRows));
+  }
+  if (report.samples & 8) {
+    const trace="bank divider comparator reject irq state connected ready connIrq maxTicks pending groupPending stop goodGuards substep";
+    const cpu="online retirement barred request complete rejected faults faultCpu dbg emu pc sp phase frames original fatal fatalPc fatalSp fatalDbg fatalEmu p33 soc watchdog";
+    const pages=[
+      ["trace",trace],["cpu",cpu],
+      ["crash","valid reason owned stage group op address samples starts adv eventIrq rxIrq events guards head middle tail fault lut rows probes zeroEnd expected observed pll base end written pllTarget baseTarget endTarget t34 vmBase vmMask"],
+      ["priorTrace",trace],["priorCpu",cpu],
+      ["rollback","valid ownership bootHead bootMiddle bootTail afterOwnership afterHead afterMiddle afterTail"]
+    ];
+    for (const [i,[name,layout]] of pages.entries()) {
+      const fields=layout.split(" ");
+      const data=await exchange(link,header(58,i+3),[]);
+      if (data.length!==fields.length*4) throw new Error("Incomplete "+name+" diagnostic page");
+      const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+      report[name]=Object.fromEntries(fields.map((field,k)=>[field,view.getUint32(k*4,true)]));
+    }
+  }
+  if ((report.samples & 16) && scope==="full") {
+    async function words(page,count) {
+      const bytes=await exchange(link,header(58,page),[]);
+      if (bytes.length!==4*count) throw new Error("Incomplete exception context page "+page);
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      return Array.from({length:count},(_,i)=>view.getUint32(4*i,true));
+    }
+    const [overflow0,overflow1,...slots]=await words(9,8);
+    report.bspCrash=await words(24,33);
+    report.exceptions=[];
+    report.overflow=[overflow0,overflow1];
+    for (const [slot,order] of slots.entries()) {
+      if (!order) continue;
+      const page=10+2*slot;
+      const raw=[...await words(page,32),...await words(page+1,13)];
+      if (raw[0]!==order || raw[1]>3) throw new Error("Inconsistent frozen exception context");
+      let peer;
+      if (slot%3===0) {
+        const sample=await words(22+Math.floor(slot/3),29);
+        if (sample[0]===order) peer=sample.slice(1);
+      }
+      report.exceptions.push({peer,core:Math.floor(slot/3), order, stage:raw[1], boot:raw[2], ticks:raw[3],
+        vector:raw[4],dbg:raw[5],emu:raw[6],frame:raw.slice(7,33),etm:raw.slice(33,37),bus:raw.slice(37)});
+    }
+    report.exceptions.sort((a,b)=>a.order-b.order);
   }
   return report;
 }

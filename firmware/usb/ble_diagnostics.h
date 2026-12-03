@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Keep the frozen report and its stack frame out of unrelated USB commands.
+static __attribute__((noinline)) int bt_diagnostic_exchange(const uint8_t *p)
+{
+    uint8_t reply[8+34*4];
+    memcpy(reply,p,7);
+    unsigned n=8;
+    // Page 1 freezes a transaction. The linker keeps this RAM outside the radio reset arena.
+    static struct {
+        BtRunDiagnostic run;
+        BtTrace live, prior;
+        BtCrash crash;
+        BtRollback boot;
+        BtCpu cpu, previous_cpu;
+        uint32_t state[2+EX_SLOTS]; // overflow and frozen slot order
+        uint32_t legacy[33];
+        ExceptionPeer peer[2];
+        ExceptionEntry entries[EX_SLOTS];
+    } report __attribute__((section(".ble.report")));
+    static uint32_t token;
+    _Static_assert(sizeof(ExceptionEntry)==45*4 && sizeof(ExceptionPeer)==29*4,"crash wire layout");
+    unsigned page_id=fx_u16(p+5);
+    if (page_id>=9) {
+        const void *data=report.state;
+        unsigned size=sizeof report.state;
+        if (page_id==12+2*EX_SLOTS) {
+            data=report.legacy;
+            size=sizeof report.legacy;
+        } else if (page_id>=10+2*EX_SLOTS) {
+            data=&report.peer[page_id-(10+2*EX_SLOTS)];
+            size=sizeof(ExceptionPeer);
+        } else if (page_id>9) {
+            unsigned part=(page_id-10)%2, slot=(page_id-10)/2;
+            if (slot>=EX_SLOTS) return 0;
+            const uint8_t *entry=(const uint8_t *)&report.entries[slot];
+            size=part ? sizeof(ExceptionEntry)-128 : 128;
+            data=entry+128*part;
+        }
+        reply[7]=FX_ORDER;
+        if (fx_u32(p+1)==token) {
+            memcpy(reply+n,data,size);
+            n+=size;
+            reply[7]=FX_OK;
+        }
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
+    if (page_id>=3) {
+        const void *pages[]={&report.live,&report.cpu,&report.crash,&report.prior,&report.previous_cpu,&report.boot};
+        const uint8_t sizes[]={sizeof(BtTrace),sizeof(BtCpu),sizeof(BtCrash),sizeof(BtTrace),sizeof(BtCpu),sizeof(BtRollback)};
+        _Static_assert(sizeof(BtCpu)<=sizeof reply-8 && sizeof(BtCrash)<=sizeof reply-8 &&
+                       sizeof(BtTrace)<=sizeof reply-8 && sizeof(BtRollback)<=sizeof reply-8,"BLE crash pages");
+        reply[7]=FX_ORDER;
+        if (fx_u32(p+1)==token) {
+            unsigned size=sizes[page_id-3];
+            memcpy(reply+n,pages[page_id-3],size); // pi32v2 little-endian uint32_t fields
+            n+=size;
+            reply[7]=FX_OK;
+        }
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
+    if (fx_u16(p+5)==2) {
+        reply[7]=FX_ORDER;
+        if (fx_u32(p+1)==token) {
+            uint32_t run[]={report.run.zero_end,report.run.adv_starts,report.run.adv_events,
+                report.run.event_irq,report.run.rx_irq,report.run.conn_events,report.run.guard_samples,
+                report.run.head,report.run.middle,report.run.tail,report.run.fault,report.run.calibration,
+                report.run.probes,report.run.coarse_bank,report.run.rows,report.run.divider,report.run.bank,
+                report.run.lut_words,report.run.elapsed_us,report.run.lut_source};
+            _Static_assert(8+sizeof run+sizeof report.run.thresholds<=sizeof reply,"BLE runtime reply size");
+            for (unsigned i=0;i<sizeof run/sizeof *run;++i,n+=4) ota_wr32(reply+n,run[i]);
+            memcpy(reply+n,report.run.thresholds,sizeof report.run.thresholds);
+            n+=sizeof report.run.thresholds;
+            reply[7]=FX_OK;
+        }
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
+    BtDiagnostic d;
+    if (fx_u16(p+5)==1) {
+        bt_radio_run_diagnostic(&report.run,&d,&report.live,&report.crash,&report.prior,&report.boot);
+        fm1_irq_off();
+        report.cpu=bt_cpu_read();
+        fm1_irq_on();
+        report.cpu.reset_p33=fm1_boot.p3_rst;
+        report.cpu.reset_soc=fm1_boot.rst_src;
+        report.cpu.watchdog=fm1_boot.wdt_con;
+        report.previous_cpu=bt_cpu.valid==BT_ACTIVE_COOKIE ? bt_cpu.prior : (BtCpu){0};
+        // Original BSP crash and context ring have the same linker addresses in 07 and 08.
+        // The count/PC pair identifies the matching register frame after a warm boot.
+        uint32_t *old=report.legacy;
+        memset(old,0,sizeof report.legacy);
+        if (fm1_crash.magic==FM1_CRASH_MAGIC && fm1_crash.count && fm1_crash.vec<128) {
+            old[0]=fm1_crash.count; old[1]=fm1_crash.vec; old[2]=fm1_crash.pc;
+            old[3]=fm1_crash.rets; old[4]=fm1_crash.dbg; old[5]=fm1_crash.emu;
+            old[6]=fm1_crash.sp; old[7]=fm1_crash.psr; old[8]=fm1_crash.icfg;
+            old[9]=fm1_crash.uptime_ms;
+            memcpy(old+10,fm1_crash.etm,sizeof fm1_crash.etm);
+            const fm1_crash_ctx_t *ctx=&fm1_crash_ctx[fm1_crash.count%FM1_CRASH_CTX_N];
+            if (ctx->count==fm1_crash.count && ctx->pc==fm1_crash.pc) {
+                memcpy(old+14,ctx->r,sizeof ctx->r);
+                old[30]=ctx->usp; old[31]=ctx->ssp; old[32]=1;
+            }
+        }
+        for (unsigned c=0;c<2;++c) {
+            report.peer[c]=(ExceptionPeer){0};
+            if (exception_log.peer[c].order) {
+                __asm__ volatile("csync" ::: "memory");
+                report.peer[c]=exception_log.peer[c];
+            }
+            report.state[c]=exception_log.overflow[c];
+            for (unsigned i=0;i<EX_PER_CORE;++i) {
+                unsigned slot=c*EX_PER_CORE+i;
+                const volatile ExceptionEntry *e=&exception_log.core[c][i];
+                unsigned stage=e->stage;
+                __asm__ volatile("csync" ::: "memory");
+                report.state[2+slot]=e->order;
+                ExceptionEntry *out=&report.entries[slot];
+                memset(out,0,sizeof *out);
+                unsigned size=stage==3 ? sizeof *out : stage==2 ? __builtin_offsetof(ExceptionEntry,bus) :
+                              stage==1 ? __builtin_offsetof(ExceptionEntry,frame) : 0;
+                if (size) memcpy(out,(const void *)e,size);
+                out->stage=stage;
+                out->order=report.state[2+slot];
+            }
+        }
+        token=fx_u32(p+1);
+    } else bt_radio_diagnostic(&d);
+    uint32_t words[]={bt.mode,bt.failure,d.step,d.group,d.op,d.address,d.vm_base,
+                      d.vm_mask,d.expected,d.observed,d.vco_steps,d.vco_found,d.vco_band,d.comparator};
+    reply[7]=FX_OK;
+    for (unsigned i=0;i<sizeof words/sizeof *words;++i,n+=4) ota_wr32(reply+n,words[i]);
+    if (fx_u16(p+5)==1) {
+        uint32_t extra[]={d.samples|28u,d.pll_target,d.base_target,d.end_target,d.end_written,
+                          d.pll_final,d.base_final,d.end_final,d.guard_head,d.guard_tail,
+                          d.bands[0],d.bands[1],d.t34_final};
+        _Static_assert(8+sizeof words+sizeof extra+sizeof d.probes<=sizeof reply,"BLE reply size");
+        for (unsigned i=0;i<sizeof extra/sizeof *extra;++i,n+=4) ota_wr32(reply+n,extra[i]);
+        for (unsigned i=0;i<7;++i,n+=4) ota_wr32(reply+n,d.probes[i]);
+    }
+    ota_send_msg(FX_REPLY,reply,n);
+    return 1;
+}

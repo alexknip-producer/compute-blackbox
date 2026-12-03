@@ -182,27 +182,39 @@ static uint32_t fm1_ble_pll_tbl[81 * 3] __attribute__((aligned(4)));
  *   HW §5.4 / §16.1 g. 14  the PLL channel table, the AGC table (captured) and configuration, the BT analog words.
  * The clock words of HW §16.1 group 1 (0x10010 bit 10 = our UART's clock, hal/fm1_uart.h; 0x10008 bit 3 = the
  * second core's start, hal/fm1_dual.h) are not the radio's: left as the firmware set them. */
+#define FM1_BT_ACCESS(reg) do { ++fm1_ble_bc.gop; fm1_ble_bc.addr=(uint32_t)(uintptr_t)&(reg); } while (0)
 static void fm1_ble_rf_init(const uint8_t *x106, const uint8_t *x107, const uint8_t *x108, const uint8_t *x187)
 {
     uint32_t i;
     fm1_ble_rf_run(x106, x107, x108, x187);                /* HW §16.1 groups 2-13 */
     if (fm1_ble_rf_stat.bbp_timeouts || fm1_ble_rf_stat.spi_timeouts || fm1_ble_rf_stat.bad_op) return;
     fm1_ble_rf_section(FM1_RF_SECT_BT);                    /* HW §16.1 group 14 */
+    fm1_ble_bc.gop=0;
     /* HW §5.1 step 3: BT domain power / reset, then the BT / RF enable */
+    FM1_BT_ACCESS(FM1_CLK_CON1_BT);
     FM1_CLK_CON1_BT &= ~(3u << 14);                        /* bits 14-15 cleared [M:s] */
     fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN |= 1u << 7;                                /* -> 0x000C0081 in three steps [M:t] */
     fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN = (FM1_WL_BTEN & ~(0x1Fu << 16)) | 0x0Cu << 16;
     fm1_delay_us(FM1_BLE_STEP_DELAY_US);
+    FM1_BT_ACCESS(FM1_WL_BTEN);
     FM1_WL_BTEN |= 1u;
     fm1_delay_us(FM1_BLE_STEP_DELAY_US);
     /* HW §5.1 step 4 [M:t] */
+    FM1_BT_ACCESS(FM1_BT_C40);
     FM1_BT_C40 |= 1u << 10;
+    FM1_BT_ACCESS(FM1_BT_BRCON);
     FM1_BT_BRCON = 0xC0000000u;
+    FM1_BT_ACCESS(FM1_BT_C40);
     FM1_BT_C40 = 0xFFFFu;
+    FM1_BT_ACCESS(FM1_BT_C40);
     FM1_BT_C40 = 0xFCFDu;
+    FM1_BT_ACCESS(FM1_BT_C78);
     FM1_BT_C78 = 0x0Fu;
+    FM1_BT_ACCESS(FM1_BT_C78);
     FM1_BT_C78 = 0x3FFu;
     /* (VM 110, the carrier offset -> PLL_COMP: V15 writes no 110 and a hand-made one changed nothing in the
      * emulator, HW §14.5; U14) */
@@ -212,35 +224,62 @@ static void fm1_ble_rf_init(const uint8_t *x106, const uint8_t *x107, const uint
         fm1_ble_pll_tbl[3u * i + 1u] = 0;
         fm1_ble_pll_tbl[3u * i + 2u] = 0;
     }
+    FM1_BT_ACCESS(FM1_BT_PLL_TBL);
     FM1_BT_PLL_TBL = (uint32_t)(uintptr_t)fm1_ble_pll_tbl;
+    FM1_BT_ACCESS(FM1_BT_AGC_IDX);
     FM1_BT_AGC_IDX = 0;                                    /* HW §2.2, §5.4: the AGC table (captured, §17) */
+    FM1_BT_ACCESS(FM1_BT_AGC_DATA);
     for (i = 0; i < 128u; i++)
         FM1_BT_AGC_DATA = ble_rf_agc[i];
+    FM1_BT_ACCESS(FM1_BT_C20);
     FM1_BT_C20 = 0;                                        /* HW §5.4 AGC config [M:t] */
+    FM1_BT_ACCESS(FM1_BT_AGC0);
     FM1_BT_AGC0 = 0x000F0000u;
+    FM1_BT_ACCESS(FM1_BT_AGC(0));
     FM1_BT_AGC(0) = 0x1872BF14u;
+    FM1_BT_ACCESS(FM1_BT_AGC(1));
     FM1_BT_AGC(1) = 0x1872BF55u;
+    FM1_BT_ACCESS(FM1_BT_AGC(2));
     FM1_BT_AGC(2) = 0x1872BF00u;
+    FM1_BT_ACCESS(FM1_BT_AGC(3));
     FM1_BT_AGC(3) = 0;
+    FM1_BT_ACCESS(FM1_BT_AGC(4));
     FM1_BT_AGC(4) = 0;
+    FM1_BT_ACCESS(FM1_BT_AGC0);
     FM1_BT_AGC0 = 0x000F0001u;
+    FM1_BT_ACCESS(FM1_BT_C7C);
     FM1_BT_C7C |= 1u;
+    FM1_BT_ACCESS(FM1_BT_C48);
     FM1_BT_C48 = 0xB9u;                                    /* HW §2.2 (0xAD after the BR/EDR init, not done here) */
+    FM1_BT_ACCESS(FM1_BT_C00);
     FM1_BT_C00 = 0x00FFD144u;                              /* HW §2.2, §5.4: 0x2FC00 - 0x2FC28 [M:t] */
+    FM1_BT_ACCESS(FM1_BT_C04);
     FM1_BT_C04 = 0x4E143CDFu;
+    FM1_BT_ACCESS(FM1_BT_C08);
     FM1_BT_C08 = 0x03100000u;                              /* TODO(hardware) [9:0] / [19:10]: BT TX trims, live from
                                                             * BBP read-backs on every boot (HW §16.2, not the VM) */
+    FM1_BT_ACCESS(FM1_BT_C0C);
     FM1_BT_C0C = 0x80808080u;
+    FM1_BT_ACCESS(FM1_BT_C10);
     FM1_BT_C10 = 0x80008080u;                              /* TODO(hardware) bytes 0..2: the same (HW §16.2, §12);
                                                             * stock's first write, not calibrated */
+    FM1_BT_ACCESS(FM1_BT_C14);
     FM1_BT_C14 = 0x80u;
+    FM1_BT_ACCESS(FM1_BT_C18);
     FM1_BT_C18 = 0;
+    FM1_BT_ACCESS(FM1_BT_C1C);
     FM1_BT_C1C = 0;
+    FM1_BT_ACCESS(FM1_BT_C20);
     FM1_BT_C20 = 0x36555537u;
+    FM1_BT_ACCESS(FM1_BT_C24);
     FM1_BT_C24 = 0x00034041u;
+    FM1_BT_ACCESS(FM1_BT_C28);
     FM1_BT_C28 = 0x0005C000u;
+    FM1_BT_ACCESS(FM1_BT_C98);
     FM1_BT_C98 = 0x02360236u;                              /* HW §2.2: constants [M:s] */
+    FM1_BT_ACCESS(FM1_BT_C9C);
     FM1_BT_C9C = 0x36360008u;
+    FM1_BT_ACCESS(FM1_BT_CA0);
     FM1_BT_CA0 = 0x00003636u;
     /* HW §5.4 then initialises the BR/EDR baseband (0x2FC44, 0x2000C ... 0x20168) and the slot timer. Not done: a
      * BLE-only link layer probably needs neither (HW §10), but whether the engine needs the BT clock running is U12 */

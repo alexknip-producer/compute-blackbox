@@ -4,6 +4,9 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 // Publish the newest build first.
 const builds = [
   { version: "m9-voice-01", title: "Experimental M9 · managed MIDI voices", digest: "cd66ef68bae6cd877115d67b830635f9122db7a65af00d659164f6a05c1ab4b5" },
+  { version: "m9-ble-08", title: "Experimental M9 · m9-ble-08 · CPU1 SSP fix and retained crash contexts", digest: "b26f0ab26fd94e085158a149c72356597cd558334c8ef2e5b388f02346fc3a59" },
+  { version: "m9-ble-07", title: "Experimental M9 · m9-ble-07 · Bluetooth Device and Host menus", digest: "2a2b8d0a1419a6d5f39a02881f70e9f88eb09ea2d5fd97abc8a8c005ef27ef9c" },
+  { version: "m9-ble-06", title: "Experimental M9 · m9-ble-06 · BLE stability and CPU1 diagnostics", digest: "989bf3b0872e4c76558bc2b7af724fb50446d8958600975d00362d39b5c3e5c1" },
   { version: "m9-ble-05", title: "Experimental M9 · m9-ble-05 · Black Box BLE advertising and RF calibration", digest: "367ad712646df8b1816a317ff858dcf998626ebc147ca63d85f2edd9c64d45d3" },
   { version: "m9-ble-04", title: "Diagnostic M9 · m9-ble-04 · Bluetooth baseband and VCO readback", digest: "aae25aa5c0e77ce52ee2dfdf2feb53abb661e0561e33d23538f0396cf734c77f" },
   { version: "m9-ble-03", title: "Experimental M9 · Bluetooth MIDI and DMA stream recovery", digest: "a975bd9cf5b30c6d6b2a90ba814dbd711bf47d116e384b5c2c8536e1982d6f93" },

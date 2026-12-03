@@ -9,6 +9,7 @@ static int bt_cal_wait(unsigned us)
     for (unsigned left=64u*us+32u;left;--left)
         if (fm1_ticks()-start>=us*FM1_TICKS_PER_US) return 1;
     fm1_ble_rf_stat.bad_op=0x8du; // Stop the RF interpreter before its next timer delay.
+    trace.reject=3;
     radio.run.calibration=BT_CAL_CLOCK;
     return 0;
 }
@@ -35,7 +36,10 @@ static void bt_vco_select(unsigned bank,unsigned divider)
 // Return comparator bits [18:17], or -1 on a bounded measurement failure.
 static int bt_vco_measure(unsigned bank,unsigned divider)
 {
+    trace.bank=bank;
+    trace.divider=divider;
     if (radio.run.probes>=512 || fm1_ticks()-cal.start>=60000u*FM1_TICKS_PER_US) {
+        trace.reject=radio.run.probes>=512 ? 1 : 2;
         radio.run.calibration=BT_CAL_LIMIT;
         return -1;
     }
@@ -45,8 +49,9 @@ static int bt_vco_measure(unsigned bank,unsigned divider)
     for (unsigned i=0;i<8;i++) FM1_WL_CAL_STROBE=1;
     FM1_WL_CAL_STROBE=0;
     ++radio.run.probes;
-    unsigned flags=(BT_VCO_RESULT()>>17)&3u;
-    if (flags==3) { radio.run.calibration=BT_CAL_INVALID; return -1; }
+    trace.comparator=BT_VCO_RESULT();
+    unsigned flags=(trace.comparator>>17)&3u;
+    if (flags==3) { trace.reject=4; radio.run.calibration=BT_CAL_INVALID; return -1; }
     return flags;
 }
 
@@ -71,10 +76,10 @@ static void bt_build_bank_table(void)
         if (high<0) return;
         if (mid!=low || mid!=high) { top=center+8; break; }
     }
-    if (!top) { radio.run.calibration=BT_CAL_FLAT; return; }
+    if (!top) { trace.reject=5; radio.run.calibration=BT_CAL_FLAT; return; }
     radio.run.coarse_bank=top;
     radio.run.thresholds[47]=top;
-    if (top<46) { radio.run.calibration=BT_CAL_INVALID; return; }
+    if (top<46) { trace.reject=6; radio.run.calibration=BT_CAL_INVALID; return; }
     unsigned last_low=73, previous_end=73, seen=0;
     for (unsigned i=0;i<47;i++) {
         unsigned end=last_low;
@@ -87,7 +92,7 @@ static void bt_build_bank_table(void)
         }
         if (end>171) end=last_low=171;
         unsigned threshold=(last_low+previous_end-3)/2;
-        if (i && threshold<radio.run.thresholds[i-1]) { radio.run.calibration=BT_CAL_INVALID; return; }
+        if (i && threshold<radio.run.thresholds[i-1]) { trace.reject=7; radio.run.calibration=BT_CAL_INVALID; return; }
         radio.run.thresholds[i]=threshold;
         radio.run.rows=i+1;
         previous_end=end;
@@ -95,6 +100,7 @@ static void bt_build_bank_table(void)
     // A flat or saturated sweep gives no useful mapping around the operating divider.
     unsigned divider=121; // V23 RF setup passes 0x79 at 0x0205F244.
     if ((seen&6)!=6 || radio.run.thresholds[0]>=divider || radio.run.thresholds[46]<=divider) {
+        trace.reject=(seen&6)!=6 ? 8 : radio.run.thresholds[0]>=divider ? 9 : 10;
         radio.run.calibration=BT_CAL_INVALID;
         return;
     }
