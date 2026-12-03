@@ -86,6 +86,18 @@ export function formatBluetoothReport(d, device,scope="full") {
   lines.splice(2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
   if (d.buildId) lines.splice(2,0,"Build ID "+d.buildId);
   lines.push(...traceLines(d.trace));
+  if (d.scale) {
+    const s=d.scale;
+    const source=["Last session sample","First CPU0 exception","Warm reset"][s.reason] ?? "Unknown capture";
+    lines.push("", "CPU0 scale return · "+source+" · boot "+s.boot);
+    if (s.reason===1) lines.push("Exception PC "+hex(s.pc));
+    if (s.stage===1 || s.stage===2) {
+      lines.push("Stack slot "+hex(s.slot)+" · expected RETS "+hex(s.expected),
+        "After push "+hex(s.entry)+" · "+(s.entry===s.expected ? "match" : "MISMATCH"));
+      lines.push(s.stage===2 ? "Before pop "+hex(s.leaving)+" · "+(s.leaving===s.expected ? "match" : "MISMATCH")
+                             : "Before pop not captured.");
+    } else lines.push("No complete entry sample.");
+  }
   if (scope==="bluetooth") return lines.join("\n");
   if (scope==="cpu") lines.splice(0,lines.length,"COMPUTE · "+device.id.text);
   if (scope==="cpu" && d.buildId) lines.push("Build ID "+d.buildId);
