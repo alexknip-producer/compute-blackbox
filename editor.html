@@ -19,19 +19,21 @@
     <nav><a href="index.html">Firmware installer</a></nav>
   </header>
   <section class="card" id="nomidi" hidden>
-    <p class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
+    <p id="transport-help" class="msg err">Open this page in Chrome or Edge with USB MIDI support to connect to your pedal.</p>
   </section>
 
   <section class="device-bar" aria-label="Pedal connection">
+    <select aria-label="Connection transport" id="transport"><option>USB</option><option>Bluetooth</option></select>
     <button class="go" id="connect">Connect</button><span class="pill" id="state" role="status">Waiting for USB</span>
     <dl class="dev" id="devinfo" hidden>
       <dt>Pedal</dt><dd id="d-model"></dd>
       <dt>Firmware ID</dt><dd id="d-fw"></dd>
-      <dt>MIDI port</dt><dd id="d-port"></dd>
+      <dt>Device</dt><dd id="d-port"></dd>
     </dl>
   </section>
 
 
+  <p id="usb-note" hidden>Allow changes on the pedal under Bluetooth → Settings → Editor writes. Module installation, updates and removal, NAM and IR transfers, preset files, diagnostics, backup, restore and firmware updates require USB.</p>
   <details class="card">
     <summary>Diagnostics</summary>
     <div class="row"><label>Report <select id="diag-scope"><option value="full">Full crash report</option>
@@ -68,6 +70,8 @@
       <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
       <label>Scene CC <input id="live-scene-cc" type="number" min="0" max="127" step="1" disabled></label>
       <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
+      <label>Clock source <select id="live-clock"><option value="0">USB</option><option value="1">Internal</option><option value="2">Bluetooth MIDI</option></select></label>
+      <label><input id="live-thru" type="checkbox"> MIDI Thru</label>
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
       </details>
       </aside>
@@ -198,8 +202,9 @@
   </section>
   <footer class="cp-footer">
     <span id="cp-status" role="status">Waiting for USB</span>
-    <button id="cp-connect">Connect USB</button>
+    <select aria-label="Connection transport" id="cp-transport"><option>USB</option><option>Bluetooth</option></select>
+    <button id="cp-connect">Connect</button>
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=m9-preset-midi-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m9-ble-editor-01"></script></body></html>

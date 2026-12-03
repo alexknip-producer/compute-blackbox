@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-ble-editor-01", title: "Experimental M9 · Wireless Editor and Copilot", digest: "414cd319dc20da16934a124f053b87d9d357dd49b9750b09c6a9b3ba3f9352b6" },
   { version: "m9-ble-menu-01", title: "Experimental M9 · Contextual Bluetooth menu", digest: "ec785b17cc1cb11c5d6588232eb469ec23ec166f6a1b4e8701d6962be0af1075" },
   { version: "m9-preset-midi-01", title: "Experimental M9 · Presets 00–39 and MIDI Scene Control", digest: "2ab5f9d404d19c2ad3ee146276b09848c921e4c8c8287c4f616dc748f9741938" },
   { version: "m9-ble-power-01", title: "Experimental M9 · m9-ble-power-01 · Black Box stock power", digest: "aebe624437d2e031b1c5ecba6a5b871a1c8c4e1243751cad25b907cbf4746301" },

@@ -6,9 +6,20 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "effect storage is full", "effect storage I/O error", "damaged installed effect",
   "insufficient effect state RAM", "insufficient executable RAM", "no free effect instances",
   "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
-  "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset."];
+  "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
+  "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
+  "This operation requires USB.", "USB transfer in progress. Try again when it finishes."];
 
 async function exchange(link, header, data, attempts=3) {
+  if (link.exchange) {
+    const reply=await link.exchange(header,data,[38,42,50].includes(header[0]) ? 20000 : 2500);
+    if (reply[0]) {
+      const error=new Error(errors[reply[0]] || "Unknown pedal error");
+      error.pedalStatus=reply[0];
+      throw error;
+    }
+    return reply.slice(1);
+  }
   const body = [...header, ...data];
   const check = ~body.reduce((a, b) => a + b, 0) & 255;
   const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
@@ -45,8 +56,8 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
-  } catch { /* Earlier firmware has no capability query. */ }
+      return {globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+  } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
@@ -313,7 +324,7 @@ export async function validatePreset(link,file) {
   return storageRequest(link,46,0,file);
 }
 
-export const edit = Object.freeze({param:1, enable:2, move:17, remove:4, add:5, route:6,
+export const edit = Object.freeze({param:1, enable:2, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
   scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25});
 
 export function le32(n) {
@@ -324,13 +335,16 @@ export function le32(n) {
 export const presetNumber=slot=>slot>=0 && slot<40 ? String(slot).padStart(2,"0") : "--";
 const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
 
-export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false) {
-  const b = await exchange(link,transaction()(35,presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),[]);
+export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false) {
+  const known=link.exchange && previous ? [...le32(previous.rev),previous.dma] : [];
+  const b = await exchange(link,transaction()(35,globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
+  if (known.length && !b.length) return previous;
   if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
   const v = new DataView(b.buffer);
   return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
     free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
-    bpm:b[117], midiBpm:b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
+    bpm:b[117], midiClock:globalMidi ? (b[118]>>1)&3 : undefined, midiThru:globalMidi ? (b[118]>>3)&1 : undefined,
+    midiBpm:globalMidi ? b[118]&1 : b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
     sceneCc:b.length===132 ? b[131]&127 : undefined, dirty:b.length===132 && !!(b[131]&128),
     longTapMute:b[130], overclock:b[129], color:b.length>=129 ? b[128] : undefined,
     sceneColors:b.length>=128 ? Array.from({length:4},(_,i)=>v.getUint16(120+2*i,true)) : undefined,
@@ -406,8 +420,13 @@ function performanceState(bytes) {
     color:view.getUint16(7,true),colors:[9,11,13,15].map(i=>view.getUint16(i,true)),
     name:stringAt(bytes.slice(17,34)),slots,...(bytes.length===40 ? {dirty:!!bytes[39]} : {})};
 }
-export async function copilotState(link,presetMidi=false) {
-  return performanceState(await exchange(link,transaction()(40,Number(presetMidi)),[],1));
+export async function copilotState(link,presetMidi=false,previous=null) {
+  const known=link.exchange && previous?.signature!==undefined ? le32(previous.signature) : [];
+  const bytes=await exchange(link,transaction()(40,Number(presetMidi)),known,1);
+  if (known.length && !bytes.length) return previous;
+  const state=performanceState(bytes);
+  if (link.exchange) state.signature=bytes.reduce((h,b)=>Math.imul(h^b,16777619)>>>0,2166136261);
+  return state;
 }
 export async function copilotPreview(link,slot,epoch) {
   const bytes=await exchange(link,transaction()(41,slot),le32(epoch),1);
