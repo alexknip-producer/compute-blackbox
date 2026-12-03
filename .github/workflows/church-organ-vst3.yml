@@ -18,7 +18,7 @@ jobs:
       - name: Build native Windows x64 targets
         shell: pwsh
         run: |
-          cmake -S ports/church-organ-vst3 -B organ-build -G 'Visual Studio 17 2022' -A x64 -T ClangCL -DVST3_SDK_ROOT="$PWD/sdk-vst3" '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+          cmake -S ports/church-organ-vst3 -B organ-build -G 'Visual Studio 17 2022' -A x64 -T ClangCL -DVST3_SDK_ROOT="$PWD/sdk-vst3"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build organ-build --config Release --target church_organ church_organ_render church_organ_validate --parallel 4
       - name: Validate and render
