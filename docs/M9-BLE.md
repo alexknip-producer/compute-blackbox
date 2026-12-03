@@ -1,5 +1,7 @@
 # M9 BLE Foundation
 
+The current development baseline is **m9-budget-01**, including the m9-voice-02 MIDI changes and m9-ble-08 CPU1/BLE fixes. [Install](https://alexknip-producer.github.io/compute-blackbox/?version=m9-budget-01) · [DMA budget measurements](DMA-BUDGET.md)
+
 [M9-BLE-08 investigation of CPU0 and CPU1 exceptions on m9-ble-07](M9-BLE-08-INVESTIGATION.md)
 
 ## m9-ble-07 Bluetooth menu

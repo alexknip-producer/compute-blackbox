@@ -30,7 +30,7 @@ case "${1:-default}" in
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; id=m9-voice-02; b=build/$id; bench=0; fi
+        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; id=m9-budget-01; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2

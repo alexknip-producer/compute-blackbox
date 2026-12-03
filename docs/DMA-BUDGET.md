@@ -1,6 +1,6 @@
 # M9 DMA budget measurements
 
-m9-ble-04 retains the BLE profile and adds parameter-dependent accounting for
+m9-budget-01 retains the BLE profile and adds parameter-dependent accounting for
 synchronous LLFX. QUADRAMASCHINE V7 enables factory Voice B at +12 ST and
 −6 dB, centered with zero delay. Voice A remains at +7 ST and −3 dB.
 
@@ -16,7 +16,7 @@ The planner returns that message when every compatible candidate fails its
 budget or retained overload evidence. It already enumerates DMA8 through
 DMA128. USB audio pins the DMA epoch and has its own refusal message.
 
-Three systemic limitations were confirmed.
+The following systemic limitations were confirmed.
 
 - Admission profiles a private instance with three short calls at initial
   and extreme controls. It retains those costs for the instance's lifetime.
@@ -33,6 +33,12 @@ inflated cold-call reserve, then accepts the same graph with measured
 current-setting peaks. It also checks parameter invalidation and automatic
 DMA64 to DMA8. This is a controlled planner regression, not reproduction of
 the reported hardware event.
+
+After integrating the current M9 source, a four-voice test also exposed
+two DMA faults during a module activation while graph planning held global
+interrupts disabled. Planning now runs in preemptible foreground code.
+The publication transaction rechecks the service mask before replacing the
+route.
 
 ## Accounting
 
@@ -60,13 +66,17 @@ Individual voice costs are not separately exported by the module.
 
 ## Before and after
 
+The table isolates the budget changes on the m9-ble-03 source baseline.
+The published build also incorporates subsequent m9-ble-08 and m9-voice-02
+changes from main.
+
 Strict COMPUMULATOR at 360 MHz and 48 kHz, with the same V7 LLFX binary and
 288,000 input frames. Each run removes and re-adds COMPUTRESSOR twice.
 The factory case has two MONO voices. The heavy case has four POLY voices
 at +7/+12/+19/+24 ST, detune and 95% individual feedback, with mixed delay
 rates. Both firmware versions finished at DMA8.
 
-| Measurement | m9-ble-03 | m9-ble-04 |
+| Measurement | m9-ble-03 | m9-budget-01 |
 | --- | ---: | ---: |
 | Factory chain mean audio IRQ occupancy | 30.88% | 31.61% |
 | Factory chain peak IRQ | 66.22 µs | 65.13 µs |
@@ -91,5 +101,12 @@ check transitions across the sample-rate thresholds and feedback at 95%.
 
 The emulated before/after runs cannot identify an intermittent physical
 callback delay or radio contention. Verify the reported add-module sequence
-on the pedal with m9-ble-04 and record the enabled voices, USB audio state and
+on the pedal with m9-budget-01 and record the enabled voices, USB audio state and
 any remaining refusal.
+
+
+On the final combined M9 build, the heavy Minimal run completed 288,000
+frames with two COMPUTRESSOR removals/re-additions, zero diagnostics,
+zero DMA gaps and zero late blocks. Peak IRQ was 143.84 microseconds
+and minimum slack was 22.82 microseconds. The complete host suite,
+package validation and installer checks passed.

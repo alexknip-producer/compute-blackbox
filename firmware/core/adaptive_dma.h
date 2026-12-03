@@ -384,7 +384,7 @@ enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES };
 
 static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition)
 {
-    fm1_irq_off();
+
     unsigned services = requested_services();
     int hold_dma = transition == DMA_HOLD;
     if (hold_dma && active_mode < 0) {
@@ -394,6 +394,13 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     int pressure_from = transition == DMA_PRESSURE ? active_mode : -1;
     DmaDecision d = plan_graph_for(next, services, hold_dma ? active_mode : fixed,
                                    hold_dma && fixed < 0 ? MINIMAL_DSP_LIMIT : limit, pressure_from);
+    // Foreground owns topology and parameters. Planning may be preempted by
+    // audio; only route publication needs global exclusion.
+    fm1_irq_off();
+    if (services!=requested_services()) {
+        fm1_irq_on();
+        return FX_MODE;
+    }
     if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
 #if COMPUTE_WET
     // EP0 has already admitted and enabled these interfaces on this DMA.
@@ -600,11 +607,9 @@ static void adaptive_service(void)
         if (fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
             now-reconsidered<2000000u*FM1_TICKS_PER_US) return;
         reconsidered=now;
-        fm1_irq_off();
         DmaDecision candidate=plan_graph(&fx_live,services,fixed_mode,dsp_limit);
         int smaller=candidate.mode>=0 && modes[candidate.mode].frames<modes[active_mode].frames;
         int changed=observing && memcmp(&candidate.key,&observing->key,sizeof candidate.key);
-        fm1_irq_on();
         if (!smaller && !changed) return;
         commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
         return;

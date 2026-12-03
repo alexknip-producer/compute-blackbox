@@ -1,6 +1,6 @@
 ## Firmware releases
 
-Use the M9 Bluetooth MIDI profile (`make m9-ble`) for ongoing firmware development. The baseline is `m9-ble-03` on `main`.
+Use the M9 Bluetooth MIDI profile (`make m9-ble`) for ongoing firmware development. The baseline is `m9-budget-01` on `main`.
 
 Commit and push firmware changes directly to `main`. Give every installable build its own immutable ID, including intermediate diagnostics and experiments. Publish it immediately in the public installer as part of the same change.
 
