@@ -403,12 +403,12 @@
     },
     {
       "id": 1364541764,
-      "version": 6,
+      "version": 7,
       "name": "QUADRAMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/quadramaschine.llfx",
-      "sha256": "626ff31f5d00998643c691a6018fb353db982f430658b755a490e0d12e3cc70e",
+      "sha256": "fa6cf547620d47eb702d7410455c7be192f17fe37ab79abcdf8c6033ff6bb162",
       "origin": "COMPUTE"
     },
     {
