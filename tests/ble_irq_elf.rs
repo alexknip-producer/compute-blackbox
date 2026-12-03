@@ -320,12 +320,53 @@ fn main() {
             },
             vec![Step::Scan(u32::MAX)],
         ));
-        let rc = call(
-            &mut cpu,
-            symbol("bt_radio_start"),
-            &[1, symbol("ota_fread")],
-        );
+        let staged = firmware.symbols.contains_key("bt_radio_prepare");
+        let init = if staged {
+            "bt_radio_prepare"
+        } else {
+            "bt_radio_start"
+        };
+        let rc = call(&mut cpu, symbol(init), &[1, symbol("ota_fread")]);
         assert_eq!(rc, 0);
+        if staged {
+            assert_eq!(read(&cpu, symbol("radio")), 2); // RF owned, Baseband unclaimed.
+            for irq in [29u32, 45] {
+                assert_eq!(
+                    read(&cpu, 0x1eef100 + 4 * (irq / 8)) & (1 << (4 * (irq % 8))),
+                    0
+                );
+            }
+            // Execute the linked audio slicing code after RF setup. The model
+            // does not reproduce Black Box's ADC/IIS driver and analog coupling.
+            let (master, arena) = (symbol("master"), symbol("jl_heap"));
+            for words in [16u32, 32] {
+                for (offset, value) in [
+                    (0, 50),
+                    (4, 1 << 23),
+                    (8, 1 << 23),
+                    (12, 0),
+                    (16, 0),
+                    (20, 0),
+                ] {
+                    cpu.bus.write(master + offset, value, 4).unwrap();
+                }
+                for i in 0..words {
+                    cpu.bus.write(arena + 512 + 4 * i, 128, 4).unwrap();
+                }
+                cpu.bus.write(arena + 4 * words, 0x1badbeef, 4).unwrap();
+                call(
+                    &mut cpu,
+                    symbol("m3_transfer"),
+                    &[master, arena + 512, arena, words],
+                );
+                assert_eq!(read(&cpu, arena + 4 * words), 0x1badbeef);
+                assert_eq!(read(&cpu, arena), 64);
+                assert_eq!(read(&cpu, arena + 4 * (words - 1)), 64);
+            }
+            assert_eq!(read(&cpu, symbol("radio")), 2);
+            assert_eq!(call(&mut cpu, symbol("bt_radio_activate"), &[]), 0);
+            println!("PASS RF preparation, masked BLE IRQs, linked DMA8/16 audio blocks, Baseband activation");
+        }
         assert_eq!(read(&cpu, 0x01c7feb4), symbol("isr_ble_event"));
         assert_eq!(read(&cpu, 0x01c7fe74), symbol("isr_ble_rx"));
         cpu.interrupts_enabled = true;

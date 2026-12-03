@@ -5,7 +5,7 @@ const errors = ["OK", "Missing factory trims", "VM read failed", "VM187 CRC mism
 const hex = n => "0x"+n.toString(16).toUpperCase().padStart(8,"0");
 
 const retirement=["none","mailbox misread","job timeout","retained BAR","CPU exception","startup timeout"];
-const phase=["idle","pausing audio","CPU1 SRAM handshake before RF","RF setup","CPU1 handshake","restoring audio","radio running","stopping radio"];
+const phase=["idle","pausing audio","CPU1 SRAM handshake before RF","RF setup","CPU1 handshake","restoring audio","radio running","stopping radio","starting Baseband after audio"];
 const rejection=["none","512 probes","60 ms deadline","timer stopped","both comparator bits asserted","flat coarse sweep",
   "top bank below 46","descending threshold","missing comparator polarity","first threshold ≥ 121","last threshold ≤ 121"];
 

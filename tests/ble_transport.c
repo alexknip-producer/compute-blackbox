@@ -66,7 +66,7 @@ static uint32_t receipt;
 enum { SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
 static unsigned page,panel_dirty,midi_now,test_paused,test_pause_failure,test_pauses,test_resumes,test_saves;
 static int store_pause_audio(void) { assert(!test_paused); if (test_pause_failure) return -2; test_paused=1; ++test_pauses; return 5; }
-static int store_resume_audio(int m) { assert(m==5 && test_paused); test_paused=0; ++test_resumes; return 1; }
+static int store_resume_audio(int m) { assert(m==5 && test_paused); if (radio.owned==RADIO_FRONTEND) { assert(test_irq_held && drv.state==HW_OFF && !radio.run.adv_starts); } test_paused=0; ++test_resumes; return 1; }
 static unsigned wrapped(unsigned i,int step,unsigned n) { return (i+step+n)%n; }
 static void midi_register(unsigned src,int (*send)(const uint8_t *,unsigned)) { (void)src; (void)send; }
 static void midi_disconnect(unsigned src) { (void)src; }
@@ -312,6 +312,20 @@ static void peer_packet(unsigned llid,const uint8_t *data,unsigned len)
     assert(!radio.run.fault);
 }
 
+static void staged_start_tests(void)
+{
+    assert(bt_radio_prepare(BT_PERIPHERAL,read_vm)==BT_OK);
+    assert(radio.owned==RADIO_FRONTEND && test_irq_held);
+    assert(!radio.run.adv_starts && drv.state==HW_OFF);
+    bt_radio_stop();
+    assert(!radio.owned && test_irq_held);
+    assert(bt_radio_prepare(BT_PERIPHERAL,read_vm)==BT_OK);
+    assert(bt_radio_activate()==BT_OK);
+    assert(radio.owned==RADIO_BASEBAND && radio.run.adv_starts==1);
+    assert(!test_irq_held && drv.state==HW_ADV);
+    bt_radio_stop();
+}
+
 static void runtime_tests(void)
 {
     assert(bt_radio_start(BT_PERIPHERAL,read_vm)==BT_OK);
@@ -430,6 +444,7 @@ int main(void)
 {
     calibration_tests();
     startup_tests();
+    staged_start_tests();
     runtime_tests();
     menu_tests();
     uint32_t packet,ms,frame;

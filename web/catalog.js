@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-ble-order-01", title: "Experimental M9 · m9-ble-order-01 · Audio before Baseband", digest: "d21e94a741386c7b58889feebf3801b1a247badb848e0c72dc2104f341c143d5" },
   { version: "m9-scale-diag-01", title: "Diagnostic M9 · m9-scale-diag-01 · Bluetooth CPU0", digest: "f5c43835ea8feaf04c6a65beaaf0fb65b66442f7b223854796c8603a712ad4cb" },
   { version: "m9-unified-01", title: "Experimental M9 · Unified BLE and tuner USB capture", digest: "bceb5ac61b73e85c7ac557da020cd73e5514a01623a2275a85bec5072feb0166" },
   { version: "m9-tuner-mute-01", title: "Experimental M9 · Tuner mute", digest: "6146fa86db1d0eb237026dfa4dfc37d5c6eea34d2f2a523e1e35fbb111bafff1" },

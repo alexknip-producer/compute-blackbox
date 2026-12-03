@@ -47,6 +47,8 @@ void bt_radio_latch(unsigned error);
 unsigned bt_radio_boot(int interrupted);
 void bt_radio_diagnostic(BtDiagnostic *out);
 
+int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t));
+int bt_radio_activate(void);
 int bt_radio_start(unsigned role, int (*read_flash)(uint32_t, void *, uint32_t));
 int bt_radio_memory_ok(void);
 void bt_radio_stop(void);

@@ -6,7 +6,7 @@ typedef struct {
     uint32_t phase, frames, original_frames, fatal, fatal_pc, fatal_sp, fatal_dbg, fatal_emu;
     uint32_t reset_p33, reset_soc, watchdog;
 } BtCpu;
-enum { BT_PAUSE=1,BT_HOLD,BT_RF,BT_WAKE,BT_RESUME,BT_RUNNING,BT_RELEASE };
+enum { BT_PAUSE=1,BT_HOLD,BT_RF,BT_WAKE,BT_RESUME,BT_RUNNING,BT_RELEASE,BT_ARM };
 static volatile struct {
     uint32_t phase, original, baseline, valid, published;
     BtCpu last[2], prior;

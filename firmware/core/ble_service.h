@@ -98,7 +98,7 @@ static void bt_set(unsigned mode)
     }
     BT_PHASE(BT_RF);
     int result=BT_OK;
-    if (mode) result=responsive ? bt_radio_start(mode,ota_fread) : BT_AUDIO;
+    if (mode) result=responsive ? bt_radio_prepare(mode,ota_fread) : BT_AUDIO;
     int started=mode && !result;
     BT_PHASE(BT_WAKE);
     if (responsive && !bt_cpu_handshake()) result=BT_AUDIO;
@@ -107,6 +107,15 @@ static void bt_set(unsigned mode)
     bt_cpu_checkpoint();
     if (result || !mode) {
         if (started) bt_radio_stop();
+        bt_radio_latch(result);
+        bt_active_cookie=0;
+        bt.failure=result;
+        return;
+    }
+    BT_PHASE(BT_ARM);
+    result=bt_radio_activate();
+    if (result) {
+        bt_radio_stop();
         bt_radio_latch(result);
         bt_active_cookie=0;
         bt.failure=result;

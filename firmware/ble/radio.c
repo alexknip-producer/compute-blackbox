@@ -455,7 +455,7 @@ static int bt_vm_read(void *context,uint32_t off,uint8_t *out,uint32_t n)
     return rc;
 }
 
-int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
+int bt_radio_prepare(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
 {
     fm1_ble_irqs_hold(1);
     bt_radio_latch(0);
@@ -531,11 +531,26 @@ int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
     if (radio.run.calibration==BT_CAL_VALID && radio.run.lut_words!=128) { error=BT_PROGRAM; goto failed; }
     if (!bt_cal_finish()) { error=BT_CAL_TIMER; goto failed; }
     radio.run.lut_source=radio.run.calibration==BT_CAL_VALID ? 2 : 1;
+    bt_capture();
+    return BT_OK;
+failed:
+    bt_capture();
+    bt_radio_stop();
+    return error;
+}
+
+// Called after the original audio DMA has reopened and completed silent banks.
+// RF setup owns no active LE link. Both BLE IRQs remain masked until this returns.
+int bt_radio_activate(void)
+{
+    int error=BT_OK;
+    unsigned role=link.role;
+    if (radio.owned!=RADIO_FRONTEND || radio.run.fault) return BT_ENGINE;
     radio.owned=RADIO_BASEBAND;
     radio.diag.pll_target=(uint32_t)(uintptr_t)fm1_ble_pll_tbl;
     radio.diag.base_target=(uint32_t)(uintptr_t)&bb;
     radio.diag.end_target=radio.diag.base_target+sizeof bb;
-    ble_hw_wl82_start(&trims); // RF is already up. Configures only the LE engine.
+    ble_hw_wl82_baseband_start();
     fm1_ble_sync();
     fm1_ble_step(BT_STEP_VERIFY);
     uint32_t expected[]={radio.diag.pll_target,radio.diag.base_target,radio.diag.end_target};
@@ -586,6 +601,13 @@ failed:
     bt_capture();
     bt_radio_stop();
     return error;
+}
+
+// Existing standalone callers can still initialize the complete radio.
+int bt_radio_start(unsigned role,int (*read_flash)(uint32_t,void *,uint32_t))
+{
+    int error=bt_radio_prepare(role,read_flash);
+    return error ? error : bt_radio_activate();
 }
 
 static void bt_release(int warm)
