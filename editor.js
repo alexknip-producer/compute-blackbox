@@ -2,7 +2,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset} from "./llfx.js?v=m9-voice-02";
+import {microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-preset-midi-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin} from "./module-library.js?v=m9-voice-02";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 import {prepareCab} from "./cab-wav.js";
@@ -505,7 +505,7 @@ export function startEditor(session) {
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
     const prior=$("live-presets").value || "0";
-    options($("live-presets"),names.map((name,i)=>[(i+1)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    options($("live-presets"),names.map((name,i)=>[presetNumber(i)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
     if (bankColors && s.color!==undefined) {
       colorOptions($("preset-color"),s.color);
       for (const opt of $("live-presets").options) {
@@ -517,6 +517,8 @@ export function startEditor(session) {
     }
     $("long-tap-mute").disabled=s.longTapMute===undefined;
     $("long-tap-mute").checked=s.longTapMute!==0;
+    $("live-scene-cc").disabled=s.sceneCc===undefined;
+    $("live-scene-cc").value=s.sceneCc ?? "";
     $("live-midi-bpm").disabled=s.midiBpm===undefined;
     $("live-midi-bpm").checked=!!s.midiBpm;
     $("live-bpm").disabled=s.bpm===undefined;
@@ -539,7 +541,7 @@ export function startEditor(session) {
     paintInstalled();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
-    $("live-status").textContent=(s.active===254 ? "Preset 00 · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+(s.active+1)+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
   }
   const probeAfter=new Map();
   const lastReadout=new Map();
@@ -569,7 +571,7 @@ export function startEditor(session) {
     }
   }
   async function sync(link,device) {
-    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute);
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi);
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
@@ -656,8 +658,8 @@ export function startEditor(session) {
     const slot=dest();
     if (!bankColors || slot===state.active) return;
     saveTarget={slot,rev:state.rev,device:selectedDevice};
-    $("save-as-target").textContent="Slot "+(slot+1)+" · "+(names[slot]===null ? "Empty" : names[slot]||"Untitled");
-    $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+(slot+1);
+    $("save-as-target").textContent="Slot "+presetNumber(slot)+" · "+(names[slot]===null ? "Empty" : names[slot]||"Untitled");
+    $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+presetNumber(slot);
     $("save-as-name").value=state.name;
     $("save-as-name").setCustomValidity("");
     colorOptions($("save-as-color"),state.color);
@@ -680,12 +682,12 @@ export function startEditor(session) {
   $("live-export").onclick=()=>{
     const slot=dest(), gen=state.bank;
     if (names[slot]===null) {status("Select a saved preset.");return;}
-    transact(async link=>saveFile(await readPreset(link,slot+1,gen),"COMPUTE-"+(slot+1)+".llp"));
+    transact(async link=>saveFile(await readPreset(link,slot+1,gen),"COMPUTE-"+presetNumber(slot)+".llp"));
   };
   $("live-import").onclick=()=>{
     const slot=dest(), gen=state.bank, file=$("live-file").files[0];
     if (![448,456,584,712].includes(file?.size)) {status("Select an LLP preset file.");return;}
-    if (names[slot]!==null && !confirm("Replace saved preset "+(slot+1)+"?")) return;
+    if (names[slot]!==null && !confirm("Replace saved preset "+presetNumber(slot)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
   };
   $("live-rename").onclick=()=>{
@@ -704,6 +706,11 @@ export function startEditor(session) {
     options($("live-"+key),labels.map((x,i)=>[x,i]),0);
   }
   $("long-tap-mute").onchange=()=>send(edit.longTapMute,[+$("long-tap-mute").checked]);
+  $("live-scene-cc").onchange=()=>{
+    const input=$("live-scene-cc");
+    if (input.value!=="" && input.reportValidity()) send(edit.sceneCc,[Number(input.value)]);
+    else input.value=state?.sceneCc ?? "";
+  };
   $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
   $("live-bpm").onchange=()=>{
     const input=$("live-bpm");

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-import {copilotState,copilotAction,performanceAction as act} from "./llfx.js?v=copilot-01";
+import {copilotState,copilotAction,performanceAction as act,presetNumber} from "./llfx.js?v=m9-preset-midi-01";
 import {usePedal} from "./pedal-session.js?v=copilot-01";
 
 const $=id=>document.getElementById("cp-"+id);
 const scenes=Array.from({length:4},(_,i)=>$("scene-"+i));
 const pitches=["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
-const number=slot=>String(slot+1).padStart(2,"0");
 function tileColor(rgb) {
   const channels=[(rgb>>11)/31,((rgb>>5)&63)/63,(rgb&31)/31];
   const [r,g,b]=channels.map(v=>v<=0.04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
@@ -34,9 +33,9 @@ export function startCopilot({connect,disconnect,openLink}) {
     $("prev").disabled=$("next").disabled=!ready || !play || !state.slots.some(i=>i!==state.slot);
     if (!tuner) {
       const slot=play && state.slot!==255;
-      $("number").textContent=slot ? number(state.slot) : "––";
+      $("number").textContent=slot ? presetNumber(state.slot)+(state.dirty ? "*" : "") : "--";
       $("number").style.color=play ? tileColor(state.color).css : "";
-      const name=play ? state.name || (slot ? "Untitled" : "Live chain") : "Copilot";
+      const name=play ? state.name || (state.slot===254 ? "Unsaved" : slot ? "Untitled" : "Live chain") : "Copilot";
       $("name").textContent=name;
       $("name").style.setProperty("--chars",name.length);
       for (const [i,button] of scenes.entries()) {
@@ -96,7 +95,7 @@ export function startCopilot({connect,disconnect,openLink}) {
   function poll() {
     const ctx=context;
     if (!ctx || operating) return;
-    pending=borrow(ctx,copilotState).then(s=>{
+    pending=borrow(ctx,link=>copilotState(link,!!ctx.device.presetMidi)).then(s=>{
       if (ctx!==context) return;
       if (s) accept(s); else busy();
     }).catch(error=>{
@@ -132,7 +131,7 @@ export function startCopilot({connect,disconnect,openLink}) {
     if (state?.mode!=="play") return;
     const {slots,slot,epoch}=state;
     const next=direction>0 ? slots.find(i=>i>slot) ?? slots[0] : slots.findLast(i=>i<slot) ?? slots.at(-1);
-    if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next));
+    if (next!==undefined && next!==slot) perform(link=>copilotAction(link,act.load,epoch,next,!!device.presetMidi));
   }
   $("prev").onclick=()=>changePreset(-1);
   $("next").onclick=()=>changePreset(1);
@@ -141,7 +140,7 @@ export function startCopilot({connect,disconnect,openLink}) {
     if (sceneWorking) {queuedScene=i;return;}
     const ctx=context, epoch=state.epoch;
     sceneWorking=true;
-    await perform(link=>copilotAction(link,act.scene,epoch,i));
+    await perform(link=>copilotAction(link,act.scene,epoch,i,!!ctx.device.presetMidi));
     if (context!==ctx) return;
     sceneWorking=false;
     const next=queuedScene;
@@ -152,7 +151,7 @@ export function startCopilot({connect,disconnect,openLink}) {
   scenes.forEach((button,i)=>button.onclick=()=>selectScene(i));
   $("tuner").onclick=()=>{
     const cmd=state?.mode==="play" ? act.tunerOn : act.tunerOff;
-    perform(link=>copilotAction(link,cmd));
+    perform(link=>copilotAction(link,cmd,undefined,undefined,!!device.presetMidi));
   };
   $("connect-pedal").onclick=$("connect").onclick=connect;
   $("full").hidden=!document.fullscreenEnabled;

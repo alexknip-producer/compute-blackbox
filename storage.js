@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset} from "./llfx.js?v=m8-panel-library-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=m9-preset-midi-01";
 import {downloadModule,checkModule} from "./module-library.js?v=m8-panel-library-01";
 import {sha256hex} from "./pxpkg.js";
 
@@ -59,7 +59,7 @@ export async function makeBackup(link,status) {
     files.push(await entry(e.kind,e.id,version,bytes));
   }
   for (const slot of bank.occupied) {
-    status("Reading preset "+slot);
+    status("Reading preset "+presetNumber(slot-1));
     const bytes=await readPreset(link,slot,bank.generation,45);
     await validatePreset(link,bytes);
     files.push(await entry("preset",slot,bytes.length===712 ? 4 : 3,bytes));
@@ -188,7 +188,7 @@ export async function restore(link,b,status) {
   await request(link,49,0,le32(b.prefs));
   if (b.active!==null) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[b.active-1]); }
-    catch (error) { throw Error("Storage restored, but preset "+b.active+" could not be recalled. "+error.message); }
+    catch (error) { throw Error("Storage restored, but preset "+presetNumber(b.active-1)+" could not be recalled. "+error.message); }
   }
   const working=b.files.find(f=>f.kind==="working");
   if (working) {
@@ -226,6 +226,6 @@ export async function replaceBasic(link,files,status,build) {
   const current=await presetBank(link);
   if (bank.active!==null && current.active===bank.active && current.generation===bank.generation) {
     try { await editorEdit(link,(await editorState(link)).rev,edit.load,[bank.active-1]); }
-    catch (error) { throw Error("All basic modules installed. Could not recall preset "+bank.active+". "+error.message); }
+    catch (error) { throw Error("All basic modules installed. Could not recall preset "+presetNumber(bank.active-1)+". "+error.message); }
   }
 }
