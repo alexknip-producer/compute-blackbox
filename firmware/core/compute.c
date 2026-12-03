@@ -600,6 +600,14 @@ void fm1_cstart(void)
         fm1_enter_uboot();
     }
     guard.pending = 1;
+#if COMPUTE_BLE
+    /* BlackBox_020 active supplies, with TIMER running and CPU1 held. */
+    fm1_p33_or(FM1_P3_ANA_CON6, 0x08u);
+    fm1_vdc14_raise(7u);
+    fm1_p33_or(FM1_P3_ANA_CON9, 0x10u);
+    fm1_sysvdd_raise(15u);
+    fm1_power_stock();
+#endif
     fm1_irq_init();
     for (dest = _bss_start; dest < _bss_end;) *dest++ = 0;
     for (dest = _data_start, src = _data_load; dest < _data_end;) *dest++ = *src++;

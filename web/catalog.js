@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-ble-power-01", title: "Experimental M9 · m9-ble-power-01 · Black Box stock power", digest: "aebe624437d2e031b1c5ecba6a5b871a1c8c4e1243751cad25b907cbf4746301" },
   { version: "m9-ble-bounds-01", title: "Experimental M9 · m9-ble-bounds-01 · Bounded audio DMA", digest: "1d4d00721973d5ccefea234a4cd4addbdc22416ac9f196c2f2bedd3779b6e68b" },
   { version: "m9-ble-save-01", title: "Experimental M9 · m9-ble-save-01 · Save before radio startup", digest: "0a278c3044b782fd696154040d4c81b49e18d090ebe0a46839d00bb7deef9a20" },
   { version: "m9-ble-isolate-01", title: "Experimental M9 · m9-ble-isolate-01 · Wi-Fi DMA isolation", digest: "a541544719f4caebc07e7db77e4a43400b49727984bfd05ea377c00db7b26fc5" },

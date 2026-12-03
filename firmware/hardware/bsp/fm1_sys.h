@@ -133,19 +133,23 @@ static void fm1_sysvdd_raise(uint32_t level)
 static int fm1_power_stock(void)
 {
     int moved = 0;
-    if (!(fm1_p33_read(FM1_P3_ANA_CON0) & 0x08u)) {
+    uint8_t supply = fm1_p33_read(FM1_P3_ANA_CON0);
+    if (!(supply & 0x08u)) {
         fm1_p33_or(FM1_P3_ANA_CON0, 0x04u);             /* the regulator on (it is) */
         fm1_delay_us(1000);
         fm1_p33_or(FM1_P3_ANA_CON0, 0x08u);             /* the DC-DC on beside it */
         fm1_delay_us(1000);
-        fm1_p33_and(FM1_P3_ANA_CON0, (uint8_t)~0x04u);  /* the regulator off */
-        fm1_delay_us(1000);
         moved = 1;
+    }
+    if (moved || (supply & 0x04u)) {
+        /* Also finish a handover interrupted by a warm reset. */
+        fm1_p33_and(FM1_P3_ANA_CON0, (uint8_t)~0x04u);
+        fm1_delay_us(1000);
     }
     fm1_p33_write(FM1_P3_ANA_CON1, 0x20u);
     fm1_p33_write(FM1_P3_ANA_CON7, 0xA5u);
     fm1_p33_write(FM1_P3_ANA_CON8, 0x96u);
-    fm1_p33_write(FM1_P3_ANA_CON5, (uint8_t)((fm1_p33_read(FM1_P3_ANA_CON5) & 0xC0u) | 4u));   /* VDDIOM 4, VDDIOW 0 */
+    fm1_p33_write(FM1_P3_ANA_CON5, 0x74u);   /* BlackBox_020: drive 1, VDDIOW 3, VDDIOM 4 */
     fm1_p33_or(FM1_P3_ANA_CON0, 0x80u);
     fm1_p33_and(FM1_P3_ANA_KEEP, 0xC0u);
     fm1_p33_or(FM1_P3_ANA_CON2, 0x40u);
