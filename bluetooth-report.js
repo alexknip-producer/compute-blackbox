@@ -86,6 +86,19 @@ export function formatBluetoothReport(d, device,scope="full") {
   lines.splice(2,0,"Bluetooth Diagnostics · "+(d.mode ? "live session" : "radio OFF / last session"));
   if (d.buildId) lines.splice(2,0,"Build ID "+d.buildId);
   lines.push(...traceLines(d.trace));
+  if (d.timing) {
+    const t=d.timing, us=ticks=>(ticks/24).toFixed(1)+" µs";
+    const keys=["lateRx","lateTx","repeatRx","repeatTx","unpaired","expired","address","active","slice","reclaimed","service","irq"];
+    const causes=["late RX","late TX","repeated RX","repeated TX","missing partner","expired pair",
+      "buffer address/length","active bank","slice rejected","TX reclaimed","service deadline","audio IRQ deadline"];
+    const counts=keys.flatMap((k,i)=>t[k] ? [causes[i]+" "+t[k]] : []);
+    if (t.wall) lines.push("Longest BLE IRQ "+t.vector+" ("+["off","advertising","connected","scanning","initiating"][t.state]+") · wall "+us(t.wall)+
+      " = BLE "+us(t.wall-t.audio-t.timer)+" + ALNK "+us(t.audio)+" + TIMER5 "+us(t.timer),
+      "Maximum BLE own time · "+us(t.ownMax));
+    lines.push("Audio DMA faults since boot · "+(counts.join(", ") || "none"));
+    if (t.last) lines.push("Last fault · "+causes[t.last-1]+" · DMA"+t.frames+" · "+["playback","start/resume","drain"][t.phase]+
+      (t.interrupted ? " · during BLE IRQ "+t.interrupted : "")+" · faults during transitions "+t.transition);
+  }
   if (d.dma?.boot) {
     const a=d.dma;
     const reasons=["none","arena geometry","SDK half or length","pending pair","transfer entry","slice cursor or length","wet room"];

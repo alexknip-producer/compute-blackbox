@@ -15,23 +15,66 @@ function within(promise,ms,reason) {
   })]).finally(()=>clearTimeout(timer));
 }
 
-export async function connectBluetooth(disconnected,stage=()=>{}) {
+const connections=new WeakMap();
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+function describe(phase,error) {
+  const name=error.name && error.name!=="Error" ? error.name+" · " : "";
+  return new Error(phase+" — "+name+error.message,{cause:error});
+}
+
+export async function connectBluetooth(disconnected,stage=()=>{},previous=null) {
   if (!navigator.bluetooth) throw new Error(bluetoothHelp);
-  stage("Connecting");
-  const pedal=await navigator.bluetooth.requestDevice({
-    filters:[{namePrefix:"COMPUTE-"}],optionalServices:[service]
-  });
+  let pedal=previous;
+  if (!pedal) {
+    stage("Selecting pedal");
+    try {
+      pedal=await navigator.bluetooth.requestDevice({
+        filters:[{namePrefix:"COMPUTE-"}],optionalServices:[service]
+      });
+    } catch (error) {throw describe("Selecting pedal",error);}
+  }
+  for (let attempt=0;;attempt++) {
+    try {return await openEditor(pedal,disconnected,stage);}
+    catch (error) {
+      // Only retry discovery/connection. Never repeat a denial or a user edit.
+      if (attempt || !error.retrySetup) throw error;
+      stage("Reconnecting");
+      await delay(350);
+    }
+  }
+}
+
+async function openEditor(pedal,disconnected,stage) {
+  let phase;
+  function show(label) {phase=label;stage(label);}
+  let shared=connections.get(pedal);
+  if (!shared) {shared={owner:null,connecting:null};connections.set(pedal,shared);}
+  const owner={};
+  shared.owner=owner;
   let io,serial=0,pending=null,closed=false,ready=false,chunk=14,modern=false,writing=null;
+  let cancelSetup;
+  const setupLost=new Promise((_,reject)=>{cancelSetup=reject;});
+  setupLost.catch(()=>{});
+  function duringSetup(operation,ms,reason) {
+    return within(Promise.race([operation,setupLost]),ms,reason);
+  }
   function lost() {
     if (closed) return;
     closed=true;
+    if (!ready) cancelSetup(new Error(message));
     pending?.reject(new Error(message));
     io?.removeEventListener("characteristicvaluechanged",receive);
-    pedal.removeEventListener("gattserverdisconnected",lost);
+    pedal.removeEventListener("gattserverdisconnected",onDisconnect);
     if (ready) disconnected(pedal);
+  }
+  function onDisconnect() {
+    if (!pedal.gatt.connected && shared.owner===owner) lost();
   }
   function disconnect() {
     lost();
+    if (shared.owner!==owner) return;
+    shared.owner=null;
     if (pedal.gatt.connected) pedal.gatt.disconnect();
   }
   function receive({target:{value}}) {
@@ -70,41 +113,57 @@ export async function connectBluetooth(disconnected,stage=()=>{}) {
         catch(error) {if (attempt || closed || error.message!=="Bluetooth reply timed out") throw error;}
       }
     } catch(error) {
-      if (!pedal.gatt.connected) {lost();throw new Error(message);}
+      if (!pedal.gatt.connected) {
+        lost();
+        if (error.message!==message) throw new Error(message+" · "+error.message,{cause:error});
+      }
       throw error;
     }
     finally {pending=null;}
   }
   try {
-    pedal.addEventListener("gattserverdisconnected",lost);
-    const connecting=pedal.gatt.connect().then(server=>{
-      if (closed) {server.disconnect();throw new Error(message);}
-      return server;
-    });
-    const server=await within(connecting,20000,"Bluetooth connection timed out");
-    stage("Discovering services");
-    const gatt=await within(server.getPrimaryService(service),10000,"Editor service discovery timed out");
-    io=await within(gatt.getCharacteristic(characteristic),10000,"Editor characteristic discovery timed out");
-    io.addEventListener("characteristicvaluechanged",receive);
-    await within(io.startNotifications(),30000,"Bluetooth pairing timed out");
+    show("Connecting");
+    pedal.addEventListener("gattserverdisconnected",onDisconnect);
+    if (!shared.connecting) {
+      // A late Windows connect completion can be adopted by a newer attempt.
+      shared.connecting=pedal.gatt.connect().then(server=>{
+        if (!shared.owner) {server.disconnect();throw new Error(message);}
+        return server;
+      }).finally(()=>{shared.connecting=null;});
+    }
+    const server=await duringSetup(shared.connecting,20000,"Bluetooth connection timed out");
+    show("Discovering services");
+    const gatt=await duringSetup(server.getPrimaryService(service),10000,"Editor service discovery timed out");
+    show("Discovering characteristic");
+    io=await duringSetup(gatt.getCharacteristic(characteristic),10000,"Editor characteristic discovery timed out");
     const readable=!!io.properties?.read;
     async function readStatus() {
-      const v=readable ? await within(io.readValue(),4000,"Editor status timed out") :
-        new DataView((await request(Uint8Array.of(1),2000)).buffer);
-      if (!readable && v.byteLength===1) return null; // original m9-ble-editor-01
+      const v=new DataView((await request(Uint8Array.of(1),2000)).buffer);
+      if (v.byteLength===1) return null; // original m9-ble-editor-01
 
       if (v.byteLength!==6 || v.getUint8(0)!==2) throw new Error("Invalid editor link status");
       return {decision:v.getUint8(1),serial:v.getUint32(2,true)};
     }
-    if (readable) serial=(await readStatus()).serial;
+    // A protected read lets Windows complete pairing before it writes the CCCD.
+    if (readable) {
+      show("Pairing and reading editor status");
+      const v=await duringSetup(io.readValue(),30000,"Encrypted status read timed out");
+      if (v.byteLength!==6 || v.getUint8(0)!==2) throw new Error("Invalid editor link status");
+      serial=v.getUint32(2,true);
+    }
+    show("Subscribing to notifications");
+    io.addEventListener("characteristicvaluechanged",receive);
+    await duringSetup(io.startNotifications(),30000,"Notification subscription timed out");
+    show("Identifying pedal");
     const identity=await request(Uint8Array.of(0),2000);
     const id=identityFromText(new TextDecoder().decode(identity.subarray(2)));
     if (identity[0] || !id || id.text!=="BlackBox_972") throw new Error("Unexpected COMPUTE editor identity");
     chunk=Math.max(14,Math.min(80,identity[1]-6));
+    show("Checking editor access");
     let status=await readStatus();
     modern=!!status;
     if (modern) {
-      if (!status.decision) stage("Confirm on pedal");
+      if (!status.decision) show("Confirm on pedal");
       const until=Date.now()+90000;
       while (!status.decision && Date.now()<until) {
         await new Promise(resolve=>setTimeout(resolve,300));
@@ -113,7 +172,7 @@ export async function connectBluetooth(disconnected,stage=()=>{}) {
       }
       if (status.decision!==1) throw new Error(status.decision===2 ? "Editor access denied on pedal" : "Confirmation timed out");
     }
-    stage("Synchronizing");
+    show("Synchronizing");
     const link={
       get lost(){return closed;},close(){}, // Per-command lease, owned by this connection.
       async exchange(header,data,timeout) {
@@ -132,11 +191,13 @@ export async function connectBluetooth(disconnected,stage=()=>{}) {
       }
     };
     ready=true;
-    return {device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect};
+    return {pedal,device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect};
   } catch(error) {
     disconnect();
-    if (error.name==="NotFoundError") throw new Error("Editor service unavailable. Select Device mode on a pedal running Wireless Editor firmware.");
-    if (error.name==="NetworkError") throw new Error("Could not connect to the pedal. Disconnect nRF Connect or another BLE client and reconnect.");
-    throw error;
+    const failure=describe(phase,error);
+    failure.retrySetup=(error.name==="NetworkError" || error.message===message) &&
+      ["Connecting","Discovering services","Discovering characteristic","Pairing and reading editor status",
+       "Subscribing to notifications","Identifying pedal"].includes(phase);
+    throw failure;
   }
 }

@@ -180,6 +180,13 @@ export async function bluetoothDiagnostic(link, scope="full") {
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     report.dma=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
   }
+  if ((report.samples & 256) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,28),[]);
+    const fields="wall audio timer ownMax vector state lateRx lateTx repeatRx repeatTx unpaired expired address active slice reclaimed service irq transition last frames phase interrupted".split(" ");
+    if (bytes.length!==4*fields.length) throw new Error("Incomplete IRQ timing and DMA fault counters");
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    report.timing=Object.fromEntries(fields.map((key,i)=>[key,v.getUint32(i*4,true)]));
+  }
   if (report.samples & 4) {
     const run=await exchange(link,header(58,2),[]);
     const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",
