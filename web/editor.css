@@ -109,3 +109,11 @@
 
 #copilot button[aria-busy=true], #live-chain .pw[aria-busy=true], #block [aria-busy=true], #live-scenes[aria-busy=true] {opacity:.65;cursor:progress}
 #edit-timing {font-size:.8rem;color:var(--muted)}
+
+.ir-manager {margin-block:1rem; padding:1rem; border:1px solid var(--line); background:var(--panel)}
+.ir-manager h3, .ir-manager h4 {margin:.3rem 0}
+.ir-manager p {margin:.45rem 0}
+.ir-group {padding-block:.65rem}
+.ir-group + .ir-group {border-top:1px solid var(--line)}
+#module-library .ir-manager label {max-width:100%; min-width:0}
+#module-library .ir-manager input[type="file"] {min-width:0; width:100%}

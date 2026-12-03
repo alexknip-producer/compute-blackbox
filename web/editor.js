@@ -124,10 +124,12 @@ export function startEditor(session,onStage=()=>{}) {
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
     $("library-local").disabled=wireless || !ready;
     $("ir-controls").hidden=!selectedDevice?.split;
-    $("ir-file").disabled=$("ir-source").disabled=wireless;
+    $("ir-file").disabled=$("ir-source").disabled=$("ir-wav-slot").disabled=$("ir-length").disabled=wireless || !ready;
     $("ir-remove").hidden=!selectedDevice?.irRemove;
     $("ir-remove").disabled=wireless || !ready || !selectedDevice?.irRemove || !impulses.length;
     $("ir-installed").disabled=!ready || !impulses.length;
+    $("ir-empty").hidden=!!impulses.length;
+    paintIrSlots();
     $("ir-install").disabled=wireless || !ready || !selectedDevice?.split;
   }
   let focusSlot=0, dragSlot=null;
@@ -455,6 +457,14 @@ export function startEditor(session,onStage=()=>{}) {
       return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
     });
     const nam=!!(selected.features&4) || (params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM ")));
+    if (cab) {
+      widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
+        $("tab-library").click();
+        const slot=params.find(p=>p.name==="Cabinet")?.value;
+        if (slot!==undefined) $("ir-wav-slot").value=String(slot);
+        $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
+      }}));
+    }
     if((cab || nam) && selectedDevice?.transport!=="Bluetooth") {
       const slot=cab ? params.find(p=>p.name==="Cabinet")?.value : i;
       const long=cab && !!params.find(p=>p.name==="Long")?.value;
@@ -1061,18 +1071,50 @@ export function startEditor(session,onStage=()=>{}) {
     if (e && confirm("Delete "+e.name+" from IR slot "+e.id+"? Cabinets using this slot will pass audio through."))
       return transact(link=>removeImpulse(link,e));
   };
-  $("ir-source").onchange=()=>{$("ir-file").hidden=$("ir-source").value!=="local";};
+  function paintIrSlots() {
+    const pick=$("ir-wav-slot");
+    options(pick,Array.from({length:8},(_,slot)=>{
+      const ir=impulses.find(item=>item.id===slot);
+      return ["Slot "+slot+" · "+(ir ? ir.name : "Empty"),slot];
+    }),pick.value || "0");
+  }
+  function showIrSource() {
+    const source=$("ir-source").value, wav=source==="wav", local=source==="local";
+    $("ir-file-label").hidden=!(wav || local);
+    $("ir-wav-slot-label").hidden=$("ir-length-label").hidden=!wav;
+    $("ir-file").accept=wav ? ".wav,audio/wav" : ".llir";
+    $("ir-file").value="";
+    $("ir-destination").textContent=wav
+      ? "The selected slot will be replaced if occupied."
+      : local ? "The destination slot is stored in the .llir file."
+      : "The bundled IR uses its original slot.";
+  }
+  $("ir-source").onchange=showIrSource;
+  showIrSource();
   $("ir-install").onclick=()=>transact(async link=>{
-    const name=$("ir-source").value;
-    let file;
-    if (name==="local") {
-      file=$("ir-file").files[0];
-      if (!file || file.size>33112) throw new Error("Select a .llir file up to 33112 bytes");
+    const source=$("ir-source").value;
+    let bytes;
+    if (source==="wav") {
+      const file=$("ir-file").files[0];
+      if (!file) throw new Error("Choose a WAV file to install.");
+      bytes=await prepareCab(file,Number($("ir-wav-slot").value),$("ir-length").value==="1");
+    } else if (source==="local") {
+      const file=$("ir-file").files[0];
+      if (!file || file.size>33112) throw new Error("Choose a .llir file up to 33112 bytes.");
+      bytes=new Uint8Array(await file.arrayBuffer());
     } else {
-      file=await fetch("modules/pedal-effects-v1/ir/"+encodeURIComponent(name)+".llir");
-      if (!file.ok) throw new Error("Could not download cabinet IR");
+      const response=await fetch("modules/pedal-effects-v1/ir/"+encodeURIComponent(source)+".llir");
+      if (!response.ok) throw new Error("Could not download cabinet IR.");
+      bytes=new Uint8Array(await response.arrayBuffer());
     }
-    await uploadImpulse(link,new Uint8Array(await file.arrayBuffer()));
+    if (bytes.length<8 || String.fromCharCode(...bytes.slice(0,4))!=="LIR1")
+      throw new Error("Invalid .llir file.");
+    const slot=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(6,true);
+    const previous=impulses.find(item=>item.id===slot);
+    if (previous && !confirm("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR."))
+      return "IR installation cancelled.";
+    await uploadImpulse(link,bytes);
+    return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
   refreshCatalog();
   window.setInterval(poll,1000);
