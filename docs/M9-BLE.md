@@ -99,12 +99,13 @@ On the affected unit, enter and leave Bluetooth Settings repeatedly while OFF. E
 
 ## Pedal controls
 
-Open **Settings → Bluetooth**. A fresh install shows only the **Bluetooth → OFF** switch. Push PARA to enable it. Turn PARA to select rows and push to act. Double-tap HOME to go back.
+Open **Settings → Bluetooth**. Set Bluetooth ON/OFF, choose Device or Host under **Mode**, and open **Settings** for that role. Turn PARA to select rows and press it to act. Double-tap HOME to go back.
 
-- **Peripheral** advertises the name shown on **Device name**. Connect from a BLE-MIDI host or put a Chocolate Plus in H mode. The **Disconnect** action appears once a host connects.
-- **Central** discovers nearby BLE-MIDI peripherals from **Scan devices**. Set a Chocolate to BLE-MIDI mode and close any phone app connected to it. Pick the controller from the list. **Connect** reuses the saved selection. **Disconnect** ends the current session and cancels its retry. **Auto reconnect** enables retries after link loss and connection to the saved controller when Central starts. **Forget device** clears the saved selection and the session keys. The status shows the PIN if the peer asks for passkey pairing.
-- Role, enable state, saved controller and auto-reconnect are global. They survive reboot and are separate from the LLP. A preset or scene change keeps the BLE session. SMP keys are kept for the active radio session. A peer that requires a bond may pair again after the radio restarts. A reset during a BLE session next boots with Bluetooth OFF.
-- Keep the pedal on USB for the editor and firmware updates. M9 uses one BLE MIDI port. A later controller link and editor link can have separate roles and port IDs in this settings section.
+- **Device** shows the advertised name and connection status. Connect from a BLE MIDI host. **Disconnect** appears when a link is active. The status shows **Connected** once MIDI is ready.
+- **Host** shows the selected controller and its current status above the actions. **Scan devices** lists discovered controllers and the result count. The first result is highlighted automatically. Turn PARA to select a controller, or press it to connect and return to Host Settings. Hold PARA to rescan. Double-tap HOME to leave the scan.
+- **Connect** uses the remembered controller. **Cancel** stops an attempt. **Disconnect** ends a connection and suspends automatic reconnection until the next manual Connect or Bluetooth restart. **Forget device** clears the saved controller and its pairing data. While pairing, the display shows the PIN when the controller requests one. A failed manual attempt shows the reason and offers a retry.
+- A newly selected controller is remembered when its MIDI connection becomes ready. Role, enable state, saved controller and auto-reconnect are global and survive reboot. SMP keys are kept for the active radio session. Leaving the menus or switching presets and scenes keeps the BLE connection. A reset during a BLE session next boots with Bluetooth OFF.
+- Use USB for the editor and firmware updates. M9 uses one BLE MIDI port.
 
 Explicit saves in Bluetooth settings use the existing global NOR preferences pause. Configure them before measuring uninterrupted audio. The Bluetooth settings journal occupies spare bytes of the panel preferences sector at 0x9A000. Panel changes in M9 preserve the latest Bluetooth record. The standalone M8 firmware can rewrite the panel sector in its old format.
 

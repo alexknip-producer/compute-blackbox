@@ -46,7 +46,7 @@ static void bt_adv_started(void);
 #include "ble_stack.c"
 #include "ble_vm.c"
 
-enum { BT_QUEUE = 64 };
+enum { BT_QUEUE = 64, BT_RETRY_MS=1500, BT_INIT_TIMEOUT_MS=12000 };
 struct BtRx {
     uint32_t packet, ms, frame;
 };
@@ -59,7 +59,7 @@ static struct {
     volatile uint32_t rx_write, rx_read, tx_write, tx_read;
     volatile unsigned epoch;
     volatile uint8_t connected, ready, overflow, closing;
-    uint8_t role, selected, retry, reconnect, user_scan;
+    uint8_t role, selected, retry, reconnect, user_scan, attempted, established, timed_out;
     struct ble_scan_tab nearby;
     uint8_t listed[BLE_SCAN_N];
     unsigned count;
@@ -333,6 +333,7 @@ BLE_API void ble_app_state(void)
     link.connected=connected;
     if (!connected) link.closing=0;
     link.ready=ready && !link.closing;
+    if (link.ready) link.established=1;
 }
 
 BLE_API void ble_app_bond(const uint8_t rand[8], uint16_t ediv, const uint8_t ltk[16])
@@ -348,6 +349,8 @@ BLE_API void ble_app_peer_id(const uint8_t irk[16], const uint8_t addr[6], uint8
 
 BLE_API void ble_app_central_keys(const struct ble_keys *keys)
 {
+    // A pairing completion after a manual close must not resurrect its bond.
+    if (!link.selected || link.closing) return;
     link.keys=*keys;
     if (keys->has&BLE_KEYS_LTK) {
         ble_cpy(link.peer.ltk,keys->ltk,sizeof link.peer.ltk);
@@ -746,6 +749,7 @@ void bt_radio_drop(void)
 {
     fm1_ble_irqs_hold(1);
     link.selected=link.retry=link.user_scan=0;
+    link.attempted=link.established=link.timed_out=0;
     if (link.connected) {
         link.closing=1;
         link.ready=0;
@@ -775,8 +779,11 @@ static void bt_connect(uint32_t now)
     if (link.retry && ble_central_state()==BLE_CS_IDLE &&
         ble_central_fail()==BLE_CF_KEY) link.peer.bonded=0;
     ble_enable(1);
-    if (ble_central_connect(&link.peer)) link.retry=1;
-    link.retry_at=now+1500;
+    if (ble_central_connect(&link.peer)) {
+        link.retry=1;
+        link.timed_out=0;
+    }
+    link.retry_at=now+BT_RETRY_MS;
     if (!radio.run.fault) fm1_ble_irqs_hold(0);
 }
 
@@ -791,7 +798,7 @@ void bt_radio_connect(const BtDevice *device,unsigned reconnect)
     }
     ble_cpy(link.peer.addr,device->addr,6);
     link.peer.addr_rand=device->random;
-    link.selected=1;
+    link.selected=link.attempted=1;
     link.reconnect=reconnect!=0;
     bt_connect(bt_receipt_ms());
 }
@@ -811,6 +818,7 @@ void bt_radio_forget(void)
 int bt_radio_choice(unsigned index,BtDevice *device)
 {
     if (index>=link.count) return 0;
+    *device=(BtDevice){.addr={0}};
     const struct ble_found *found=&link.nearby.e[link.listed[index]];
     ble_cpy(device->addr,found->addr,6);
     device->random=found->addr_rand;
@@ -823,7 +831,6 @@ int bt_radio_choice(unsigned index,BtDevice *device)
     return 1;
 }
 
-int bt_radio_busy(void) { return link.connected || ble_central_state()!=BLE_CS_IDLE; }
 const char *bt_radio_local_name(void) { return bgap.s; }
 
 static int bt_chocolate(const struct ble_ad *ad)
@@ -880,7 +887,20 @@ void bt_radio_poll(uint32_t now)
         }
         link.count=ble_scan_list(&link.nearby,link.listed);
     }
-    if (link.selected && link.reconnect && ble_central_state()==BLE_CS_IDLE && (int32_t)(now-link.retry_at)>=0) {
+    // Optimist leaves the initiator running until its caller cancels it.
+    // Bound a manual attempt to a device that has stopped advertising.
+    if (ble_central_state()==BLE_CS_CONNECTING && (int32_t)(now-link.retry_at)>=BT_INIT_TIMEOUT_MS-BT_RETRY_MS) {
+        fm1_ble_irqs_hold(1);
+        if (ble_central_state()==BLE_CS_CONNECTING && ble_ll_initiating()) {
+            ble_central_cancel();
+            link.timed_out=1;
+            link.retry_at=now+BT_RETRY_MS;
+        }
+        if (!radio.run.fault) fm1_ble_irqs_hold(0);
+    }
+    unsigned repair=ble_central_fail();
+    if (link.selected && (link.reconnect || repair==BLE_CF_NEED_MITM || repair==BLE_CF_KEY) &&
+        ble_central_state()==BLE_CS_IDLE && (int32_t)(now-link.retry_at)>=0) {
         unsigned fail=ble_central_fail();
         if (fail==BLE_CF_NO_MIDI || fail==BLE_CF_AUTH) {
             link.selected=0;
@@ -904,25 +924,38 @@ void bt_radio_poll(uint32_t now)
     }
 }
 
-const char *bt_radio_status(void)
+const char *bt_radio_failure(void)
 {
-    if (link.closing) return "Disconnecting";
-    if (link.role==BT_PERIPHERAL) {
-        if (link.connected) return bll.established ? "Connected" : "Connecting";
-        return drv.state==HW_ADV ? "Advertising" : "Idle";
-    }
-    if (ble_central_pairing()) return "Pairing";
-    switch (ble_central_state()) {
-    case BLE_CS_READY: return "MIDI connected";
-    case BLE_CS_SETUP: return "Finding MIDI service";
-    case BLE_CS_CONNECTING: return "Connecting";
-    }
-    if (link.selected && link.reconnect) return "Reconnecting";
+    if (!link.attempted || link.closing || ble_central_state()!=BLE_CS_IDLE) return "";
+    if (link.timed_out) return "Device did not respond";
     switch (ble_central_fail()) {
     case BLE_CF_NO_MIDI: return "No MIDI service";
-    case BLE_CF_AUTH: return "Pairing failed";
-    default: return ble_ll_scanning() ? "Scanning" : "Idle";
+    case BLE_CF_PAIRING: return "Pairing failed";
+    case BLE_CF_AUTH: return "Authentication failed";
+    case BLE_CF_GATT: return "MIDI setup failed";
+    case BLE_CF_NEED_MITM: return "Passkey required";
+    case BLE_CF_KEY: return "Pairing key rejected";
+    case BLE_CF_NEED_PAIR: return "Pairing required";
+    case BLE_CF_LOST: return link.established ? "" : "Link lost during setup";
+    default: return link.retry ? "" : "Connection could not start";
     }
+}
+
+enum BtConnection bt_radio_state(void)
+{
+    if (link.closing) return BT_DISCONNECTING;
+    if (link.ready) return BT_CONNECTED;
+    if (link.role==BT_PERIPHERAL) {
+        if (link.connected) return BT_CONNECTING;
+        return drv.state==HW_ADV ? BT_ADVERTISING : BT_DISCONNECTED;
+    }
+    unsigned state=ble_central_state();
+    if (state==BLE_CS_SETUP && ble_central_pairing()) return BT_PAIRING;
+    if (state!=BLE_CS_IDLE || link.connected) return BT_CONNECTING;
+    unsigned fail=ble_central_fail();
+    if (link.selected && (link.reconnect || fail==BLE_CF_NEED_MITM || fail==BLE_CF_KEY)) return BT_CONNECTING;
+    if (link.user_scan && ble_ll_scanning()) return BT_SCANNING;
+    return *bt_radio_failure() ? BT_FAILED : BT_DISCONNECTED;
 }
 
 unsigned bt_radio_count(void) { return link.count; }

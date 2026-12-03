@@ -63,7 +63,7 @@ static uint32_t receipt;
 #define clock_frame (receipt*48u)
 #define BT_COOKIE_SYNC() ((void)0)
 #include "../sdk/llfx/midi.h"
-enum { SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL };
+enum { SETTINGS_HUB=9,SETTING_PICK=12,BT_VIEW=16, SMALL, MEDIUM, NAME, WHT, BLK, UI_DIM, YEL, FLAT };
 static unsigned page,panel_dirty,midi_now,test_paused,test_pause_failure,test_pauses,test_resumes,test_saves;
 static int store_pause_audio(void) { assert(!test_paused); if (test_pause_failure) return -2; test_paused=1; ++test_pauses; return 5; }
 static int store_resume_audio(int m) { assert(m==5 && test_paused); if (radio.owned==RADIO_FRONTEND) { assert(test_irq_held && drv.state==HW_OFF && !radio.run.adv_starts); } test_paused=0; ++test_resumes; return 1; }
@@ -95,7 +95,7 @@ static int bt_settings_save_paused(void) {
 }
 static int bt_settings_save(void) { ++test_saves; bt.saved=bt.settings; return 0; }
 #include "../firmware/hardware/ettore/fonts.h"
-static char test_lcd[6][40];
+static char test_lcd[6][40], test_cells[6][2][40];
 static void line(unsigned row,const char *s,unsigned font,unsigned fg,unsigned bg) {
     (void)font; (void)fg; (void)bg;
     unsigned width=0;
@@ -104,6 +104,13 @@ static void line(unsigned row,const char *s,unsigned font,unsigned fg,unsigned b
     assert(width<=228); // The LCD renderer falls back to SMALL with 6 px padding on each side.
     assert(row<6 && strlen(s)<sizeof test_lcd[0]);
     strcpy(test_lcd[row],s);
+}
+static void cell(unsigned row,unsigned col,unsigned width,const char *s,unsigned font,unsigned fg,unsigned bg,unsigned shape)
+{
+    (void)width; (void)shape;
+    assert(col<2);
+    line(row,s,font,fg,bg);
+    strcpy(test_cells[row][col],s);
 }
 static char *number(char *out,unsigned n) { return out+sprintf(out,"%u",n); }
 #include "../firmware/hardware/ble_view.h"
@@ -364,36 +371,47 @@ static void runtime_tests(void)
     bt_radio_stop();
 }
 
+static int menu_has(unsigned action)
+{
+    uint8_t rows[BT_MENU_MAX];
+    unsigned count=bt_menu_items(rows);
+    for (unsigned i=0;i<count;++i)
+        if (rows[i]==action) return 1;
+    return 0;
+}
+
+static void menu_press(unsigned action)
+{
+    assert(menu_has(action));
+    while (bt.cursor[bt.section]!=action) bt_menu_turn(1);
+    bt_menu_apply();
+}
+
 static void menu_tests(void)
 {
     bt.settings=bt_defaults;
     unsigned starts=test_starts;
     bt_open_menu();
     bt_view();
-    assert(page==BT_VIEW && !strcmp(test_lcd[1],"OFF") && test_starts==starts);
-    bt_menu_turn(1);
-    bt_menu_apply();
+    assert(page==BT_VIEW && !strcmp(test_cells[2][1],"OFF") && test_starts==starts);
+    menu_press(BT_SETTINGS);
+    assert(bt.section==BT_DEVICE_MENU && !menu_has(BT_DISCONNECT));
+    bt_menu_back();
+    assert(bt.menu==2);
+    menu_press(BT_MODE);
     assert(page==SETTING_PICK && mode_choice==0 && !bt.mode);
     bt_mode_apply(1);
     page=BT_VIEW;
     assert(bt.settings.role==BT_CENTRAL && !bt.mode && test_starts==starts);
-    bt_menu_turn(1);
-    bt_menu_apply();
-    assert(bt.section==BT_DEVICE_MENU && !bt.mode);
+    menu_press(BT_SETTINGS);
+    assert(bt.section==BT_HOST_MENU && !menu_has(BT_SCAN) && !menu_has(BT_CONNECT) && !menu_has(BT_FORGET));
     bt_menu_back();
-    assert(bt.menu==2);
-    bt_menu_turn(1);
-    bt_menu_apply();
-    bt_menu_apply();
-    assert(bt.section==BT_HOST_MENU && !bt.mode && !strcmp(llp_message,"Enable Host first"));
-    bt_menu_back();
-    assert(bt.menu==3 && test_starts==starts);
-    bt_menu_turn(2);
+    assert(bt.menu==2 && test_starts==starts);
     test_fault=BT_BBP;
-    bt_menu_apply();
+    menu_press(BT_SWITCH);
     bt_view();
     assert(!bt.mode && bt.failure==BT_BBP && test_starts==starts+1);
-    assert(!strcmp(test_lcd[1],"OFF") && !strcmp(test_lcd[5],"E05 BBP timeout"));
+    assert(!strcmp(test_cells[2][1],"OFF") && !strcmp(test_lcd[5],"E05 BBP timeout"));
     test_fault=0;
     test_wake_failure=1;
     bt_menu_apply();
@@ -404,30 +422,91 @@ static void menu_tests(void)
     bt_menu_apply();
     assert(bt.saved.enabled && test_saves==saves+1 && test_pauses==pauses+1);
     assert(bt.mode==BT_CENTRAL && drv.state==HW_OFF);
-    bt_menu_turn(-2);
-    bt_menu_apply();
-    bt_menu_apply();
+    menu_press(BT_SETTINGS);
+    menu_press(BT_SCAN);
     assert(drv.state==HW_SCAN && bt.section==BT_SCAN_MENU);
     bt_view();
-    assert(!strcmp(test_lcd[1],"No devices yet"));
-    bt_menu_apply(); // Rescan.
+    assert(!strcmp(test_cells[1][0],"0 found") && !strcmp(test_cells[1][1],"Scanning"));
+    bt_menu_turn(1); bt_menu_apply(); // No result yet.
+    assert(bt.section==BT_SCAN_MENU);
     uint8_t pdu[]={0x40,16,1,2,3,4,5,0xc0,9,9,'F','o','o','t','C','t','r','l'};
     bt_scan_report(pdu,sizeof pdu,0,receipt);
     link.count=ble_scan_list(&link.nearby,link.listed);
-    bt_menu_turn(2);
+    bt_view();
+    assert(bt.menu==0 && !strcmp(test_lcd[2],"FootCtrl"));
+    pdu[2]=6;
+    bt_scan_report(pdu,sizeof pdu,0,receipt);
+    link.count=ble_scan_list(&link.nearby,link.listed);
+    bt_view();
+    unsigned selected=bt.menu;
+    uint8_t index=link.listed[selected];
+    link.listed[selected]=link.listed[1-selected];
+    link.listed[1-selected]=index;
+    bt_view();
+    assert(bt.menu==1-selected && bt.shown_device.addr[0]==1);
+    bt_rescan();
+    assert(!bt_radio_count() && !bt.shown_device.valid && drv.state==HW_SCAN);
+    pdu[2]=1;
+    bt_scan_report(pdu,sizeof pdu,0,receipt);
+    link.count=ble_scan_list(&link.nearby,link.listed);
+    bt_view();
+    saves=test_saves;
+    bt_menu_apply();
+    assert(bt.section==BT_HOST_MENU && link.selected && bt_radio_state()==BT_CONNECTING);
+    assert(!bt.settings.device.valid && test_saves==saves && menu_has(BT_CANCEL) && !menu_has(BT_SCAN));
+    menu_press(BT_CANCEL);
+    assert(bt_radio_state()==BT_DISCONNECTED && !bt.target.valid && !link.selected);
+
+    menu_press(BT_SCAN);
+    bt_scan_report(pdu,sizeof pdu,0,receipt);
+    link.count=ble_scan_list(&link.nearby,link.listed);
     bt_view();
     bt_menu_apply();
-    assert(bt.section==BT_HOST_MENU && !bt.menu && !strcmp(bt.settings.device.name,"FootCtrl"));
+    receipt+=12000;
     bt_service();
-    assert(drv.state==HW_OFF && !link.selected);
-    bt_menu_turn(2);
-    bt_menu_apply();
-    assert(link.selected && bt_radio_busy());
-    bt_menu_apply();
-    assert(!link.selected && !bt_radio_busy());
+    bt_view();
+    assert(bt_radio_state()==BT_FAILED && !bt.settings.device.valid && test_saves==saves);
+    assert(!strcmp(test_cells[1][1],"Failed") && !strcmp(test_lcd[5],"Device did not respond"));
+    menu_press(BT_RETRY);
+
+    // Drive the host wrapper through service discovery, pairing and readiness.
+    ble_central_cancel();
+    link.connected=1;
+    bcen.st=BLE_CS_SETUP;
+    bt_service();
+    assert(bt_radio_state()==BT_CONNECTING && !bt.settings.device.valid && test_saves==saves);
+    bcen.pairing=1;
+    assert(bt_radio_state()==BT_PAIRING && menu_has(BT_CANCEL));
+    bcen.pairing=0;
+    bcen.st=BLE_CS_READY;
+    assert(bt_radio_state()==BT_CONNECTING && !menu_has(BT_DISCONNECT));
+    link.ready=link.established=1;
+    bt_service();
+    assert(bt_radio_state()==BT_CONNECTED && !strcmp(bt.settings.device.name,"FootCtrl"));
+    assert(bt.saved.device.valid && test_saves==saves+1 && link.reconnect && menu_has(BT_DISCONNECT));
     bt_menu_back();
-    bt_menu_turn(-2);
-    bt_menu_apply();
+    bt_menu_back();
+    assert(link.ready && page==SETTINGS_HUB);
+    bt_open_menu();
+    menu_press(BT_SETTINGS);
+    menu_press(BT_DISCONNECT);
+    link.connected=link.closing=0;
+    bcen.st=BLE_CS_IDLE;
+    receipt+=1600;
+    bt_service();
+    assert(bt_radio_state()==BT_DISCONNECTED && !link.selected && menu_has(BT_CONNECT));
+    assert(bt.settings.device.valid && bt.settings.reconnect); // Retry preference survives manual disconnect.
+    menu_press(BT_CONNECT);
+    assert(link.selected && menu_has(BT_CANCEL));
+    link.peer.bonded=1;
+    link.keys.has=BLE_KEYS_LTK;
+    bhs_key.valid=1;
+    menu_press(BT_FORGET);
+    assert(!link.selected && !bt.settings.device.valid && !bt.saved.device.valid);
+    assert(!link.peer.bonded && !link.keys.has && !bhs_key.valid && !menu_has(BT_FORGET));
+
+    bt_menu_back();
+    menu_press(BT_MODE);
     assert(page==SETTING_PICK && mode_choice==1 && bt.mode==BT_CENTRAL);
     test_pause_failure=1;
     bt_mode_apply(0);
@@ -437,18 +516,20 @@ static void menu_tests(void)
     test_pause_failure=0;
     bt_mode_apply(0);
     assert(bt.mode==BT_PERIPHERAL && drv.state==HW_ADV);
+    menu_press(BT_SETTINGS);
+    assert(bt.section==BT_DEVICE_MENU && !menu_has(BT_DISCONNECT));
     connect_peer();
-    bt_menu_turn(1);
-    bt_menu_apply();
-    bt_menu_turn(2);
-    bt_menu_apply();
-    assert(link.closing);
+    assert(bt_radio_state()==BT_CONNECTING && menu_has(BT_DISCONNECT));
+    const uint8_t ccc[]={5,0,4,0,0x12,H_MIDI_CCC,0,1,0};
+    peer_packet(2,ccc,sizeof ccc);
+    assert(bt_radio_state()==BT_CONNECTED);
+    menu_press(BT_DISCONNECT);
+    assert(link.closing && !menu_has(BT_DISCONNECT));
     const uint8_t terminate[]={LL_TERMINATE_IND,0x13};
     peer_packet(3,terminate,sizeof terminate);
     assert(!link.connected && drv.state==HW_ADV);
     bt_menu_back();
-    bt_menu_turn(-2);
-    bt_menu_apply();
+    menu_press(BT_SWITCH);
     assert(!bt.mode && !bt_active_cookie && !radio.owned);
     bt_menu_apply();
     dma_tail=0;
@@ -457,7 +538,9 @@ static void menu_tests(void)
     assert(!bt.mode && bt.failure==BT_DMA_LAYOUT && test_irq_held && !bt.settings.enabled && !bt_active_cookie);
     assert(!strcmp(test_lcd[5],"E08 DMA memory"));
     assert(test_pauses==test_resumes && test_worker);
+    puts("PASS contextual Bluetooth menus, identity-stable scan, retry, MIDI-ready save, cancel/forget and reconnect suppression");
 }
+
 int main(void)
 {
     calibration_tests();

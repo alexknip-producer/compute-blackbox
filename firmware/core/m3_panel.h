@@ -94,6 +94,7 @@ enum { PRESET_GROUP, GLOBAL_GROUP,
 static void bt_open_menu(void);
 static void bt_menu_turn(int step);
 static void bt_menu_apply(void);
+static void bt_rescan(void);
 #endif
 enum { LLP_SETTING=-1, ROUTE_SETTING=-2, BACK_SETTING=-3, GLOBAL_PICK=-4 };
 typedef struct {int service; unsigned field; const char *name;} SetupItem;
@@ -764,6 +765,10 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
             if (!chain_para_gesture(0,gesture)) {
                 if (gesture==PARA_CLICK) panel_push();
                 else if (gesture==PARA_LONG) {
+#if COMPUTE_BLE
+                    if (page==BT_VIEW) bt_rescan();
+                    else
+#endif
                     if (name_is_open()) name_done();
                     else if (page==FX_EDIT || page==FX_VIEW) direct_manage();
                 }

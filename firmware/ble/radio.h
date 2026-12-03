@@ -63,10 +63,12 @@ void bt_radio_connect(const BtDevice *device,unsigned reconnect);
 void bt_radio_auto(unsigned reconnect);
 void bt_radio_forget(void);
 int bt_radio_choice(unsigned index,BtDevice *device);
-int bt_radio_busy(void);
+enum BtConnection { BT_DISCONNECTED, BT_ADVERTISING, BT_SCANNING, BT_CONNECTING,
+                    BT_PAIRING, BT_CONNECTED, BT_DISCONNECTING, BT_FAILED };
+enum BtConnection bt_radio_state(void);
+const char *bt_radio_failure(void);
 const char *bt_radio_local_name(void);
 void bt_radio_poll(uint32_t now);
-const char *bt_radio_status(void);
 unsigned bt_radio_count(void);
 const char *bt_radio_name(unsigned index, char address[13]);
 int bt_radio_ready(void);
