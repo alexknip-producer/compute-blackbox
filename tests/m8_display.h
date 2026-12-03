@@ -1025,7 +1025,7 @@ static void test_display(void)
     check_frame(860,51);
     chain_panel_back(); frame(900,51); assert(ui_screen==4);
     llp_field=LLP_LOAD; llp_panel_push(); llp_value=39;
-    frame(1000,51); assert(strstr(glass[3][0].text,"40"));
+    frame(1000,51); assert(strstr(glass[3][0].text,"39"));
     panel_home(); service=SETUP_SERVICE; panel_push(); frame(1100,51);
     assert(ui_screen==5 && page==SETTINGS_HUB);
     panel_push(); while (setup_item(setup_cursor)->service!=BUTTON_SERVICE) panel_turn(1);

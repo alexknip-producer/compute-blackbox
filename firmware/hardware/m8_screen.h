@@ -75,7 +75,7 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     }
     char middle[12]={0};
     char *end=slot_number(middle,llp_active);
-    if (ui_unsaved) *end++='*';
+    if (ui_unsaved && llp_active>=0) *end++='*';
     if (llp_has_working()) {*end++='/'; *end++='A'+llp_edit.scene;}
     *end=0;
     if (clip) memcpy(middle,"CLIP",5);

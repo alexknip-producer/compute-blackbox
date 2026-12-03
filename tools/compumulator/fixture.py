@@ -83,7 +83,7 @@ def prepare(
         raise ValueError("scene masks must select installed slots")
     if len(mappings) > 8:
         raise ValueError("LLP2 supports eight MIDI mappings")
-    cc_seen = {80}
+    cc_seen = {16}
     for i, mapping in enumerate(mappings):
         cc, slot, control, *flags = mapping
         kind = 2 if flags == ["stable"] else 1
@@ -106,7 +106,7 @@ def prepare(
         0,
         0,
         0,
-        80,
+        16,
         (2 if reamp else 0) | (4 if midi_bpm else 0) | (CLOCK_MODES.index(overclock) << 6),
         120,
         0x47FF,

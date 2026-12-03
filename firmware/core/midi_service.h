@@ -199,12 +199,9 @@ static void midi_ingest(const LlfxMidiEvent *event,uint32_t received_ms,uint32_t
             fm1_irq_on();
         }
     }
-    // Preserve the saved channel/CC mapping and USB controller semantics.
-    if ((event->source==LLFX_MIDI_USB
-#if COMPUTE_BLE
-         || event->source==LLFX_MIDI_BLE
-#endif
-        ) && !event->port && (st>>4==11 || st>>4==12))
+    // USB and BLE share the preset channel and scene/learn assignments.
+    if ((event->source==LLFX_MIDI_USB || event->source==LLFX_MIDI_BLE) &&
+        !event->port && (st>>4==11 || st>>4==12))
         llp_midi((st>>4)|(st<<8)|((unsigned)event->bytes[1]<<16)|
                  (event->length==3 ? (uint32_t)event->bytes[2]<<24 : 0));
     midi_deliver(event,0,0);

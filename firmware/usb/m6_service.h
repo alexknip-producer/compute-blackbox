@@ -43,7 +43,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) {
         // Reserve a complete worst-case ACK before executing a gesture. Only
         // foreground enqueues here and the USB IRQ can only free more space.
-        enum { wire_bytes=2+((7+8+CP_PLAY_BYTES)*8+6)/7, packets=(wire_bytes+2)/3 };
+        enum { wire_bytes=2+((7+8+CP_PLAY_BYTES+1)*8+6)/7, packets=(wire_bytes+2)/3 };
         if (!usb.config || so_w-so_r>SXQ-packets) return 1;
     }
     if ((p[0]>=ED_STATE && p[0]<=CP_ACTION) || p[0]==ED_MICRO) {
@@ -69,6 +69,7 @@ static int store_service(const uint8_t *p, unsigned decoded)
         reply[n++] = 1; // live editor protocol
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
+        reply[n++] = 1; // preset Scene CC and dirty state in editor / Copilot
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && decoded == 14 && fx_u32(p+1)) {

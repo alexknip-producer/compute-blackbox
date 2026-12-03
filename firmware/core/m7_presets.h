@@ -500,7 +500,7 @@ static void llp_settings(const LlpPreset *p)
 
 static void llp_empty_defaults(LlpPreset *p)
 {
-    *p=(LlpPreset){.scene_cc=80,.limit=80,.bpm=LLFX_DEFAULT_BPM,.long_tap_unmuted=1};
+    *p=(LlpPreset){.scene_cc=16,.limit=80,.bpm=LLFX_DEFAULT_BPM,.long_tap_unmuted=1};
     memcpy(p->scene_color,default_scene_colors,sizeof p->scene_color);
 }
 
@@ -908,6 +908,15 @@ static unsigned llp_bind(unsigned cc)
     }
     if (!chosen) return FX_FULL;
     *chosen=(LlpMapping){kind,cc,llp_learn_slot,control};
+    return FX_OK;
+}
+
+static unsigned llp_set_scene_cc(unsigned cc)
+{
+    if (cc>127) return FX_BOUNDS;
+    for (unsigned i=0;i<8;++i)
+        if (llp_edit.midi[i].used && llp_edit.midi[i].cc==cc) return FX_ORDER;
+    llp_edit.scene_cc=cc;
     return FX_OK;
 }
 

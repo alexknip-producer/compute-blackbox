@@ -209,9 +209,9 @@ static void signal_path(unsigned focus,int editing)
     if (first+cols>n) first=n>cols ? n-cols : 0;
     if (editing && chain_level==CH_BLOCKS && focus<FX_SLOTS) {
         char visible[16]="Slots ";
-        char *end=slot_number(visible+6,slots[first]);
+        char *end=slot_number(visible+6,slots[first]+1);
         *end++='-';
-        slot_number(end,slots[first+cols-1]);
+        slot_number(end,slots[first+cols-1]+1);
         cell(0,0,150,visible,NAME,WHT,BLK,FLAT);
     }
     for (unsigned col=0;col<cols;++col) {
@@ -225,7 +225,7 @@ static void preset_top(unsigned index,const char *name)
 {
     char num[]="--";
     slot_number(num,index);
-    cell(0,0,92,num,llp_has_working()?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
+    cell(0,0,92,num,index<LLP_SLOTS?DIGITS:NAME,preset_palette[preset_color(&llp_edit)],BLK,FLAT);
     cell(0,1,148,name,NAME,WHT,BLK,ft_width(&FT_SM,name)>136 ? WRAPPED : FLAT);
 }
 
@@ -239,8 +239,9 @@ static void live_header(int index,const char *name)
     char num[]="--";
     slot_number(num,index);
     lcd_rect(0,24,88,2,BLK);
-    ft_box(0,26,88,num,llp_has_working()?&FT_XL:&FT_NM,preset_palette[preset_color(&llp_edit)],BLK,1);
-    unsigned end=26+(llp_has_working()?FT_XL.h:FT_NM.h);
+    const op_font *number_font=index>=0 ? &FT_XL : &FT_NM;
+    ft_box(0,26,88,num,number_font,preset_palette[preset_color(&llp_edit)],BLK,1);
+    unsigned end=26+number_font->h;
     lcd_rect(0,end,88,LIVE_TOP-end,BLK);
 
     unsigned x=88,w=240-x;
@@ -402,7 +403,7 @@ static const char *routing_hint(char text[32])
     int slot=parallel_blocker();
     if (!chain_choice || slot<0) return "Push: apply  2xHOME back";
     memcpy(text,"Clear slot ",11);
-    slot_number(text+11,slot);
+    slot_number(text+11,slot+1);
     return text;
 }
 
@@ -418,10 +419,10 @@ static void chain_view(void)
     if (slot<FX_SLOTS) {
         char *end=desc;
         if (moving) {
-            end=slot_number(end,chain_cursor);
+            end=slot_number(end,chain_cursor+1);
             memcpy(end," > ",3); end+=3;
         }
-        end=slot_number(end,slot);
+        end=slot_number(end,slot+1);
         if (!moving) {
             const char *limit=fx_live.parallel?"/02":"/16";
             while (*limit) *end++=*limit++;
@@ -461,7 +462,7 @@ static void direct_view(void)
     const char *origin=direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD ? button_names[direct_key] : slot_title(direct_slot);
     if (direct_level==DIRECT_EMPTY || direct_level==DIRECT_ADD) line(1,origin,MEDIUM,UI_DIM,BLK);
     else {
-        char id[8]="FX "; slot_number(id+3,direct_slot);
+        char id[8]="FX "; slot_number(id+3,direct_slot+1);
         cell(1,0,64,id,SMALL,YEL,BLK,FLAT);
         cell(1,1,176,origin,MEDIUM,WHT,BLK,FLAT);
     }
@@ -591,7 +592,7 @@ static void presets_view(void)
     cell(0,0,169,llp_editing && llp_field==LLP_SAVE_AS ? "SAVE AS" : page==LIVE_BANK ? "LIVE BANK" : llp_editing && llp_field==LLP_LOAD ? "LOAD PRESET" : "PRESETS",NAME,BLK,YEL,FLAT);
     int save_as=llp_field==LLP_SAVE_AS && llp_editing;
     char *end=slot_number(buf,save_as ? llp_value : (unsigned)llp_active);
-    if (ui_unsaved && !save_as) { *end++='*'; *end=0; }
+    if (ui_unsaved && llp_active>=0 && !save_as) { *end++='*'; *end=0; }
     cell(0,1,71,buf,NAME,BLK,YEL,FLAT);
     int bank=llp_editing && (llp_field==LLP_LOAD || (llp_field==LLP_SAVE_AS && llp_editing==AS_SLOT));
     if (llp_editing) {
@@ -624,7 +625,7 @@ static void presets_view(void)
         if (!llp_editing) text=llp_labels[first+i];
         else if (bank) {
             unsigned slot=wrapped(llp_value,i-1,LLP_SLOTS);
-            buf[0]='0'+(slot+1)/10; buf[1]='0'+(slot+1)%10; buf[2]=0;
+            slot_number(buf,slot);
             uint16_t bg=selected ? UI_CARD : BLK;
             cell(r,0,48,buf,MEDIUM,llp_exists(slot)?preset_palette[llp_groups[slot/8].color[slot%8]]:UI_DIM,bg,FLAT);
             const char *name=llp_groups[slot/8].name[slot%8];

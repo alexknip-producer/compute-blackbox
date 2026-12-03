@@ -69,6 +69,7 @@ static void test_full_bank(const uint8_t *bytes)
     LlpPreset file={0};
     memcpy(&file,bytes+8,LLP2_PRESET_BYTES);
     test_old_scene_colors(&file);
+    file.scene_cc=80; // A saved pre-M9 assignment survives recall.
     assert(preset_clock_mode(&file)==OC_OFF);
     for (unsigned slot=0; slot<40; ++slot) {
         set_preset_clock_mode(&file,slot%3);
@@ -88,8 +89,12 @@ static void test_full_bank(const uint8_t *bytes)
     assert(store_pause_audio()>=0);
     assert(llp_boot() && llp_active==0 && fx_get(fx_live.slot[0],0)==1);
     for (unsigned slot=0; slot<40; ++slot) {
-        llp_midi(0x0000c20c | (slot<<16));
-        assert(llp_active==(int)slot && llp_edit.scene==slot%4);
+        LlfxMidiEvent pc={.source=slot%2 ? LLFX_MIDI_BLE : LLFX_MIDI_USB,.length=2,.bytes={0xc2,slot}};
+        midi_ingest(&pc,0,0);
+        char label[3];
+        slot_number(label,slot);
+        assert(label[0]==(char)('0'+slot/10) && label[1]==(char)('0'+slot%10));
+        assert(llp_active==(int)slot && llp_edit.scene==slot%4 && llp_edit.scene_cc==80);
         assert(fx_get(fx_live.slot[0],0)==slot+1 && preset_color(&llp_edit)==slot%8);
         assert(llp_groups[slot/8].color[slot%8]==slot%8);
         assert(preset_clock_mode(&llp_edit)==slot%3);
@@ -115,6 +120,10 @@ static void test_full_bank(const uint8_t *bytes)
     unsigned before=mutations;
     llp_field=LLP_NEW_EMPTY;
     assert(!llp_panel_push() && llp_active==LLP_TEMP && before==mutations);
+    char temp_label[3];
+    assert(llp_edit.scene_cc==16);
+    slot_number(temp_label,llp_active);
+    assert(!strcmp(temp_label,"--"));
     llp_field=LLP_SAVE_AS;
     llp_panel_push();
     assert(llp_editing==AS_SLOT && before==mutations);
@@ -223,7 +232,7 @@ static void test_full_bank(const uint8_t *bytes)
     puts("PASS Copilot scene, read-only preview and guarded preset recall");
 
     puts("PASS M8 named cold recall, pedal reorder, instance/scene/CC ownership, stale editor edit and lost ACK");
-    puts("PASS 40 stored presets, MIDI PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
+    puts("PASS 40 stored presets, MIDI USB/BLE PC 0..39, five-group directory, cross-group journals and cold boot into 40/D");
 }
 
 static int test_presets(unsigned k)
@@ -339,7 +348,21 @@ static int test_presets(unsigned k)
     uint16_t masks[]={7,2,5,4};
     assert(!memcmp(llp_bank.preset[0].enabled,masks,sizeof masks));
     unsigned opened=opens, closed=closes, waited=foreground_waits, written=mutations;
-    llp_midi(0x0050b20b);
+    assert(llp_edit.scene_cc==16);
+    for (unsigned port=LLFX_MIDI_USB;port<=LLFX_MIDI_BLE;++port) {
+        LlfxMidiEvent scene={.source=port,.length=3,.bytes={0xb2,16,0}};
+        for (unsigned i=0;i<5;++i) {
+            scene.bytes[2]=i;
+            midi_ingest(&scene,0,0);
+            assert(llp_edit.scene==(i<4 ? i : 3));
+        }
+    }
+    assert(editor_action(ED_SCENE_CC,(uint8_t[]){55},1)==FX_ORDER);
+    assert(!editor_action(ED_SCENE_CC,(uint8_t[]){80},1));
+    LlfxMidiEvent legacy_scene={.source=LLFX_MIDI_BLE,.length=3,.bytes={0xb2,80,0}};
+    midi_ingest(&legacy_scene,0,0);
+    assert(llp_edit.scene_cc==80);
+    assert(!llp_set_scene_cc(16));
     assert(llp_edit.scene==0 && fx_live.enabled==7 && wet.owner==delay);
     for (unsigned j=0;j<4;++j) {
         llp_panel_foot(1);

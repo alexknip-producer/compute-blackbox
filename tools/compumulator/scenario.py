@@ -56,7 +56,7 @@ def events(items, frames, watches):
                 add(encoder_pins=enc)
                 at += 192
         elif "scene" in item:
-            add(midi=[176, 80, integer(item["scene"], 0, 3)])
+            add(midi=[176, 16, integer(item["scene"], 0, 3)])
         elif "preset" in item:
             add(midi=[192, integer(item["preset"], 0, 39)])
         elif "cc" in item:

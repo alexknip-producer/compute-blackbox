@@ -66,6 +66,7 @@
       <label>Preset color <select id="preset-color"></select></label>
       <label>Master BPM <input id="live-bpm" type="number" min="30" max="250" step="1"></label>
       <label><input id="long-tap-mute" type="checkbox"> LONG TAP MUTE</label>
+      <label>Scene CC <input id="live-scene-cc" type="number" min="0" max="127" step="1" disabled></label>
       <label><input id="live-midi-bpm" type="checkbox"> MIDI BPM</label>
       <label>Name <input id="live-name" maxlength="16" autocomplete="off"></label><button id="live-rename">Set name</button>
       </details>
@@ -172,7 +173,7 @@
   <section id="cp-play" aria-label="Performance">
     <div class="cp-preset">
       <button id="cp-prev" aria-label="Load previous preset" disabled>‹</button>
-      <span id="cp-number">––</span>
+      <span id="cp-number">--</span>
       <div class="cp-name-box">
         <button id="cp-connect-pedal" type="button">Connect pedal</button>
         <span id="cp-name" hidden></span>
@@ -201,4 +202,4 @@
     <a id="cp-update" href="index.html?version=m8-copilot-01" hidden>Firmware</a>
     <button id="cp-tuner" disabled>Tuner</button>
   </footer>
-</main><script type="module" src="editor-page.js?v=m9-ble-power-01"></script></body></html>
+</main><script type="module" src="editor-page.js?v=m9-preset-midi-01"></script></body></html>

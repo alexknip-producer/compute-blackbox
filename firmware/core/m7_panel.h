@@ -27,9 +27,9 @@ static void pref_saved(unsigned logo,unsigned value)
 static char *slot_number(char *out,unsigned slot)
 {
     if (slot<LLP_SLOTS) {
-        *out++='0'+(slot+1)/10;
-        *out++='0'+(slot+1)%10;
-    } else { char c=slot==(unsigned)LLP_TEMP ? '0' : '-'; *out++=c; *out++=c; }
+        *out++='0'+slot/10;
+        *out++='0'+slot%10;
+    } else { *out++='-'; *out++='-'; }
     *out=0;
     return out;
 }
@@ -208,11 +208,7 @@ static unsigned llp_panel_push(void)
         if (llp_field==LLP_MIDI_BPM) rc=llp_set_midi_bpm(llp_value);
         if (llp_field==LLP_BPM) rc=llp_set_bpm(llp_value);
         if (llp_field==LLP_CHANNEL) llp_edit.channel=llp_value;
-        if (llp_field==LLP_CC) {
-            for (unsigned i=0;i<8;++i)
-                if (llp_edit.midi[i].used && llp_edit.midi[i].cc==llp_value) rc=FX_ORDER;
-            if (!rc) llp_edit.scene_cc=llp_value;
-        }
+        if (llp_field==LLP_CC) rc=llp_set_scene_cc(llp_value);
         if (llp_field==LLP_COPY_SCENE) {
             if (!llp_has_working()) rc=FX_ORDER;
             else {
@@ -413,7 +409,7 @@ static void llp_panel_draw(void)
     char *end=text+7;
     if (llp_active<0) slot_number(end,llp_active);
     else {
-        end=number(end,llp_active+1);
+        end=slot_number(end,llp_active);
         *end++=' '; *end++='A'+llp_edit.scene; *end=0;
         *end++=' ';
         preset_name(&llp_edit,end);
@@ -429,7 +425,8 @@ static void llp_panel_draw(void)
             memcpy(end,name_draft,name_at); end[name_at]=0;
         } else if (llp_field==LLP_SCENE || llp_field==LLP_COPY_SCENE) { text[0]='A'+llp_value; text[1]=0; }
         else {
-            end=number(text,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
+            end=llp_field==LLP_LOAD || llp_field==LLP_SAVE_AS ? slot_number(text,llp_value) :
+                number(text,llp_value+(llp_field!=LLP_CC && llp_field!=LLP_BPM));
             if (llp_field==LLP_LOAD || llp_field==LLP_SAVE_AS)
                 {
                     *end++=' ';

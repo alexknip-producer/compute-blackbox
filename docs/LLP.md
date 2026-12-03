@@ -38,7 +38,7 @@ Hold LEFT for 300 ms to enter **TAP MODE**. Press LEFT once to return to the pre
 
 ## MIDI
 
-The Presets menu sets a receive channel (1–16) and a scene CC (default 80). Program Change 0–39 recalls slots 1–40 on the current receive channel. Scene CC values 0–3 recall A–D. For MIDI learn, hold MOD and push PARA on an effect's view page for bypass, or on its parameter edit page for that parameter. Send a CC on the chosen channel, then save the preset. Eight learned assignments are available. A bypass CC enables its slot at 64 or above. A parameter CC scales 0–127 to the control's declared range and step.
+USB MIDI and BLE MIDI use the preset’s receive channel (1–16). Program Change 0–39 recalls the matching displayed preset 00–39. New presets use Scene CC 16, with values 0, 1, 2 and 3 selecting A, B, C and D respectively. Set a different Scene CC in Preset Settings or the editor. Existing presets keep their saved Scene CC and MIDI mappings. For MIDI learn, hold MOD and push PARA on an effect's view page for bypass, or on its parameter edit page for that parameter. Send a CC on the chosen channel, then save the preset. Eight learned assignments are available. A bypass CC enables its slot at 64 or above. A parameter CC scales 0–127 to the control's declared range and step.
 
 ## Storage and editor access
 
@@ -87,6 +87,8 @@ Capability bit 6 in the FX_SLOT_COUNT flags identifies Copilot. Operations 40–
 
 A performance snapshot contains tag 0, preset epoch (4 bytes), current slot (255 for a live chain), scene, preset color (RGB565), four scene colors (RGB565), name (17 bytes), then five occupied-slot masks. A recall, save or import invalidates an older preview. Preview uses the RAM directory. Load uses the same recall path as the physical pedal.
 
+Bit 0 of FX_SLOT_COUNT capability byte 5 advertises the extended preset snapshot. Editor State (operation 35, index 4) adds one byte with Scene CC in bits 0–6 and the dirty flag in bit 7. Editor Edit action 25 sets Scene CC. Copilot State index 1 and Copilot Action indices with bit 8 set add a dirty byte to the performance snapshot and use slot 254 for the unsaved working preset.
+
 An active tuner snapshot contains tag 2, MIDI note (255 while listening), signed cents and the A4 frequency (2 bytes). Tag 1 alone means the tuner page is open but unavailable under the current mode or load. The host waits 60 ms between completed active tuner reads and 300 ms otherwise. The firmware sends one snapshot per request in the foreground. The first read after tuner exit returns a performance snapshot. The editor and Copilot share the selected ports and the installer’s Web Lock.
 
 
@@ -109,9 +111,9 @@ The on-device store keeps LLP4 groups in the existing rotating extension sectors
 
 Read the file using the existing 128-byte pages. To upload, use the standard LLFX BEGIN and WRITE with slot 0 and parallel 0. Finalize with operation 52. Put 712 in the request header's offset and send the zero-based destination slot and the expected bank generation (little-endian u32) as the five-byte payload. Operation 53 validates the same complete upload with no payload. Legacy PUT and validation operations retain their original framing. The editor and installer query snapshot capability before sending an extended file.
 
-## Working preset 00
+## Unsaved working preset
 
-New Preset opens a blank working sound outside slots 01–40. Save and Save As ask for a destination in the user bank. With Keep Last State enabled, a working snapshot is eligible after eight seconds without new edits and at most one snapshot is written in 30 seconds. An audible signal, USB audio or a wet tail can defer the write. A power cut can therefore lose edits made since the last completed write.
+New Preset opens a blank working sound labeled `--` outside the user bank. Save and Save As ask for a destination in 00–39. With Keep Last State enabled, a working snapshot is eligible after eight seconds without new edits and at most one snapshot is written in 30 seconds. An audible signal, USB audio or a wet tail can defer the write. A power cut can therefore lose edits made since the last completed write.
 
 The working journal occupies NOR sectors `0xa1000` and `0xa2000`. It appends a checksummed LLP4 body with its source slot, dirty flag and user-bank generation. The seal is programmed last. On reboot, a stale generation falls back to the normal bank selection. The two sectors alternate so the previous seal survives an interrupted write. Turning Keep Last State off uses the ordinary startup behavior.
 

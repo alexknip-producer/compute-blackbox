@@ -94,7 +94,7 @@ tools/compumulator.sh run --mode strict \
 | --- | --- |
 | `{"frame":480,"button":"down","action":"hold","duration":18000}` | Удерживает физический контакт 375 мс. Поддерживаются также `press`, `release` и кнопки `up/down/fx/home/push/amp/mod/cab/dly/rev`. |
 | `{"frame":0,"encoder":2}`, `{"frame":0,"master_adc":512}` | Два детента с четырьмя квадратурными переходами на детент, либо изменение 10-битного SAR-канала Master. |
-| `{"frame":960,"cc":21,"value":0}`, `{"frame":960,"scene":1}`, `{"frame":960,"preset":1}` | CC, выбор сцены по CC80 или Program Change на MIDI-канале 1. Индексы начинаются с нуля. |
+| `{"frame":960,"cc":21,"value":0}`, `{"frame":960,"scene":1}`, `{"frame":960,"preset":1}` | CC, выбор сцены по CC16 или Program Change на MIDI-канале 1. Индексы начинаются с нуля. |
 | `{"frame":1000,"midi":"f0 00 32 45 00 00 00 40 7f f7"}` | Произвольное полное сообщение, включая SysEx. Входящие ответы устройства попадают в `usb.midi_received`. |
 | `{"frame":5000,"expect":{"llp_active":1,"slot0.held":2}}` | Проверяет состояние в RAM. Для HELD младший бит обозначает UP, следующий — DOWN. |
 
