@@ -29,6 +29,42 @@ def run(firmware, folder, name, modules, signal, dma, config):
     return report
 
 
+def check_tuner(firmware, folder):
+    signal=folder / "tuner-hold.wav"
+    with wave.open(str(signal), "wb") as wav:
+        wav.setparams((2, 2, 48000, 0, "NONE", ""))
+        phase, data=0., bytearray()
+        for i in range(110000):
+            phase+=(224 if i<69000 else 329.63)*2*math.pi/48000
+            sample=int(13000*math.sin(phase)) if i>=1000 else 0
+            data.extend(struct.pack("<hh",sample,sample))
+        wav.writeframes(data)
+
+    events=[
+        dict(frame=200, midi="f07d0102f7"),
+        dict(frame=6500, button="up", action="hold", duration=17000),
+        dict(frame=30000, button="up", action="hold", duration=35500),
+        dict(frame=30000, button="down", action="hold", duration=35500),
+        dict(frame=87000, expect={"tuning":1,"tuner.note":64}),
+        dict(frame=90000, button="up", action="hold", duration=2500),
+        dict(frame=96500, expect={"tuning":0}),
+    ]
+    report=run(firmware, folder, "tuner-mute", [MODULE,MODULE.with_name("schwarzloch.llfx")],
+               signal, 8, {"parameters":{"0":{"HOLD LATCH":1,"PITCH BEND":2}}, "events":events})
+    usb=report["usb"]
+    trace=list(zip(usb["midi_frames"],usb["midi_received"]))
+    notes=[(at,msg[:2]) for at,msg in trace if msg[0] in (0x80,0x90)]
+    assert [msg for _,msg in notes]==[[0x90,57],[0x80,57],[0x90,64]],trace
+    assert 63000<notes[1][0]<67500 and notes[2][0]>92500,trace
+    assert any(msg==[0xe0,0,64] for at,msg in trace if notes[1][0]<=at<67500),trace
+    with wave.open(str(folder / "tuner-mute/output.wav"),"rb") as wav:
+        wav.setpos(67000)
+        assert not any(wav.readframes(23000))
+        wav.setpos(96000)
+        assert any(wav.readframes(1000))
+    print("PASS DMA8 tuner: latched note released, bend centered, wet output silent, tracking resumed",trace)
+
+
 def main(args):
     folder = args.out.resolve()
     folder.mkdir(parents=True, exist_ok=False)
@@ -96,6 +132,7 @@ def main(args):
         status = next(m for _, m in trace if m[0] == 240)
         assert status[12] == 64 and status[18] == 1 and status[21] == 57
         print("PASS HOLD", "latch" if latch else "momentary", trace)
+    check_tuner(args.firmware, folder)
 
 
 if __name__ == "__main__":

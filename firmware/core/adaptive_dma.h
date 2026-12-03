@@ -61,7 +61,12 @@ static void adaptive_notice(const char *reason)
 
 static unsigned requested_services(void)
 {
-    return (m3_load() & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request;
+    unsigned load=m3_load();
+#if COMPUTE_M7
+    // The tuner is an input/output overlay at the current DMA size.
+    load &= ~LOAD_TUNER;
+#endif
+    return (load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request;
 }
 
 static GraphKey graph_key(const FxSetup *graph, unsigned services)
@@ -320,6 +325,11 @@ static int adaptive_admit(unsigned load)
 static void adaptive_observe(unsigned ticks, int paired, int fault)
 {
     if (!observing || adaptive_busy || (!paired && !fault)) return;
+#if COMPUTE_M7
+    // Exclude the tuner overlay from musical workload estimates. Actual
+    // driver faults still go through the ordinary recovery path.
+    if (tuning && !fault) return;
+#endif
     unsigned bit = 1u << active_mode;
     unsigned window = dma_meter.block_window;
     if (!window || window > dma.mode->period_ticks) window = dma.mode->period_ticks;
@@ -604,7 +614,7 @@ static void adaptive_service(void)
         // Revisit a reduced workload in the foreground. USB keeps its
         // admitted DMA epoch until the stream closes.
         uint32_t now=fm1_ticks();
-        if (fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
+        if ((COMPUTE_M7 && tuning) || fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
             now-reconsidered<2000000u*FM1_TICKS_PER_US) return;
         reconsidered=now;
         DmaDecision candidate=plan_graph(&fx_live,services,fixed_mode,dsp_limit);

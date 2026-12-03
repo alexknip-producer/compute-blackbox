@@ -8,7 +8,7 @@ from pathlib import Path
 
 WATCH = """
 midi_voice_pending page setup_group bt.failure bt.mode bt.menu bt.section bt.settings.role llp_value
-auto_tap.mode auto_tap.attenuation tap_mode preset_bpm
+auto_tap.mode auto_tap.attenuation tap_mode preset_bpm tuning tuner.note
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
 cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.status
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split

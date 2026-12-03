@@ -238,13 +238,20 @@ static void panel_home(void)
 
 static void panel_open_tuner(void)
 {
+    int admitted=m3_admit(m3_load() | LOAD_TUNER);
     fm1_irq_off();
+#if COMPUTE_M7
+    unsigned was_tuning=tuning;
+#endif
     tuning = 0;
-    if (m3_admit(m3_load() | LOAD_TUNER)) {
+    if (admitted) {
         tuner.count = tuner.lag = tuner.multiple = 0;
         tuner.sum = tuner.previous = tuner.before = 0.f;
         tuner.note = -1;
         tuner.cents = 0;
+#if COMPUTE_M7
+        if (!was_tuning) midi_voice_clear(midi_voice_instances);
+#endif
         tuning = 1;
     }
     fm1_irq_on();

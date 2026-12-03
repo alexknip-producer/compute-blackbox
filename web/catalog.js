@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-tuner-mute-01", title: "Experimental M9 · Tuner mute", digest: "6146fa86db1d0eb237026dfa4dfc37d5c6eea34d2f2a523e1e35fbb111bafff1" },
   { version: "m9-budget-01", title: "COMPUTE M9 · BLE, MIDI voices and adaptive DMA", digest: "ed7495d394ba8270e8d091e573737ff88864ddb80077431f0d0bceba33b96619" },
   { version: "m9-voice-02", title: "Experimental M9 · managed MIDI voices and MIDIMASCHINE", digest: "dedeac2ea8bd303a9a6f3509c702b05b7655efbfc2264d7f5591786a56e41199" },
   { version: "m9-ble-08", title: "Experimental M9 · m9-ble-08 · CPU1 SSP fix and retained crash contexts", digest: "b26f0ab26fd94e085158a149c72356597cd558334c8ef2e5b388f02346fc3a59" },

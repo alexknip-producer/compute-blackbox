@@ -42,6 +42,7 @@ static __attribute__((noinline)) void auto_tap_fade(const int32_t *src,int32_t *
 // Scoped to the CPU0 route invocation in this IRQ.
 // The validated RX half stays disjoint from all Gate and LLFX output buffers.
 static const int32_t *raw_input_slice;
+static int32_t tuner_output_last[2];
 static uint8_t input_onset;
 static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners);
 enum { CLOCK_BEAT = 60 * 48000 };
@@ -196,6 +197,9 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     // Reamp off can make a previously skipped effect route expensive. Keep
     // the committed output route until that request has been budgeted.
     processed_load = adaptive_services;
+#if COMPUTE_M7
+    if (tuning) processed_load |= LOAD_TUNER;
+#endif
     if (!usb_audio.capture.enabled) processed_load &= ~LOAD_IN;
     if (!usb_audio.playback.enabled) processed_load &= ~LOAD_OUT;
     if (guitar_route.count) processed_load |= LOAD_EFFECTS;
@@ -203,9 +207,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     processed_load = m3_available() ? m3_load() : 0;
 #endif
 #if COMPUTE_M7
+    static const int32_t silence[2*EFFECT_FRAMES];
+    const int32_t *instrument=processed_load & LOAD_TUNER ? silence : raw;
     unsigned listeners=(processed_load & LOAD_REAMP) ? 0 : guitar_route.attack_listeners;
     unsigned auto_mode=auto_tap.mode;
-    if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(raw,frames,listeners);
+    if (listeners | input_onset | (auto_mode & AUTO_LISTEN)) fx_input_attack(instrument,frames,listeners);
 #endif
     int target = processed_load & LOAD_TUNER ? 0 : RAMP_FRAMES;
     int step = (target > tuner_level) - (target < tuner_level);
@@ -241,6 +247,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         auto_tap_fade(rx,tx,frames);
         rx=tx;
     }
+    if (processed_load & LOAD_TUNER) rx=silence;
 #endif
     if (processed_load & LOAD_REAMP) {
         for (unsigned i = 0; i < frames; ++i) {
@@ -254,7 +261,7 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     else if (processed_load & LOAD_EFFECTS) {
 #if COMPUTE_M7
         if (guitar_route.raw_input) {
-            raw_input_slice=raw;
+            raw_input_slice=instrument;
             effect_route_process(&guitar_route,rx,tx,frames);
             raw_input_slice=NULL;
         } else
@@ -272,14 +279,27 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
     // Fade after route selection so the physical outputs also mute during reamp.
     // Master still tracks knob movements and detects clipping on the audible signal.
+#if COMPUTE_M7
+    // The graph receives silence immediately. Fade from its previous output
+    // sample so cutting its input or muting a generator cannot add a step.
+    if (target) {
+        tuner_output_last[0]=rx[words-2];
+        tuner_output_last[1]=rx[words-1];
+    }
+#endif
     if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {
         if (!tuner_level && !target) {
             for (unsigned i = 0; i < words; ++i) tx[i] = 0;
         } else {
             for (unsigned i = 0; i < words; i += 2) {
                 if (tuner_level != target) tuner_level += step;
-                tx[i] = tuner_scale(rx[i], tuner_level);
-                tx[i+1] = tuner_scale(rx[i+1], tuner_level);
+#if COMPUTE_M7
+                const int32_t *source=target ? rx+i : tuner_output_last;
+#else
+                const int32_t *source=rx+i;
+#endif
+                tx[i] = tuner_scale(source[0], tuner_level);
+                tx[i+1] = tuner_scale(source[1], tuner_level);
             }
         }
         rx = tx;
