@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=m9-preset-midi-01";
-import {downloadModule,checkModule} from "./module-library.js?v=m8-panel-library-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=m9-cab-recording-01";
+import {downloadModule,checkModule} from "./module-library.js?v=m9-cab-recording-01";
 import {sha256hex} from "./pxpkg.js";
 
 const encode=new TextEncoder(), decode=new TextDecoder();
@@ -202,7 +202,7 @@ export async function basicFiles() {
   const response=await fetch(new URL("manifest.json",dir),{cache:"no-store"});
   if (!response.ok) throw Error("Basic module manifest unavailable.");
   const bytes=new Uint8Array(await response.arrayBuffer());
-  if (await sha256hex(bytes)!="1ad68328ba1d9c33414a23bd21b31a10238adebd7cc6fa421d59b96fc2ad7965") throw Error("Basic module manifest SHA-256 mismatch.");
+  if (await sha256hex(bytes)!="48d090c8889ec466dec3e42611667aefdde473127988617fea234e99986fdbc2") throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
   if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
   return Promise.all(m.modules.map(async e=>({...e,kind:"fx",bytes:await downloadModule({...e,url:new URL(e.file,dir)})})));
