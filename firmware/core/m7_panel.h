@@ -17,7 +17,7 @@ static const char *playing_receipt(void)
 static void pref_saved(unsigned logo,unsigned value)
 {
     const char *result=logo ? (value ? "Logo saved: ON" : "Logo saved: OFF") :
-                              (value ? "Default saved: Live" : "Default saved: Main");
+                              (value==2 ? "Default saved: Big" : value ? "Default saved: Live" : "Default saved: Main");
     char *end=preset_receipt;
     while ((*end++=*result++)) {}
     receipt_at=fm1_ticks();
@@ -239,7 +239,7 @@ static const char *const preset_change_labels[]={"0 AUTO DISCARD","1 FOOT CONFIR
 
 static int prefs_tagged(uint32_t word)
 {
-    return (word&0xffffc000u)==PANEL_PREFS_TAG && ((word>>PREFS_CHANGE)&3)<3 && ((word>>PREFS_CLOCK)&3)<3 &&
+    return (word&0xffff0000u)==PANEL_PREFS_TAG && ((word>>PREFS_CHANGE)&3)<3 && ((word>>PREFS_CLOCK)&3)<3 &&
            ((word&255)>>2)<=TUNE_A4_MAX-TUNE_A4_MIN;
 }
 
@@ -255,6 +255,7 @@ static void prefs_load(void)
     if (!store_supported || prefs_read(&word)) word=UINT32_MAX;
     logo_enabled=word!=LOGO_OFF_MARKER && word!=LIVE_LOGO_OFF;
     default_live=word==LIVE_LOGO_ON || word==LIVE_LOGO_OFF;
+    big_disabled=0;
     unsigned offset=(word&255u)>>2;
     tuner.reference_offset=0;
     preset_change=PRESET_FOOT_CONFIRM;
@@ -265,7 +266,8 @@ static void prefs_load(void)
         midi_clock_source=(word>>PREFS_CLOCK)&3;
         midi_thru=(word>>PREFS_THRU)&1;
         logo_enabled=word&1;
-        default_live=(word>>1)&1;
+        default_live=(word>>14)&1 ? 2 : (word>>1)&1;
+        big_disabled=(word>>15)&1;
         tuner.reference_offset=(int)offset+TUNE_A4_MIN-TUNE_A4_DEFAULT;
     }
     midi_reset_clock();
@@ -278,7 +280,7 @@ static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigne
     int mode=llp_pause();
     if (mode==-2) return -1;
     uint32_t word;
-    uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | (live<<1) | logo;
+    uint32_t desired=PANEL_PREFS_TAG | ((TUNE_A4_DEFAULT+tuner.reference_offset-TUNE_A4_MIN)<<2) | ((live==1)<<1) | (live==2 ? 0x4000u : 0) | (big_disabled ? 0x8000u : 0) | logo;
     desired |= ((change+2)%3)<<PREFS_CHANGE | keep<<PREFS_KEEP | clock<<PREFS_CLOCK | thru<<PREFS_THRU;
     int rc=prefs_write(desired) || prefs_read(&word) || word!=desired;
     if (!rc) {
@@ -369,8 +371,10 @@ static void live_bank_turn(int step)
     llp_message=0;
 }
 
+static unsigned live_bank_mode;
 static void live_bank_open(int step)
 {
+    live_bank_mode=live_mode;
     llp_panel_open();
     if (llp_active<0 && next_used_preset(0,1)==LLP_SLOTS) {panel_dirty=1; return;}
     llp_field=LLP_LOAD;
@@ -727,8 +731,8 @@ static void setup_open_item(void)
     case LATENCY_SERVICE:
         latency_edit=latency_index(); limit_edit=dsp_limit; page=EDIT_VALUE; break;
     case USB_SERVICE: page=EDIT_VALUE; break;
-    case LOGO_SERVICE: case DEFAULT_PAGE_SERVICE:
-        pref_edit=service==LOGO_SERVICE ? logo_enabled : default_live;
+    case LOGO_SERVICE: case DEFAULT_PAGE_SERVICE: case BIG_SERVICE:
+        pref_edit=service==LOGO_SERVICE ? logo_enabled : service==BIG_SERVICE ? !big_disabled : default_live;
         pref_error=0; page=EDIT_VALUE; break;
     case TUNER_SERVICE: panel_open_tuner(); break;
     case CPU_SERVICE: page=CPU_VIEW; break;
@@ -802,7 +806,7 @@ static void chain_panel_back(void)
         panel_dirty=1;
     } else if (page==LLP_VIEW && llp_field==LLP_SAVE_AS && llp_editing>AS_SLOT) {
         --llp_editing; panel_dirty=1;
-    } else if (page==LIVE_BANK) {panel_home(); live_mode=1;}
+    } else if (page==LIVE_BANK) {panel_home(); live_mode=live_bank_mode;}
     else if (page==DIRECT_VIEW) direct_back();
 #if COMPUTE_BLE
     else if (page==SETTING_PICK && setup_group==BT_ENTRY) {page=BT_VIEW; panel_dirty=1;}

@@ -732,7 +732,8 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
     case GATE_SERVICE: return gate.enabled?"ON":"OFF";
     case USB_SERVICE: return item->field==OUTPUT ? (reamp?"USB return":"Analog") : send_gated?"Post gate":"Raw DI";
     case LOGO_SERVICE: return logo_enabled?"ON":"OFF";
-    case DEFAULT_PAGE_SERVICE: return default_live?"Live":"Main";
+    case DEFAULT_PAGE_SERVICE: return default_live==2?"Big":default_live?"Live":"Main";
+    case BIG_SERVICE: return big_disabled?"OFF":"ON";
     case LATENCY_SERVICE:
         if (item->field==LATENCY_MODE) return latency_labels[latency_index()];
         memcpy(number(buf,dsp_limit),"%",2); return buf;
@@ -794,12 +795,12 @@ static void settings_view(void)
         else if (item->service==ROUTE_SETTING && chain_choice && parallel_blocker()>=0) {
             char help[32]; line(4,routing_hint(help),SMALL,YEL,BLK);
         }
-    } else if (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) {
+    } else if (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE || service==BIG_SERVICE) {
         line(1,panel_service_name(),MEDIUM,YEL,BLK);
         int logo=service==LOGO_SERVICE;
-        unsigned v=page==EDIT_VALUE ? pref_edit : logo ? logo_enabled : default_live;
+        unsigned v=page==EDIT_VALUE ? pref_edit : logo ? logo_enabled : service==BIG_SERVICE ? !big_disabled : default_live;
         line(2,logo?"On next startup":"Startup page",MEDIUM,UI_DIM,BLK);
-        line(3,logo ? (v?"ON":"OFF") : (v?"Live":"Main"),NAME,
+        line(3,(logo || service==BIG_SERVICE) ? (v?"ON":"OFF") : (v==2?"Big":v?"Live":"Main"),NAME,
              page==EDIT_VALUE?BLK:WHT,page==EDIT_VALUE?YEL:UI_CARD);
         line(4,pref_error?"Flash write failed":"",SMALL,YEL,BLK);
     } else {
@@ -1025,6 +1026,63 @@ static void about_view(void)
 #include "cpu1_view.h"
 #endif
 
+static void big_view(void)
+{
+    static int preset;
+    static uint16_t color, scenes[4];
+    static unsigned active, strip;
+    static char name[17];
+    char current[17], num[]="--";
+    preset_name(&llp_edit,current);
+    unsigned changed=ui_screen!=15 || preset!=llp_active || color!=preset_palette[preset_color(&llp_edit)] || memcmp(name,current,17);
+    if (changed) {
+        ui_screen=15; preset=llp_active; color=preset_palette[preset_color(&llp_edit)];
+        memcpy(name,current,17); strip=0; active=99;
+    }
+    if (strip<6) {
+        unsigned y=strip++*40, width;
+        slot_number(num,preset);
+        width=3*ft_width(&FT_XL,num);
+        lcd_win(0,y,240,40);
+        for (unsigned row=y;row<y+40;++row) {
+            unsigned left=(240-width)/2;
+            if (row>=40 && row<175) {
+                for (unsigned i=0;i<left;++i) lcd_px(BLK);
+                for (unsigned j=0;j<2;++j) {
+                    unsigned glyph=ft_glyph(&FT_XL,num[j]), advance=FT_XL.adv[glyph];
+                    const uint8_t *bits=FT_XL.bits+FT_XL.off[glyph];
+                    for (unsigned x=0;x<advance;++x) {
+                        unsigned bit=((row-40)/3)*advance+x;
+                        uint16_t ink=bits[bit/8] & (128u>>(bit%8)) ? color : BLK;
+                        for (unsigned n=0;n<3;++n) lcd_px(ink);
+                    }
+                }
+                for (unsigned i=left+width;i<240;++i) lcd_px(BLK);
+            } else for (unsigned i=0;i<240;++i) lcd_px(BLK);
+        }
+        lcd_end();
+        if (strip==6) {
+            ft_box(0,5,240,*name ? name : "Untitled",&FT_SM,WHT,BLK,1);
+            active=99;
+        }
+        return;
+    }
+    for (unsigned i=0;i<4;++i) {
+        if (active!=llp_edit.scene || scenes[i]!=llp_edit.scene_color[i]) {
+            unsigned x=i*60, y=211; uint16_t c=llp_edit.scene_color[i];
+            lcd_rect(x+3,y,54,26,c);
+            if (i!=llp_edit.scene) lcd_rect(x+5,y+2,50,22,BLK);
+            char label[]={ (char)('A'+i), 0 };
+            uint16_t bg=i==llp_edit.scene ? c : BLK;
+            unsigned light=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
+            ft_box(x+5,y+5,50,label,&FT_SM,i==llp_edit.scene ? (light>112 ? BLK : WHT) : c,bg,1);
+            scenes[i]=c;
+        }
+    }
+    active=llp_edit.scene;
+    panel_dirty=0;
+}
+
 static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
@@ -1038,7 +1096,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     if (!prompt && page==TUNER) {tuner_view(); return 1;}
     if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
     int preview=mod_replace_preview && !mod_used;
-    if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {live_view(faults); return 1;}
+    if (!prompt && !preview && page==PLAY && live_mode && llp_has_working()) {if (live_mode==2) big_view(); else live_view(faults); return 1;}
     unsigned screen=preview ? 10 : page==PLAY ? 1 : page==CHAIN_VIEW ? 2 :
         (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] ? 3 :
         page==LLP_VIEW || page==LIVE_BANK ? 4 : page==CONFIRM_VIEW ? 8 : page==SETTINGS || page==EDIT_VALUE || (page==SETTINGS_HUB || page==SETTINGS_GROUP || page==SETTING_PICK || page==BT_VIEW) ? 5 : page==DIRECT_VIEW ? 6 : 0;
@@ -1051,7 +1109,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
     if (screen!=ui_screen || panel_dirty || now-updated>=100) {
-        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==TUNER_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
+        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==15 || ui_screen==TAP_SCREEN || ui_screen==TUNER_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {

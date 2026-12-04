@@ -22,7 +22,7 @@ package_flags=
 release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
 test -n "$release"
 m8_id=m8-dma-recover-01
-m9_id=m12-headroom-01
+m9_id=m12-big-01
 if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
@@ -77,7 +77,7 @@ compile() {
 for file in crt0 fm1_vec fm1_isr; do
     compile -c "$bsp/$file.S" -o "$b/$file.o"
 done
-compile -g -Xclang -fdebug-compilation-dir -Xclang . -c firmware/core/compute.c -o "$b/core.o"
+compile -Oz -g -Xclang -fdebug-compilation-dir -Xclang . -c firmware/core/compute.c -o "$b/core.o"
 compile -c firmware/audio/mode.c -o "$b/mode.o"
 compile -c firmware/audio/raw.c -o "$b/raw.o"
 "$cc" -target pi32v2 -Os -c -x ir "$sdk/iis.bc" -o "$b/iis.o"

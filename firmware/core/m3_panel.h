@@ -11,7 +11,7 @@ enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
        LATENCY_SERVICE,
 #endif
 #if COMPUTE_M7
-       PRESET_SERVICE, CHAIN_SERVICE, BUTTON_SERVICE, LOGO_SERVICE, DEFAULT_PAGE_SERVICE, SETUP_SERVICE,
+       PRESET_SERVICE, CHAIN_SERVICE, BUTTON_SERVICE, LOGO_SERVICE, DEFAULT_PAGE_SERVICE, BIG_SERVICE, SETUP_SERVICE,
 #endif
        FX_SERVICE, SERVICE_COUNT = FX_SERVICE + FX_SLOTS
 #else
@@ -62,7 +62,7 @@ static void auto_tap_service(void);
 static void tap_reset(void);
 static void tap_press(uint32_t ms);
 static unsigned back_paint_pending, back_paint_page, back_paint_ticks;
-static unsigned analog_key, live_mode, logo_enabled=1, default_live, pref_edit, pref_error;
+static unsigned analog_key, live_mode, logo_enabled=1, default_live, big_disabled, pref_edit, pref_error;
 enum { ASK_LOAD, ASK_CREATE, ASK_SAVE_AS, ASK_CHAIN_REMOVE, ASK_DIRECT_REMOVE, ASK_REPLACE, ASK_NEW };
 enum { PRESET_AUTO_DISCARD, PRESET_FOOT_CONFIRM, PRESET_MANUAL_CONFIRM };
 static unsigned preset_change=PRESET_FOOT_CONFIRM, keep_last_state;
@@ -112,7 +112,7 @@ static const SetupItem preset_items[]={
 };
 static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
-    {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
+    {BIG_SERVICE,0,"BIG in HOME"},{CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
     {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"}
 };
@@ -439,8 +439,8 @@ static void panel_adjust(int step, int shifted)
         panel_dirty=1;
         return;
     }
-    if ((page==SETTINGS || page==EDIT_VALUE) && (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE)) {
-        if (page==EDIT_VALUE) pref_edit^=1;
+    if ((page==SETTINGS || page==EDIT_VALUE) && (service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE || service==BIG_SERVICE)) {
+        if (page==EDIT_VALUE) pref_edit=wrapped(pref_edit,step,service==DEFAULT_PAGE_SERVICE ? 3 : 2);
         panel_dirty=1; return;
     }
     if (page==SETTINGS_HUB) {setup_group=wrapped(setup_group,step,HUB_COUNT); panel_dirty=1; return;}
@@ -468,7 +468,7 @@ static void panel_adjust(int step, int shifted)
         while (
 #if COMPUTE_M7
                (service>=FX_SERVICE && !chain_present(service-FX_SERVICE))
-               || service<PRESET_SERVICE || service==BUTTON_SERVICE || service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE
+               || service<PRESET_SERVICE || service==BUTTON_SERVICE || service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE || service==BIG_SERVICE
 #else
                (service>=FX_SERVICE && !fx_live.slot[service-FX_SERVICE])
 #endif
@@ -537,17 +537,20 @@ static void panel_push(void)
     else if (page==SETTINGS_GROUP) setup_open_item();
     else if (page==ABOUT_VIEW) chain_panel_back();
     else if (page==SETTING_PICK) setup_pick_apply();
-    else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
-        unsigned is_logo=service==LOGO_SERVICE;
-        unsigned current=is_logo ? logo_enabled : default_live;
+    else if ((service==LOGO_SERVICE || service==DEFAULT_PAGE_SERVICE || service==BIG_SERVICE) && (page==PLAY || page==SETTINGS || page==EDIT_VALUE)) {
+        unsigned is_logo=service==LOGO_SERVICE, is_big=service==BIG_SERVICE;
+        unsigned current=is_logo ? logo_enabled : is_big ? !big_disabled : default_live;
         pref_error=0;
         if (page==SETTINGS) {pref_edit=current; page=EDIT_VALUE;}
         else {
             if (page==EDIT_VALUE && pref_edit!=current) {
-                pref_error=prefs_save(is_logo ? pref_edit : logo_enabled,is_logo ? default_live : pref_edit)!=0;
+                unsigned old=big_disabled;
+                if (is_big) big_disabled=!pref_edit;
+                pref_error=prefs_save(is_logo ? pref_edit : logo_enabled,(is_logo || is_big) ? default_live : pref_edit)!=0;
+                if (pref_error) big_disabled=old;
                 if (!pref_error) pref_saved(is_logo,pref_edit);
             }
-            if (page==EDIT_VALUE && !is_logo && !pref_error) {panel_default_page(); return;}
+            if (page==EDIT_VALUE && !is_logo && !is_big && !pref_error) {panel_default_page(); return;}
             page=in_setup && !pref_error ? SETTINGS_GROUP : SETTINGS;
         }
     }
@@ -636,12 +639,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     static unsigned pending_tap, second_tap;
     if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
-        int cycle=page==PLAY;
-        unsigned was_live=live_mode;
+        int cycle=page==PLAY || page==CHAIN_VIEW;
+        unsigned was_live=page==CHAIN_VIEW ? 3 : live_mode;
         panel_home();
         service=CHAIN_SERVICE;
-        live_mode=cycle && !was_live;
-        if (cycle && was_live) chain_panel_open();
+        live_mode=cycle ? (!was_live ? 1 : was_live==1 && !big_disabled ? 2 : 0) : 0;
+        if (cycle && was_live && was_live!=3 && !live_mode) chain_panel_open();
     }
 #endif
 #if COMPUTE_M7
