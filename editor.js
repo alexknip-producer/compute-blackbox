@@ -2,8 +2,8 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m9-cab-recording-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m9-cab-recording-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m12-universal-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-universal-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -49,7 +49,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI);
   await upload(link,bytes,1,false,true);
 }
 export function pitchText(value) {
@@ -354,19 +354,11 @@ export function startEditor(session,onStage=()=>{}) {
     const origin=moduleOrigin(installed.find(row=>row.id===s.ids[i]),online);
     const groupInfo=[category && categoryName(category),origin].filter(Boolean).map(label=>" · "+label).join("");
     block.style.setProperty("--c",categoryColor(category));
-    const sequencer=selected.features===undefined ? s.ids[i]===0x5054534d : !!(selected.features&1);
-    const cab=selected.features===undefined ? s.ids[i]===0x43414231 : !!(selected.features&2);
-    const isPitschClassic=sequencer && params[33]?.name==="ALGORITHM";
-    const mode=params[0]?.value;
-    const steps=[];
-    const voiceNames=["A","B","C","D"];
-    const voiceField=/^([A-D]) /;
-    const voiceColumns=voiceNames.every(voice=>params.some(p=>p.name===voice+" VOL"));
+    const layout=selected.layout, sequence=layout?.sequence;
+    const cab=!!(selected.features&2), nam=!!(selected.features&4);
     const widgets=params.map((p,k)=>{
-      if (p.name==="Output Lvl") p={...p,name:"Output Level"};
       if (p.hidden) return null;
-      if (selected.features===undefined && sequencer && mode!==2 && (/^STEP [0-9]+$/.test(p.name) || ["PATTERN","DIRECTION","STEPS"].includes(p.name))) return null;
-      if (sequencer && p.name==="MOM RETRIG" && mode!==1 && mode!==2) return null;
+      const style=layout?.fields[k].widget;
       if (p.semitones) {
         const label=p.name;
         const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
@@ -376,24 +368,14 @@ export function startEditor(session,onStage=()=>{}) {
         input.oninput();
         input.onchange=()=>send(edit.param,[i,k,Number(input.value)+24,0],s.rev);
         const confirmValue=n=>{input.value=n-24;input.oninput();};
-        if (label.startsWith("STEP ")) {
-          const widget=h("label",{className:"pitch-step",confirmValue},label.slice(5),input,value);
-          widget.dataset.controlIndex=k;
-          steps.push(widget);
-          return null;
-        }
         return h("label",{className:"prm",confirmValue},label,input,value);
       }
-      const formantRate=s.ids[i]===0x53544d56 && p.choices &&
-        ["TALK","SHIFT RATE","AUTO RATE"].includes(p.name);
-      // Ordered physical readouts use a slider even when the descriptor
-      // supplies formatted choices (including OFF and a central detent).
       const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
         p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dB|%))$/i.test(label));
-      if (p.pitch || p.level || p.physical || formantRate || numericChoices || (sequencer && p.name==="GLISS FALL" && p.choices)) {
+      if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
         // The metadata promotion changes presentation order only. USB edits
-        // keep the original wire value, including TALK's AUTO at 201.
-        const promoted=formantRate && p.promoted ? p.min+(p.promoted-1)*p.step : null;
+        // keep the original wire value.
+        const promoted=p.promoted ? p.min+(p.promoted-1)*p.step : null;
         const first=p.min+p.step;
         const position=n=>promoted===null ? n :
           n===promoted ? first : n>=first && n<promoted ? n+p.step : n;
@@ -421,22 +403,18 @@ export function startEditor(session,onStage=()=>{}) {
       }
       if (p.choices) {
         const pick=h("select",{});
-        const labels=s.ids[i]===0x43414f50 && k===0
-          ? p.choices.map(label=>label==="1x12 USOPEN" ? "1x12 US OPEN" : label)
-          : p.choices;
-        const text=(label,j)=>sequencer && p.name==="RETRIG" && j===1 ? "ON · Attack + Tap" : label;
-        const entries=labels.map((label,j)=>[text(label,j),p.min+j*p.step]);
+        const entries=p.choices.map((label,j)=>[label,p.min+j*p.step]);
         if (p.promoted) entries.splice(1,0,entries.splice(p.promoted-1,1)[0]);
         options(pick,entries,p.value);
         pick.onchange=()=>{
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{confirmValue:n=>{pick.value=n;}},sequencer && p.name==="MOM RETRIG" ? "MOMENTARY RETRIG" : p.name,pick);
+        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
       }
-      if (cab && (p.name==="Cabinet" || p.name==="Long")) {
+      if (cab && (k===selected.ir || k===selected.longIR)) {
         const pick=h("select",{});
-        const rows=(p.name==="Long") ? [["Off",0],["On",1]]
+        const rows=k===selected.longIR ? [["Off",0],["On",1]]
           : impulses.filter(e=>e.id>=p.min && e.id<=p.max).map(e=>[e.name+" · "+e.id,e.id]);
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
@@ -454,20 +432,19 @@ export function startEditor(session,onStage=()=>{}) {
         const n=Number(value.value);
         send(edit.param,[i,k,n&255,n>>8],s.rev);
       };
-      return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(cab && p.name==="Low Cut" ? " (Hz, 0 = Off)" : p.ms ? " (ms)" : "")),slider,value);
+      return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
     });
-    const nam=!!(selected.features&4) || (params.some(p=>p.name==="Model") && (name==="NAM" || name.startsWith("NAM ")));
     if (cab) {
       widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
         $("tab-library").click();
-        const slot=params.find(p=>p.name==="Cabinet")?.value;
+        const slot=params[selected.ir]?.value;
         if (slot!==undefined) $("ir-wav-slot").value=String(slot);
         $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
       }}));
     }
-    if((cab || nam) && selectedDevice?.transport!=="Bluetooth") {
-      const slot=cab ? params.find(p=>p.name==="Cabinet")?.value : i;
-      const long=cab && !!params.find(p=>p.name==="Long")?.value;
+    if(((cab && selected.ir>=0) || nam) && selectedDevice?.transport!=="Bluetooth") {
+      const slot=cab ? params[selected.ir]?.value : i;
+      const long=cab && !!params[selected.longIR]?.value;
       const device=selectedDevice;
       const sourceKey=(id,gen)=>"compute-tone-source/"+(cab?"ir/":"nam/")+id+"/"+gen;
       const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
@@ -513,40 +490,42 @@ export function startEditor(session,onStage=()=>{}) {
       widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
-    for (let k=0;k<params.length;++k) {
-      if (widgets[k]) widgets[k].dataset.controlIndex=k;
+    const sectionKey=i+"/"+s.ids[i];
+    const openGroups=new Set(block.dataset.sectionKey===sectionKey ?
+      [...block.querySelectorAll("details[data-section][open]")].map(node=>node.dataset.section) : []);
+    block.dataset.sectionKey=sectionKey;
+    const sections=(layout?.sections||[]).map(({kind,title},index)=>{
+      const section=h(kind===2?"details":"fieldset",{},h(kind===2?"summary":"legend",{},title));
+      if (kind===2) {section.dataset.section=index; section.open=openGroups.has(String(index));}
+      return section;
+    });
+    const extras=widgets.splice(params.length), ordered=[], steps=[];
+    for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
+      const widget=widgets[k];
+      if (!widget) continue;
+      widget.dataset.controlIndex=k;
+      if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
+      const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
+      if (step>=0) {widget.className="pitch-step"; steps[step]=widget;}
+      else if (group) sections[group-1].append(widget);
+      else ordered.push(widget);
     }
-    if (params[0]?.order!==undefined) {
-      const ordered=params.map((p,index)=>[p.order,widgets[index]]).sort((a,b)=>a[0]-b[0]);
-      widgets.splice(0,params.length,...ordered.map(([,widget])=>widget));
-    } else if (isPitschClassic) {
-      const fall=widgets.pop(); // Stable parameter IDs keep old MIDI assignments valid.
-      const selector=widgets.pop();
-      widgets.splice(1,0,selector);
-      widgets.splice(18,0,fall);
-    }
-    // A module can expose parallel voice groups with the same prefixed labels.
-    if (voiceColumns) {
-      const voices=voiceNames.map(voice=>h("fieldset",{},h("legend",{},"Voice "+voice)));
-      const globals=h("fieldset",{},h("legend",{},"Global"));
-      const advanced=h("fieldset",{},h("legend",{},"Advanced"));
-      let passedVoices=false;
-      const ordered=[...params].sort((a,b)=>(a.order??0)-(b.order??0));
-      for (let k=0;k<ordered.length;k++) {
-        const widget=widgets[k];
-        if (!widget) continue;
-        const field=ordered[k].name.match(voiceField);
-        if (field) passedVoices=true;
-        (field ? voices[voiceNames.indexOf(field[1])] : passedVoices ? advanced : globals).append(widget);
+    let columns;
+    for (const [i,section] of sections.entries()) {
+      if (section.children.length===1) continue;
+      if (layout.sections[i].kind!==1) { columns=null; ordered.push(section); }
+      else {
+        if (!columns) {columns=h("div",{className:"voice-columns"});ordered.push(columns);}
+        columns.append(section);
       }
-      widgets.splice(0,params.length,globals,h("div",{className:"voice-columns"},...voices),...(advanced.children.length>1 ? [advanced] : []));
     }
-    if (steps.length) {
-      const row=h("div",{className:"pitch-steps"},...steps);
-      if (params.some(p=>p.name==="PATTERN" && p.value<4))
+    if (steps.some(Boolean)) {
+      const row=h("div",{className:"pitch-steps"},...steps.filter(Boolean));
+      if (params[sequence.pattern].value<4)
         row.append(h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)}));
-      widgets.push(row);
+      ordered.push(row);
     }
+    widgets.splice(0,widgets.length,...ordered,...extras);
     if (selectedDevice.microPresets && !selected.missing) {
       const group=h("details",{}), pick=h("select",{"ariaLabel":"Micro Preset"});
       const actions=h("div",{className:"row"});
@@ -732,7 +711,7 @@ export function startEditor(session,onStage=()=>{}) {
       paintInstalled();
       controls();
     }
-    if (device.transport!=="Bluetooth" && device.split && s.ids.includes(0x43414231)) {
+    if (device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
@@ -773,7 +752,6 @@ export function startEditor(session,onStage=()=>{}) {
         slots.push(prior || {i,name:installed.find(e=>e.id===id)?.name || "LLFX "+id.toString(16),params:[],loading:true});
       } else {
         const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
-        if (id===0x5054534d && slot.features===undefined) slot.name="PITSCHMASCHINE";
         slots.push({i,...slot});
       }
     }
@@ -914,7 +892,7 @@ export function startEditor(session,onStage=()=>{}) {
     return !ids.some((id,i)=>id===row.id && limits[i] && copies>=limits[i]);
   }
   function installedRows(includeDamaged) {
-    return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible && (selectedDevice?.transport==="Bluetooth" || (e.id!==0x4e414d32 && !(e.id>=0x80000000 && e.name.startsWith("NAM ")))))).map(e=>[
+    return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
   function paintInstalled() {
@@ -966,7 +944,7 @@ export function startEditor(session,onStage=()=>{}) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
@@ -1062,7 +1040,7 @@ export function startEditor(session,onStage=()=>{}) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI);
       await upload(link,bytes,1,false,true);
     });
   };
