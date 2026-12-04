@@ -1,16 +1,16 @@
-import { orderedModules } from "./module-library.js?v=m12-universal-01";
-import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m12-universal-01";
+import { orderedModules } from "./module-library.js?v=m12-headroom-01";
+import { bluetoothDiagnostic, upload, uploadSerial, clearSlot, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m12-headroom-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=m9-ble-editor-02";
-import { startEditor } from "./editor.js?v=m12-universal-01";
+import { startEditor } from "./editor.js?v=m12-headroom-01";
 import { sha256hex } from "./pxpkg.js";
 
 const latencyKentaurDigest = "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825";
 const chainModules = [
-  ["modules/pedal-effects-v1/KENTAUR.llfx", latencyKentaurDigest],
-  ["modules/pedal-effects-v1/MISTRESS.llfx", "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e"],
+  ["firmware/m12-universal-01/quick-loader/KENTAUR.llfx", latencyKentaurDigest],
+  ["firmware/m12-universal-01/quick-loader/MISTRESS.llfx", "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e"],
 ];
-const tempoDelay = ["modules/pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx", "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47"];
+const tempoDelay = ["firmware/m12-universal-01/quick-loader/DIGITAL-DELAY-TEMPO.llfx", "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47"];
 // The quick loader also serves earlier firmware whose LLFX loader accepts profiles 1/2.
 const previousMistress=["firmware/m8-cab-02/quick-loader/MISTRESS.llfx","f73050862cc4e86ad805fe5a27e364ebcb6f4a097efde365a893c76a2a8b16b1"];
 const previousDelay=["firmware/m8-cab-02/quick-loader/DIGITAL-DELAY-TEMPO.llfx","48c3bd0fe3a7bca7c43fba649eb0c554eb7d515fe14b0f953a0f13ed9079fa36"];
