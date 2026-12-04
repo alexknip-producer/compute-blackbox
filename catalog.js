@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m12-big-01", title: "Experimental M12 · BIG performance screen", digest: "3f8ffcce71d9f1bf9c8887d803e2320c7c956c62ebff85a9682ca7d2ce0d4f0e" },
   { version: "m12-headroom-01", title: "Experimental M12 · LLFX audio headroom", digest: "f9ace7d08b78111bc5af0788971fca664db32dbccd7a2b1bb12b94e48ab378b2" },
   { version: "m12-universal-01", title: "Experimental M12 · Universal LLFX controls", digest: "a9f8fced30f95721a94eec208096ad7431739eedd75f5e20449d743ddb97e860" },
   { version: "m9-cab-recording-01", title: "Experimental M9 · CAB recording mode", digest: "30cc563c18721bf0622f4b39d71f62076f095ba4c4ec5d435b0e6d8dd17194ab" },
