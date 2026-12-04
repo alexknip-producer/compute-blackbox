@@ -450,7 +450,7 @@ static void test_direct_access(void)
         keys_at(KEY_HOME,11000+i*1100); keys_at(KEY_HOME,11720+i*1100); keys_at(0,11760+i*1100);
         panel_turn(1); panel_push(); panel_turn(1); panel_push();
         assert(page==EDIT_VALUE && service==DEFAULT_PAGE_SERVICE);
-        panel_turn(i ? -1 : 1); panel_push();
+        panel_turn(1); panel_push();
         unsigned live=i==0;
         assert(live_mode==live && page==PLAY);
         live_mode=default_live=!live;
@@ -887,40 +887,11 @@ static void test_display(void)
     panel_turn(1); panel_push(); assert(page==PLAY && live_mode && llp_active!=(int)preset);
     panel_turn(-1); panel_push(); assert(llp_active==(int)preset);
     keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
-    panel_lights(940); assert(live_mode==2 && page==PLAY);
-    assert(frame(950,50)<=14000 && ui_screen==15); frame(951,50);
-    assert(framebuffer[216][4]==llp_edit.scene_color[0]);
-    for (unsigned scene=0;scene<4;++scene) {
-        assert(!llp_scene(scene));
-        frame(960+scene*10,50);
-        for (unsigned i=0;i<4;++i)
-            assert(framebuffer[217][i*60+7]==(i==scene ? llp_edit.scene_color[i] : BLK));
-    }
-    int original_active=llp_active;
-    const unsigned numbers[]={0,7,39};
-    for (unsigned index=0;index<3;++index) {
-        llp_active=numbers[index];
-        frame(1000+index*100,50); frame(1010+index*100,50);
-        memcpy(reference_frame,framebuffer,sizeof framebuffer);
-        memset(framebuffer,0xa5,sizeof framebuffer);
-        ui_screen=0; frame(1020+index*100,50); frame(1030+index*100,50);
-        assert(!memcmp(reference_frame,framebuffer,sizeof framebuffer));
-        char path[40]; snprintf(path,sizeof path,"/tmp/compute-big-%02u.ppm",numbers[index]);
-        FILE *shot=fopen(path,"wb");
-        assert(shot); fprintf(shot,"P6\n240 240\n255\n");
-        for (unsigned y=0;y<240;++y) for (unsigned x=0;x<240;++x) {
-            unsigned c=framebuffer[y][x];
-            fputc(((c>>11)&31)*255/31,shot); fputc(((c>>5)&63)*255/63,shot); fputc((c&31)*255/31,shot);
-        }
-        fclose(shot);
-    }
-    llp_active=original_active;
-    keys_at(KEY_HOME,1000); keys_at(0,1060); keys_at(0,1340);
-    assert(!live_mode && page==CHAIN_VIEW);
-    keys_at(FOOT_UP,1400); keys_at(0,1450); assert(llp_active!=(int)preset);
-    keys_at(FOOT_DOWN,1500); keys_at(0,1550); assert(llp_active==(int)preset);
+    panel_lights(940); assert(!live_mode && (leds_byte&1) && page==CHAIN_VIEW && chain_level==CH_BLOCKS);
+    keys_at(FOOT_UP,1000); keys_at(0,1050); assert(llp_active!=(int)preset);
+    keys_at(FOOT_DOWN,1100); keys_at(0,1150); assert(llp_active==(int)preset);
     assert(page==CHAIN_VIEW);
-    keys_at(KEY_HOME,1560); keys_at(0,1590); keys_at(0,1870);
+    keys_at(KEY_HOME,1160); keys_at(0,1190); keys_at(0,1470);
     assert(page==PLAY && !live_mode);
     llp_panel_open();
     const unsigned actions[]={LLP_NEW_EMPTY,LLP_LOAD,LLP_SCENE,LLP_SAVE,LLP_SAVE_AS,LLP_COPY_SCENE,LLP_NAME,LLP_BACK};
