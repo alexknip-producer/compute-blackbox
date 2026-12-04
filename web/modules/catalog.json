@@ -1266,16 +1266,16 @@
     },
     {
       "id": 1515341389,
-      "version": 1,
+      "version": 2,
       "name": "ZERFALLMASCHINE",
       "category": "FX",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/zerfallmaschine.llfx",
-      "variant": "Experimental · spectral decay",
-      "sha256": "c266bbc01a56426f742abe72c816c0bb96c5b684bffd455ab2645397ed9d4128",
-      "packageBytes": 9890,
-      "stateBytes": 50540,
+      "variant": "Experimental · BANDGATE",
+      "sha256": "2ecf9881e4be8ca8b75c103a252d277ceda7e62e03933768ceeb55f095d53f3b",
+      "packageBytes": 3136,
+      "stateBytes": 4040,
       "splitStateBytes": 0
     }
   ]

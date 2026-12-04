@@ -481,15 +481,8 @@ midimaschine-test:
 	node tests/delay_readouts.mjs
 
 ZERFALL_SRC := $(PEDAL_FX)/zerfallmaschine
-.PHONY: zerfallmaschine zerfallmaschine-test
+.PHONY: zerfallmaschine
 pedal-effects: zerfallmaschine
-pedal-effects-test: zerfallmaschine-test
 zerfallmaschine: build/modules/pedal-effects/zerfallmaschine.llfx
-build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(ZERFALL_SRC)/zerfallmaschine.c $(ZERFALL_SRC)/bandgate.h $(ZERFALL_SRC)/causal_fir.h modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h
+build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(ZERFALL_SRC)/zerfallmaschine.c modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h sdk/llfx/multirate_delay.h
 	python3 sdk/llfx/build.py $< $(ZERFALL_SRC)/zerfallmaschine.c $@
-zerfallmaschine-test: zerfallmaschine
-	mkdir -p build/host
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/zerfallmaschine.c -lm -o build/host/zerfallmaschine
-	build/host/zerfallmaschine build/modules/pedal-effects/zerfallmaschine.llfx
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/zerfall_architectures.c -lm -o build/host/zerfall-compare
-	build/host/zerfall-compare

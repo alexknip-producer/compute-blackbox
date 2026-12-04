@@ -83,7 +83,7 @@ for (const row of rows) {
   assert.throws(()=>checkModule(bytes),/CRC/);
   await assert.rejects(downloadModule({...row,sha256:"0".repeat(64)}),/SHA-256/);
 }
-assert.equal(memoryDetails(rows.find(row=>row.name==="ZERFALLMASCHINE")), "File 9.7 KiB · State 49.4 KiB");
+assert.equal(memoryDetails(rows.find(row=>row.name==="ZERFALLMASCHINE")), "File 3.1 KiB · State 3.9 KiB");
 assert.equal(memoryDetails({}), "");
 const matching=orderedModules([{id:rows[0].id,version:rows[0].version,name:"Installed"}],rows)[0];
 assert.equal(matching.stateBytes,rows[0].stateBytes);

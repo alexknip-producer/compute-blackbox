@@ -2,88 +2,52 @@
   "id": "0x5a52464d",
   "name": "ZERFALLMASCHINE",
   "category": "FX",
-  "version": 1,
+  "version": 2,
   "abi_minor": 4,
-  "state_bytes": 50540,
+  "state_bytes": 4040,
   "latency_frames": 0,
   "parameters": [
-    {
-      "name": "MODE",
-      "min": 0,
-      "max": 5,
-      "default": 0,
-      "step": 1,
-      "bits": 8,
-      "choices": [
-        "SUBTRACT",
-        "DECODE",
-        "RESYNTH",
-        "DISSOLVE",
-        "INVERSE",
-        "BANDGATE"
-      ]
-    },
-    {
-      "name": "DECAY",
-      "min": 0,
-      "max": 100,
-      "default": 76,
-      "step": 1,
-      "bits": 8
-    },
-    {
-      "name": "RESOLUTION",
-      "min": 0,
-      "max": 3,
-      "default": 1,
-      "step": 1,
-      "bits": 8,
-      "choices": [
-        "128",
-        "256",
-        "512",
-        "1024 EXP"
-      ]
-    },
     {
       "name": "THRESHOLD",
       "min": 0,
       "max": 100,
-      "default": 62,
+      "default": 10,
       "step": 1,
       "bits": 8
     },
     {
-      "name": "INSTABILITY",
+      "name": "SLOPE",
       "min": 0,
-      "max": 100,
-      "default": 70,
+      "max": 3,
+      "default": 0,
       "step": 1,
-      "bits": 8
+      "bits": 8,
+      "choices": [
+        "12 dB/oct",
+        "24 dB/oct",
+        "48 dB/oct",
+        "96 dB/oct"
+      ]
     },
     {
-      "name": "RATE",
-      "min": 0,
-      "max": 100,
-      "default": 62,
-      "step": 1,
-      "bits": 8
-    },
-    {
-      "name": "SMEAR",
-      "min": 0,
-      "max": 100,
-      "default": 28,
-      "step": 1,
-      "bits": 8
-    },
-    {
-      "name": "PHASE",
+      "name": "WIDTH",
       "min": 0,
       "max": 100,
       "default": 30,
       "step": 1,
       "bits": 8
+    },
+    {
+      "name": "RECONSTRUCT",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "ADDITIVE",
+        "SUBTRACTIVE"
+      ]
     },
     {
       "name": "WET",
@@ -150,157 +114,6 @@
         "-3 dB",
         "0 dB"
       ]
-    },
-    {
-      "name": "BANDS",
-      "min": 0,
-      "max": 2,
-      "default": 0,
-      "step": 1,
-      "bits": 8,
-      "choices": [
-        "20",
-        "32",
-        "48"
-      ],
-      "lcd_name": "RESOLUTION"
-    },
-    {
-      "name": "COMPETITION",
-      "min": 0,
-      "max": 100,
-      "default": 65,
-      "step": 1,
-      "bits": 8
-    },
-    {
-      "name": "RECONSTRUCTION",
-      "min": 0,
-      "max": 1,
-      "default": 0,
-      "step": 1,
-      "bits": 8,
-      "choices": [
-        "ADDITIVE",
-        "SUBTRACTIVE"
-      ],
-      "lcd_name": "RECONSTRUCT"
     }
-  ],
-  "metadata": {
-    "stable": {
-      "MODE": [
-        0,
-        8
-      ],
-      "DECAY": [
-        8,
-        8
-      ],
-      "RESOLUTION": [
-        16,
-        8
-      ],
-      "THRESHOLD": [
-        24,
-        8
-      ],
-      "INSTABILITY": [
-        32,
-        8
-      ],
-      "RATE": [
-        40,
-        8
-      ],
-      "SMEAR": [
-        48,
-        8
-      ],
-      "PHASE": [
-        56,
-        8
-      ],
-      "WET": [
-        64,
-        8
-      ],
-      "DRY": [
-        72,
-        8
-      ],
-      "BANDS": [
-        80,
-        8
-      ],
-      "COMPETITION": [
-        88,
-        8
-      ],
-      "RECONSTRUCTION": [
-        96,
-        8
-      ]
-    },
-    "order": [
-      "MODE",
-      "DECAY",
-      "RESOLUTION",
-      "BANDS",
-      "THRESHOLD",
-      "INSTABILITY",
-      "RATE",
-      "SMEAR",
-      "PHASE",
-      "COMPETITION",
-      "RECONSTRUCTION",
-      "WET",
-      "DRY"
-    ],
-    "visible": {
-      "RESOLUTION": [
-        [
-          "MODE",
-          [
-            0,
-            1,
-            2,
-            3,
-            4
-          ]
-        ]
-      ],
-      "PHASE": [
-        [
-          "MODE",
-          [
-            0,
-            1,
-            2,
-            3,
-            4
-          ]
-        ]
-      ],
-      "BANDS": [
-        [
-          "MODE",
-          5
-        ]
-      ],
-      "COMPETITION": [
-        [
-          "MODE",
-          5
-        ]
-      ],
-      "RECONSTRUCTION": [
-        [
-          "MODE",
-          5
-        ]
-      ]
-    }
-  },
-  "max_instances": 1
+  ]
 }
