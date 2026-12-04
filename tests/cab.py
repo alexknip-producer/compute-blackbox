@@ -1,4 +1,4 @@
-"""Exercise ABI 1.3 audio entry points and SPL1/LIR1 packages without firmware changes."""
+"""Exercise CAB IR audio entry points and SPL1/LIR1 packages."""
 import ctypes as C
 import json
 import math
@@ -37,17 +37,16 @@ def checked(image):
 
 folder = ROOT/"build/modules/cab"
 pkg = checked((folder/"CAB-IR.llfx").read_bytes())
-assert pkg[:8] == b"LLFX\x01\x01\x03\x01" and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
-assert struct.unpack_from("<3HB",pkg,64+8) == (0,7,0,1)  # Cabinet min, max, default and step
-assert pkg[32:36] == bytes((4,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
+assert pkg[:4] == b"LLFX" and pkg[6] == 4 and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
+assert pkg[32:36] == bytes((5,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
 head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
-magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,128)
+payload=(68+24*pkg[32]+struct.unpack_from("<I",pkg,64)[0]+15)&~15
+magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,payload)
 assert magic == b"SPL1" and control == [0,3,4,1] and 0 <= head_entry < tail_entry < text_bytes
-assert not (head_entry | tail_entry) & 1 and 144+text_bytes+const_bytes+4 == len(pkg)
-assert pkg[144+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab-ir/fft.f32").read_bytes()
-assert struct.unpack_from("<H",pkg,64+3*16+12)[0] == 0
+assert not (head_entry | tail_entry) & 1 and payload+16+text_bytes+const_bytes+4 == len(pkg)
+assert pkg[payload+16+text_bytes:-4] == (ROOT/"modules/pedal-effects/cab-ir/fft.f32").read_bytes()
 assert head_bytes + tail_bytes + 192128 <= 0x3e000
-constants = C.create_string_buffer(pkg[144+text_bytes:-4])
+constants = C.create_string_buffer(pkg[payload+16+text_bytes:-4])
 
 
 def build_host(tmp):
@@ -67,7 +66,7 @@ def run(dll, asset, stereo, long, *, dma=8, volume=100, lowcut=0, delay=False, s
     # Reference host: CPU1 completes a bounded phase after each 32 or 64
     # input frames. Deliver only the result tagged for the current block.
     src = C.create_string_buffer(asset)
-    params = (C.c_uint16*4)(0,volume,lowcut,long)
+    params = (C.c_uint8*128)(0,volume,lowcut & 255,lowcut >> 8,long,0)
     par, ptr, const = map(C.addressof,(params,src,constants))
     state = C.create_string_buffer(head_bytes)
     worker = C.create_string_buffer(tail_bytes)

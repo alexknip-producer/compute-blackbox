@@ -72,7 +72,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -230,7 +230,8 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     }
     if (b[start+9]&2) {
       if (!rawInput) throw new Error("Module requires firmware with LLFX RAW INPUT support.");
-      if (b[35] || b[33]===5) throw new Error("LLFX RAW INPUT requires a synchronous CPU0 module.");
+      if (b[35]===2 && !rawSplit) throw new Error("Module requires firmware with RAW INPUT for SPL1.");
+      if ((b[35] && b[35]!==2) || b[33]===5) throw new Error("LLFX RAW INPUT requires a CPU0 process or SPL1 head.");
     }
   } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};

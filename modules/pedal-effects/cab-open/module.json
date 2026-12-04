@@ -1,13 +1,75 @@
 {
-  "id": "0x43414f50", "version": 1, "name": "CAB OPEN", "category": "CAB",
-  "abi_minor": 4, "sample_rate": 48000, "state_bytes": 672, "latency_frames": 0,
+  "id": "0x43414f50",
+  "version": 1,
+  "name": "CAB OPEN",
+  "category": "CAB",
+  "abi_minor": 4,
+  "sample_rate": 48000,
+  "state_bytes": 672,
+  "latency_frames": 0,
   "parameters": [
-    {"name":"Cabinet", "min":0, "max":6, "default":0, "step":1, "bits":8,
-     "choices":["1x12 USOPEN","2x12 BLUE","4x12 GREEN","4x12 T75","4x12 V30","1x12 CREAM","DI / BYPASS"]},
-    {"name":"Body",   "min":0, "max":100, "default":50,  "step":1, "bits":8},
-    {"name":"Bright", "min":0, "max":100, "default":50,  "step":1, "bits":8},
-    {"name":"Mic",    "min":0, "max":100, "default":50,  "step":1, "bits":8},
-    {"name":"Volume", "min":0, "max":200, "default":100, "step":1, "bits":8},
-    {"name":"MIX OUT", "min":0, "max":1, "default":0, "step":1, "bits":8, "choices":["OFF","ON"]}
-  ]
+    {
+      "name": "Cabinet",
+      "min": 0,
+      "max": 6,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "1x12 USOPEN",
+        "2x12 BLUE",
+        "4x12 GREEN",
+        "4x12 T75",
+        "4x12 V30",
+        "1x12 CREAM",
+        "DI / BYPASS"
+      ]
+    },
+    {
+      "name": "Body",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "Bright",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "Mic",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "Volume",
+      "min": 0,
+      "max": 200,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "CAB",
+        "LR MIX",
+        "RECORDING"
+      ]
+    }
+  ],
+  "raw_input": true
 }

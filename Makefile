@@ -343,6 +343,8 @@ build/modules/cab/CAB-OPEN.llfx: $(CAB_OPEN_SRC)/module.json $(CAB_OPEN_SRC)/cab
 
 cab-open-test: cab-open ritmik-amp build/modules/pedal-effects/poly-pitch.llfx
 	python3 tests/cab_open.py
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/cab_recording.c modules/pedal-effects/cab-open/cab.c -o build/host/cab-recording
+	build/host/cab-recording
 
 cab-test: cab-ir cab-open-test
 	python3 tests/cab.py

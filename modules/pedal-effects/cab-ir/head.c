@@ -187,9 +187,10 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
     }
     IrKernel ir = ir_kernel(ctx->resource,ctx->constants);
     const uint8_t *p = ctx->parameters;
-    unsigned hz = p[4]+256u*p[5];
+    unsigned hz = p[2]+256u*p[3];
     float w = hz*(6.28318530718f/48000.f), alpha = w/(1.f+w);
-    float gain = (p[2]*.02f)*s->ir_gain;
+    float gain = (p[1]*.02f)*s->ir_gain;
+    const int32_t *raw = p[5]==2 ? llfx_raw_input(p) : 0;
     unsigned count = ir.taps < IR_DIRECT ? ir.taps : IR_DIRECT;
     if (!hz) s->low = 0;
     for (unsigned i=0; i<frames;) {
@@ -211,13 +212,14 @@ void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned f
         for (j=0; j<n; ++j) {
             s->direct[at+j]=latest[j];
             float y=out[j];
-            if (p[6] && ctx->tail) y+=ctx->tail[2*(i+j)];
+            if (p[4] && ctx->tail) y+=ctx->tail[2*(i+j)];
             if (hz) {
                 s->low+=alpha*(y-s->low);
                 y-=s->low;
             }
             int32_t wet=pcm24(y*gain);
-            if (!p[8]) pcm[2*j]=wet;
+            if (p[5]==2) pcm[2*j]=raw ? llfx_raw_input_sample(raw,i+j,0) : 0;
+            else if (!p[5]) pcm[2*j]=wet;
             pcm[2*j+1]=wet;
         }
         s->pos=at+n;

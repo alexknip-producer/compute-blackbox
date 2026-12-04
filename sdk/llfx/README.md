@@ -204,7 +204,7 @@ A successful library update refreshes every matching active instance, including 
 
 ## RAW INPUT sidechain
 
-Set `"raw_input": true` in a packed ABI 1.4 manifest to borrow the original physical input for a synchronous CPU0 callback. The SDK sets bit 1 in the LMD1 flags byte. Device capability reply byte 4 advertises RAW INPUT in bit 3. Firmware and the editor reject the request on unsupported firmware and on wet, split and dual-core NAM execution ports. Existing modules keep their current port layout and need no rebuild.
+Set `"raw_input": true` in a packed ABI 1.4 manifest to borrow the original physical input for a synchronous CPU0 callback. The SDK sets bit 1 in the LMD1 flags byte. Device capability reply byte 4 advertises RAW INPUT in bit 3. Firmware and the editor reject the request on unsupported firmware and on asynchronous wet and dual-core NAM execution ports. SPL1 head callbacks additionally require capability byte 5 bit 5. Existing modules keep their current port layout and need no rebuild.
 
 ```c
 const int32_t *raw = llfx_raw_input(p);
@@ -302,3 +302,9 @@ Full wet uses external audio, including a DAW sending silence. A live but
 misconfigured DAW cannot be distinguished from intentional silence. The
 module introduces no local buffering. USB, ASRC and host buffers delay the
 external path, so intermediate MIX can produce comb filtering.
+
+
+SPL1 modules may declare `raw_input: true` on firmware advertising capability
+byte 5 bit 5. The pointer is available only in the CPU0 head callback and is
+advanced to that callback's first frame. The CPU1 tail cannot use the pointer.
+The editor checks this capability before installing the module.

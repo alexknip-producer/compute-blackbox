@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-cab-recording-01", title: "Experimental M9 · CAB recording mode", digest: "30cc563c18721bf0622f4b39d71f62076f095ba4c4ec5d435b0e6d8dd17194ab" },
   { version: "m9-cab-fallback-01", title: "Experimental M9 · CAB IR fallback", digest: "f1c2c6ae03c5dcef0ab841754da15177f7da2c2e17614473b47a06323fa3d45c" },
   { version: "m9-ble-editor-03", title: "Experimental M9 · Wireless Editor 03", digest: "8932d665c3d06cf99407aab66c0332c21f8a015217ea7293f93663ced32583c1" },
   { version: "m9-ble-editor-02", title: "Experimental M9 · Wireless Editor 02", digest: "f91bcca4dae650800bc153c2f7aaa2cffcda9ea921cba5bfce9034c19c37f514" },

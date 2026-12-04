@@ -59,7 +59,7 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
             if (mask && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
         }
     }
-    if ((m[9]&META_RAW_INPUT) && (p[35] || p[33]==5)) return FX_ABI;
+    if ((m[9]&META_RAW_INPUT) && ((p[35] && p[35]!=2) || p[33]==5)) return FX_ABI;
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;
         if (p[33]==5 || ((d[0]&4) && p[35]!=2)) return FX_ABI;

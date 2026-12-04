@@ -85,7 +85,7 @@ INLINE void configure(State *s, const uint8_t *p)
     s->gain = calibrated_gain(model,body,bright,mic*2.f-1.f);
 }
 
-INLINE void render(State *s, Channel *c, int32_t *pcm, unsigned frames, float gain, unsigned mix_out)
+INLINE void render(State *s, Channel *c, int32_t *pcm, unsigned frames, float gain, unsigned mode, const int32_t *raw)
 {
     float audio[16], previous[16];
     for (unsigned i=0; i<frames; ++i) audio[i] = (float)llfx_mono(pcm+2*i);
@@ -130,7 +130,8 @@ INLINE void render(State *s, Channel *c, int32_t *pcm, unsigned frames, float ga
     }
     for (unsigned i=0; i<frames; ++i) {
         int32_t wet=pcm24(audio[i]*gain);
-        if (!mix_out) pcm[2*i]=wet;
+        if (mode==2) pcm[2*i]=raw ? llfx_raw_input_sample(raw,i,0) : 0;
+        else if (!mode) pcm[2*i]=wet;
         pcm[2*i+1]=wet;
     }
 }
@@ -139,15 +140,16 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 {
     State *s = state;
     float volume = p[4]*.01f;
+    const int32_t *raw=p[5]==2 ? llfx_raw_input(p) : 0;
     if (p[0] >= 6) {
         s->model_key = 7;
-        if (p[4] != 100)
-            for (unsigned i=0; i<frames; ++i) {
-                if (!p[5]) pcm[2*i] = pcm24((float)pcm[2*i]*volume);
-                pcm[2*i+1] = pcm24((float)pcm[2*i+1]*volume);
-            }
+        for (unsigned i=0; i<frames; ++i) {
+            if (p[5]==2) pcm[2*i]=raw ? llfx_raw_input_sample(raw,i,0) : 0;
+            else if (!p[5] && p[4]!=100) pcm[2*i]=pcm24((float)pcm[2*i]*volume);
+            if (p[4]!=100) pcm[2*i+1]=pcm24((float)pcm[2*i+1]*volume);
+        }
         return;
     }
     configure(s,p);
-    render(s,&s->channel,pcm,frames,volume*s->gain,p[5]);
+    render(s,&s->channel,pcm,frames,volume*s->gain,p[5],raw);
 }

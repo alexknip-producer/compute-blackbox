@@ -61,6 +61,7 @@ for (const row of rows) {
   if (row.name==="USBMASCHINE") {
     assert.throws(()=>checkModule(bytes,...Array(18).fill(true),false),/resource declarations/);
   }
+  if (row.name==="CAB IR") assert.throws(()=>checkModule(bytes,...Array(19).fill(true),false),/RAW INPUT for SPL1/);
   if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
   if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);

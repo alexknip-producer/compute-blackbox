@@ -38,7 +38,8 @@ static inline const int32_t *llfx_input_peak(const uint8_t *p)
     return peak;
 }
 
-// Packed modules declaring raw_input borrow this slice of the CPU0 receive
+// Packed modules declaring raw_input borrow this slice in the CPU0 process or SPL1 head callback.
+// The CPU1 tail must not access the pointer. The slice addresses the CPU0 receive
 // bank. Each native int32 word carries signed PCM24 in its low 24 bits.
 enum {
     LLFX_RAW_INPUT_OFFSET=LLFX_SEQUENCE_PATTERNS+sizeof(const int8_t *),

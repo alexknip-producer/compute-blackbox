@@ -145,6 +145,7 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
     split_reap();
     unsigned block=spl.block;
     uint32_t frame=clock_frame;
+    const int32_t *raw=fx_raw_input_requested(inst->image) ? raw_input_slice : NULL;
     while (frames) {
         unsigned n=block-spl.offset;
         if (n>frames) n=frames;
@@ -162,6 +163,10 @@ static void split_process(FxInstance *inst,int32_t *pcm,unsigned frames)
         if (spl.long_on) {
             memcpy(spl.buffers->input[spl.capture]+2*spl.offset,pcm,2*n*sizeof *pcm);
             if (spl.playing) ret=spl.buffers->output[bank]+2*spl.offset;
+        }
+        if (raw) {
+            const int32_t *slice=raw+2*(frame-clock_frame);
+            __builtin_memcpy(inst->value+(fx_wide(inst->image) ? LLFX_SNAPSHOT32_RAW : LLFX_RAW_INPUT_OFFSET),&slice,sizeof slice);
         }
         LlfxHeadContext ctx={inst->value,spl.buffers->ir,split_constants(inst),ret,spl.head_reset};
         if (inst->midi_flags && !(inst->midi_flags&MIDI_SPLIT_TAIL)) {

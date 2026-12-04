@@ -35,8 +35,8 @@ def module_metadata(spec):
     if type(raw_input) is not bool:
         raise ValueError("raw_input must be boolean")
     if raw_input and (spec.get("abi_minor") != 4 or spec.get("sample_rate", 48000) != 48000 or
-                      spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split")):
-        raise ValueError("raw_input requires a synchronous CPU0 48 kHz ABI 1.4 module")
+                      spec.get("async_wet") or spec.get("nam_layer_split")):
+        raise ValueError("raw_input requires a CPU0 or SPL1 head at 48 kHz and ABI 1.4")
     midi_in, midi_out = spec.get("midi_in"), spec.get("midi_out", False)
     midi_tail = spec.get("midi_split_tail", False)
     midi = midi_in is not None or midi_out
