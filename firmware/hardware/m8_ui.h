@@ -288,15 +288,15 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
     lcd_end();
 }
 
-static void live_tile(unsigned i,uint16_t color,int active,unsigned x,unsigned y,unsigned w)
+static void live_tile(unsigned i,uint16_t color,int active)
 {
-
+    unsigned x=(i%2)*LIVE_TILE_W,y=LIVE_TOP+(i/2)*LIVE_TILE_H;
     unsigned edge=active?3:1, margin=2, inset=margin+edge;
     uint16_t bg=active ? color : 0x1082;
     unsigned luma=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
     uint16_t fg=active ? (luma>112 ? BLK : WHT) : 0x8410;
     uint16_t border=active ? WHT : UI_CARD;
-    unsigned h=LIVE_TILE_H;
+    unsigned w=LIVE_TILE_W,h=LIVE_TILE_H;
     lcd_rect(x,y,w,margin,BLK); lcd_rect(x,y+h-margin,w,margin,BLK);
     lcd_rect(x,y+margin,margin,h-2*margin,BLK); lcd_rect(x+w-margin,y+margin,margin,h-2*margin,BLK);
     lcd_rect(x+margin,y+margin,w-2*margin,edge,border);
@@ -346,7 +346,7 @@ static void live_view(unsigned faults)
         int active=llp_has_working() && llp_edit.scene==i;
         unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
         if ((valid&(1u<<i)) && state[i]==key) continue;
-        live_tile(i,llp_edit.scene_color[i],active,(i%2)*LIVE_TILE_W,LIVE_TOP+(i/2)*LIVE_TILE_H,LIVE_TILE_W);
+        live_tile(i,llp_edit.scene_color[i],active);
         valid|=1u<<i; state[i]=key;
         return;
     }
@@ -839,8 +839,7 @@ static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
             unsigned bit=(y/scale)*width+x;
             uint16_t color=y/scale<FT_XL.h && (bits[bit/8] & (128u>>(bit%8))) ? fg : BLK;
             lcd_px(color);
-            if (scale>=2) lcd_px(color);
-            if (scale==3) lcd_px(color);
+            if (scale==2) lcd_px(color);
         }
     }
 }
@@ -1029,54 +1028,58 @@ static void about_view(void)
 
 static void big_view(void)
 {
-    enum { HEADER=48, TILE_TOP=240-LIVE_TILE_H, BAND=(TILE_TOP-HEADER)/3 };
     static int preset;
-    static uint16_t color;
-    static unsigned strip, tiles[4];
+    static uint16_t color, scenes[4];
+    static unsigned active, strip;
     static char name[17];
-    char current[17];
+    char current[17], num[]="--";
     preset_name(&llp_edit,current);
-    unsigned entering=ui_screen!=15;
-    uint16_t ink=preset_palette[preset_color(&llp_edit)];
-    if (entering || preset!=llp_active || color!=ink || memcmp(name,current,sizeof name)) {
-        ui_screen=15; preset=llp_active; color=ink;
-        memcpy(name,current,sizeof name);
-        strip=0;
-        if (entering) memset(tiles,0xff,sizeof tiles);
+    unsigned changed=ui_screen!=15 || preset!=llp_active || color!=preset_palette[preset_color(&llp_edit)] || memcmp(name,current,17);
+    if (changed) {
+        ui_screen=15; preset=llp_active; color=preset_palette[preset_color(&llp_edit)];
+        memcpy(name,current,17); strip=0; active=99;
     }
-    if (!strip) {
-        const char *title=*name ? name : preset==LLP_TEMP ? "Unsaved" : "Untitled";
-        const op_font *face=ft_width(&FT_NM,title)<=232 ? &FT_NM :
-                            ft_width(&FT_MD,title)<=232 ? &FT_MD : &FT_SM;
-        unsigned top=(HEADER-face->h)/2;
-        lcd_rect(0,0,240,top,BLK);
-        ft_box(0,top,240,title,face,WHT,BLK,1);
-        lcd_rect(0,top+face->h,240,HEADER-top-face->h,BLK);
-        ++strip;
-        return;
-    }
-    if (strip<=3) {
-        char num[]="--";
+    if (strip<6) {
+        unsigned y=strip++*40, width;
         slot_number(num,preset);
-        unsigned y=HEADER+(strip++-1)*BAND, width=3*ft_width(&FT_XL,num);
-        unsigned left=(240-width)/2;
-        lcd_win(0,y,240,BAND);
-        for (unsigned row=y;row<y+BAND;++row) {
-            for (unsigned x=0;x<left;++x) lcd_px(BLK);
-            xl_row(num,row-HEADER+(3*FT_XL.h-(TILE_TOP-HEADER))/2,3,color);
-            for (unsigned x=left+width;x<240;++x) lcd_px(BLK);
+        width=3*ft_width(&FT_XL,num);
+        lcd_win(0,y,240,40);
+        for (unsigned row=y;row<y+40;++row) {
+            unsigned left=(240-width)/2;
+            if (row>=40 && row<175) {
+                for (unsigned i=0;i<left;++i) lcd_px(BLK);
+                for (unsigned j=0;j<2;++j) {
+                    unsigned glyph=ft_glyph(&FT_XL,num[j]), advance=FT_XL.adv[glyph];
+                    const uint8_t *bits=FT_XL.bits+FT_XL.off[glyph];
+                    for (unsigned x=0;x<advance;++x) {
+                        unsigned bit=((row-40)/3)*advance+x;
+                        uint16_t ink=bits[bit/8] & (128u>>(bit%8)) ? color : BLK;
+                        for (unsigned n=0;n<3;++n) lcd_px(ink);
+                    }
+                }
+                for (unsigned i=left+width;i<240;++i) lcd_px(BLK);
+            } else for (unsigned i=0;i<240;++i) lcd_px(BLK);
         }
         lcd_end();
+        if (strip==6) {
+            ft_box(0,5,240,*name ? name : "Untitled",&FT_SM,WHT,BLK,1);
+            active=99;
+        }
         return;
     }
     for (unsigned i=0;i<4;++i) {
-        int active=i==llp_edit.scene;
-        unsigned key=active ? 0x10000u | llp_edit.scene_color[i] : 0;
-        if (tiles[i]==key) continue;
-        live_tile(i,llp_edit.scene_color[i],active,i*60,TILE_TOP,60);
-        tiles[i]=key;
-        return;
+        if (active!=llp_edit.scene || scenes[i]!=llp_edit.scene_color[i]) {
+            unsigned x=i*60, y=211; uint16_t c=llp_edit.scene_color[i];
+            lcd_rect(x+3,y,54,26,c);
+            if (i!=llp_edit.scene) lcd_rect(x+5,y+2,50,22,BLK);
+            char label[]={ (char)('A'+i), 0 };
+            uint16_t bg=i==llp_edit.scene ? c : BLK;
+            unsigned light=2*((bg>>11)&31)+3*((bg>>5)&63)+(bg&31);
+            ft_box(x+5,y+5,50,label,&FT_SM,i==llp_edit.scene ? (light>112 ? BLK : WHT) : c,bg,1);
+            scenes[i]=c;
+        }
     }
+    active=llp_edit.scene;
     panel_dirty=0;
 }
 
