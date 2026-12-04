@@ -889,12 +889,12 @@ static void test_display(void)
     keys_at(KEY_HOME,600); keys_at(0,660); keys_at(0,940);
     panel_lights(940); assert(live_mode==2 && page==PLAY);
     assert(frame(950,50)<=14000 && ui_screen==15); frame(951,50);
-    assert(framebuffer[216][4]==llp_edit.scene_color[0]);
+    assert(framebuffer[174][4]==(llp_edit.scene==0 ? WHT : 0x1082));
     for (unsigned scene=0;scene<4;++scene) {
         assert(!llp_scene(scene));
         frame(960+scene*10,50);
         for (unsigned i=0;i<4;++i)
-            assert(framebuffer[217][i*60+7]==(i==scene ? llp_edit.scene_color[i] : BLK));
+            assert(framebuffer[178][i*60+7]==(i==scene ? llp_edit.scene_color[i] : 0x1082));
     }
     int original_active=llp_active;
     const unsigned numbers[]={0,7,39};

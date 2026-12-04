@@ -22,7 +22,7 @@ package_flags=
 release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
 test -n "$release"
 m8_id=m8-dma-recover-01
-m9_id=m12-big-01
+m9_id=m12-big-02
 if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
