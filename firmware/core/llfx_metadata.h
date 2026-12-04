@@ -2,10 +2,15 @@
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
 enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7 };
+// Metadata is available only in packed ABI 1.4 containers.
+static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
+{
+    return p+68+24*p[32]+fx_u32(p+64);
+}
 static const uint8_t *fx_metadata(const uint8_t *p)
 {
     if (!(p[4]&FX_METADATA)) return NULL;
-    const uint8_t *end=fx_param(p,p[32])+fx_u32(p+64);
+    const uint8_t *end=fx_labels_end(p);
     return end-fx_u16(end-2);
 }
 
@@ -35,6 +40,16 @@ static const uint8_t *fx_resources(const uint8_t *p)
     if (!m || !(m[9]&8)) return NULL;
     return m+META_HEADER+META_CONTROL*p[32]+(fx_wide(p)?1+p[32]:0)+((m[9]&META_MIDI)?META_MIDI_BYTES:0);
 }
+static int fx_meta_condition(const FxInstance *inst,unsigned field,int mask,unsigned value)
+{
+    if (!field) return 1;
+    unsigned v=fx_get(inst,field-1);
+    return mask ? v<16 && (value & (1u<<v)) : v==value;
+}
+
+static int fx_label(const uint8_t *p,unsigned n);
+#include "llfx_ui.h"
+
 static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
 {
     const uint8_t *m=fx_param(p,p[32])+labels;
@@ -48,9 +63,14 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
     if (m[9]&8) base+=7;
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8)) ||
-        ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)) || size!=base+row*m[8]+2)
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16)) ||
+        ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)))
         return FX_FORMAT;
+    unsigned end=base+row*m[8];
+    if (end+2>size) return FX_FORMAT;
+    if (m[9]&16) {
+        if (fx_ui_validate(p,m+end,size-2-end) || !!m[end+2]!=!!(m[9]&1)) return FX_FORMAT;
+    } else if (end+2!=size) return FX_FORMAT;
     if (m[9]&8) {
         const uint8_t *d=m+resource_offset;
         for (unsigned j=1;j<=4;j+=3) {
@@ -92,13 +112,6 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
         }
     }
     return FX_OK;
-}
-
-static int fx_meta_condition(const FxInstance *inst,unsigned field,int mask,unsigned value)
-{
-    if (!field) return 1;
-    unsigned v=fx_get(inst,field-1);
-    return mask ? v<16 && (value & (1u<<v)) : v==value;
 }
 
 static int fx_meta_visible(const FxInstance *inst,unsigned field)

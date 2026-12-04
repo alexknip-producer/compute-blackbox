@@ -569,11 +569,11 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
         if (stable || layout)
             v=fx_snapshot_value(inst,packed,k,stable,layout,tag=='Y' ? saved->count : 0);
         else if (!readable) v=c.initial;
-        else if (inst->image[33]==4 && saved->count==PS_NEW_COUNT && fx_pitsch(inst)) {
+        else if (inst->image[33]==4 && saved->count==PS_NEW_COUNT && ps_historical_schema(inst)) {
             const uint8_t *d=fx_param(inst->image,k);
             v=llfx_bits(packed,d[20]+(k>PS_RATE),d[21]+(k==PS_RATE));
             v=fx_saved_value(c,v);
-        } else if (inst->image[33]==6 && saved->count==PS_COUNT && fx_pitsch(inst)) {
+        } else if (inst->image[33]==6 && saved->count==PS_COUNT && ps_historical_schema(inst)) {
             // The new RATE high bit shifted subsequent fields by one.
             const uint8_t *d=fx_param(inst->image,k);
             if (k<PS_COUNT) v=llfx_bits(packed,d[20]-(k>PS_RATE),d[21]-(k==PS_RATE));
@@ -953,11 +953,11 @@ static void llp_midi(unsigned pkt)
             if (m.used==1 && m.control==LLP_BYPASS_CONTROL) {
                 if (!!(fx_live.enabled & (1u<<m.slot)) != (value>=64)) rc=fx_toggle(m.slot);
             } else if (field<inst->image[32] && fx_writable(inst,field)) {
-                FxControl c=fx_control(inst->image,field);
+                FxControl c=fx_view_control(inst,field);
                 unsigned steps=(c.max-c.min)/c.step;
                 fm1_irq_off();
                 fx_put(inst->image,inst->value,field,c.min+c.step*((steps*value+63)/127));
-                if (field==PS_PATTERN) ps_unpack_factory(inst);
+                if (field+1==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
                 fm1_irq_on();
             }
             break;

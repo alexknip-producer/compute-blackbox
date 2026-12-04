@@ -51,6 +51,7 @@ typedef struct {
     uint16_t peak_skip;
     uint32_t midi_read, midi_reset;
     uint8_t midi_flags, category;
+    uint8_t free_rate_field;
     uint8_t freeze_foot_field; // one-based, zero for a non-exclusive listener
 #endif
 #else
@@ -304,7 +305,7 @@ static void fx_clock_snapshot(FxInstance *inst)
 {
     uint8_t *p=inst->value;
     unsigned div=inst->sync_field ? fx_get(inst,inst->sync_field-1) : 0;
-    if (div>18 || (fx_pitsch(inst) && fx_get(inst,PS_RATE))) div=0;
+    if (div>18 || (inst->free_rate_field && fx_get(inst,inst->free_rate_field-1))) div=0;
     if (inst->clock_division!=div || inst->clock_bpm!=master_bpm) {
         float hz=divisions[div].hz_per_bpm*master_bpm;
         float frames=samples_per_tick*divisions[div].ticks;
@@ -348,12 +349,12 @@ static unsigned fx_foot(unsigned foot, unsigned event)
             if (!(fx_live.enabled & (1u<<i))) continue;
             inst->value[LLFX_FOOT_HELD]|=mask;
             ++inst->value[LLFX_FOOT_PRESSES+foot];
-            int pitsch=fx_pitsch(inst);
-            if ((pitsch && fx_get(inst,PS_MOM_RETRIG)) || (inst->hold_field && fx_display_value(inst,inst->hold_field-1)) ||
+            unsigned hold_retrig=fx_seq_ref(inst,3);
+            if ((hold_retrig && fx_get(inst,hold_retrig-1)) || (inst->hold_field && fx_display_value(inst,inst->hold_field-1)) ||
                 (inst->freeze_foot_field && fx_get(inst,inst->freeze_foot_field-1)==2)) {
                 inst->claimed_contacts|=mask;
                 // Short releases still navigate; a held effect responds on press.
-                if (!pitsch) claimed=1;
+                if (!fx_seq_ref(inst,0)) claimed=1;
             } else inst->claimed_contacts&=~mask;
         } else {
             // Withdraw this contact's provisional press when a chord owns it.
@@ -460,14 +461,20 @@ static const uint8_t *micro_factory(const uint8_t *image)
 }
 
 #if COMPUTE_M7
-static void ps_unpack_factory(FxInstance *inst)
+static void fx_copy_factory(FxInstance *inst)
 {
-    if (!fx_pitsch(inst)) return;
-    unsigned pattern=fx_get(inst,PS_PATTERN);
+    unsigned selector=fx_seq_ref(inst,0);
+    if (!selector) return;
+    unsigned pattern=fx_get(inst,selector-1);
     if (pattern>=4) return;
     const int8_t *row=(const int8_t *)(fx_payload(inst->image)+fx_u16(inst->image+28))+16*pattern;
-    for (unsigned i=0;i<16;++i) fx_put(inst->image,inst->value,PS_FIRST_STEP+i,24+row[i]);
-    fx_put(inst->image,inst->value,PS_PATTERN,4);
+    for (unsigned i=0;i<16;++i) fx_put(inst->image,inst->value,fx_seq_ref(inst,4+i)-1,24+row[i]);
+    fx_put(inst->image,inst->value,selector-1,4);
+}
+
+static void ps_unpack_factory(FxInstance *inst)
+{
+    if (fx_pitsch(inst)) fx_copy_factory(inst);
 }
 #endif
 
@@ -1297,7 +1304,8 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
     const uint8_t *midi=fx_midi_meta(image);
     if (midi) fresh->midi_flags=midi[0];
     if (fx_sequence(image)) {
-        if (fx_pitsch(fresh)) fresh->hold_field=PS_MOMENTARY+1;
+        fresh->hold_field=fx_seq_ref(fresh,2);
+        fresh->free_rate_field=fx_seq_ref(fresh,1);
         const int8_t *bank=(const int8_t *)(fx_payload(image)+fx_u16(image+28));
         memcpy(fresh->value+(fx_wide(image) ? LLFX_SNAPSHOT32_PATTERNS : LLFX_SEQUENCE_PATTERNS),&bank,sizeof bank);
     }
@@ -1309,7 +1317,11 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
             if (unit==LLFX_UNIT_HOLD) fresh->hold_field=i+1;
         }
     }
-    if (image[6]==4 && image[33]==2) {
+    if (fx_ui(image)) {
+        for (unsigned i=0;i<image[32];++i)
+            if (fx_ui_rule(fresh,i,2)) fresh->freeze_foot_field=i+1;
+    } else if (image[6]==4 && image[33]==2) {
+        // Historical host profile encoded foot selection only in the labels.
         for (unsigned i=0;i<image[32];++i) {
             const uint8_t *d=fx_param(image,i);
             if (!memcmp(d,"FREEZE FOOT",12) && !fx_u16(d+12) && fx_u16(d+14)==2 &&
@@ -1350,7 +1362,7 @@ static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsig
             if ((migrate || fx_control(old->image,i).unit == c.unit) && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }
-        if (old->image[33]==4 && image[33]==6 && fx_pitsch(fresh))
+        if (old->image[33]==4 && image[33]==6 && ps_historical_schema(fresh))
             fx_put(image,fresh->value,PS_FALL,0);
         if (old->image[33]<3 && old->image[32]>=5)
             fx_migrate_glitch_grid(image,fresh->value,fx_get(old,4));

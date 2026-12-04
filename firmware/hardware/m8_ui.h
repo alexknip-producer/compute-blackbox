@@ -512,6 +512,13 @@ static void direct_view(void)
     if (direct_level!=DIRECT_MANAGE) line(5,picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
+static void control_text(char *val,const FxInstance *inst,unsigned field,unsigned value,unsigned unit)
+{
+    if (!fx_signed_control(inst,field)) { panel_control_text(val,value,unit); return; }
+    if (value!=24) *val++=value<24 ? '-' : '+';
+    number(val,value<24 ? 24-value : value-24);
+}
+
 static void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
@@ -550,12 +557,7 @@ static void edit_view(void)
         FxControl range=fx_view_control(inst,fx_field);
         unsigned v=fx_display_value(inst,fx_field);
         const char *choice=fx_choice(inst->image,fx_field,v);
-        panel_control_text(val,v,range.unit);
-        if (pitch && ps_signed(fx_field)) {
-            char *n=val;
-            if (v!=24) *n++=v<24 ? '-' : '+';
-            number(n,v<24 ? 24-v : v-24);
-        }
+        control_text(val,inst,fx_field,v,range.unit);
         line(2,(const char *)fx_param(inst->image,fx_field),MEDIUM,WHT,UI_CARD);
         line(3,choice?choice:val,NAME,YEL,UI_CARD);
         if (!choice) {
@@ -579,12 +581,7 @@ static void edit_view(void)
         unsigned v=fx_display_value(inst,k);
         FxControl range=fx_view_control(inst,k);
         const char *choice=fx_choice(inst->image,k,v);
-        panel_control_text(val,v,range.unit);
-        if (pitch && ps_signed(k)) {
-            char *n=val;
-            if (v!=24) *n++=v<24 ? '-' : '+';
-            number(n,v<24 ? 24-v : v-24);
-        }
+        control_text(val,inst,k,v,range.unit);
         int sel=k==fx_field;
         uint16_t bg=sel ? UI_CARD : BLK;
         uint16_t accent=sel && page==FX_EDIT ? YEL : color;
@@ -594,7 +591,7 @@ static void edit_view(void)
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
     char *end=number(val,cursor+1); *end++='/'; number(end,visible);
-    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
+    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:fx_step_index(inst,fx_field)>=0 && !fx_writable(inst,fx_field)?"Push: copy to custom":"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 

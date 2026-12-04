@@ -53,3 +53,63 @@ A 32-byte module can use up to 255 descriptors and 256 bits. The one-byte descri
 For a stable layout, declare `metadata.stable` as before and set `metadata.stable_schema` to an integer from 1 to 255. It defaults to 1. Values use their full unsigned range, including zero. The schema revision distinguishes absent fields without reserving a bit pattern in every field. Keep published coordinates and widths reserved. When adding fields, increment the schema revision and set `metadata.stable_since` for the new names. Recall uses their current defaults when the saved revision predates them. Changing implementation version alone does not require changing the schema revision. Legacy stable snapshots continue to use zero for absence and store each present value plus one.
 
 Capability query operation 9 reports this extension in reply byte 4, bit 4. Check it before offering a 32-byte module or restoring extended data. Firmware without the extension rejects the flagged module before execution. [LLP and SysEx format](../../docs/LLP.md)
+
+## Declarative module UI (M12)
+
+Place `module.ui.json` beside `module.json` (for `effect.json`, use
+`effect.ui.json`). The packager resolves references against the manifest's
+unique parameter names before applying LCD abbreviations. The installed LLFX
+contains everything needed by the panel and editor. With no UI file the host
+uses the descriptors and existing LMD1 visibility, order and promotion rules.
+
+```json
+{
+  "sections": [
+    {"title": "Global", "fields": ["MODE"]},
+    {"title": "Voice {}", "kind": "column", "repeat": ["A", "B"], "fields": ["{} LEVEL"]},
+    {"title": "Advanced", "kind": "advanced", "fields": ["TRIM"]}
+  ],
+  "controls": {
+    "A LEVEL": {"widget": "slider"},
+    "TRIM": {"editable": ["MODE", [1, 2]], "limit": [["MODE", 2], 80]}
+  }
+}
+```
+
+Sections appear in declaration order. Consecutive columns share a grid.
+Within a section, `metadata.order` sets the control order on both displays.
+The pedal presents a flat list of visible controls. Omitted fields use the
+standard layout. Titles accept up to 15 printable ASCII characters. A module
+may have up to 32 expanded sections and 255 control rules.
+
+`editable` accepts the same equality or value-set condition as `visible`,
+or `false` for an unconditional read-only field. `limit` supplies a
+condition and an inclusive maximum on the parameter's existing grid.
+These rules constrain interactive edits. Stored values remain available when
+the condition changes. Widgets are `auto`, `slider`, `select` (choices),
+or `semitones` (wire values 0–48 represent −24…+24). Supply physical scales
+and value labels through the existing parameter descriptors.
+
+For the existing four-pattern, 16-step sequence port, declare
+`metadata.sequence_controls` and add a `sequence` object to the UI file.
+`pattern` references the 0–4 selector. `steps` lists the sixteen distinct
+0–48 parameters in playback order. Optional `free_rate`, `hold`, and
+`hold_retrig` reference the associated controls. Factory positions 0–3
+show immutable bank data. Copy to Custom copies the selected bank row
+to those sixteen controls and selects position 4. On the pedal, press
+PARA on a factory step to copy. See the PITSCHMASCHINE UI file for a
+complete declaration.
+
+SPL1 supplies its IR selector and long-mode indices in its existing resource
+descriptor. The NAM layer-split profile exposes its capture action through
+the same editor capability response. A synchronous host-control module may
+bind `"service": "freeze_foot"` to one 0–2 OFF/LEFT/RIGHT parameter.
+
+LMD1 flag 0x10 adds a trailer after the migration rows. It contains two
+counts, twenty one-based sequence bindings (zero means absent), two bytes
+per parameter (section and widget), 17-byte section records and 8-byte
+conditional/service records. The trailer ends with its own little-endian
+length before the existing LMD1 length. Hosts advertise support in bit 6
+of capability byte 5. ED_SLOT mode 5 returns revision-checked pages of
+up to 96 bytes plus SPL1 resource indices and the total layout length.
+The editor shares the existing module definition cache for incremental reads.

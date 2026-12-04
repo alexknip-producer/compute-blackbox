@@ -380,6 +380,7 @@ static void panel_effect_turn(int step, int shifted)
         FxControl c=fx_view_control(inst,fx_field);
         int current=fx_display_value(inst,fx_field);
         unsigned promoted=fx_meta_promoted(inst,fx_field);
+        if (promoted>c.max) promoted=0;
         if (promoted && current>(int)c.min) {
             if (current==(int)promoted) current=c.min+c.step;
             else if (current<(int)promoted) current+=c.step;
@@ -568,7 +569,15 @@ static void panel_push(void)
 
 #if COMPUTE_M7
         else if (fx_field==fx_live.slot[fx_selected]->image[32]) fx_toggle(fx_selected);
-        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) return;
+        else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) {
+            FxInstance *inst=fx_live.slot[fx_selected];
+            if (fx_step_index(inst,fx_field)>=0 && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
+                fm1_irq_off();
+                fx_copy_factory(inst);
+                fm1_irq_on();
+            }
+            return;
+        }
 #endif
         else if (fx_live.slot[fx_selected]->image[32]) page = page == FX_VIEW ? FX_EDIT : FX_VIEW;
     }

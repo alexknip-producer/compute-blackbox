@@ -1,0 +1,47 @@
+{
+  "sections": [
+    {
+      "title": "Global",
+      "fields": [
+        "ALGO",
+        "MODE",
+        "KEY",
+        "SCALE",
+        "DRY",
+        "SYNC"
+      ]
+    },
+    {
+      "title": "Voice {}",
+      "kind": "column",
+      "repeat": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "fields": [
+        "{} VOL",
+        "{} PITCH",
+        "{} DEGREE",
+        "{} DETUNE",
+        "{} TIME MS",
+        "{} TIME DIV"
+      ]
+    },
+    {
+      "title": "Advanced",
+      "kind": "advanced",
+      "fields": [
+        "A FDBK",
+        "A PAN",
+        "B FDBK",
+        "B PAN",
+        "C FDBK",
+        "C PAN",
+        "D FDBK",
+        "D PAN"
+      ]
+    }
+  ]
+}

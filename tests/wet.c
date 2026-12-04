@@ -219,6 +219,7 @@ int main(int argc, char **argv)
     return test_pitch_chain(argv);
 #endif
 #ifdef TEST_PITSCH
+    if (argc==3 && !strcmp(argv[1],"--ui-probe")) return test_ui_probe(argv[2]);
     assert(argc==2);
     return test_pitsch_host(argv[1]);
 #endif

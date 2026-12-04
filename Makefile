@@ -300,7 +300,7 @@ ritmik-test: ritmik-amp
 PITSCH_SRC := $(PEDAL_FX)/pitschmaschine
 .PHONY: pitschmaschine
 pitschmaschine: build/modules/pedal-effects/pitschmaschine.llfx
-build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/pitschmaschine.c $(PITSCH_SRC)/classic.h $(POLYHARM_SRC)/yin.h $(PEDAL_FX)/pitch-grains.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PITSCH_SRC)/module.ui.json $(PITSCH_SRC)/pitschmaschine.c $(PITSCH_SRC)/classic.h $(POLYHARM_SRC)/yin.h $(PEDAL_FX)/pitch-grains.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
 	python3 sdk/llfx/build.py $< $(PITSCH_SRC)/pitschmaschine.c $@
 
 .PHONY: pitschmaschine-test
@@ -309,6 +309,8 @@ pitschmaschine-test: pitschmaschine m8-test
 	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
 	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
 	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
+	python3 tests/module_ui.py build/host/ui-probe.llfx
+	build/host/pitschmaschine --ui-probe build/host/ui-probe.llfx
 
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test
@@ -429,7 +431,7 @@ build/modules/pedal-effects/ampere.llfx build/modules/pedal-effects/percolator.l
 
 STIMM_SRC := $(PEDAL_FX)/stimmaschine
 pedal-effects: build/modules/pedal-effects/stimmaschine.llfx
-build/modules/pedal-effects/stimmaschine.llfx: $(STIMM_SRC)/module.json $(STIMM_SRC)/stimmaschine.c $(STIMM_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+build/modules/pedal-effects/stimmaschine.llfx: $(STIMM_SRC)/module.json $(STIMM_SRC)/stimmaschine.c $(STIMM_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py $(STIMM_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 STUTTER_SRC := $(PEDAL_FX)/stutter
@@ -450,7 +452,7 @@ nam-test: nam m8
 
 QUAD_SRC := $(PEDAL_FX)/quadramaschine
 pedal-effects: build/modules/pedal-effects/quadramaschine.llfx
-build/modules/pedal-effects/quadramaschine.llfx: $(QUAD_SRC)/module.json $(QUAD_SRC)/quadramaschine.c $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/llfx.h sdk/llfx/build.py sdk/llfx/multirate_delay.h sdk/llfx/midi.h
+build/modules/pedal-effects/quadramaschine.llfx: $(QUAD_SRC)/module.json $(QUAD_SRC)/quadramaschine.c $(PEDAL_FX)/pitch-grains.h $(PEDAL_FX)/polyharm/yin.h $(PEDAL_FX)/dsp.h modules/ettorebox/math.h sdk/llfx/llfx.h sdk/llfx/build.py sdk/llfx/multirate_delay.h sdk/llfx/midi.h $(QUAD_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
 .PHONY: quadramaschine-test

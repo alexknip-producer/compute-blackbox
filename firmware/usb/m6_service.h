@@ -56,9 +56,9 @@ static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
         reply[n++] = 255; // tails, overclock, pitch, clock, attack retrig, sequence bank
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
 #if COMPUTE_BLE
-        reply[n++] = 63; // SPL1 RAW INPUT, AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
+        reply[n++] = 127; // module UI, SPL1 RAW INPUT, AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
 #else
-        reply[n++] = 43; // SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
+        reply[n++] = 107; // module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
 #endif
 #endif

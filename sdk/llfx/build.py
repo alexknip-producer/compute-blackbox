@@ -30,7 +30,87 @@ def snapshot_size(spec):
     return size
 
 
-def module_metadata(spec):
+def ui_metadata(spec, ui, names, condition):
+    """Compile foreground presentation and service bindings to LMD1 indices."""
+    def keys(obj, allowed):
+        if not isinstance(obj, dict) or set(obj) - set(allowed):
+            raise ValueError(f"unknown UI keys in {obj!r}")
+    keys(ui, ("sections", "controls", "sequence"))
+    controls = ui.get("controls", {})
+    if set(controls) - set(names):
+        raise ValueError("unknown UI control")
+    groups, membership, rules = [], {}, bytearray()
+    for section in ui.get("sections", []):
+        keys(section, ("title", "kind", "fields", "repeat"))
+        kind = ("section", "column", "advanced").index(section.get("kind", "section"))
+        for token in section.get("repeat", [""]):
+            title = section["title"].replace("{}", token)
+            groups.append(bytes([kind]) + label(title, 16))
+            for field in section["fields"]:
+                field = field.replace("{}", token)
+                if field not in names or field in membership:
+                    raise ValueError(f"invalid or repeated section member {field}")
+                membership[field] = len(groups)
+    seq = ui.get("sequence")
+    binding = bytes(20)
+    if seq is not None:
+        keys(seq, ("pattern", "steps", "free_rate", "hold", "hold_retrig"))
+        if not spec.get("metadata", {}).get("sequence_controls"):
+            raise ValueError("sequence bindings require sequence_controls")
+        steps = seq["steps"]
+        params = spec["parameters"]
+        def range_is(name, top):
+            p = params[names.index(name)]
+            return (p["min"], p["max"], p["step"]) == (0, top, 1)
+        if (len(steps) != 16 or len(set(steps)) != 16 or not range_is(seq["pattern"], 4)
+                or not all(range_is(name, 48) for name in steps)):
+            raise ValueError("invalid factory sequence fields")
+        binding = bytes([names.index(seq["pattern"])+1,
+                         *(1+names.index(seq[k]) if k in seq else 0 for k in ("free_rate","hold","hold_retrig")),
+                         *(names.index(k)+1 for k in steps)])
+    elif spec.get("metadata", {}).get("sequence_controls"):
+        raise ValueError("supply bindings for the sequence service")
+    fields = bytearray()
+    for i, name in enumerate(names):
+        ctl = controls.get(name, {})
+        keys(ctl, ("widget", "editable", "limit", "service"))
+        widget = ("auto","slider","select","semitones").index(ctl.get("widget","auto"))
+        p = spec["parameters"][i]
+        if widget == 3 and (p["min"],p["max"],p["step"]) != (0,48,1):
+            raise ValueError("signed pitch requires the sequence port's 0..48 encoding")
+        if widget == 2 and not p.get("choices"):
+            raise ValueError("select requires choices")
+        if "service" in ctl:
+            if (ctl["service"] != "freeze_foot" or not spec.get("host_controls") or
+                    spec.get("factory_patterns") or spec.get("nam_layer_split") or spec.get("split") or
+                    spec.get("async_wet") or any(p.get("unit") in ("sync","retrig","pedal_hold") for p in spec["parameters"]) or
+                    (p["min"],p["max"],p["step"]) != (0,2,1) or
+                    sum(c.get("service")=="freeze_foot" for c in controls.values())!=1):
+                raise ValueError("freeze_foot requires one OFF/LEFT/RIGHT synchronous host control")
+            rules += struct.pack("<BBBBHH", i, 2, 0, 0, 0, 0)
+        fields.extend((membership.get(name,0), widget))
+        for kind, key in enumerate(("editable","limit")):
+            if key not in ctl: continue
+            rule = ctl[key]
+            if key=="limit":
+                rule, maximum = rule
+                if not p["min"] <= maximum <= p["max"] or (maximum-p["min"]) % p["step"]:
+                    raise ValueError("invalid conditional maximum")
+            else:
+                maximum = 0
+            if rule is False and key=="editable":
+                ref, mask, match = 0, 0, 0
+            else:
+                ref, mask, match = condition(rule)
+                if not ref: raise ValueError("missing control condition")
+            rules += struct.pack("<BBBBHH", i, kind, ref, mask, match, maximum)
+    if len(groups)>32 or len(rules)//8>255:
+        raise ValueError("too many UI sections or rules")
+    data = bytes([len(groups),len(rules)//8]) + binding + fields + b"".join(groups) + rules
+    return data + struct.pack("<H",len(data)+2)
+
+
+def module_metadata(spec, ui=None):
     raw_input = spec.get("raw_input", False)
     if type(raw_input) is not bool:
         raise ValueError("raw_input must be boolean")
@@ -87,7 +167,7 @@ def module_metadata(spec):
     extended = bool(limit or ports)
     meta = spec.get("metadata")
     if meta is None:
-        if not raw_input and not midi and not extended:
+        if not raw_input and not midi and not extended and ui is None:
             return b""
         meta = {}
     params = spec["parameters"]
@@ -100,12 +180,19 @@ def module_metadata(spec):
         if not rule:
             return 0, 0, 0
         field, match = rule
+        source = params[names.index(field)]
+        values = match if isinstance(match, list) else [match]
+        if not values or any(type(n) is not int or not source["min"] <= n <= source["max"]
+                             or (n-source["min"]) % source["step"] for n in values):
+            raise ValueError(f"unselectable condition value for {field}")
         if isinstance(match, list):
             if not all(isinstance(n, int) and 0 <= n < 16 for n in match):
                 raise ValueError("conditional value masks support values 0..15")
             return 1+names.index(field), 1, sum(1 << n for n in set(match))
         return 1+names.index(field), 0, match
 
+    for key in ("visible", "hidden", "promote"):
+        if set(meta.get(key, ())) - set(names): raise ValueError("unknown " + key + " field")
     peak = meta.get("input_peak")
     field, kind, value = condition(peak.get("except") if peak is not None else None)
     if kind or (peak is not None and (not spec.get("host_controls") or spec.get("async_wet") or
@@ -161,6 +248,9 @@ def module_metadata(spec):
             if not 0 <= width <= 16 or not 0 <= offset <= ({"W":192,"X":256}.get(tag,128))-width:
                 raise ValueError("invalid legacy snapshot field")
             result += bytes((offset, width))
+    if ui is not None:
+        result[9] |= 16
+        result += ui_metadata(spec, ui, names, condition)
     return result + struct.pack("<H",len(result)+2)
 
 
@@ -382,7 +472,8 @@ def build(module, source, output, defines, version):
             params.extend(label(param["name"], 8) + struct.pack("<3H2B", lo, hi, initial, step, unit))
         else:
             params.extend(label(param["name"], 12) + bytes((lo, hi, initial, step)))
-    metadata = module_metadata(spec)
+    ui_path = module.with_suffix(".ui.json")
+    metadata = module_metadata(spec, json.loads(ui_path.read_text()) if ui_path.exists() else None)
     labels += metadata
     control_header = struct.pack("<I", len(labels)) if minor == 4 else b""
     controls = control_header + params + labels

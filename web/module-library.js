@@ -1,3 +1,4 @@
+import {decodeModuleUI} from "./module-ui.js";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -72,7 +73,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -195,8 +196,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
   if (hasMetadata) {
     const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
-    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>15 ||
-        size!==base+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    const extra=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    if (b[start+9]&16) {
+      if (!moduleUI) throw Error("Module requires M12 declarative controls");
+      if (extra<24 || extra>size-2) throw Error("Invalid LLFX UI length");
+      decodeModuleUI(b.subarray(end-2-extra,end-4),b[32]);
+    }
+    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>31 ||
+        size!==base+extra+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
     if (b[start+9]&8) {
       if (!auxAudio) throw Error("Firmware requires LLFX resource declarations support.");
       const at=start+base+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0);

@@ -1,0 +1,101 @@
+{
+  "sequence": {
+    "pattern": "PATTERN",
+    "steps": [
+      "STEP 01",
+      "STEP 02",
+      "STEP 03",
+      "STEP 04",
+      "STEP 05",
+      "STEP 06",
+      "STEP 07",
+      "STEP 08",
+      "STEP 09",
+      "STEP 10",
+      "STEP 11",
+      "STEP 12",
+      "STEP 13",
+      "STEP 14",
+      "STEP 15",
+      "STEP 16"
+    ],
+    "free_rate": "RATE",
+    "hold": "MOMENTARY",
+    "hold_retrig": "MOM RETRIG"
+  },
+  "controls": {
+    "PITCH A": {
+      "widget": "semitones"
+    },
+    "PITCH B": {
+      "widget": "semitones"
+    },
+    "GLISS PITCH": {
+      "widget": "semitones"
+    },
+    "STEP 01": {
+      "widget": "semitones"
+    },
+    "STEP 02": {
+      "widget": "semitones"
+    },
+    "STEP 03": {
+      "widget": "semitones"
+    },
+    "STEP 04": {
+      "widget": "semitones"
+    },
+    "STEP 05": {
+      "widget": "semitones"
+    },
+    "STEP 06": {
+      "widget": "semitones"
+    },
+    "STEP 07": {
+      "widget": "semitones"
+    },
+    "STEP 08": {
+      "widget": "semitones"
+    },
+    "STEP 09": {
+      "widget": "semitones"
+    },
+    "STEP 10": {
+      "widget": "semitones"
+    },
+    "STEP 11": {
+      "widget": "semitones"
+    },
+    "STEP 12": {
+      "widget": "semitones"
+    },
+    "STEP 13": {
+      "widget": "semitones"
+    },
+    "STEP 14": {
+      "widget": "semitones"
+    },
+    "STEP 15": {
+      "widget": "semitones"
+    },
+    "STEP 16": {
+      "widget": "semitones"
+    },
+    "GLISS FALL": {
+      "widget": "slider"
+    },
+    "MOMENTARY": {
+      "limit": [
+        [
+          "MODE",
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        1
+      ]
+    }
+  }
+}

@@ -80,11 +80,9 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
     if (op==ED_REMOVE && n==1) return chain_remove(a);
     FxInstance *inst=fx_live.slot[a];
     if (!inst) return FX_ORDER;
-    if (op==ED_COPY_CUSTOM && n==1 && fx_pitsch(inst) && fx_get(inst,PS_PATTERN)<4) {
+    if (op==ED_COPY_CUSTOM && n==1 && fx_seq_ref(inst,0) && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
         fm1_irq_off();
-        for (unsigned k=PS_FIRST_STEP;k<PS_COUNT;++k)
-            fx_put(inst->image,inst->value,k,fx_display_value(inst,k));
-        fx_put(inst->image,inst->value,PS_PATTERN,4);
+        fx_copy_factory(inst);
         fm1_irq_on();
         return FX_OK;
     }
@@ -96,7 +94,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
         if (value<c.min || value>c.max || (value-c.min)%c.step) return FX_BOUNDS;
         fm1_irq_off();
         fx_put(inst->image,inst->value,v[1],value);
-        if (v[1]==PS_PATTERN) ps_unpack_factory(inst);
+        if (v[1]+1u==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
         fm1_irq_on();
         return FX_OK;
     }
@@ -293,6 +291,21 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         }
         return FX_OK;
     }
+    if (p[0]==ED_SLOT && n==13 && p[12]==5 && index<FX_SLOTS) {
+        FxInstance *inst=fx_live.slot[index];
+        if (!inst) return FX_ORDER;
+        const uint8_t *image=inst->image, *u=fx_ui(image);
+        unsigned len=u ? fx_u16(fx_labels_end(image)-4)-2 : 0;
+        unsigned offset=p[11]*96u;
+        if (offset>len) return FX_BOUNDS;
+        out[0]=image[35]==2 ? fx_payload(image)[12]+1 : 0;
+        out[1]=image[35]==2 ? fx_payload(image)[13]+1 : 0;
+        memcpy(out+2,&len,2);
+        unsigned bytes=len-offset>96 ? 96 : len-offset;
+        if (bytes) memcpy(out+4,u+offset,bytes);
+        *size=4+bytes;
+        return FX_OK;
+    }
     if (p[0]==ED_SLOT && (n==12 || (n==13 && (p[12]==1 || p[12]==2 || p[12]==4))) && index<FX_SLOTS) {
         FxInstance *inst=fx_live.slot[index];
         unsigned first=p[11];
@@ -301,7 +314,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         out[20]=inst->image[32];
         *size=21;
         if (n==13 && p[12]>=2) {
-            out[(*size)++]=fx_pitsch(inst) | ((inst->image[35]==2)<<1) |
+            out[(*size)++]=(fx_seq_ref(inst,0)!=0) | (fx_ui(inst->image)!=NULL ? 8 : 0) | (inst->image[35]==2 ? 16 : 0) | ((inst->image[35]==2)<<1) |
                            ((inst->image[33]==5)<<2);
         }
         for (unsigned i=first; i<out[20] && i<first+4; ++i) {
@@ -313,9 +326,9 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
             unsigned value=fx_display_value(inst,i);
             memcpy(d+12,&c.min,2); memcpy(d+14,&c.max,2);
             memcpy(d+16,&c.step,2); memcpy(d+18,&value,2); d[20]=c.unit;
-            if (n==13 && fx_pitsch(inst)) {
+            if (n==13) {
                 if (!fx_writable(inst,i)) d[20]|=64;
-                if (ps_signed(i)) d[20]|=128;
+                if (fx_signed_control(inst,i)) d[20]|=128;
             }
             if (n==13 && !fx_field_visible(inst,i)) d[20]|=32;
             if (fx_choice(inst->image,i,value)) d[21]=1+(c.max-c.min)/c.step;
@@ -324,7 +337,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
                 const uint8_t *meta=fx_metadata_control(inst->image,i);
                 unsigned special=fx_meta_promoted(inst,i);
                 d[22]=meta ? meta[2] : 255;
-                d[23]=special ? 1+(special-c.min)/c.step : 0;
+                d[23]=special && special<=c.max ? 1+(special-c.min)/c.step : 0;
                 *size+=2;
             }
         }

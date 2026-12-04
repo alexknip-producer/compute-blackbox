@@ -5,6 +5,28 @@ static void ps_edit(unsigned field,unsigned value)
     assert(!editor_action(ED_PARAM,(uint8_t[]){0,field,value,value>>8},4));
 }
 
+static int test_ui_probe(const char *path)
+{
+    unsigned n=read_file(path,fx_transfer,sizeof fx_transfer);
+    assert(!fx_validate(fx_transfer,n));
+    FxInstance inst={.image=fx_transfer};
+    unsigned selector=fx_seq_ref(&inst,0)-1;
+    assert(selector==9 && fx_step_index(&inst,1)==7 && fx_step_index(&inst,18)==8);
+    assert(!fx_writable(&inst,0) && !fx_writable(&inst,10));
+    assert(fx_display_value(&inst,1)==23 && !fx_writable(&inst,1));
+    fx_copy_factory(&inst);
+    assert(fx_get(&inst,selector)==4 && fx_get(&inst,1)==23 && fx_get(&inst,18)==24);
+    assert(fx_writable(&inst,0) && fx_view_control(&inst,0).max==1 && !fx_writable(&inst,10));
+    uint8_t *u=(uint8_t *)fx_ui(inst.image);
+    assert(u[0]==2 && u[1]==3);
+    u[6]=u[7]; // duplicate an assigned step, with a valid outer CRC
+    uint32_t crc=fx_crc32(fx_transfer,n-4);
+    memcpy(fx_transfer+n-4,&crc,4);
+    assert(fx_validate(fx_transfer,n)==FX_FORMAT);
+    puts("PASS independent sequencer layout, read-only and conditional controls, pattern binding and damaged metadata");
+    return 0;
+}
+
 static int test_pitsch_host(const char *path)
 {
     unsigned n=read_file(path,fx_transfer,sizeof fx_transfer);
@@ -15,7 +37,7 @@ static int test_pitsch_host(const char *path)
     assert(!fx_install(fx_transfer,n,0,0));
     mode_is(8);
     FxInstance *inst=fx_live.slot[0];
-    assert(fx_pitsch(inst) && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
+    assert(fx_seq_ref(inst,0)==PS_PATTERN+1 && master_bpm==120 && fx_get(inst,PS_SYNC)==5);
     ps_edit(PS_RETRIG,1);
     Master unity={.gain=GAIN_ONE,.position=50};
     for (unsigned frames=8;frames<=16;frames+=8) {
@@ -34,15 +56,15 @@ static int test_pitsch_host(const char *path)
     assert(ft_width(&FT_SM,target[0][0].text)<=target[0][0].width-12u);
     fx_clock_snapshot(inst);
     assert(llfx_sync_frames(inst->value,0)==6000.f);
-    assert(ps_order(inst,0)==PS_MODE && ps_order(inst,1)==PS_ALGORITHM);
-    assert(!ps_visible(inst,PS_FALL) && fx_view_control(inst,PS_MOMENTARY).max==1);
+    assert(fx_field_order(inst,0)==PS_MODE && fx_field_order(inst,1)==PS_ALGORITHM);
+    assert(!fx_field_visible(inst,PS_FALL) && fx_view_control(inst,PS_MOMENTARY).max==1);
     for (unsigned mode=0;mode<4;++mode) {
         ps_edit(PS_MODE,mode);
-        assert(ps_visible(inst,PS_MOM_RETRIG)==(mode==1 || mode==2));
-        for (unsigned k=PS_FIRST_STEP;k<PS_COUNT;++k) assert(ps_visible(inst,k)==(mode==2));
+        assert(fx_field_visible(inst,PS_MOM_RETRIG)==(mode==1 || mode==2));
+        for (unsigned k=PS_FIRST_STEP;k<PS_COUNT;++k) assert(fx_field_visible(inst,k)==(mode==2));
     }
     ps_edit(PS_MODE,0); assert(fx_get(inst,PS_MOMENTARY)==2);
-    assert(ps_visible(inst,PS_FALL) && ps_visible(inst,PS_GLISS_TIME));
+    assert(fx_field_visible(inst,PS_FALL) && fx_field_visible(inst,PS_GLISS_TIME));
     assert(!fx_foot(LLFX_FOOT_UP,FX_FOOT_PRESS) && llfx_foot_held(inst->value,LLFX_FOOT_UP));
     fx_foot(LLFX_FOOT_UP,FX_FOOT_RELEASE);
     assert(!llfx_foot_held(inst->value,LLFX_FOOT_UP));
@@ -53,8 +75,8 @@ static int test_pitsch_host(const char *path)
     ps_edit(PS_RATE,127);
     assert(fx_get(inst,PS_RATE)==127);
     fx_clock_snapshot(inst);
-    assert(!ps_visible(inst,PS_SYNC) && !llfx_sync_frames(inst->value,0));
-    assert(!ps_visible(inst,PS_PATTERN) && fx_get(inst,PS_PATTERN)==4);
+    assert(!fx_field_visible(inst,PS_SYNC) && !llfx_sync_frames(inst->value,0));
+    assert(fx_field_visible(inst,PS_PATTERN) && fx_get(inst,PS_PATTERN)==4);
     direct_slot=0; direct_id=slot_id(0);
     uint8_t prior_params[24];
     memcpy(prior_params,inst->value+LLFX_SEQUENCE_VALUES,24);
@@ -96,11 +118,13 @@ static int test_pitsch_host(const char *path)
     prefix.schema=micro_schema(inst->image,prefix.count);
     assert(!micro_apply(inst,&prefix) && fx_get(inst,PS_ALGORITHM)==0);
     assert(!micro_apply(inst,&micro_bank.rows[0]) && fx_get(inst,PS_ALGORITHM)==1);
-    ps_edit(PS_PATTERN,2); // legacy MIDI/editor selector copies the pattern
+    ps_edit(PS_PATTERN,2);
+    assert(!fx_writable(inst,PS_FIRST_STEP) && fx_display_value(inst,PS_FIRST_STEP)==0);
+    assert(!editor_action(ED_COPY_CUSTOM,(uint8_t[]){0},1));
     assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
     for (unsigned i=0;i<16;++i) ps_edit(PS_FIRST_STEP+i,3*i);
     ps_edit(PS_STEPS,2);
-    assert(ps_visible(inst,PS_FIRST_STEP+2));
+    assert(fx_field_visible(inst,PS_FIRST_STEP+2));
     ps_edit(PS_MODE,0);
     for (unsigned mode=0;mode<=2;++mode) {
         ps_edit(PS_MOMENTARY,mode);
@@ -186,7 +210,7 @@ static int test_pitsch_host(const char *path)
     mode=store_pause_audio();
     assert(mode>=0 && !llp_write(16,0,&legacy) && store_resume_audio(mode));
     assert(!llp_apply(16)); inst=fx_live.slot[0];
-    assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
+    assert(fx_get(inst,PS_PATTERN)==2 && fx_display_value(inst,PS_FIRST_STEP)==0 && fx_display_value(inst,PS_COUNT-1)==48);
     // Keep all five active extension sectors occupied, then interrupt each NOR
     // command updating one group. Every other group must still mount intact.
     assert(store_pause_audio()>=0);

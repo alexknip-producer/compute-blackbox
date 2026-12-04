@@ -1,0 +1,13 @@
+{
+  "controls": {
+    "TALK": {
+      "widget": "slider"
+    },
+    "SHIFT RATE": {
+      "widget": "slider"
+    },
+    "AUTO RATE": {
+      "widget": "slider"
+    }
+  }
+}

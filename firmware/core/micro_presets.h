@@ -198,7 +198,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
         FxControl c=fx_control(p,i);
         unsigned v=micro_control(inst,r,layout,i);
         if (c.unit==LLFX_UNIT_HOLD || i+1==inst->freeze_foot_field ||
-            (fx_pitsch(inst) && (i==PS_MOM_RETRIG || i==PS_MOMENTARY))) v=fx_get(inst,i);
+            (i+1==fx_seq_ref(inst,3) || i+1==inst->hold_field)) v=fx_get(inst,i);
         fx_put(p,port,i,v);
     }
     unsigned offset=fx_parameter_offset(p);
