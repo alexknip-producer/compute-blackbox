@@ -13,9 +13,7 @@ INLINE unsigned control(const uint8_t *p, unsigned index)
 
 INLINE int32_t pcm24(float x)
 {
-    if (x >= 8388607.f) return 8388607;
-    if (x <= -8388608.f) return -8388608;
-    return (int32_t)x;
+    return llfx_audio_sample(x);
 }
 
 INLINE float wrap1(float phase) { return phase < 0 ? phase + 1.f : phase >= 1.f ? phase - 1.f : phase; }

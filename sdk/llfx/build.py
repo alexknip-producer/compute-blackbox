@@ -349,6 +349,11 @@ def build(module, source, output, defines, version):
     snapshot = snapshot_size(spec)
     if snapshot != 16:
         defines = [*defines, f"LLFX_SNAPSHOT_BYTES={snapshot}"]
+    headroom = spec.get("audio_headroom", False)
+    if type(headroom) is not bool:
+        raise ValueError("audio_headroom must be boolean")
+    if headroom:
+        defines = [*defines, "LLFX_HEADROOM=1"]
     host = spec.get("host_controls", False)
     if not isinstance(host, bool):
         raise ValueError("host_controls must be boolean")
@@ -494,7 +499,7 @@ def build(module, source, output, defines, version):
         display = display[:name_end] + label(category, 20-name_end)
     header = struct.pack("<4s4B4I4H4B2H20s4x", b"LLFX", (2 if bank else 1) | (128 if metadata else 0) | (64 if snapshot==32 else 0), 1, minor, 1,
                          total, ident, version, rate, 16, spec["state_bytes"] & 65535, len(code), entry,
-                         len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, 1, 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
+                         len(params)//descriptor_size, 5 if spec.get("nam_layer_split") else sequence_profile if patterns is not None else 3 if native else 2 if host else 1, (129 if headroom else 1), 0, spec["latency_frames"], spec["state_bytes"] >> 16, display)
     if wet is not None:
         header = bytearray(header)
         header[35] = 1

@@ -33,6 +33,7 @@ INLINE float process_sample(px_engine *e, float x, float *side)
     return x;
 }
 
+#define BEFORE_BLOCK(e,q) do { if (!(e)->count) return; } while (0)
 #define CONTROL_COUNT 5
 #define OUTPUT_GAIN 1.f
 #define DRY_SIDE_GAIN (e->count ? 0.f : 1.f)

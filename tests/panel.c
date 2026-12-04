@@ -348,7 +348,9 @@ static void mute_transition(unsigned post_gate)
             int32_t left = in[2*j] * level / RAMP_FRAMES, right = in[2*j+1] * level / RAMP_FRAMES;
             assert(out[2*j] == left && out[2*j+1] == right);
             uint32_t packet = usb_audio.capture.samples[(write+j) % USB_RING];
-            assert((int16_t)packet == (left >> 8) && (int16_t)(packet >> 16) == (right >> 8));
+            // The USB DI tap precedes the output-only tuner fade.
+            assert((int16_t)packet == (in[2*j] >> 8) &&
+                   (int16_t)(packet >> 16) == (in[2*j+1] >> 8));
         }
         usb_audio.capture.read = usb_audio.capture.write;
     }

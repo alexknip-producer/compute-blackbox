@@ -165,6 +165,6 @@ INLINE void configure(px_engine *e, const uint8_t *q)
 INLINE float process_sample(px_engine *e, float x, float *side) { return syn_strings(e, x); }
 
 #define CONTROL_COUNT 5
-#define OUTPUT_GAIN 0.7177942913f
+#define OUTPUT_GAIN 2.85759054f
 #define DRY_SIDE_GAIN e->syn_dry
 #include "process.h"

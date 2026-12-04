@@ -82,7 +82,7 @@ INLINE void configure(State *s, const uint8_t *p)
     float delay = (.00002f+(1.f-mic)*.00006f)*48000.f;
     s->tap = (unsigned)delay;
     s->frac = delay-(float)s->tap;
-    s->gain = calibrated_gain(model,body,bright,mic*2.f-1.f);
+    s->gain = .70794578f * calibrated_gain(model,body,bright,mic*2.f-1.f);
 }
 
 INLINE void render(State *s, Channel *c, int32_t *pcm, unsigned frames, float gain, unsigned mode, const int32_t *raw)

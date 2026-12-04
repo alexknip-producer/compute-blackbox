@@ -41,7 +41,7 @@ INLINE float factory_gain(const LlfxIr *resource)
     // SVT, +8.8 dB
     if (crc == 0xb59f4ed9u) return 2.7542287f;
     if (crc == 0xffa2c6f7u) return 0.007626316386f * 2.7542287f;
-    return 1.f;
+    return .5f; // Custom LIR1 coefficients define the transfer at Volume 100%.
 }
 
 static __attribute__((noinline)) void partition(Cabinet *s, const IrSmallKernel *early, unsigned small, unsigned p)
@@ -169,7 +169,7 @@ INLINE unsigned partitions_due(unsigned frames)
 
 INLINE int32_t pcm24(float v)
 {
-    return v >= 8388607.f ? 8388607 : v <= -8388608.f ? -8388608 : (int32_t)v;
+    return llfx_audio_sample(v);
 }
 
 void llfx_head(void *state, const LlfxHeadContext *ctx, int32_t *pcm, unsigned frames)

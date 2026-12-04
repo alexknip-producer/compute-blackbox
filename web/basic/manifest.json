@@ -8,7 +8,7 @@
       "category": "Amp",
       "panelButton": "AMP",
       "file": "ritmik-amp.llfx",
-      "sha256": "eed58150d1716ec817fadaf62660709d5c0a081ec37efdfcad11d1a72e9c66aa"
+      "sha256": "74f70caa28d48c11016c1db400898d353abb55d3a18b0df42dfedc666c8530cb"
     },
     {
       "id": 1128353616,
@@ -17,7 +17,7 @@
       "category": "Cabinet",
       "panelButton": "CAB",
       "file": "CAB-OPEN.llfx",
-      "sha256": "85cd4a06c51a1055597b9c6b91f91e4c6d797d8b20e31c58f621ab5cbd53b692"
+      "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391"
     },
     {
       "id": 1330860378,
@@ -26,7 +26,7 @@
       "category": "Dynamics",
       "panelButton": "FX",
       "file": "orange-squeezer.llfx",
-      "sha256": "f60dba267c3b2e4f6429fda1cb0e053af67bad3ae8e296bb4ab07b33d5532f17"
+      "sha256": "98aa0901518a73f34c698eac79205440aaa3c114b13b798f75bd1a57fa092459"
     },
     {
       "id": 1263292238,
@@ -35,7 +35,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "KENTAUR.llfx",
-      "sha256": "4dc87aeeca29c6a98adcde599c558dc2304ad93f82b5be422dd431f409843825"
+      "sha256": "2df251413469c35c198a1f1c5412857f15e23268f9add1e901b81615c21246bc"
     },
     {
       "id": 1095585844,
@@ -44,7 +44,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "ampere.llfx",
-      "sha256": "c7ce58a4984a6d9217880ea0adb29f9ca60ca2fab9f9de27b1cd416b2275f2aa"
+      "sha256": "7e1ad629370352194cfbea1764ad99e08213b7099758953383c78b621147e289"
     },
     {
       "id": 1346720323,
@@ -53,7 +53,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "percolator.llfx",
-      "sha256": "27190fee4c06d20aa621516f2c76c91fa5ab6d17664b5c3a44bac24d62367363"
+      "sha256": "8265ea0ce0c3286e3d68fb2694ac14d12977f818f21f8f4c7dc0d825355058d0"
     },
     {
       "id": 1296651092,
@@ -62,7 +62,7 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "MISTRESS.llfx",
-      "sha256": "63b0c21c905f81f3946306654af3832ba0ff2ff976da6e6426f90c052e4e249e"
+      "sha256": "72df2f58d51f2a056f1d21b0d9d272473dd6d4d884638d922f8a39cf788cc8ce"
     },
     {
       "id": 1128612680,
@@ -71,16 +71,16 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "ce-chorus.llfx",
-      "sha256": "7a1e8869596001581cd441a7a20f2d2b66146852f50374d5131eebbd3b318445"
+      "sha256": "3b9623d4f3043e6dafcd14bb54eb93711bf035c066b6270ed1d47da616c74fe9"
     },
     {
       "id": 1347703629,
-      "version": 6,
+      "version": 8,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "9af55f8e9a1d0ac3d9bc30c6175a07a76f25983d5e31f66c496478a1696664a2"
+      "sha256": "d23a1bd2e803787809ca157966f97d76b94f990b43dabba64380181d03469e4c"
     },
     {
       "id": 1196181844,
@@ -89,16 +89,16 @@
       "category": "Glitch",
       "panelButton": "FX",
       "file": "glitschmaschine.llfx",
-      "sha256": "79c53077ba255724978d76f79d829bab5c02bce7aa7ee06dd70bb4e313d922e4"
+      "sha256": "a9a5ad47fe829ebd6e71df63c349f9df192e54f6cd7be377a0ac98d0bac1c987"
     },
     {
       "id": 1313161804,
-      "version": 7,
+      "version": 8,
       "name": "NEBELMASCHINE",
       "category": "SFX",
       "panelButton": "FX",
       "file": "nebelmaschine.llfx",
-      "sha256": "8b6495c616b1f0c88fac035390c1136de3d12eacd5a35c91831165216ce9de06"
+      "sha256": "72250bd298f2ba58f2a1b85ecef0422d41007189c507b5264c9f71bbc1b77b2d"
     },
     {
       "id": 1396918362,
@@ -107,7 +107,7 @@
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "a8c3301351f56c3c142499b6053cf783233d1125d07caea0d8936a93b01adcf5",
+      "sha256": "eb371519cf8f3f746b857c9922cbcb814aba3b3402d5f79b913dbba0b688b09c",
       "variant": "CPU1 wet"
     },
     {
@@ -117,7 +117,7 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "stutter.llfx",
-      "sha256": "1e783135655d856c0c5761f646f8a5e49d8436f1a75589cae325b00f9549c6f8"
+      "sha256": "48422939c19af917313398ecea837c9fd5b8613ed6927dde9eff108ab9d796fc"
     },
     {
       "id": 1447641669,
@@ -126,7 +126,7 @@
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "uni-vibe.llfx",
-      "sha256": "eb77da25fff02ca8ec5bb7b2c04140c4562882b3f2bd7dc5e34f082b7bdb9cf9"
+      "sha256": "f43b8253a9682c5c08786bceb017e78759cd93af30080716e818951f6504186d"
     },
     {
       "id": 1129271879,
@@ -135,7 +135,7 @@
       "category": "Synth",
       "panelButton": "FX",
       "file": "church-organ.llfx",
-      "sha256": "2c5b576cf3d8d7689ae41d0b1b10f3a96cec6a581eb490da712748a1a5a24281"
+      "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2"
     },
     {
       "id": 1145326681,
@@ -144,7 +144,7 @@
       "category": "Delay",
       "panelButton": "DLY",
       "file": "DIGITAL-DELAY-TEMPO.llfx",
-      "sha256": "9c7d31e27f63eef6e97709a9ccb52be4f3ef38516351487dae31f972c4b81d47",
+      "sha256": "80e2526a324d7377a074a47198e05d3c152976ce2a4fd02bf9928b6191b33ea6",
       "variant": "CPU1 wet · tempo sync"
     },
     {
@@ -154,7 +154,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "muff-pro.llfx",
-      "sha256": "446c36f7b7d6f3c1334d9252230d141bc430e5e83ba3b8dd03f5b6a5fa58cf0d"
+      "sha256": "fb40f7eeb4d2e3800dabe6c172cd24c89404b31e67fefd8101ed34e219b41c36"
     },
     {
       "id": 1414352217,
@@ -163,7 +163,7 @@
       "category": "Drive",
       "panelButton": "FX",
       "file": "tommy.llfx",
-      "sha256": "4d0668cb789cca8a12a3e000e92f5262187ca865051e46cdbdad0b20220f2b55"
+      "sha256": "56fcba4c7410f1722b9c038498e9c25e9cdb9d33e2a3eb5f8573f8660796ee59"
     }
   ]
 }

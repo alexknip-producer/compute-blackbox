@@ -8,6 +8,11 @@ static inline int32_t pcm24(int32_t word)
     return (int32_t)(bits ^ 0x800000) - 0x800000;
 }
 
+static inline int32_t audio_clip24(int32_t v)
+{
+    return v > 8388607 ? 8388607 : v < -8388608 ? -8388608 : v;
+}
+
 enum { GAIN_ONE = 1 << 24, RAMP_FRAMES = 128 };
 
 typedef struct {
@@ -20,6 +25,7 @@ typedef struct {
 void master_set(Master *m, unsigned position);
 void master_ramp(Master *m, unsigned position);
 int master_db_tenths(unsigned position);
+void graph_transfer(Master *m, int32_t *pcm, unsigned words);
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words);
 
 #if COMPUTE_M3

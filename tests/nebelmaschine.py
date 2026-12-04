@@ -67,7 +67,7 @@ def compare(model, host):
             y = call(model.process,target,p,pcm)
             reference = call(host.llfx_process,ref,p,pcm)
             assert max(abs(a-b) for a,b in zip(y,reference)) <= 1, (t,block,y,reference)
-            assert min(y) >= -8388608 and max(y) <= 8388607
+            assert min(y) >= -(8<<23) and max(y) < (8<<23)
             kind = "cold" if t == 0 else "edit" if edit else "steady"
             peaks[kind] = max(peaks[kind],counter.value)
             max_voices = max(max_voices,host.voice_count(ref))
@@ -277,7 +277,8 @@ def music(host):
                 assert output==[0]*32
         assert bytes(state)[-65536:]==bytes(muted)[-65536:]
         final_levels[feedback] = tail_power(tail[-1500:])
-        assert all(-8388608 <= x <= 8388607 for block in tail for x in block)
+        peak = max(abs(x) for block in tail for x in block)
+        assert peak < 8*(1<<23)-1, (feedback,peak)  # No graph rail at maximum regeneration.
     assert final_levels[40]<1 and final_levels[100]>1.e10, final_levels
     assert final_levels[40]<final_levels[70]<final_levels[88]<final_levels[100], final_levels
     print("PASS feedback decay, regeneration, saturation and independence from output levels")
@@ -295,13 +296,13 @@ if __name__ == "__main__":
             'float grain_hz(Nebel *e) {return e->launch_step*GX_RATE;}\n'
             'float voice_rate(Nebel *e,unsigned i) {return e->grains[i].remaining ? e->grains[i].rate/65536.f : 0.f;}\n')
         subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off",
-                        "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000", "-DLLFX_SNAPSHOT_BYTES=32",
+                        "-fPIC","-shared","-Isdk/llfx","-I"+str(src),"-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-DLLFX_SNAPSHOT_BYTES=32",
                         src/"gx_engine.c", work/"probe.c","-o",work/"host.so"],check=True)
         host = ct.CDLL(str(work/"host.so"))
         host.grain_hz.restype = ct.c_float
         host.voice_rate.restype = ct.c_float
         b = package.read_bytes()
-        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((24,3,1,0))
+        assert b[4] & 64 and b[6] == 4 and b[32:36] == bytes((24,3,129,0))
         assert int.from_bytes(b[-4:],"little") == zlib.crc32(b[:-4])
         assert b[40:58] == b"NEBELMASCHINE\0SFX\0"
         text = (68+24*b[32]+int.from_bytes(b[64:68],"little")+15)&~15

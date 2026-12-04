@@ -1,4 +1,5 @@
 {
+  "audio_headroom": true,
   "id": "0x52455644",
   "version": 5,
   "name": "REVERSE DELAY",

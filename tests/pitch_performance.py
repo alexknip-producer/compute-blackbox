@@ -29,8 +29,8 @@ baseline = {
                    (4681, 9127, 15080, 26994, 39815)),
     "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
                     (8914, 16898, 27968, 50064, 71377)),
-    # Verified with the published POLY PITCH v4 after the RITMIK output rebalance.
-    "KENTAUR": ("8cf9003b6d0068eae43fa665eba78724d3538097d66accd4c637317817e22651",
+    # Reference includes the calibrated CAB OPEN transfer and signed graph bus.
+    "KENTAUR": ("83accd27c02eef640f53d26bce55e61aad0d80676b50d19d9bc05650478173a3",
                 (12141, 23347, 43584, 83911, 154409)),
 }
 
@@ -61,7 +61,7 @@ if __name__ == "__main__":
             eight, digest = exercise(entries,names,8)
             sixteen, other = exercise(entries,names,16)
             expected, old_peaks = baseline[names[0]]
-            assert digest == other == expected, names
+            assert digest == other == expected, (names, digest, other)
             # The IRQ executes consecutive 16-frame LLFX slices at the three larger sizes.
             peaks = [max(eight)] + [max(sum(sixteen[i:i+n]) for i in range(0,len(sixteen),n))
                                     for n in (1,2,4,8)]

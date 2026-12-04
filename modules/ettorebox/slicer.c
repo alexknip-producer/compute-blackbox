@@ -37,5 +37,8 @@ INLINE float process_sample(px_engine *e, float x, float *side)
 }
 
 #define CONTROL_COUNT 3
-#define OUTPUT_GAIN 1.1994993031f
+// Zero depth passes both input channels and keeps the clock running.
+#define NEUTRAL_DEPTH e->sfx_c
+#define OUTPUT_GAIN (1.f + .1994993031f * (e->sfx_c < .5f ? 2.f*e->sfx_c : 1.f))
+#define ADVANCE_NEUTRAL() e->sfx_ph = wrap1(e->sfx_ph + frames*e->sfx_inc); e->sfx_g = 1.f
 #include "process.h"

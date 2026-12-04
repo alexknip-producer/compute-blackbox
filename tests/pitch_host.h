@@ -36,8 +36,10 @@ static int test_pitch_chain(char **argv)
     assert(assigned_slot(0)==0 && llp_category_button(pitch)==0);
     assert(!fx_toggle(0)); // Bypass KENTAUR, leave POLY PITCH running.
     panel_lights(100);
-    assert((~leds_byte & 2) && shortcut_slot(0)==3);
-    panel_home(); panel_shortcut(0);
+    assert(~leds_byte & 2); // The active pitch lights its group.
+    panel_home(); panel_shortcut(0); // First group member is KENTAUR, even in bypass.
+    assert(page==FX_VIEW && fx_selected==0);
+    shortcut_cycle(0);
     assert(page==FX_VIEW && fx_selected==3);
     shortcut_tap(0);
     panel_lights(200);

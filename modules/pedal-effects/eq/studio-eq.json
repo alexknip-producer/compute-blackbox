@@ -1,4 +1,5 @@
 {
+  "audio_headroom": true,
   "id": "0x45515354",
   "version": 2,
   "name": "STUDIO EQ",

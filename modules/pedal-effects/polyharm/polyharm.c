@@ -171,8 +171,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         // Drop the note latch on mute. The next audible attack starts in tune.
         s->config=0;
         s->mode=MUTED;
-        for (unsigned i=0;i<frames;++i,pcm+=2)
-            pcm[0]=pcm[1]=pcm24(llfx_mono(pcm)*dry);
+        if (dry!=1.f)
+            for (unsigned i=0;i<2*frames;++i) pcm[i]=pcm24(pcm[i]*dry);
         return;
     }
     unsigned glide=p[P_GLIDE_LO]+256u*p[P_GLIDE_HI];
@@ -196,7 +196,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             for (unsigned v=0;v<voices;++v) voice_run(s->voice+v,h,wet[v],n,0,0,0,0);
         for (unsigned i=0;i<n;++i,pcm+=2) {
             unsigned pos=(w+i)&MASK;
-            float x=h->ring[pos], sum=x*dry;
+            float x=h->ring[pos], sum=0.f;
             if (s->mode) {
                 if (s->ahead_fade!=ahead) s->ahead_fade+=ahead ? 1 : -1;
                 float period=yin_feed(&s->yin,x,s->mode==TRACK_BASS);
@@ -211,7 +211,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 sum+=wet[0][i]*level1;
                 if (voices==2) sum+=wet[1][i]*level2;
             }
-            pcm[0]=pcm[1]=pcm24(sum*8388608.f);
+            float voice_out=sum*8388608.f;
+            pcm[0]=pcm24(dry*pcm[0]+voice_out);
+            pcm[1]=pcm24(dry*pcm[1]+voice_out);
         }
         h->write=(w+n)&MASK; frames-=n;
     }

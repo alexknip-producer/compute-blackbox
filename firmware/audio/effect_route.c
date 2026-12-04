@@ -55,6 +55,16 @@ static void run_instances(const EffectInstance *active, size_t count, int32_t *b
         active[i].process(active[i].state, block, frames);
 }
 
+static int32_t route_sample(int32_t sample)
+{
+#if COMPUTE_M7
+    const int limit = 8 * (1 << 23);
+    return sample >= limit ? limit - 1 : sample < -limit ? -limit : sample;
+#else
+    return audio_clip24(sample);
+#endif
+}
+
 void effect_route_process(const EffectRoute *route, const int32_t *input,
                           int32_t *tx, unsigned frames)
 {
@@ -67,7 +77,8 @@ void effect_route_process(const EffectRoute *route, const int32_t *input,
         run_instances(route->active, route->count, tx, frames);
         int gain = (int)(route->gain[0] + route->gain[1]);
         if (gain != EFFECT_UNITY)
-            for (unsigned i = 0; i < words; ++i) tx[i] = tx[i] * gain / EFFECT_UNITY;
+            for (unsigned i = 0; i < words; ++i)
+                tx[i] = route_sample((int32_t)((int64_t)tx[i] * gain / EFFECT_UNITY));
         return;
     }
 
@@ -76,11 +87,12 @@ void effect_route_process(const EffectRoute *route, const int32_t *input,
     run_instances(route->active, route->split, tx, frames);
     run_instances(route->active + route->split, route->count - route->split, other, frames);
     int a = (int)route->gain[0], b = (int)route->gain[1];
+    if (a == EFFECT_UNITY/2 && b == EFFECT_UNITY/2) {
+        for (unsigned i=0;i<words;++i) tx[i]=(tx[i]+other[i])/2;
+        return;
+    }
     for (unsigned i = 0; i < words; ++i) {
-        // Each Q8 product fits int32_t. Widen the sum before quantizing once.
-        int32_t mix = (int32_t)(((int64_t)(tx[i] * a) + other[i] * b) / EFFECT_UNITY);
-        if (mix > 8388607) mix = 8388607;
-        if (mix < -8388608) mix = -8388608;
-        tx[i] = mix;
+        int32_t mix = (int32_t)(((int64_t)tx[i] * a + (int64_t)other[i] * b) / EFFECT_UNITY);
+        tx[i] = route_sample(mix);
     }
 }

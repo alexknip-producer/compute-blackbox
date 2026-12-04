@@ -7,7 +7,28 @@ typedef void LlfxProcess(void *state, const uint8_t *parameters,
                          int32_t *stereo, unsigned frames);
 LlfxProcess llfx_process;
 
-// Signed 24-bit inputs have room for the sum. Equal channels retain unity gain.
+// Graph audio uses codec PCM counts. Three guard bits permit +18.06 dB
+// between cooperating modules. The largest two-channel sum still fits int32.
+enum { LLFX_FS = 1 << 23, LLFX_BUS_FS = 8 * LLFX_FS };
+static inline int32_t llfx_bus_sample(float v)
+{
+    if (v >= LLFX_BUS_FS) return LLFX_BUS_FS-1;
+    if (v <= -LLFX_BUS_FS) return -LLFX_BUS_FS;
+    return (int32_t)v;
+}
+
+static inline int32_t llfx_audio_sample(float v)
+{
+#if LLFX_HEADROOM
+    return llfx_bus_sample(v);
+#else
+    if (v >= LLFX_FS-1) return LLFX_FS-1;
+    if (v <= -LLFX_FS) return -LLFX_FS;
+    return (int32_t)v;
+#endif
+}
+
+// Inputs have room for the sum. Equal channels retain unity gain.
 static inline int32_t llfx_mono(const int32_t *frame)
 {
     return (frame[0] + frame[1]) >> 1;

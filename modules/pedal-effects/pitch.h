@@ -64,8 +64,14 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
 #else
             float wet = mix * voice[0][i];
 #endif
-            float x = h->ring[(w + i) & MASK] * 8388608.f;
-            pcm[0] = pcm[1] = pcm24(dry * x + wet * 8388608.f);
+            wet *= LLFX_FS;
+            if (dry == 0.f) {
+                pcm[0] = pcm[1] = pcm24(wet);
+            } else {
+                int32_t left = pcm[0], right = pcm[1];
+                pcm[0] = pcm24(dry * left + wet);
+                pcm[1] = left == right ? pcm[0] : pcm24(dry * right + wet);
+            }
         }
         h->write = (w + n) & MASK;
         frames -= n;

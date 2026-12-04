@@ -18,10 +18,17 @@ PACKAGES = Path("build/modules/pedal-effects")
 
 
 def controls(spec, field):
-    raw = bytearray(44)
+    raw = bytearray(128)  # includes the optional AUX pointer on host and target
+    if spec["abi_minor"] == 4:
+        packed = shift = 0
+        for param in spec["parameters"]:
+            packed |= param[field] << shift
+            shift += param.get("bits",max(1,param["max"].bit_length()))
+        raw[:16] = packed.to_bytes(16,"little")
+        return (ct.c_uint8 * len(raw)).from_buffer_copy(raw)
     for i, p in enumerate(spec["parameters"]):
         struct.pack_into("<H", raw, 2*i, p[field])
-    return (ct.c_uint8 * 44).from_buffer_copy(raw)
+    return (ct.c_uint8 * len(raw)).from_buffer_copy(raw)
 
 
 # Short-window quadrature tolerates the donor's SOLA grain sidebands.
@@ -162,19 +169,20 @@ def check(path, work):
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = 32 if wet else 16
-    assert blob[:8] == b"LLFX\x01\x01" + bytes([spec["abi_minor"],1])
+    assert blob[:4] == b"LLFX" and blob[4] & 63 == 1
+    assert blob[5:8] == bytes([1,spec["abi_minor"],1])
     assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     assert blob[35] == wet and blob[60:62] == (bytes([32, 2]) if wet else bytes(2))
     source = path.with_suffix(".c")
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
-                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={blob[60]}",
+                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}",
                     "-Isdk/llfx", source, "-o", work/"ref.so"], check=True)
     reference = ct.CDLL(str(work/"ref.so")).llfx_process
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
     native = translate(blob[offset:-4], int.from_bytes(blob[30:32], "little"),
-                       work, state_bytes, 44, frames).process
+                       work, state_bytes, 128, frames).process
     State = ct.c_uint8 * state_bytes
     ref, actual, short = State(), State(), State()
     rng = random.Random(249)
@@ -194,9 +202,11 @@ def check(path, work):
             data[1::2] = data[::2]
         y = call(native, actual, p, data)
         if path.stem in ("poly-pitch", "poly-octave"):
-            assert y[::2] == y[1::2], (path.stem, "dual mono")
+            dry = p[0]*.01 if path.stem=="poly-octave" else 1-p[2]*.01
+            for i in range(0,len(y),2):
+                assert abs((y[i]-y[i+1]) - dry*(data[i]-data[i+1])) <= 8, path.stem
         expected = call(reference, ref, p, data)
-        assert all(-8388608 <= n <= 8388607 for n in y)
+        assert all(-(8<<23) <= n < (8<<23) for n in y)
         diff = max(abs(a-b) for a, b in zip(y, expected))
         assert diff <= 2, (path.stem, k, diff, y[:4], expected[:4])
         if not wet:

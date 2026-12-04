@@ -168,6 +168,10 @@ INLINE void write_point(Machine *s, unsigned point, const Band bands[2])
 
 INLINE void record(Machine *s, int l, int r)
 {
+    // Only the destructive sampler uses PCM24/16 history. Preserve the
+    // graph input for the independent dry and live paths.
+    l = l >= LLFX_FS ? LLFX_FS-1 : l < -LLFX_FS ? -LLFX_FS : l;
+    r = r >= LLFX_FS ? LLFX_FS-1 : r < -LLFX_FS ? -LLFX_FS : r;
     unsigned pos=s->pcm_head, m=s->head;
     if (s->active) preserve(s,2*pos);
     s->live[2*pos] = l >> 8;
@@ -417,7 +421,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         unsigned muted = s->active && p[LATCH] && p[MODE] && p[MUTE];
         for (unsigned ch = 0; ch < 2; ++ch) {
             float out = volume * (muted ? wet_gain*wet[ch] : pcm[ch] + wet_gain*(wet[ch]-pcm[ch]));
-            pcm[ch] = out >= 8388607.f ? 8388607 : out <= -8388608.f ? -8388608 : (int)out;
+            pcm[ch] = llfx_audio_sample(out);
         }
     }
 }

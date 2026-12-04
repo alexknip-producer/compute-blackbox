@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
             renders.append(result)
         assert renders[0] == renders[1]
         for at, value in zip(samples, expected):
-            assert abs(renders[0][at]-value) < 80 + .004*abs(value), (index, at, renders[0][at], value)
+            assert abs(renders[0][at]-value*10**(-3/20)) < 80 + .004*abs(value), (index, at, renders[0][at], value)
     params[0] = 6
     rng = random.Random(33)
     pcm = [rng.randrange(-8388608,8388608) for _ in range(16)]
@@ -74,5 +74,5 @@ with tempfile.TemporaryDirectory() as tmp:
             for entry, state, knobs in chain:
                 block = call(entry,state,knobs,block)
             digest.update(struct.pack("<"+"i"*len(block),*block))
-        assert digest.hexdigest() == "699aa478f065b2c9d9df63fbb4866cb93250a89028e04d05fe5a7bf746a8d3c0"
+        assert digest.hexdigest() == "394045fb49e26ae5ea98ddabdf675994d02b7554c68c837168f4a74e62a10ed1", digest.hexdigest()
 print("CAB OPEN: six reference responses, DMA8/16, stereo DI and mute passed")

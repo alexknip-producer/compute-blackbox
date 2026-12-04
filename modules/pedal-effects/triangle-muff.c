@@ -148,7 +148,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float wet = tone_stack(c, .5f*(mid+end), s->knobs.tone);
         // AC-coupled, inverting 12k / 2.7k recovery stage.
         wet = ac_couple(&c->output_dc, wet, 1.f/(1.f+48000.f*100e-9f*80000.f));
-        pcm[0] = pcm[1] = pcm24(wet*s->knobs.volume*(-12000.f/2700.f)*(8388608.f/2.5f));
+        pcm[0] = pcm[1] = pcm24(wet*s->knobs.volume*(-12000.f/2700.f)*(8388608.f*.63095734f/2.5f));
         pcm += 2;
     }
 }

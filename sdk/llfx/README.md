@@ -148,7 +148,7 @@ The following table describes ABI 1.1. For ABI 1.4 see [Extended controls](CONTR
 | 28, 30 | 2 × u16 | Native text length, process entry offset from its start. Both are even. Entry is inside nonempty text. |
 | 32 | u8 | Parameter count, 0–8 |
 | 33 | u8 | Port profile 1. One interleaved signed 24-bit stereo input/output in 32-bit words, in place. No MIDI or auxiliary ports. |
-| 34, 35 | 2 × u8 | Scheduling 1 (synchronous CPU0, reentrant, one DMA half), feature flags 0 |
+| 34, 35 | 2 × u8 | Scheduling profile 1, bit 7 optionally declares audio headroom. Byte 35 selects execution features |
 | 36, 38 | 2 × u16 | Declared algorithmic latency in frames, scratch bytes (0 in this ABI) |
 | 40 | char[20] | Nonempty printable ASCII display name, NUL terminated. An optional NUL-terminated ASCII category follows within the same 20 bytes |
 | 60 | u32 | Reserved, zero |
@@ -159,7 +159,7 @@ The package builder checks the ELF architecture, allocated sections, relocations
 
 ## Native ABI and host services
 
-Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. ABI 1.1 passes u8 values in declaration order. ABI 1.4 uses the bit positions in its descriptors. Input words are sign-extended. Return each output word within −8388608 to +8388607. Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
+Include `llfx.h` and export `llfx_process`. The pi32v2 C calling convention puts the state, parameter vector, stereo buffer and frame count in r0–r3. Preserve the compiler ABI's callee-saved registers. State is 16-byte aligned, starts at zero on installation and belongs to one instance. ABI 1.1 passes u8 values in declaration order. ABI 1.4 uses the bit positions in its descriptors. Input words are sign-extended. The default audio contract uses −8388608 to +8388607. Modules declaring `audio_headroom` use the signed graph range documented in [Gain staging](GAIN-STAGING.md). Parameter and route edits publish between audio blocks. Bypassing pauses that instance's history and retains its parameters.
 
 ABI 1.1 has a single process entry and zero host imports. Use a single executable section containing position-independent instructions, local relative branches and immediate constants. Mutable globals, separate constant pools, external calls and link-time relocations are outside this profile. The SDK rejects objects requiring them. Persistent state belongs in the declared state region. Keep stack use small and bounded. Do all setup expressible as metadata at load time. A process function must finish in bounded time without allocation, blocking, I/O, flash writes, register access or retaining the audio buffer. Report any algorithmic delay in the manifest. M4 mixes the current block without branch delay compensation.
 

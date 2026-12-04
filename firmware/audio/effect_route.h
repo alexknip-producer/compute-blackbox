@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 // Internal CPU0 block interface. Each instance owns its parameters and history.
-// Process interleaved signed 24-bit stereo in place and return the same format.
+// Process interleaved signed stereo in place. Unity is 2^23 counts per full scale.
 typedef struct {
     void (*process)(void *state, int32_t *stereo, unsigned frames);
     void *state;

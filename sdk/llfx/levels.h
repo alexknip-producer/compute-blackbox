@@ -58,8 +58,6 @@ LLFX_LEVEL_INLINE void llfx_levels_tick(LlfxLevels *s)
 
 LLFX_LEVEL_INLINE int32_t llfx_level_clip(float sample)
 {
-    if (sample >= 8388607.f) return 8388607;
-    if (sample <= -8388608.f) return -8388608;
-    return (int32_t)sample;
+    return llfx_audio_sample(sample);
 }
 #undef LLFX_LEVEL_INLINE

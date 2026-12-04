@@ -192,7 +192,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-ffp-contract=off",
-                        "-fPIC", "-shared", "-Isdk/llfx", "-DLLFX_SAMPLE_RATE=48000",
+                        "-fPIC", "-shared", "-Isdk/llfx", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1",
                         "-DLLFX_WET_FRAMES=32", src/"schwarzloch.c", "-o", work/"host.so"], check=True)
         host = ct.CDLL(str(work/"host.so")).llfx_process
         compare(packaged_entry(work), host)

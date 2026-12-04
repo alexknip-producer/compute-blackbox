@@ -102,7 +102,7 @@ INLINE float process_sample(px_engine *e, float x, float *side)
 }
 
 #define CONTROL_COUNT 5
-#define OUTPUT_GAIN 0.4487453899f
+#define OUTPUT_GAIN 1.00461579f
 INLINE void initialize(px_engine *e, const uint8_t *q) { e->syn_ff = e->syn_ff2 = 1.f; }
 #define INITIALIZE initialize
 #define DRY_SIDE_GAIN e->syn_dry

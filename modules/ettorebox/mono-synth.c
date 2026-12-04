@@ -197,5 +197,5 @@ INLINE float process_sample(px_engine *e, float x, float *side)
 }
 
 #define CONTROL_COUNT 5
-#define OUTPUT_GAIN 0.2964831390f
+#define OUTPUT_GAIN 0.66374307f
 #include "process.h"

@@ -1,4 +1,5 @@
 {
+  "audio_headroom": true,
   "id": "0x45420802",
   "version": 2,
   "name": "FLANGER",

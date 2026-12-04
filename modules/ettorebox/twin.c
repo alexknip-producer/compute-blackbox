@@ -41,6 +41,6 @@ INLINE void configure(px_engine *e, const uint8_t *q)
         levels[9] = 20.46f;
         levels[10] = 19.48f;
         float db = levels[i0] + (levels[i0 + 1] - levels[i0]) * (gi - i0);
-        e->amp_out = db2lin(db);
+        e->amp_out = db2lin(db - 20.f); // COMPUTE nominal input is -18 dBFS RMS.
     }
 }

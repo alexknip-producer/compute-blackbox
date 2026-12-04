@@ -68,9 +68,7 @@ static inline void tone_filter(Delay *s, unsigned tone)
 
 static inline int32_t sample(float v)
 {
-    if (v >= 8388607.f) return 8388607;
-    if (v <= -8388608.f) return -8388608;
-    return (int32_t)v;
+    return llfx_audio_sample(v);
 }
 
 void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)

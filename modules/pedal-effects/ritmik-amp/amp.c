@@ -179,9 +179,7 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
             if (s->fade>1.f) s->fade=1.f;
             float level=s->fade*s->k.level*8388608.f;
             float out=level*sample(s,&s->lane,llfx_mono(pcm)*(1.f/8388608.f));
-            if (out>8388607.f) out=8388607.f;
-            if (out< -8388608.f) out=-8388608.f;
-            pcm[0]=pcm[1]=(int32_t)out;
+            pcm[0]=pcm[1]=llfx_audio_sample(out);
             pcm+=2;
         }
     }

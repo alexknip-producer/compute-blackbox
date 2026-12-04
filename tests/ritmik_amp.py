@@ -180,7 +180,7 @@ if __name__ == "__main__":
     size = spec["state_bytes"]
     assert list(blob[4:8]) == [1, 1, 4, 1] and int.from_bytes(blob[20:24], "little") == 48000
     assert int.from_bytes(blob[26:28], "little") == size
-    assert list(blob[32:38]) == [9, 1, 1, 0, 0, 0]
+    assert list(blob[32:38]) == [9, 1, 129, 0, 0, 0]
     assert [int.from_bytes(blob[84+24*i:86+24*i],"little") for i in range(9)] == DEFAULT
     assert zlib.crc32(blob[:-4]) == int.from_bytes(blob[-4:], "little")
     with tempfile.TemporaryDirectory() as directory:
@@ -189,7 +189,7 @@ if __name__ == "__main__":
         lib = root/"amp.so"
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-ffp-contract=off",
                         "-Wall", "-Wextra", "-Werror", "-fPIC", "-shared", "-Isdk/llfx",
-                        "-DLLFX_SAMPLE_RATE=48000", SOURCE/"amp.c", "-o", lib], check=True)
+                        "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", SOURCE/"amp.c", "-o", lib], check=True)
         check_dma(proc, ct.CDLL(str(lib)).llfx_process, state_type, size)
         check_sound(proc, state_type)
         check_pickup_level(proc, state_type)

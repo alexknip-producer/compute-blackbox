@@ -488,3 +488,7 @@ pedal-effects: zerfallmaschine
 zerfallmaschine: build/modules/pedal-effects/zerfallmaschine.llfx
 build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(ZERFALL_SRC)/zerfallmaschine.c modules/ettorebox/math.h sdk/llfx/build.py sdk/llfx/llfx.h sdk/llfx/levels.h sdk/llfx/multirate_delay.h
 	python3 sdk/llfx/build.py $< $(ZERFALL_SRC)/zerfallmaschine.c $@
+
+.PHONY: gain-staging-test
+gain-staging-test: m9-ble
+	python3 tests/gain_staging.py "$$(sh tools/build.sh m9-ble-dir)"/*.fwsc "$$(mktemp -d)/capture"

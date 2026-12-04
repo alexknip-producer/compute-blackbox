@@ -160,7 +160,9 @@ def automation(effect, native, fields, defaults, size):
         assert abs(result[0]-(1000000 if i == 0 else 1000000*10**(-12/20))) <= 3
         assert abs(result[-1]-1000000*10**(db/20)) <= 3
         assert max(abs(a-b) for a, b in zip(result, result[1:])) < 15000
-    assert call(process, large, snapshot(fields, new), [8388607,-8388608]*8) == [8388607,-8388608]*8
+    hot = [8388607,-8388608]*8
+    out = call(process, large, snapshot(fields, new), hot)
+    assert max(abs(y-x*10**(.6)) for x,y in zip(hot,out)) < 16
 
 
 def fade(effect, fields, defaults):
@@ -207,7 +209,7 @@ def main():
             source = manifest.with_suffix(".c").resolve()
             native = work/(slug+".so")
             subprocess.run(["cc", "-O2", "-ffp-contract=off", "-shared", "-fPIC",
-                            "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx", "-x", "c", "-", "-o", native],
+                            "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-Isdk/llfx", "-x", "c", "-", "-o", native],
                            input=f'#include "{source}"\n_Static_assert(sizeof(Equalizer)=={spec["state_bytes"]},"manifest state");',
                            text=True, check=True)
             effect = module(image, work/slug)

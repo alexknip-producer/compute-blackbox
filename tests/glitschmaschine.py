@@ -155,7 +155,7 @@ def output_level(proc):
         p[volume] = value
         gain = value/100 if value<=100 else 10**((value-100)/20)
         pcm = [400000,-320000,-8388608,8388607]*4
-        expected = [max(-8388608,min(8388607,int(x*gain))) for x in pcm]
+        expected = [max(-(8<<23),min((8<<23)-1,int(x*gain))) for x in pcm]
         assert max(abs(a-b) for a,b in zip(call(proc,s,p,pcm),expected)) <= 1
 
 
@@ -226,7 +226,7 @@ def native_comparison(proc, host):
         a = call(proc,actual,p,words)
         assert a == call(host,reference,p,words), i
         assert a == feed(proc,split,p,words,8), i
-        assert all(-8388608 <= x <= 8388607 for x in a)
+        assert all(-(8<<23) <= x < (8<<23) for x in a)
     assert bytes(actual) == bytes(split) == bytes(reference)
 
 
@@ -317,7 +317,7 @@ if __name__ == "__main__":
                            'float duration(unsigned i,unsigned bpm,unsigned f){return bpm ? 15000.f*grain_ticks(i)/bpm : (float)free_period(i,f);}\n'
                            'unsigned advance(Machine *s,const uint8_t *p){repeat(s,p,grid_frames(p));return s->length;}\n')
         subprocess.run([os.environ.get("CC","cc"), "-std=c11", "-O2", "-shared", "-fPIC",
-                        "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx",
+                        "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", "-Isdk/llfx",
                         "-I",src,wrapper,"-o",work/"host.so"],check=True)
         dsp = ct.CDLL(str(work/"host.so"))
         dsp.duration.restype = ct.c_float

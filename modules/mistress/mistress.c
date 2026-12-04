@@ -76,9 +76,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         for (unsigned ch = 0; ch < 2; ++ch) {
             float dry = pcm[ch]*(1.f/8388608.f);
             float out = (dry+mix*(.5f*y-dry))*s->volume*8388608.f;
-            if (out > 8388607.f) out = 8388607.f;
-            if (out < -8388608.f) out = -8388608.f;
-            pcm[ch] = (int32_t)out;
+            pcm[ch] = llfx_audio_sample(out);
         }
         if (++w == RING) w = 0;
     }

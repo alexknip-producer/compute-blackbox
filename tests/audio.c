@@ -50,6 +50,20 @@ static void test_curve(void)
     for (unsigned i = 0; i < mode->words; ++i) assert(output[i] == 0);
 }
 
+static void test_graph_headroom(void)
+{
+    const int32_t hot[] = {2 * 8388608 + 4, -2 * 8388608 - 4};
+    int32_t out[2];
+    Master master = {.gain = GAIN_ONE / 4};
+    memcpy(out, hot, sizeof out);
+    graph_transfer(&master, out, 2);
+    assert(out[0] == 4194305 && out[1] == -4194305 && !master.clipped);
+    master.gain = GAIN_ONE;
+    memcpy(out, hot, sizeof out);
+    graph_transfer(&master, out, 2);
+    assert(out[0] == 8388607 && out[1] == -8388608 && master.clipped);
+}
+
 static void test_clip(void)
 {
     Master m = {0};
@@ -193,6 +207,7 @@ int main(void)
         mode = &modes[i];
         test_curve();
         test_clip();
+        test_graph_headroom();
         test_dma();
     }
     puts("PASS: Master, PCM rails, CLIP, 100000 paired blocks per mode, both orders and injected faults");

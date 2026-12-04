@@ -55,6 +55,30 @@ static inline __attribute__((always_inline)) void scale_block(Master *m, const i
     }
 }
 
+// Signed graph samples retain their guard bits through Master attenuation.
+void graph_transfer(Master *m, int32_t *pcm, unsigned words)
+{
+    if (!m->remaining && m->gain == GAIN_ONE) {
+        for (unsigned i = 0; i < words; ++i) {
+            int32_t sample = pcm[i];
+            if ((uint32_t)sample + 8388608u >= 16777216u) {
+                pcm[i] = sample < 0 ? -8388608 : 8388607;
+                m->clipped = 1;
+            }
+        }
+        return;
+    }
+    for (unsigned i = 0; i < words; i += 2) {
+        if (m->remaining)
+            m->gain = --m->remaining ? m->gain + m->increment : m->target;
+        for (unsigned ch = 0; ch < 2; ++ch) {
+            int32_t scaled = (int32_t)((int64_t)pcm[i+ch] * m->gain / GAIN_ONE);
+            pcm[i+ch] = audio_clip24(scaled);
+            if (scaled != pcm[i+ch]) m->clipped = 1;
+        }
+    }
+}
+
 void raw_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 {
     if (m->remaining == 0 && m->gain == GAIN_ONE) {

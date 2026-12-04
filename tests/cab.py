@@ -38,7 +38,7 @@ def checked(image):
 folder = ROOT/"build/modules/cab"
 pkg = checked((folder/"CAB-IR.llfx").read_bytes())
 assert pkg[:4] == b"LLFX" and pkg[6] == 4 and len(pkg) == struct.unpack_from("<I", pkg, 8)[0]
-assert pkg[32:36] == bytes((5,1,1,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
+assert pkg[32:36] == bytes((5,1,129,2)) and struct.unpack_from("<BBH",pkg,60) == (128,4,16)
 head_bytes, text_bytes, head_entry = struct.unpack_from("<3H",pkg,26)
 payload=(68+24*pkg[32]+struct.unpack_from("<I",pkg,64)[0]+15)&~15
 magic, tail_bytes, const_bytes, tail_entry, *control = struct.unpack_from("<4sIHH4B",pkg,payload)
@@ -53,7 +53,7 @@ def build_host(tmp):
     cc = os.environ.get("CC","cc")
     lib = Path(tmp)/"cab.so"
     subprocess.run([cc,"-std=c11","-O2","-Wall","-Wextra","-Werror","-fPIC","-shared",
-                    "-Isdk/llfx","modules/pedal-effects/cab-ir/head.c","modules/pedal-effects/cab-ir/tail.c",
+                    "-DLLFX_HEADROOM=1","-Isdk/llfx","modules/pedal-effects/cab-ir/head.c","modules/pedal-effects/cab-ir/tail.c",
                     "-DLLFX_WET_FRAMES=64","modules/digital-delay/delay.c","-o",lib],check=True,cwd=ROOT)
     dll = C.CDLL(str(lib))
     dll.llfx_head.argtypes = [P,C.POINTER(Head),P,U]
@@ -128,7 +128,7 @@ def oracle(stereo, nonzero, volume=100, lowcut=0):
             ch = j%2
             low[ch] += w/(1+w)*(y-low[ch])
             y -= low[ch]
-        result.append(max(-8388608,min(8388607,int(y*volume/50))))
+        result.append(int(y*volume/100))
     return result
 
 
@@ -203,7 +203,7 @@ def suite(dll, amp):
                 signed[2*k] = peak_in if h>0 else -peak_in if h<0 else 0
                 signed[2*k+1] = signed[2*k]
             stress,_ = run(dll,asset,signed,long)
-            expected_peak = min(8388607, peak_in*sum(map(abs,used)))
+            expected_peak = peak_in*sum(map(abs,used))
             hit = 2*(len(used)-1)
             assert abs(stress[hit]-expected_peak) < 0.002*peak_in, (name,long,stress[hit])
             assert abs(stress[hit+1]-expected_peak) < 0.002*peak_in
@@ -237,7 +237,7 @@ def suite(dll, amp):
     impulses = [0]*(2*11520); impulses[0]=1000000; impulses[4*128]=impulses[4*128+1]=500000
     taps = [0.]*8192; taps[-1]=.5
     recovered,_ = run(dll,ir.encode(taps,7,"Gap"),impulses,1,skipped={1})
-    assert abs(recovered[2*(8191+256)]-500000)<100 and not any(recovered[:2*8191])
+    assert abs(recovered[2*(8191+256)]-250000)<100 and not any(recovered[:2*8191])
     assert abs(recovered[2*8191])<100
     print("PASS DMA8/16 output, Delay co-scheduling, 8192nd tap, Low Cut, Volume and worker reset")
 

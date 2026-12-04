@@ -22,6 +22,8 @@ package_flags=
 release=$(sed -n 's/^#define COMPUTE_VERSION "\([^"]*\)"/\1/p' firmware/core/version.h)
 test -n "$release"
 m8_id=m8-dma-recover-01
+m9_id=m12-headroom-01
+if [ "${1:-}" = m9-ble-dir ]; then echo "build/$m9_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
@@ -31,7 +33,7 @@ case "${1:-default}" in
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; id=m12-universal-01; b=build/$id; bench=0; fi
+        if [ "$1" = m9-ble ]; then adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; id=$m9_id; b=build/$id; bench=0; fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
     m5)
         test "$#" -le 2

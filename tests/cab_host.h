@@ -152,8 +152,8 @@ static int test_cab_host(int argc,char **argv)
         run_job();
         for (unsigned i=0;i<8;++i) {
             unsigned at=t+i;
-            // Custom IR at Volume 100% has 2x output gain after mono summing.
-            int y=at==0 ? 32768 : at==511 ? 8192 : at==512 ? 16384 : at==8191 ? 4096 : 0;
+            // Custom IR at Volume 100% has unity output gain after mono summing.
+            int y=at==0 ? 16384 : at==511 ? 4096 : at==512 ? 8192 : at==8191 ? 2048 : 0;
             if (abs(out[2*i]-y)>16 || abs(out[2*i+1]-y)>16) {
                 fprintf(stderr,"order %u sample %u got %d/%d expected %d faults %u misses %u/%u drops %u\n",
                         order,at,out[2*i],out[2*i+1],y,dma.stats->faults,wet.misses,spl.misses,spl.drops);
@@ -173,7 +173,7 @@ static int test_cab_host(int argc,char **argv)
         run_job();
         for (unsigned i=0;i<8;++i) {
             unsigned at=t+i;
-            int y=at==0 ? 32768 : at==511 ? 8192 : at==512 ? 16384 : at==8191 ? 4096 : 0;
+            int y=at==0 ? 16384 : at==511 ? 4096 : at==512 ? 8192 : at==8191 ? 2048 : 0;
             assert(abs(out[2*i]-(at==0 ? 65536 : 0))<=1);
             assert(abs(out[2*i+1]-y)<=16);
         }
@@ -187,7 +187,7 @@ static int test_cab_host(int argc,char **argv)
         run_job();
         for (unsigned i=0;i<8;++i) {
             unsigned at=t+i;
-            int y=at==0 ? 32768 : at==511 ? 8192 : at==512 ? 16384 : at==8191 ? 4096 : 0;
+            int y=at==0 ? 16384 : at==511 ? 4096 : at==512 ? 8192 : at==8191 ? 2048 : 0;
             assert(abs(out[2*i]-(at==0 ? 65536 : 0))<=1);
             assert(abs(out[2*i+1]-y)<=16);
         }

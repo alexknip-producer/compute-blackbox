@@ -134,6 +134,7 @@ static void m3_record_response(unsigned ticks)
 
 #if COMPUTE_WET
 static unsigned wet_slice_room(void);
+static int wet_returns_active(void);
 static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned frames, int guitar);
 #endif
 
@@ -153,7 +154,7 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
     }
     if (scene_arm) {
         for (unsigned ch=0; ch<2; ++ch)
-            scene_delta[ch]=scene_last[ch]-(pcm24(mix[ch])-pcm24(input[ch]));
+            scene_delta[ch]=scene_last[ch]-(mix==input ? 0 : mix[ch]-pcm24(input[ch]));
         scene_arm=0;
         scene_left=SCENE_RAMP_FRAMES;
     }
@@ -161,8 +162,9 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
         for (unsigned i=0; i<frames; ++i) {
             for (unsigned ch=0; ch<2; ++ch) {
                 unsigned j=i*2+ch;
-                int x=pcm24(mix[j])+scene_delta[ch]*scene_left/SCENE_RAMP_FRAMES;
-                out[j]=x>8388607 ? 8388607 : x < -8388608 ? -8388608 : x;
+                int x=(mix==input ? pcm24(mix[j]) : mix[j])
+                    +(int)((int64_t)scene_delta[ch]*scene_left/SCENE_RAMP_FRAMES);
+                out[j]=x>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : x < -LLFX_BUS_FS ? -LLFX_BUS_FS : x;
             }
             if (scene_left) --scene_left;
         }
@@ -170,7 +172,7 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
     }
     for (unsigned ch=0; ch<2; ++ch) {
         unsigned last=(frames-1)*2+ch;
-        scene_last[ch]=pcm24(mix[last])-pcm24(input[last]);
+        scene_last[ch]=mix==input ? 0 : mix[last]-pcm24(input[last]);
     }
     return mix;
 }
@@ -183,7 +185,7 @@ static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned
 {
     if (llp_quiet_frames < 0) return;
     for (unsigned i=0; i<words; ++i) {
-        int a=pcm24(input[i]), b=pcm24(mix[i]);
+        int a=pcm24(input[i]), b=mix==input ? a : mix[i];
         if (a < -512 || a > 512 || b < -512 || b > 512) {
             llp_quiet_frames=0;
             return;
@@ -309,6 +311,11 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     }
 #endif
 #if COMPUTE_WET
+    // Detached tails can be the first processor to consume the raw DMA words.
+    if (rx==raw && wet_returns_active()) {
+        for (unsigned i=0;i<words;++i) tx[i]=pcm24(raw[i]);
+        rx=tx;
+    }
     rx = wet_finish(rx, tx, frames, !(processed_load & LOAD_REAMP));
 #endif
 #if COMPUTE_M7
@@ -326,8 +333,8 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
     // The graph receives silence immediately. Fade from its previous output
     // sample so cutting its input or muting a generator cannot add a step.
     if (target) {
-        tuner_output_last[0]=rx[words-2];
-        tuner_output_last[1]=rx[words-1];
+        tuner_output_last[0]=rx==raw ? pcm24(rx[words-2]) : rx[words-2];
+        tuner_output_last[1]=rx==raw ? pcm24(rx[words-1]) : rx[words-1];
     }
 #endif
     if (target != RAMP_FRAMES || tuner_level != RAMP_FRAMES) {
@@ -338,15 +345,23 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
                 if (tuner_level != target) tuner_level += step;
 #if COMPUTE_M7
                 const int32_t *source=target ? rx+i : tuner_output_last;
+                for (unsigned ch=0;ch<2;++ch) {
+                    int sample=target && rx==raw ? pcm24(source[ch]) : source[ch];
+                    tx[i+ch]=(int)((int64_t)sample*tuner_level/RAMP_FRAMES);
+                }
 #else
                 const int32_t *source=rx+i;
-#endif
                 tx[i] = tuner_scale(source[0], tuner_level);
                 tx[i+1] = tuner_scale(source[1], tuner_level);
+#endif
             }
         }
         rx = tx;
     }
+#if COMPUTE_WET || COMPUTE_M7
+    if (rx==tx) graph_transfer(m,tx,words);
+    else
+#endif
     raw_transfer(m, rx, tx, words);
 #if COMPUTE_M7
     clock_frame+=frames;

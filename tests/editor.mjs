@@ -255,7 +255,7 @@ const store={
   async read() {return response;}
 };
 const batch=()=>updateInstalled(store,[pitch,harmony,octave,...rows.filter(row=>row.category!=="Pitch")],
-  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true},()=>{});
+  {wet:true,split:true,extended:true,hostControls:true,levels:true,tails:true,pitchUnits:true,metadata:true,rawInput:true,nativeClock:true,classicPitch:true,audioHeadroom:true},()=>{});
 await assert.rejects(batch(),/Updated 1\/2.*storage I\/O error/);
 assert.deepEqual(written,[pitch.id]);
 commitError=7;

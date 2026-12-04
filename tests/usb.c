@@ -202,7 +202,7 @@ static void trial(unsigned rate, int drift_ppm, unsigned ms)
             m3_transfer(&master,raw,output,32);
             maximum(&max_audio,begin);
             if (t % 500 > 20) {
-                assert(ep4tx[0] == (tuning ? 0u : 0xf4000c00u));
+                assert(ep4tx[0] == 0xf4000c00u); // DI capture precedes tuner mute.
                 int32_t audible = reamp ? (int16_t)host_sample*256 : raw[0];
                 assert(output[0] == (tuning ? 0 : audible));
             }

@@ -55,7 +55,10 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         for (unsigned ch=0;ch<2;++ch) {
             unsigned k=2*i+ch;
             float x=pcm[k];
-            if (send) send[k]=pcm24(x*s->send);
+            if (send) {
+                float v=x*s->send;
+                send[k]=v>=8388607.f ? 8388607 : v<=-8388608.f ? -8388608 : (int32_t)v;
+            }
             if (valid) s->last[ch]=input[k];
             float y=mode==1 ? x : x*(1.f-s->dry)+s->last[ch]*s->wet;
             if (s->fade) y+=(s->from[ch]-y)*(s->fade*(1.f/96.f));

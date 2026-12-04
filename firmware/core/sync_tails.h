@@ -70,9 +70,9 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
             unsigned loud=0;
             int divisor=(sync_tails.half_gain & bit) ? 2 : 1;
             for (unsigned j=0;j<2*n;++j) {
-                int sample=pcm24(echo[j])/divisor;
+                int sample=echo[j]/divisor;
                 loud |= sample>1 || sample< -1;
-                if (guitar) tx[j]=wet_add(pcm24(dry[j]),sample);
+                if (guitar) tx[j]=wet_add(dry[j],sample);
             }
             if (guitar) dry=tx;
             sync_quiet[i]=loud ? 0 : sync_quiet[i]+n;

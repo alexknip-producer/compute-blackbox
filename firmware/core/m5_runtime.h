@@ -109,7 +109,7 @@ static FxRouteStorage fx_routes[2];
 #endif
 
 static unsigned fx_u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
-static uint32_t fx_u32(const uint8_t *p) { return fx_u16(p) | (uint32_t)fx_u16(p+2) << 16; }
+static __attribute__((noinline)) uint32_t fx_u32(const uint8_t *p) { return fx_u16(p) | (uint32_t)fx_u16(p+2) << 16; }
 static const uint8_t *fx_param(const uint8_t *image, unsigned index)
 {
     if (image[6]==4) return image + FX_HEADER + 4 + index*24;
@@ -497,7 +497,7 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
         p[6] > 1 ||
 #endif
         p[7] != 1 || fx_u32(p+20) != 48000 ||
-        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || p[34] != 1 ||
+        fx_u16(p+24) != EFFECT_FRAMES || (p[33] != 1 && !(COMPUTE_M7 && (p[33]==2 || p[33]==3 || (p[33]==5 && p[6]==4 && !p[35] && fx_u16(p+36)==8 && !fx_u32(p+60)) || (fx_sequence(p) && p[6]==4 && !p[35] && !fx_u32(p+60))))) || (p[34] != 1 && !(COMPUTE_M7 && p[34]==129)) ||
 #if COMPUTE_WET
 #if COMPUTE_M7
         ((p[6]==3 || (p[6]==4 && p[35]==2)) ? (p[35]!=2 || fx_u16(p+36) || (p[60]!=32 && p[60]!=64 && p[60]!=128) ||
@@ -787,6 +787,17 @@ static unsigned fx_publish(const FxSetup *next);
 static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
 #endif
 
+#if COMPUTE_M7
+static void fx_process_narrow(void *opaque,int32_t *pcm,unsigned frames)
+{
+    FxInstance *inst=opaque;
+    for (unsigned i=0;i<2*frames;++i) pcm[i]=audio_clip24(pcm[i]);
+    if (guitar_route.aux[0]==inst || guitar_route.aux[1]==inst) fx_process_aux(inst,pcm,frames);
+    else if (inst->midi_flags) fx_process_midi(inst,pcm,frames);
+    else if (fx_raw_input_requested(inst->image)) fx_process_raw(inst,pcm,frames);
+    else fx_process(inst,pcm,frames);
+}
+#endif
 static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
 {
 #if COMPUTE_WET
@@ -827,6 +838,9 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     }
 #endif
     EffectSlot slots[FX_SLOTS];
+#if COMPUTE_M7
+    int wide_source=0;
+#endif
     for (unsigned i = 0; i < FX_SLOTS; ++i) {
         slots[i].instance = (EffectInstance){fx_process, next->slot[i]};
         slots[i].enabled = next->slot[i] && (next->enabled & (1u << i));
@@ -835,6 +849,9 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
             if (owners[0]==next->slot[i] || owners[1]==next->slot[i]) slots[i].instance.process=fx_process_aux;
             else if (next->slot[i]->midi_flags) slots[i].instance.process=fx_process_midi;
             else if (fx_raw_input_requested(next->slot[i]->image)) slots[i].instance.process=fx_process_raw;
+            int wide=next->slot[i]->image[34]==129;
+            if (wide_source && !wide && !next->parallel) slots[i].instance.process=fx_process_narrow;
+            wide_source=wide || wet_enabled(next->slot[i]);
         }
 #endif
     }

@@ -161,7 +161,6 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
     s->dry_target=gain_db(llfx_bits(p,DRY,6),MIX_UNITY);
     s->limited=0;
     if (cold) s->dry=s->dry_target;
-    float total_l=0.f,total_r=0.f;
     for (unsigned i=0;i<VOICES;++i) {
         Voice *v=&s->voice[i];
         unsigned b=FIRST_VOICE+i*VOICE_BITS;
@@ -173,10 +172,6 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
         float pan=llfx_bits(p,b+PAN,4)*(1.f/14.f);
         v->pan_left=eb_sqrtf(1.f-pan);
         v->pan_right=eb_sqrtf(pan);
-        // Keep the 0 dB headroom reference even when a voice is boosted.
-        float nominal=v->gain_target>1.f ? 1.f : v->gain_target;
-        total_l+=nominal*v->pan_left;
-        total_r+=nominal*v->pan_right;
         unsigned frames=time_frames(p,llfx_bits(p,b+TIME_MS,8),llfx_bits(p,b+TIME_DIV,5),beat);
         if (frames && !v->delay.request && !v->delay.age && !cold)
             v->delay_start=MRD_FADE;
@@ -187,9 +182,6 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
             v->feedback=v->fb_target;
         }
     }
-    // Preserve a solo voice's level. Reserve sum headroom for coherent voices.
-    float sum=total_l>total_r ? total_l : total_r;
-    if (sum>1.f) for (unsigned i=0;i<VOICES;++i) s->voice[i].gain_target/=sum;
     if (cold) for (unsigned i=0;i<VOICES;++i) s->voice[i].gain=s->voice[i].gain_target;
 }
 
@@ -368,12 +360,10 @@ INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
     return v->gain*(tap.past+tap.direct*signal);
 }
 
-// Smooth output knee only when the dry + wet sum approaches full scale.
+// Voices are summed linearly. Feedback coloration stays inside its loop.
 INLINE int32_t mix_output(float dry,float wet)
 {
-    float threshold=__builtin_fabsf(dry);
-    if (threshold<.94f) threshold=.94f;
-    return pcm24(soft_knee(dry+wet,threshold,1.f)*8388608.f);
+    return pcm24((dry+wet)*8388608.f);
 }
 
 // A solicited, 7-bit-clean USB SysEx readout. Descriptor indices let the

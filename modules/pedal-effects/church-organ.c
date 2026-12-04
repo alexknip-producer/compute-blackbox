@@ -69,7 +69,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float frac = delay - n;
         s->celeste[s->write] = pipes;
         float tap = s->celeste[a] + frac * (s->celeste[b] - s->celeste[a]);
-        float wet = pipe_clip((pipes + tap) * (.6f * 1.3f)) * (.77f * 1.1f) * s->key_gain;
+        float wet = pipe_clip((pipes + tap) * (.6f * 1.3f)) * (.77f * 1.1f * 1.5848932f) * s->key_gain;
         pcm[0] = pcm24(wet * 8388608.f + dry * pcm[0]);
         pcm[1] = pcm24(wet * 8388608.f + dry * pcm[1]);
         s->write = (s->write + 1) & (CELESTE - 1);

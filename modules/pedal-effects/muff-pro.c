@@ -94,7 +94,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
         float boost = level > .5f ? 16.f * (level - .5f) : 0.f;
         s->gain = exp2_control((9.f + 54.f * dr) * .1660964f);
         s->dry_level = 2.f * level * exp2_control(boost * .1660964f);
-        s->level = 2.f * level * exp2_control((trim + boost) * .1660964f);
+        s->level = 2.f * level * exp2_control((trim + 14.f + boost) * .1660964f);
         float pot = 1.f - p[2] * .01f;
         float resistance = 1500.f + 1250.f * (exp2_control(6.33985f * pot) - 1.f);
         s->tone_k = 1.f - exp2_control(-1.442695f / (192000.f * resistance * 3.3e-9f));

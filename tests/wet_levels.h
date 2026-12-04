@@ -65,7 +65,8 @@ static void test_wet_levels(const char *path)
     ret[0]=8388607; ret[1]=-8388608;
     memcpy(output,input,sizeof output);
     wet_insert(&inst,output,8);
-    assert(output[0]==8388607 && output[1]==-8388608);
+    assert(abs(output[0]-(int)((input[0]+ret[0])*1.995262315))<=3);
+    assert(abs(output[1]-(int)((input[1]+ret[1])*1.995262315))<=3);
 
     graph.enabled=0;
     wet_commit(&graph);

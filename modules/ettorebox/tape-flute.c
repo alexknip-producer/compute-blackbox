@@ -188,7 +188,7 @@ INLINE void configure(px_engine *e, const uint8_t *q)
 INLINE float process_sample(px_engine *e, float x, float *side) { return syn_flute(e, x); }
 
 #define CONTROL_COUNT 5
-#define OUTPUT_GAIN 0.4212112868f
+#define OUTPUT_GAIN 1.33198704f
 INLINE void initialize(px_engine *e, const uint8_t *q) { e->px_flu_n = -1000; }
 #define INITIALIZE initialize
 #define DRY_SIDE_GAIN e->syn_dry

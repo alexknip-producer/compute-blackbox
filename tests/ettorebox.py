@@ -21,7 +21,7 @@ def check(spec_path, work):
     subprocess.run([
         os.environ.get("CC", "cc"), "-std=c11", "-O1", "-Wall", "-Werror",
         "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
-        "-DLLFX_SAMPLE_RATE=48000", f"-DLLFX_WET_FRAMES={wet}",
+        "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={wet}",
         f'-DMODULE_SOURCE="{spec_path.with_suffix(".c")}"',
         f'-DLLFX_NATIVE_CLOCK={int(any(p.get("unit")=="sync" for p in spec["parameters"]))}',
         f'-DSTATE_BYTES={spec["state_bytes"]}', f"-DWET={int(bool(wet))}",

@@ -97,8 +97,8 @@ static void wet_commit(const FxSetup *g)
 
 static int32_t wet_add(int32_t dry, int32_t echo)
 {
-    int sum = dry + pcm24(echo);
-    return sum < -8388608 ? -8388608 : sum > 8388607 ? 8388607 : sum;
+    int sum=dry+echo;
+    return sum>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : sum < -LLFX_BUS_FS ? -LLFX_BUS_FS : sum;
 }
 
 static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
@@ -121,7 +121,7 @@ static void wet_insert(FxInstance *inst, int32_t *pcm, unsigned n)
             for (unsigned ch=0;ch<2;++ch) {
                 float value=pcm[i+ch]*wet.levels.dry;
                 if (wet.playable) value+=ret[i+ch]*wet.levels.wet;
-                pcm[i+ch]=llfx_level_clip(value);
+                pcm[i+ch]=llfx_bus_sample(value);
             }
         }
     } else if (wet.playable)
@@ -207,6 +207,11 @@ static void wet_boundary(void)
     wet.quiet = 0;
 }
 
+static int wet_returns_active(void)
+{
+    return sync_tails.ringing || (wet.owner && !wet.active && wet.playable);
+}
+
 static unsigned wet_slice_room(void)
 {
     if (!wet.owner) return EFFECT_FRAMES;
@@ -239,16 +244,16 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
             unsigned loud = 0;
             float branch_gain = wet.tail_gain==2 ? .5f : 1.f;
             for (unsigned i = 0; i < 2*n; ++i) {
-                int echo = pcm24(wet_banks[wet.play].pcm[at+i]);
+                int echo = wet_banks[wet.play].pcm[at+i];
                 if (wet.wet_field) {
                     if (!(i & 1)) llfx_levels_tick(&wet.levels);
                     float tail=echo*(wet.levels.wet*branch_gain);
                     loud |= tail>1.f || tail< -1.f;
-                    if (guitar) tx[i]=llfx_level_clip(pcm24(dry[i])+tail);
+                    if (guitar) tx[i]=llfx_bus_sample(dry[i]+tail);
                     continue;
                 }
                 loud |= echo > 1 || echo < -1;
-                if (guitar) tx[i] = wet_add(pcm24(dry[i]), echo/(int)wet.tail_gain);
+                if (guitar) tx[i] = wet_add(dry[i], echo/(int)wet.tail_gain);
             }
             if (guitar) dry = tx;
             wet.quiet = loud ? 0 : wet.quiet+n;

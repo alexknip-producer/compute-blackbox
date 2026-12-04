@@ -211,10 +211,7 @@ void llfx_process(void *memory, const uint8_t *p, int32_t *pcm, unsigned frames)
                 float dry = pcm[ch]*(s->coeff.dry_volume*(1.f/8388608.f));
                 float mixed = s->mix == 1.f ? wet : dry + s->mix*(wet-dry);
                 float out = mixed*8388608.f;
-                // The ABI requires a signed 24-bit output word.
-                if (out > 8388607.f) out = 8388607.f;
-                if (out < -8388608.f) out = -8388608.f;
-                pcm[ch] = (int32_t)out;
+                pcm[ch] = llfx_audio_sample(out);
             }
         }
     }

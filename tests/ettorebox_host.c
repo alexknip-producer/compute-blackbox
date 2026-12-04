@@ -46,7 +46,7 @@ int main(void)
         }
         assert(!memcmp(copy, pcm, n * 2 * sizeof(*pcm)));
         for (unsigned i = 0; i < 2 * n; ++i) {
-            assert(pcm[i] >= -8388608 && pcm[i] <= 8388607);
+            assert(pcm[i] >= -LLFX_BUS_FS && pcm[i] < LLFX_BUS_FS);
             energy += fabs((double)pcm[i]);
             if (at >= 35008 && at < 50000) held += fabs((double)pcm[i]);
             if (WET && at >= 196608 && at < 229376) assert(pcm[i] == 0);
