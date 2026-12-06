@@ -344,7 +344,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
           const started=performance.now();
           if (intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
           let ack;
-          if (intent.device.transport==="Bluetooth" || intent.device.sequenceUI) {
+          if (intent.device.transport==="Bluetooth") {
             ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
           } else {
             await editorEdit(link,state.rev,intent.op,intent.bytes);
