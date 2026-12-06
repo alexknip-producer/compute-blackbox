@@ -8,6 +8,9 @@
     },
     "AUTO RATE": {
       "widget": "slider"
+    },
+    "SLEW": {
+      "widget": "slider"
     }
   }
 }

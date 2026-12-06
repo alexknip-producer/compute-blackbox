@@ -17,6 +17,7 @@ typedef struct {
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
     uint8_t armed, moving, a, b, selector_a, selector_b, was_auto, hold, held_valid;
+    uint8_t step_phone, hard_step;
     float held_wet, degrade_peak;
 } Stimm;
 _Static_assert(sizeof(Stimm)==300,"module state size");
@@ -100,17 +101,32 @@ INLINE void targets(Stimm *s,const uint8_t *p)
     float scale=exp2_control(semitones/12.f);
     unsigned a=s->grid_a, b=s->grid_b;
     float t=p[2] ? s->progress : 0.f;
+    s->hard_step=0;
     if (p[2]==TALK_AUTO) {
         float phase=s->auto_phase;
         float next=phase+rate_hz(p,p[12])*.001f;
         t=1.f-2.f*__builtin_fabsf(phase-.5f);
+        unsigned slew=p[13];
+        if (!slew) {
+            t=phase>=.25f && phase<.75f ? 1.f : 0.f;
+            uint8_t phone=1+(t ? s->b : s->a);
+            s->hard_step=s->step_phone && phone!=s->step_phone;
+            s->step_phone=phone;
+        } else {
+            s->step_phone=0;
+            if (slew<100) {
+                // Shorten the ramp around the midpoint of each half-cycle.
+                t=.5f+(t-.5f)*(100.f/slew);
+                t=t<0.f ? 0.f : t>1.f ? 1.f : t;
+            }
+        }
         // Keep the turning phoneme and draw the next destination at zero weight.
         if (next>=1.f && p[1]==RANDOM_PHONE)
             select_phone(&s->b,&s->grid_b,p[1],&s->rng);
         else if (phase<.5f && next>=.5f && p[0]==RANDOM_PHONE)
             select_phone(&s->a,&s->grid_a,p[0],&s->rng);
         s->auto_phase=wrap1(next);
-    }
+    } else s->step_phone=0;
     s->hz[0]=(264.f+38.4f*blend(a&31,b&31,t))*scale;
     s->hz[1]=(650.f+112.f*blend((a>>5)&31,(b>>5)&31,t))*scale;
     s->hz[2]=(1967.f+66.25f*blend(a>>10,b>>10,t))*scale;
@@ -135,7 +151,7 @@ INLINE void tune_section(Stimm *s,unsigned j,float width,int cold)
     float hz=s->hz[j];
     // A short acoustic transition limits energy pumped into a ringing
     // tract by square edges and unrelated random loci.
-    if (!cold && __builtin_fabsf(hz-pole->last_hz)>.1f)
+    if (!cold && !(s->hard_step && j<3) && __builtin_fabsf(hz-pole->last_hz)>.1f)
         hz=blend(pole->last_hz,hz,.25f);
     tune(pole,hz,bw<45.f ? 45.f : bw,cold);
 }

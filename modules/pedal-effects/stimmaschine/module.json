@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x53544d56",
-  "version": 8,
+  "version": 9,
   "name": "STIMMASCHINE",
   "category": "SYN",
   "abi_minor": 4,
@@ -671,6 +671,14 @@
         "9.80 Hz",
         "10.00 Hz"
       ]
+    },
+    {
+      "name": "SLEW",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
     }
   ],
   "host_controls": true,
@@ -726,6 +734,10 @@
       ],
       "AUTO RATE": [
         96,
+        8
+      ],
+      "SLEW": [
+        104,
         8
       ]
     },
@@ -898,6 +910,12 @@
       }
     ],
     "visible": {
+      "SLEW": [
+        [
+          "TALK",
+          201
+        ]
+      ],
       "AUTO RATE": [
         [
           "TALK",

@@ -39,7 +39,7 @@ static void control_tick(Stimm *s, const uint8_t *p)
 static void auto_talk(void)
 {
     Stimm s={0};
-    uint8_t p[LLFX_PROCESS_BYTES]={2,0,TALK_AUTO,100,12,68,0,2,50,100,0,24,2};
+    uint8_t p[LLFX_PROCESS_BYTES]={2,0,TALK_AUTO,100,12,68,0,2,50,100,0,24,2,100};
     int32_t peaks[8]={2000000};
     const int32_t *peak_ptr=peaks;
     memcpy(p+24,&peak_ptr,sizeof peak_ptr);
@@ -94,18 +94,19 @@ static void auto_talk(void)
     puts("PASS AUTO TALK endpoints, triangle, equal phonemes, Random, BPM and independent Shift at DMA8");
 }
 
-static void auto_random(unsigned a, unsigned b)
+static void auto_random(unsigned a, unsigned b, unsigned slew)
 {
     Stimm s={0};
-    uint8_t p[LLFX_PROCESS_BYTES]={a,b,TALK_AUTO,50,12,68,0,2,50,100,0,24,118};
+    uint8_t p[LLFX_PROCESS_BYTES]={a,b,TALK_AUTO,50,12,68,0,2,50,100,0,24,118,slew};
     control_tick(&s,p);
     unsigned changed_a=0, changed_b=0;
     for (unsigned i=0; i<2000; ++i) {
         float phase=s.auto_phase;
         unsigned grid_a=s.grid_a, grid_b=s.grid_b;
         uint32_t expected=s.rng;
-        float expected_hz=264.f+38.4f*blend(grid_a&31,grid_b&31,
-                                           1.f-2.f*fabsf(phase-.5f));
+        float t=slew ? 1.f-2.f*fabsf(phase-.5f) :
+                       (phase>=.25f && phase<.75f ? 1.f : 0.f);
+        float expected_hz=264.f+38.4f*blend(grid_a&31,grid_b&31,t);
         control_tick(&s,p);
         int turn_at_a=s.auto_phase<phase;
         int turn_at_b=phase<.5f && s.auto_phase>=.5f;
@@ -115,6 +116,7 @@ static void auto_random(unsigned a, unsigned b)
         assert((turn_at_a && b==RANDOM_PHONE) || s.grid_b==grid_b);
         assert((turn_at_b && a==RANDOM_PHONE) || s.grid_a==grid_a);
         assert(fabsf(s.hz[0]-expected_hz)<.001f);
+        if (!slew && s.hard_step) assert(s.pole[0].last_hz==s.hz[0]);
         changed_a+=s.grid_a!=grid_a;
         changed_b+=s.grid_b!=grid_b;
     }
@@ -122,12 +124,39 @@ static void auto_random(unsigned a, unsigned b)
     assert((b==RANDOM_PHONE) ? changed_b>10 : changed_b==0);
 }
 
+static void auto_slew(void)
+{
+    const float phases[]={0.f,.125f,.1875f,.25f,.3125f,.375f,.5f,.625f,.6875f,.75f,.8125f,.875f};
+    const float halfway[]={0.f,0.f,.25f,.5f,.75f,1.f,1.f,1.f,.75f,.5f,.25f,0.f};
+    const float stepped[]={0.f,0.f,0.f,1.f,1.f,1.f,1.f,1.f,1.f,0.f,0.f,0.f};
+    Stimm s={0};
+    uint8_t p[LLFX_PROCESS_BYTES]={2,0,TALK_AUTO,50,12,68,0,2,50,100,0,24,118,50};
+    control_tick(&s,p);
+    float a=264.f+38.4f*(locus(p[0])&31), b=264.f+38.4f*(locus(p[1])&31);
+    for (unsigned i=0; i<sizeof phases/sizeof phases[0]; ++i) {
+        p[13]=50;
+        s.auto_phase=phases[i];
+        control_tick(&s,p);
+        assert(fabsf(s.hz[0]-blend(a,b,halfway[i]))<.001f);
+        p[13]=0;
+        s.auto_phase=phases[i];
+        control_tick(&s,p);
+        assert(fabsf(s.hz[0]-blend(a,b,stepped[i]))<.001f);
+    }
+    p[2]=0;
+    control_tick(&s,p);
+    assert(s.hz[0]==a && !s.hard_step);
+    puts("PASS AUTO TALK SLEW 50% ramp and 0% step");
+}
+
 int main(void)
 {
     auto_talk();
-    auto_random(RANDOM_PHONE,0);
-    auto_random(2,RANDOM_PHONE);
-    auto_random(RANDOM_PHONE,RANDOM_PHONE);
+    auto_slew();
+    auto_random(RANDOM_PHONE,0,100);
+    auto_random(2,RANDOM_PHONE,100);
+    auto_random(RANDOM_PHONE,RANDOM_PHONE,100);
+    auto_random(RANDOM_PHONE,RANDOM_PHONE,0);
     puts("PASS AUTO TALK redraws only the upcoming random endpoint at each turn");
     Stimm s={0};
     uint8_t p[LLFX_PROCESS_BYTES]={2,0,27,50,12,68,0,2,50,0,0,24,68};
