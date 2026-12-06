@@ -357,7 +357,7 @@ export function startEditor(session,onStage=()=>{}) {
         }
       };
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
-        h("i",{}),missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
+        missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.dataset.slot=i;
