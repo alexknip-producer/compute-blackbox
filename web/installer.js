@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=events-manifest-2";
+import { loadBuild, installerChoices, defaultVersion, latestM12Version } from "./catalog.js?v=m12-series";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-headroom-01";
@@ -42,6 +42,7 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
+  $("select-latest").disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
@@ -68,7 +69,7 @@ async function loadManifest() {
     const verified = await loadBuild(picker.value);
     if (token !== selection) return;
     build = verified;
-    $("pkgver").textContent = verified.label;
+    $("pkgver").textContent = verified.displayLabel;
     log(verified.label + " · SHA-256 " + verified.sha256);
   } catch (error) {
     if (token !== selection) return;
@@ -100,7 +101,7 @@ async function install(resume) {
   if (writing || probing || !device || !build) return;
   const selected = device;
   const legacy = hasStore(device.id) && device.id.text > build.product;
-  if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
+  if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
   const withBasic=$("basic-modules").checked;
   let flashed=false;
   writing = true;
@@ -141,7 +142,7 @@ async function install(resume) {
         } finally { link.close(); }
       }
     });
-    $("msg").textContent = "Installed " + build.label + ". Check the version on the pedal display.";
+    $("msg").textContent = "Installed " + build.displayLabel + ". Check the version on the pedal display.";
   } catch (error) {
     $("msg").textContent = (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
   } finally {
@@ -233,9 +234,15 @@ $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
 const choices = installerChoices(linkedVersion);
-for (const { version, title } of choices) picker.add(new Option(title, version));
+for (const { version, title, series } of choices)
+  $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
 picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
 picker.onchange = loadManifest;
+$("select-latest").onclick = () => {
+  if (writing || picker.value===latestM12Version) return;
+  picker.value = latestM12Version;
+  return loadManifest();
+};
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();

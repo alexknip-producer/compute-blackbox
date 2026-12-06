@@ -13,7 +13,10 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
-assert.equal((await loadBuild("m9-editor-events-01")).product, "BlackBox_972");
+const latestM12 = await loadBuild("m9-editor-events-01");
+assert.equal(latestM12.product, "BlackBox_972");
+assert.equal(latestM12.displayLabel, "M12 · Editor 2.0");
+assert.equal(latestM12.label, "COMPUTE 0.2.2 m9-editor-events-01");
 assert.equal((await loadBuild("m9-ble-02")).label, "COMPUTE 0.2.2 m9-ble-02");
 assert.equal((await loadBuild("m9-ble-01")).label, "COMPUTE 0.2.2 m9-ble-01");
 assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
@@ -39,7 +42,8 @@ globalThis.window = { location: { search: "" }, addEventListener() {}, setInterv
 globalThis.location = window.location;
 const picker = el("firmware-version");
 picker.options = [];
-picker.add = option => picker.options.push(option);
+for (const id of ["firmware-m12", "firmware-earlier"])
+  el(id).append = option => {option.group=id;picker.options.push(option);};
 globalThis.Option = class { constructor(text, value) { this.text = text; this.value = value; this.style = {}; } };
 let requested, identified, installs = 0;
 const input = { id: "in", name: "USB-Midi", open() {} };
@@ -83,6 +87,13 @@ await el("firmware-version").onchange();
 assert.equal(el("basic-modules").checked,true);
 el("basic-modules").checked=false;
 assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m9-budget-01");
+assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").map(option=>option.value),
+  ["m9-editor-events-01", "m12-headroom-01", "m12-universal-01"]);
+await el("select-latest").onclick();
+assert.equal(picker.value, "m9-editor-events-01");
+assert.equal(el("pkgver").textContent, latestM12.displayLabel);
+picker.value="m9-budget-01";
+await picker.onchange();
 assert.equal(el("install").disabled, true);
 assert.equal(requested, undefined);
 for (const version of [22, 21, 970]) {
