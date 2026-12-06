@@ -34,13 +34,17 @@ static void wireless_editor_service(void)
         unsigned op=p[0];
         int edit=op==ED_EDIT || op==CP_ACTION || (op==ED_MICRO && n>=13 && p[11]>=MP_LOAD);
         int allowed=op==FX_LIST || op==IR_LIST || op==FX_SLOT_COUNT ||
-                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO;
+                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_EVENTS;
         int uses_transfer=edit || op==ED_MICRO;
         if (!allowed) reply[7]=19; // requires USB
-        else if (edit && !authorized) reply[7]=18; // authorize on pedal
+        else if ((edit || op==ED_EVENTS) && !authorized) reply[7]=18; // authorize on pedal
         else if (uses_transfer && fx_upload.id && (!fx_upload.committed || fx_upload.committed==STORAGE_READ) &&
                  usb.config && usb_ms-usb_transfer_at<20000) reply[7]=20;
-        else {
+        else if (op==ED_EVENTS) {
+            unsigned bytes=editor_events_request(&ble_events,p,n,reply,usb_ms,generation);
+            if (bytes) size=bytes;
+            else reply[7]=FX_FORMAT;
+        } else {
             if (uses_transfer && fx_upload.id && (!fx_upload.committed || fx_upload.committed==STORAGE_READ))
                 fx_upload.id=0;
             unsigned bytes=store_dispatch(p,n,reply);

@@ -1,0 +1,36 @@
+name: Experimental Editor sync firmware
+
+on:
+  push:
+    branches: [codex/editor-realtime-sync]
+    paths:
+      - 'firmware/**'
+      - 'tools/**'
+      - '.github/workflows/editor-realtime-preview.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned JieLi compiler
+        run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - name: Build and verify M9 package
+        run: |
+          JIELI_TOOLCHAIN="$RUNNER_TEMP/jieli/toolchain" sh tools/build.sh m9-editor-events
+          dir="$(sh tools/build.sh m9-editor-events-dir)"
+          echo "BUILD_DIR=$dir" >> "$GITHUB_ENV"
+          sha256sum "$dir"/manifest.json "$dir"/*.fwsc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m9-editor-events-firmware
+          path: |
+            ${{ env.BUILD_DIR }}/manifest.json
+            ${{ env.BUILD_DIR }}/*.fwsc
+            ${{ env.BUILD_DIR }}/app-sections.txt
+            ${{ env.BUILD_DIR }}/compute.map
+          if-no-files-found: error
