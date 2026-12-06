@@ -102,12 +102,12 @@
     },
     {
       "id": 1396918362,
-      "version": 5,
+      "version": 6,
       "name": "SCHWARZLOCH",
       "category": "Reverb",
       "panelButton": "REV",
       "file": "schwarzloch.llfx",
-      "sha256": "eb371519cf8f3f746b857c9922cbcb814aba3b3402d5f79b913dbba0b688b09c",
+      "sha256": "6ff99565644dcdad62bf7b4e23a14431f40443a68635f1a7e0ec02fb95a68807",
       "variant": "CPU1 wet"
     },
     {

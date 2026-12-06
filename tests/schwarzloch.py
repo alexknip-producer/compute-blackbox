@@ -21,6 +21,8 @@ Params = ct.c_uint8 * 44
 modes = spec["parameters"][0]["choices"]
 defaults = [v["default"] for v in spec["parameters"]]
 zero = [0] * 64
+return_gain = 10 ** (8 / 20)
+return_ceiling = math.ceil(7460000 * return_gain) + 2
 
 
 def packaged_entry(work):
@@ -53,7 +55,7 @@ def compare(native, host):
             wet = call(native.process, package_state, knobs, pcm)
             ref = call(host, host_state, knobs, pcm)
             assert all(abs(x-y) <= 1 for x, y in zip(wet, ref)), (mode, job)
-            assert max(map(abs, wet)) <= 7460001
+            assert max(map(abs, wet)) <= return_ceiling
             index = 2 if knobs[16] else int(job >= 1400)
             peaks[index] = max(peaks[index], counter.value)
         assert max(peaks) < 16000
@@ -182,7 +184,7 @@ def acoustics(host):
     x = np.zeros((len(t),2), dtype=np.int32)
     x[:] = (8200000*np.sin(2*np.pi*82.41*t))[:, None]
     render(x, Params(2, 100, 100, 0, 100, 100, 0, 61, 0))
-    assert 7000000 < np.abs(x).max() <= 7460001
+    assert 7000000 * return_gain < np.abs(x).max() <= return_ceiling
 
 
 if __name__ == "__main__":

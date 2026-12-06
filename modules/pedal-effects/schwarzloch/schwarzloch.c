@@ -127,7 +127,9 @@ INLINE void stereo_return(Control *s, int32_t *pcm, float l, float r)
     float re = slow(s->channel[1].out, r), ro = fast(s->channel[1].out + 2, r);
     float peak = larger(larger(magnitude(le), magnitude(lo)), larger(magnitude(re), magnitude(ro)));
     s->peak = larger(peak, s->peak * .9997f);
-    float trim = s->peak > 7460000.f ? 7460000.f / s->peak : 1.f;
+    // Calibrate the return after tank protection, before the host WET fader.
+    const float return_gain = 2.51188643f;  // +8 dB
+    float trim = s->peak > 7460000.f ? (7460000.f * return_gain) / s->peak : return_gain;
     pcm[0] = (int32_t)(le * trim);
     pcm[1] = (int32_t)(re * trim);
     pcm[2] = (int32_t)(lo * trim);
