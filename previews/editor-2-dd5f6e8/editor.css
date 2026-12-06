@@ -1,0 +1,185 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Signal strip and block inspector adapted from EttoreBox docs/editor.css. */
+:root { --c:var(--compute-yellow); --raised:var(--panel); --surface:var(--bg); --line-soft:var(--line); --faint:var(--dim); --r-card:3px; }
+.wrap {max-width:1000px}
+.tabs {display:flex; gap:1rem}
+.tabs button[aria-pressed=true] {border-bottom:3px solid var(--ink);color:var(--ink)}
+#live-controls {border:0; padding:0; margin:0; min-width:0}
+#live-editor label,#module-library label {display:inline-flex; flex-wrap:wrap; align-items:center; gap:.4em; margin:.3em .5em .3em 0}
+#live-editor button,#module-library button,#live-editor select,#module-library select,#live-editor input,#module-library input {
+  font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--line); padding:.25em .5em; max-width:100%
+}
+#live-editor button[aria-pressed="true"] {background:var(--ink);color:var(--bg)}
+#live-controls[disabled] {opacity:.55}
+.chain-wrap { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.cap-io { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; color: var(--faint); }
+.chain { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(105px,100%), 1fr)); gap: 6px; }
+.chain .move-target, .chain.moving .empty-range { display: none; }
+.chain.moving .move-target { display: grid; place-content: center; }
+.chain[inert], .block[inert] { opacity: 0.55; }
+.tile { position: relative; display: grid; grid-template-rows: minmax(50px,auto) 32px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line-soft); overflow: clip; touch-action: pan-y; }
+.tile .tsel { display: grid; align-content: center; justify-items: center; gap: 1px; padding: 0 2px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+.tile .tl { font-weight: 800; font-size: 0.9375rem; letter-spacing: 0.02em; line-height: 1.1; }
+.tile .tt { max-inline-size: 100%; font-size: 0.625rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.tile .pw { display: flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-block-start: 1px solid var(--line-soft); background: var(--bg); color: var(--faint); font-size: 0.625rem; font-weight: 800; letter-spacing: 0.08em; }
+.tile .pw i { inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--line); }
+.tile.on .tsel { background: var(--c); color: oklch(0.16 0.02 150); }
+.tile.on .pw { color: var(--ink); }
+.tile.on .pw i { background: var(--c); }
+.tile.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.tile .tsel:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.block { container-type: inline-size; background: var(--surface); border: 1px solid var(--line-soft); border-block-start: 3px solid var(--c); border-radius: var(--r-card); padding-block: 16px 20px; padding-inline: clamp(14px, 0.5rem + 1.2vw, 24px); display: grid; gap: 14px; }
+.block-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.block:empty {display:none}
+#live-chain .tile button {color:var(--dim);border:0;min-height:0;border-radius:0}
+#live-chain .tile.on .tsel {background:var(--c);color:var(--bg)}
+#live-chain .tile .pw {border-top:1px solid var(--line)}
+#live-chain .tl {overflow-wrap:anywhere}
+.chain.parallel {grid-template-columns:minmax(0,1fr);border-inline:2px solid var(--line);padding-inline:10px}
+.chain-wrap,.block,#live-scenes {margin-block:1rem}
+.params {display:grid;gap:.6rem}
+.prm {display:grid;grid-template-columns:minmax(6rem,1fr) minmax(4rem,2fr) 6rem;align-items:center;gap:10px}
+.prm input {width:100%;min-width:0;accent-color:var(--ink)}
+.block-head h2 {margin:0 auto 0 0}
+#live-editor fieldset {display:grid;gap:.6rem}
+#live-editor fieldset>.row {margin:0}
+@media(max-width:500px){.prm{grid-template-columns:minmax(5rem,1fr) minmax(3rem,1fr) 4.5rem}.cap-io{display:none}.chain-wrap{grid-template-columns:minmax(0,1fr)}}
+
+.appbar {align-items:center;padding:12px 0;gap:16px}
+.appbar h1 {font-size:1.75rem}
+.appbar>div {display:flex;align-items:baseline;gap:8px}
+.appbar>div>span,.device-bar {color:var(--dim)}
+.device-bar {display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.device-bar .dev {display:flex;gap:8px;align-items:baseline;font-size:.8rem;flex-wrap:wrap}
+.device-bar .dev dd {margin-inline-end:8px}
+#live-editor {padding:0}
+#live-editor #live-controls {display:grid;grid-template-columns:minmax(200px,26%) minmax(0,1fr);gap:0}
+.presets,.sound {min-width:0;padding:16px}
+.presets {border-inline-end:1px solid var(--line)}
+#live-presets {width:100%;padding:2px}
+#live-presets option {padding:5px}
+#live-editor .presets>label {display:block;margin:1rem 0}
+.visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.presets details,.sound details {margin-top:1rem}
+.block-head .pos {margin-inline-end:auto;color:var(--dim)}
+#live-editor .tile .tsel {background:transparent}
+#live-editor .tile.on .tsel {background:var(--c);color:var(--bg)}
+@media(max-width:700px){
+  #live-editor #live-controls {grid-template-columns:minmax(0,1fr)}
+  .presets {border:0;border-bottom:1px solid var(--line)}
+  #live-presets {max-height:8rem}
+}
+
+#add-dialog { max-width:min(32rem,90vw); background:var(--panel); color:var(--ink); border:1px solid var(--line); }
+#add-dialog label {display:block; margin-block:.5rem}
+#add-dialog select,#add-dialog input {max-width:100%; font:inherit}
+
+#library-packages {min-width:0; margin-block:1rem; padding:.5rem; border:1px solid var(--line)}
+#library-online {max-height:50vh; overflow:auto}
+.module-category {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr))}
+.module-category h3 {grid-column:1/-1; margin:.65rem .4rem .2rem}
+.package-row {display:flex; gap:.5rem; align-items:center; padding:.4rem; border-bottom:1px solid var(--line)}
+#module-library .package-row label {flex:1; flex-wrap:nowrap; cursor:pointer}
+.package-row input {accent-color:var(--c)}
+.package-row small {color:var(--dim)}
+.package-row button {font-size:.8em}
+.package-row {flex-wrap:wrap}
+.package-name {flex:1 1 10rem; min-width:0}
+.package-row details {font-size:.8em}
+.package-row details[open] {flex-basis:100%}
+
+#save-as-dialog { background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:1.25rem; }
+#save-as-dialog::backdrop { background:rgb(0 0 0 / 65%); }
+#save-as-dialog label { display:block; margin:.65rem 0; }
+#save-as-dialog .row { display:flex; justify-content:flex-end; gap:.6rem; margin-top:1rem; }
+
+.pitch-steps { grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(48px,1fr)); gap:.4rem }
+.pitch-step { display:grid; justify-items:center; gap:.3rem; font-variant-numeric:tabular-nums }
+.pitch-step input[type=range] { writing-mode:vertical-lr; direction:rtl; width:24px; height:7rem }
+.pitch-steps button { grid-column:1/-1; justify-self:start }
+
+.package-status:empty {display:none}
+.package-status {flex:0 1 auto; overflow-wrap:anywhere}
+
+.voice-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem}
+.voice-columns fieldset {min-width:0;align-content:start}
+.voice-columns .prm {grid-template-columns:minmax(0,1fr) 4.5rem}
+.voice-columns .prm span {grid-column:1/-1}
+.voice-columns select {width:100%;min-width:0}
+.delay-readout {grid-column:1/-1; font-variant-numeric:tabular-nums}
+
+.tracker-readout { display:block; grid-column:1 / -1; padding:.5rem; font-variant-numeric:tabular-nums; }
+
+#copilot button[aria-busy=true], #live-chain .pw[aria-busy=true], #block [aria-busy=true], #live-scenes[aria-busy=true] {opacity:.65;cursor:progress}
+#edit-timing {font-size:.8rem;color:var(--muted)}
+
+.ir-manager {margin-block:1rem; padding:1rem; border:1px solid var(--line); background:var(--panel)}
+.ir-manager h3, .ir-manager h4 {margin:.3rem 0}
+.ir-manager p {margin:.45rem 0}
+.ir-group {padding-block:.65rem}
+.ir-group + .ir-group {border-top:1px solid var(--line)}
+#module-library .ir-manager label {max-width:100%; min-width:0}
+#module-library .ir-manager input[type="file"] {min-width:0; width:100%}
+
+/* A shared workspace adapts from a wide console to a touch-first column. */
+:root {--bg:#101820; --panel:#19232e; --ink:#e7edf1; --dim:#a6b5c2; --line:#40515e; --acc:#ffd045; --acc-ink:#17202a; --bar:#273541; --code:#101820}
+body {padding-block:12px max(24px,env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap {max-width:none; width:100%; gap:10px}
+.appbar {border-top:0; padding:4px 0; align-items:center}
+.appbar h1 {font:700 1.4rem/1 system-ui,sans-serif; letter-spacing:.04em}
+.tabs {gap:.25rem; flex-wrap:wrap; align-items:center}
+.tabs button,.tabs a {font:inherit; color:var(--ink); background:transparent; border:0; padding:.5rem .7rem; text-decoration:none; min-height:44px}
+.tabs button[aria-pressed=true] {border-bottom:2px solid var(--acc)}
+.device-bar {gap:.5rem; font-size:.875rem}
+.device-bar button.go {padding:.5rem .9rem}
+.device-bar .dev {margin:0}
+#live-editor #live-controls {grid-template-columns:minmax(200px,240px) minmax(0,1fr)}
+.presets,.sound {padding:12px}
+.presets input[type=search] {width:100%}
+#live-presets option:checked {color:#fff!important; background:#344b5c linear-gradient(#344b5c,#344b5c)!important}
+.performance-row {display:flex; align-items:center; gap:1rem; flex-wrap:wrap}
+.performance-row #live-scenes {margin:.3rem 0}
+.performance-row input {width:5rem}
+.chain-wrap {overflow:auto}
+.chain:not(.parallel) {display:flex; min-width:max-content; padding:3px}
+.chain:not(.parallel) .tile {width:115px; flex:none}
+.chain:not(.parallel) .tile:not(:last-child)::after {content:'›'; position:absolute; right:2px; top:0; opacity:.65}
+.params {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); align-items:start}
+.params>fieldset,.params>.voice-columns,.params>.pitch-steps,.params>details {grid-column:1/-1}
+#add-dialog {width:min(42rem,94vw); max-height:90dvh; overflow:auto}
+#add-results {display:grid; gap:2px; max-height:45dvh; overflow:auto; margin-block:.5rem}
+.add-result {display:flex; justify-content:space-between; gap:1rem; text-align:left; background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:.5rem}
+.add-result[aria-pressed=true] {border-color:var(--acc); color:var(--acc)}
+.add-result small {color:var(--dim)}
+.library-filters input,.library-filters select {max-width:100%}
+#open-effect,.close-effect {display:none}
+.touch-move {display:none}
+#usb-note {font-size:.875rem;color:var(--dim);margin:.2rem 0}
+.ir-manager {padding:.6rem; margin:.2rem 0}
+.ir-manager summary {color:var(--ink)}
+@media(max-width:700px){
+  body {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
+  .appbar {gap:3px}
+  .appbar>nav:last-child {font-size:.8rem}
+  #live-editor #live-controls {grid-template-columns:minmax(0,1fr)}
+  .presets {padding:10px; border:0; border-bottom:1px solid var(--line)}
+  #live-presets {max-height:6rem}
+  .sound {padding:10px}
+  .chain-wrap {display:flex; flex-direction:column; align-items:stretch; overflow:visible}
+  .cap-io {display:block}
+  .chain:not(.parallel) {display:grid; grid-template-columns:minmax(0,1fr); min-width:0}
+  .chain:not(.parallel) .tile {width:auto}
+  .chain:not(.parallel) .tile:not(:last-child)::after {content:''}
+  .tile {grid-template-columns:minmax(0,1fr) auto; grid-template-rows:minmax(44px,auto); border-radius:3px}
+  .tile .pw {min-width:5rem; border-block-start:0; border-inline-start:1px solid var(--line-soft)}
+  #live-editor input[type=range] {touch-action:pan-x; min-height:44px}
+  #live-editor .tile button {min-height:44px}
+  .block {padding:12px}
+  #open-effect:not([hidden]),body.inspecting .close-effect {display:block}
+  #live-editor .touch-move {display:block; position:absolute; inset:0 auto 0 0; width:36px; min-height:44px; padding:0; touch-action:none; background:transparent; color:inherit; border:0}
+  .tile .tsel {padding-left:36px}
+  body.inspecting {overflow:hidden}
+  body.inspecting .block {position:fixed; z-index:20; inset:0; margin:0; overflow:auto; padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); background:var(--panel)}
+  .prm {grid-template-columns:minmax(5rem,1fr) minmax(4rem,2fr) 4.5rem}
+}

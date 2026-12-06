@@ -1,0 +1,281 @@
+import { orderedModules } from "./module-library.js?v=m12-headroom-01";
+import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=m12-headroom-01";
+import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
+import {startCopilot} from "./copilot.js?v=m9-ble-editor-02";
+import { startEditor } from "./editor.js?v=editor-2-preview-01";
+
+const $ = id => document.getElementById(id);
+import {pedalSession,usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
+let device, catalog, copilot, stage=false, probing=false, writing=false;
+
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-cab-recording-01";
+let wireless=null, reconnectPedal=null;
+function releaseWireless() {
+  const prior=wireless;
+  wireless=null;
+  prior?.disconnect();
+}
+function connectedLink(selected) {
+  if (selected.transport==="Bluetooth") {
+    if (selected!==wireless?.device || wireless.link.lost) throw new Error("Disconnected — Reconnect");
+    return wireless.link;
+  }
+  return session.connectedLink(selected);
+}
+const session=pedalSession(()=>{},port=>{
+  if (device?.transport==="Bluetooth") return;
+  if (device && port.id && port.id!==device.inputId && port.id!==device.outputId) return;
+  if (writing || probing) return;
+  device=null; $("state").textContent=stage ? "USB disconnected · reconnect" : "Check USB connection"; render();
+});
+async function selectedLink(selected) {
+  if (selected.transport==="Bluetooth") return connectedLink(selected);
+  try { return await session.selectedLink(selected); }
+  catch(error) {
+    device=null; $("state").textContent="Check USB connection"; render();
+    throw error;
+  }
+}
+let editor;
+const hasStore=id=>["BlackBox_971","BlackBox_972"].includes(id?.text);
+function stageText(selected,label) {
+  if (selected && (device!==selected || selected.transport!=="Bluetooth")) return;
+  $("state").textContent=label+(selected ? " · Bluetooth · "+selected.name : "");
+  copilot?.update(stage,device,probing || writing,$("state").textContent);
+}
+function render(){
+  if (!stage && !editor) editor=startEditor(selectedLink,stageText);
+  editor?.update(stage ? null : device,writing || probing);
+  copilot?.update(stage,device,writing || probing,$("state").textContent);
+  const id=device?.id;
+  const reconnect=$("state").textContent.includes("Reconnect");
+  $("connect").textContent=$("cp-connect").textContent=reconnect ? "Reconnect" : "Connect";
+  $("cp-connect-pedal").textContent=reconnect ? "Reconnect pedal" : "Connect pedal";
+  $("connect").disabled=writing || probing;
+  $("transport").disabled=$("cp-transport").disabled=writing || probing;
+  $("usb-note").hidden=device?.transport!=="Bluetooth";
+  $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
+  $("copy-bt").disabled=!$("bt-report").textContent;
+  $("devinfo").hidden=!id;
+  if (id) {
+    $("d-model").textContent=id.model;
+    $("d-port").textContent=device.name;
+    $("d-fw").textContent=id.text;
+  }
+  $("legacy-manager").hidden=!device || !!device.editor;
+  const persistent=hasStore(id), slots=device?.slots || 2;
+  const selector=$("effect-slot");
+  if (selector.options.length!==slots) {
+    const keep=Number(selector.value)||1;
+    selector.replaceChildren(...Array.from({length:slots},(_,i)=>new Option(String(i+1),String(i+1))));
+    selector.value=String(Math.min(keep,slots));
+  }
+  if (Number(selector.value)>2) $("effect-route").value="serial";
+  $("persist-effect").disabled=writing || probing || !persistent || !$("effect-file").files?.length;
+  $("installed-effects").hidden=!persistent;
+  $("effect-list").disabled=writing || probing || !catalog?.length;
+  $("activate-effect").hidden=id?.text!=="BlackBox_972";
+  $("activate-effect").disabled=writing || probing || !catalog?.length;
+  $("remove-effect").disabled=writing || probing || !persistent || !catalog?.length;
+  for (const control of ["effect-slot","effect-route","effect-file"]) $(control).disabled=writing;
+  $("effect-route").disabled=writing || Number(selector.value)>2;
+}
+function showCatalog(entries) {
+  catalog = entries && orderedModules(entries);
+  const list = $("effect-list");
+  list.replaceChildren();
+  for (const item of catalog || []) {
+    const label = item.damaged ? "Damaged effect " + item.id : item.name;
+    const parts=[item.category==="Other" ? "" : item.category, label, "v"+item.version];
+    list.add(new Option(parts.filter(Boolean).join(" · "), String(item.id)));
+  }
+  if (!entries?.length) list.add(new Option(entries ? "No installed effects" : "Catalog unavailable", ""));
+}
+async function connect() {
+  if (probing || writing) return;
+  probing = true;
+  $("bt-report").textContent="";
+  $("bt-message").textContent="";
+  showCatalog(null);
+  $("effect-status").textContent = "";
+  releaseWireless();
+  device = null;
+  $("state").textContent = "Searching…";
+  render();
+  try {
+    const bluetooth=$("transport").value==="Bluetooth";
+    // Invoke the chooser in the original click event, before waiting for locks.
+    if (bluetooth) wireless=await connectBluetooth(pedal=>{
+      if (wireless?.device.inputId!==pedal.id) return;
+      reconnectPedal=pedal;
+      wireless=device=null;
+      $("state").textContent="Disconnected — Reconnect";
+      render();
+    },label=>stageText(null,label),reconnectPedal);
+    else if (!navigator.requestMIDIAccess) throw new Error("USB MIDI requires Chrome or Edge with MIDI access.");
+    if (bluetooth) reconnectPedal=null;
+    await editor?.idle();
+    const updater=bluetooth ? null : await session.open();
+    await usePedal(async()=>{
+      if (bluetooth && !wireless) throw new Error("Disconnected — Reconnect");
+      device = bluetooth ? wireless.device : await updater.identify();
+      if (device && !bluetooth) device.transport="USB";
+      $("state").textContent = device ? (bluetooth ? "Synchronizing · Bluetooth · "+device.name : device.transport+" connected") : "Pedal not found";
+      if (hasStore(device?.id)) {
+        const link = await selectedLink(device);
+        try {
+          if (device.id.text === "BlackBox_972") Object.assign(device, await effectCapabilities(link));
+          if (!device.editor && (!stage || !device.copilot)) showCatalog(await installedEffects(link, device.id.text === "BlackBox_972"));
+        }
+        catch (error) { if (bluetooth) throw new Error("Synchronizing — "+error.name+" · "+error.message); $("effect-status").textContent = error.message; }
+        finally { link.close(); }
+      }
+    });
+  } catch (error) {
+    releaseWireless();
+    device=null;
+    $("state").textContent = error.message;
+  } finally {
+    probing = false;
+    render();
+  }
+}
+async function effectAction(action) {
+  if (writing || probing || !device || !hasStore(device.id)) return;
+  const selected=device, file=$("effect-file").files[0], slot=Number($("effect-slot").value);
+  const parallel=$("effect-route").value==="parallel";
+  const entry=catalog?.find(item=>String(item.id)===$("effect-list").value);
+  const status=$("effect-status");
+  writing=true; render();
+  try {
+    await editor?.idle();
+    await usePedal(async()=>{
+      const link=await selectedLink(selected);
+      try {
+        if (action==="install") {
+          if (!file) throw Error("Select a local LLFX file.");
+          const limit=selected.id.text==="BlackBox_972" ? 65534 : 4096;
+          if (file.size<68 || file.size>limit) throw Error("This pedal accepts LLFX files from 68 to "+limit+" bytes.");
+          await upload(link,new Uint8Array(await file.arrayBuffer()),slot,parallel,true);
+          status.textContent=file.name+" installed on the pedal.";
+        } else {
+          if (!entry) throw Error("Select an installed effect.");
+          if (action==="activate") await activateEffect(link,entry,slot,parallel);
+          else await removeEffect(link,entry);
+          status.textContent=action==="activate" ? entry.name+" loaded." : "Effect removed.";
+        }
+      } finally {
+        showCatalog(null);
+        if (!link.lost) {
+          try {showCatalog(await installedEffects(link,selected.id.text==="BlackBox_972"));}
+          catch(error) {status.textContent+=" Catalog unavailable. "+error.message;}
+        } else {
+          device=null;
+          $("state").textContent="Check USB connection";
+        }
+        link.close();
+      }
+    });
+  } catch(error) {status.textContent=error.message;}
+  finally {writing=false;render();}
+}
+$("read-bt").onclick = async () => {
+  if (!device || probing || writing) return;
+  const selected=device;
+  const scope=$("diag-scope").value;
+  writing=true;
+  $("bt-report").textContent="";
+  $("bt-message").textContent="Reading…";
+  render();
+  try {
+    await editor?.idle();
+    await usePedal(async () => {
+      const link=await selectedLink(selected);
+      try {
+        const diagnostic=await bluetoothDiagnostic(link,scope);
+        $("bt-report").textContent=formatBluetoothReport(diagnostic, selected, scope);
+        $("bt-message").textContent="Report ready.";
+      } finally {
+        if (link.lost) {
+          device=null;
+          $("state").textContent="Check USB connection";
+        }
+        link.close();
+      }
+    });
+  } catch (error) {
+    $("bt-message").textContent=error.message;
+  } finally {
+    writing=false;
+    render();
+  }
+};
+$("copy-bt").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("bt-report").textContent);
+    $("bt-message").textContent="Report copied.";
+  } catch {
+    const range=document.createRange();
+    range.selectNodeContents($("bt-report"));
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $("bt-message").textContent="Report selected. Use your browser’s Copy command.";
+  }
+};
+function selectTransport(value) {
+  $("transport").value=$("cp-transport").value=value;
+  $("nomidi").hidden=value==="Bluetooth" ? !!navigator.bluetooth : !!navigator.requestMIDIAccess;
+  $("transport-help").textContent=value==="Bluetooth" ? bluetoothHelp : "USB MIDI requires Chrome or Edge with MIDI access.";
+  if (!device) $("state").textContent=$("nomidi").hidden ? "Waiting for "+value : $("transport-help").textContent;
+  render();
+}
+for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=>{
+  releaseWireless();
+  device=null;
+  reconnectPedal=null;
+  selectTransport(selector.value);
+};
+$("connect").onclick = connect;
+$("effect-slot").onchange = render;
+$("effect-file").onchange = render;
+$("persist-effect").onclick = () => effectAction("install");
+$("activate-effect").onclick = () => effectAction("activate");
+$("remove-effect").onclick = () => effectAction("remove");
+
+for (const name of ["sound","library","settings"]) $("tab-"+name).onclick=()=>{
+  document.body.classList.remove("inspecting");
+  $("live-editor").hidden=name!=="sound";
+  $("module-library").hidden=name!=="library";
+  $("settings").hidden=name!=="settings";
+  for (const tab of ["sound","library","settings"]) $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
+};
+function route() {
+  const open=location.hash==="#copilot";
+  if (open!==stage) {
+    stage=open;
+    if (device?.transport==="Bluetooth") $("state").textContent="Synchronizing · Bluetooth · "+device.name;
+    if (!copilot) copilot=startCopilot({connect,onStage:stageText,openLink:connectedLink,
+      disconnect:message=>{releaseWireless();device=null;$("state").textContent=message;render();}});
+    document.body.classList.toggle("cp-open",open);
+    $("editor-view").hidden=open;
+    $("copilot").hidden=!open;
+    document.title=open ? "COMPUTE — Copilot" : "COMPUTE — LLFX Preset Editor";
+    render();
+  }
+  if (location.hash==="#library") $("tab-library").click();
+  if (location.hash==="#sound") $("tab-sound").click();
+  if (location.hash==="#settings") $("tab-settings").click();
+}
+window.addEventListener("hashchange",route);
+route();
+selectTransport(!navigator.requestMIDIAccess && navigator.bluetooth ? "Bluetooth" : "USB");
+window.addEventListener("pagehide",()=>{
+  if (!wireless) return;
+  releaseWireless();
+  device=null;
+  $("state").textContent="Disconnected — Reconnect";
+  render();
+});
+window.addEventListener("beforeunload",e=>{ if(writing){e.preventDefault();e.returnValue="";} });
+render();

@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
+import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-headroom-01";
+
+import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-headroom-01";
+const $ = id => document.getElementById(id);
+const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
+const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
+let stepAt = -1;
+function drawSteps() {
+  $("steps").innerHTML = labels.map((s, i) =>
+    `<span class="${i < stepAt ? "done" : i === stepAt ? "on" : ""}">${s}</span>`).join("");
+}
+function progress(kind, n) {
+  const k = STEPS.indexOf(kind);
+  if (k >= 0 && k !== stepAt) { stepAt = k; drawSteps(); }
+  const est = kind === "verify" ? 40 : kind === "write" ? 2700 : 0;   // requests: step 1 ~30, step 2 ~2 x 1300
+  const base = { start: 0, verify: 2, loader: 8, write: 12, reboot: 96, done: 100 }[kind] ?? 0;
+  const span = kind === "verify" ? 6 : kind === "write" ? 84 : 0;
+  const pct = base + (est && typeof n === "number" ? Math.min(1, n / est) * span : 0);
+  $("bar").style.width = pct.toFixed(1) + "%";
+}
+
+const picker = $("firmware-version");
+let updater, device, build;
+let writing = false, probing = false, selection = 0;
+
+function log(text) {
+  $("log").textContent += "[" + new Date().toLocaleTimeString() + "] " + text + "\n";
+  $("log").scrollTop = $("log").scrollHeight;
+}
+const hasStore = id => ["BlackBox_971", "BlackBox_972"].includes(id?.text);
+const session=pedalSession(log, ()=>{
+  if (writing || probing) return;
+  device=null; $("state").textContent="Check USB connection"; render();
+});
+function render() {
+  const id = device?.id;
+  const loader = id && IS_OTA(id);
+  const blocked = id && NEW_LAYOUT(id);
+  $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
+  picker.disabled = writing;
+  $("basic-modules").disabled = writing || !build;
+  for (const action of ["backup","restore","clear"])
+    $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
+  $("devinfo").hidden = !id;
+  $("bbwarn").hidden = !blocked;
+  $("install").hidden = !!loader;
+  $("m6-bridge").hidden = !id || loader || blocked || m6SourceOK(id, build?.product);
+  $("install").disabled = writing || probing || !build || id?.model !== "BlackBox" || blocked || !m6SourceOK(id, build?.product);
+  $("resume").hidden = !loader;
+  $("resume").disabled = writing || probing || !build || !loader || !matchingLoader(id, build?.product);
+  if (device) {
+    $("d-model").textContent = loader ? "Loader" : "M-VAVE Black Box";
+    $("d-fw").textContent = id.text;
+    $("d-port").textContent = device.name;
+  }
+}
+async function loadManifest() {
+  const token = ++selection;
+  build = null;
+  $("pkgver").textContent = "Checking SHA-256…";
+  $("msg").textContent = "";
+  render();
+  try {
+    const verified = await loadBuild(picker.value);
+    if (token !== selection) return;
+    build = verified;
+    $("pkgver").textContent = verified.label;
+    log(verified.label + " · SHA-256 " + verified.sha256);
+  } catch (error) {
+    if (token !== selection) return;
+    $("pkgver").textContent = "Package verification failed";
+    $("msg").textContent = error.message;
+  }
+  render();
+}
+async function connect() {
+  if (probing || writing) return;
+  probing = true;
+  device = null;
+  render();
+  $("state").textContent = "Searching…";
+  try {
+    updater=await session.open();
+    device = await usePedal(()=>updater.identify());
+    $("state").textContent = device ? "Connected" : "Pedal not found";
+    log(device ? device.id.text + " · " + device.name : "No response" + updater.seen());
+  } catch (error) {
+    $("state").textContent = "MIDI error";
+    $("msg").textContent = error.message;
+  } finally {
+    probing = false;
+    render();
+  }
+}
+async function install(resume) {
+  if (writing || probing || !device || !build) return;
+  const selected = device;
+  const legacy = hasStore(device.id) && device.id.text > build.product;
+  if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.label + " to " + selected.id.text + "?")) return;
+  const withBasic=$("basic-modules").checked;
+  let flashed=false;
+  writing = true;
+  render();
+  $("msg").textContent = "";
+  $("state").textContent = "Updating";
+  progress("start");
+  try {
+    await usePedal(async()=>{
+      const modules=withBasic ? await basicFiles() : null;
+      const dev = await updater.find();
+      if (!dev || dev.id.text !== selected.id.text || dev.link.input.id !== selected.inputId || dev.link.output.id !== selected.outputId) {
+        dev?.link.close();
+        throw new Error("The device changed. Reconnect the pedal.");
+      }
+      if (resume) {
+        if (!matchingLoader(dev.id, build.product)) { dev.link.close(); throw new Error("Unknown update loader"); }
+        dev.link.close();
+        if (!await updater.resume(build.image, build.product, progress)) throw new Error("Update loader disconnected");
+      } else {
+        await updater.installOn(dev, build.image, build.product, progress);
+      }
+      flashed=true;
+      if (modules) {
+        const back=await updater.identify();
+        if (back?.id.text!==build.product ||
+            (!resume && (back.inputId!==selected.inputId || back.outputId!==selected.outputId)))
+          throw Error("Cannot verify the original pedal after restart.");
+        const link=await session.selectedLink(back);
+        try {
+          const choice=await confirmStorage("Install basic modules?",
+            "This will replace the installed effects with the "+modules.length+" basic modules. Your presets, IRs and imported NAM captures will be kept.","Install");
+          if (choice) {
+            if (choice.save) await saveBackup(link);
+            await replaceBasic(link,modules,storageStatus,picker.value);
+            storageStatus("Installed all "+modules.length+" basic modules.");
+          } else storageStatus("Module replacement cancelled.");
+        } finally { link.close(); }
+      }
+    });
+    $("msg").textContent = "Installed " + build.label + ". Check the version on the pedal display.";
+  } catch (error) {
+    $("msg").textContent = (flashed ? "Firmware installed. Basic module replacement stopped. " : "Update stopped. ") + error.message;
+  } finally {
+    log($("msg").textContent);
+    writing = false;
+    await connect();
+  }
+}
+async function saveBackup(link) {
+  const blob=await makeBackup(link,storageStatus);
+  const archive=await parseBackup(blob);
+  const download=$("download-backup");
+  if (!download.hidden) URL.revokeObjectURL(download.href);
+  download.href=URL.createObjectURL(blob);
+  download.download="COMPUTE_Backup_"+archive.created.slice(0,10)+".compute-backup";
+  download.hidden=false;
+  download.click();
+}
+function storageStatus(text) {
+  $("storage-status").textContent=text;
+}
+function confirmStorage(title,warning,action,summary="") {
+  const dialog=$("storage-confirm");
+  $("confirm-title").textContent=title;
+  $("confirm-warning").textContent=warning;
+  $("confirm-summary").hidden=!summary;
+  $("confirm-summary").textContent=summary;
+  $("confirm-apply").textContent=action;
+  $("save-first").checked=true;
+  dialog.returnValue="cancel";
+  return new Promise(resolve=>{
+    dialog.onclose=()=>resolve(dialog.returnValue==="apply" && {save:$("save-first").checked});
+    dialog.showModal();
+  });
+}
+async function manage(action,file) {
+  if (writing || probing || !device) return;
+  const selected=device;
+  writing=true;
+  render();
+  try {
+    await usePedal(async()=>{
+      const link=await session.selectedLink(selected);
+      try {
+        if (action==="backup") {
+          await saveBackup(link);
+          storageStatus("Backup ready for download.");
+          return;
+        }
+        let archive,choice;
+        if (action==="restore") {
+          storageStatus("Checking backup and pedal compatibility…");
+          archive=await parseBackup(file);
+          await prepareRestore(link,archive,storageStatus);
+          const count=kind=>archive.files.filter(f=>f.kind===kind).length;
+          choice=await confirmStorage("Restore backup?",
+            "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
+            archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets");
+        } else {
+          choice=await confirmStorage("Clear presets & user space?",
+            "This will permanently delete all presets and user data and reset user settings to defaults. Installed LLFX modules and firmware will not be removed.","Clear");
+        }
+        if (!choice) { storageStatus("Cancelled."); return; }
+        if (choice.save) await saveBackup(link);
+        if (archive) await restore(link,archive,storageStatus);
+        else await clear(link,storageStatus);
+        storageStatus(archive ? "Backup restored." : "User space cleared. Ready for a new preset.");
+      } finally { link.close(); }
+    });
+  } catch (error) {
+    storageStatus("Operation stopped. "+error.message);
+  } finally {
+    log($("storage-status").textContent);
+    writing=false;
+    await connect();
+  }
+}
+$("backup").onclick=()=>manage("backup");
+$("clear").onclick=()=>manage("clear");
+$("restore").onclick=()=>$("backup-file").click();
+$("backup-file").onchange=event=>{
+  const file=event.target.files[0];
+  event.target.value="";
+  if (file) return manage("restore",file);
+};
+$("nomidi").hidden = !!navigator.requestMIDIAccess;
+$("connect").onclick = connect;
+$("install").onclick = () => install(false);
+$("resume").onclick = () => install(true);
+const linkedVersion = new URLSearchParams(window.location.search).get("version");
+const choices = installerChoices(linkedVersion);
+for (const { version, title } of choices) picker.add(new Option(title, version));
+picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
+picker.onchange = loadManifest;
+window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
+drawSteps();
+export const ready=loadManifest();
