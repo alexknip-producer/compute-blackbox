@@ -290,7 +290,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const on=!!(s.masks[s.scene] & (1<<i));
       if (tile.classList.contains("on")===on) continue;
       tile.classList.toggle("on",on);
-      button.lastChild.textContent=on ? "On" : "Bypassed";
+      button.lastChild.textContent=on ? "ON" : "BYPASS";
       button.setAttribute("aria-label",rows.find(row=>row.i===i).name+(on?" bypass":" enable"));
     }
     for (const [i,button] of Array.from($("live-scenes").children).entries())
@@ -420,7 +420,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         }
       };
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
-        missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
+        missing?name.split(" LLFX")[0]:on?"ON":"BYPASS");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.dataset.slot=i;

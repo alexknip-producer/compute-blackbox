@@ -82,17 +82,19 @@ button,summary {cursor:pointer}
 .tile {position:relative;display:grid;min-width:106px;max-width:155px;border:1px solid var(--line);border-top:3px solid var(--c);background:var(--bg)}
 .tile.sel {outline:2px solid var(--ink);outline-offset:1px}
 #live-chain article.tile {
-  --fill:color-mix(in srgb,var(--c) 32%,#172131);
-  --foot:color-mix(in srgb,var(--fill) 65%,#0e1725);
-  background:var(--fill);
+  background:color-mix(in srgb,var(--c) 12%,#151c27);
+  border-top-color:color-mix(in srgb,var(--c) 30%,#313a48);
 }
-#live-chain article.tile.on {--fill:color-mix(in srgb,var(--c) 46%,#101722)}
+#live-chain article.tile.on {
+  background:color-mix(in srgb,var(--c) 46%,#101722);
+  border-top-color:var(--c);
+}
 #live-chain .tile button {border:0;color:white;background:transparent}
 #live-chain .tsel {display:grid;align-content:center;gap:2px;min-height:54px}
 
 .tile .tt {font:500 .73rem/1.3 var(--control-font)}
 .tile .tl {font:normal 1.28rem/1 var(--compute-font);overflow-wrap:anywhere}
-#live-chain .tile .pw {background:#555b62;color:#fff;font:normal 1.15rem/1 var(--compute-font)}
+#live-chain .tile .pw {background:#555b62;color:#d4d8df;font:normal 1.15rem/1 var(--compute-font)}
 #live-chain .tile.on .pw {background:var(--c);color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000}
 .empty-range {align-content:center}
 .chain .move-target,.chain.moving .empty-range,.touch-move,.close-effect,.effect-actions-toggle,.block:empty {display:none}
