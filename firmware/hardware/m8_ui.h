@@ -597,7 +597,7 @@ static void edit_view(void)
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
     char *end=number(val,cursor+1); *end++='/'; number(end,visible);
-    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
+    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:"Hold+turn: value",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 

@@ -215,6 +215,17 @@ static void test_tuner_screen(void)
     assert(ui_screen!=TUNER_SCREEN);
 }
 
+static void para_detent(unsigned contacts)
+{
+    static const unsigned quadrature[]={1,3,2,0};
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph^contacts;
+    enc_last=enc_partial=0;
+    for (unsigned i=0;i<4;++i) {
+        FM1_PR(FM1_PC,FM1_IN)=quadrature[i];
+        panel_encoder_tick();
+    }
+}
+
 static void test_para_shift(void)
 {
     panel_effect_open(0);
@@ -236,14 +247,8 @@ static void test_para_shift(void)
     // TIMER5 sees the detent before the first debounced PARA sample.
     panel_push();
     unsigned begin=encoder_write;
-    FM1_PR(FM1_PH,FM1_IN)=idle_ph^(1u<<6);
-    static const unsigned quadrature[]={1,3,2,0};
-    enc_last=enc_partial=0;
-    for (unsigned i=0;i<4;++i) {
-        FM1_PR(FM1_PC,FM1_IN)=quadrature[i];
-        panel_encoder_tick();
-    }
-    assert(para_used && encoder_write==begin+1 && encoder_events[begin%ENC_QUEUE]==2);
+    para_detent(1u<<6);
+    assert(para_used && encoder_write==begin+1 && encoder_events[begin%ENC_QUEUE]==1+ENC_PARA);
     encoder_read=encoder_write;
     keys_at(KEY_PUSH,2100);
     FM1_PR(FM1_PH,FM1_IN)=idle_ph;
@@ -292,6 +297,33 @@ static void test_para_shift(void)
     page=LLP_VIEW; llp_field=LLP_NAME; llp_editing=1;
     keys_at(KEY_PUSH,7300); keys_at(KEY_PUSH,8000); assert(name_is_open());
     keys_at(0,8000); assert(!name_is_open());
+    panel_home();
+    // A held detent edits inline, even if the contact opens before polling.
+    panel_effect_open(0);
+    FxInstance *inst=fx_live.slot[0];
+    FxControl range=fx_view_control(inst,0);
+    unsigned original=fx_get(inst,0);
+    fx_put(inst->image,inst->value,0,range.min);
+    keys_at(KEY_PUSH,8100);
+    para_detent(1u<<6);
+    FM1_PR(FM1_PH,FM1_IN)=idle_ph;
+    FM1_PR(FM1_PA,FM1_IN)=idle_pa;
+    panel_poll();
+    keys_at(0,8900);
+    assert(page==FX_VIEW && fx_field==0 && !para_used);
+    assert(fx_get(inst,0)==range.min+range.step);
+    frame(8900,50);
+    assert(glass[2][0].bg==UI_CARD);
+    para_detent(0);
+    panel_poll();
+    assert(page==FX_VIEW && fx_field!=0 && fx_get(inst,0)==range.min+range.step);
+
+    // Holding and turning on the scene bypass row leaves the cursor and mask alone.
+    fx_field=inst->image[32];
+    unsigned enabled=fx_live.enabled;
+    panel_adjust(1,ENC_PARA);
+    assert(page==FX_VIEW && fx_field==inst->image[32] && fx_live.enabled==enabled);
+    fx_put(inst->image,inst->value,0,original);
     panel_home();
     puts("PASS PARA click, immediate SHIFT, shared contacts, MIDI learn and LONG on release");
 }
@@ -348,7 +380,7 @@ static void test_direct_access(void)
     assert(!store_edit(fx_u32(mistress_file+12),mistress_file,mistress_size,0));
     unsigned library_revision=library.revision;
     // Each empty hardware shortcut supplies its own color, including FX/Drive.
-    static const uint16_t accents[]={0xfe00,0xfb20,0x7d5f,0x47ff,0x8fe0,0xcc4a};
+    static const uint16_t accents[]={0xf647,0xec47,0x53fd,0xe79f,0x0637,0xb44b};
     for (unsigned i=0;i<BUTTON_NONE;++i) {
         direct_key=i; direct_page(DIRECT_EMPTY); frame(3900,50);
         assert(!strcmp(glass[1][0].text,button_names[i]) && framebuffer[row_y[3]][0]==accents[i]);
@@ -360,7 +392,7 @@ static void test_direct_access(void)
     assert(direct_level==DIRECT_ADD);
     while (direct_choice!=LLFX_CAT_DRV) panel_turn(1);
     panel_push(); assert(!picking_category);
-    frame(4170,50); assert(glass[3][0].bg==0xfe00); // drive selected from CAB
+    frame(4170,50); assert(glass[3][0].bg==accents[0]); // drive selected from CAB
     keys_at(KEY_PUSH,4200); keys_at(0,4240);
     assert(page==FX_VIEW && fx_selected==4 && assigned_slot(5)==4 && !fx_live.slot[3]);
     // The displayed copy wins, independently of the route used to open it.
@@ -698,12 +730,13 @@ static void test_horizontal_chain(void)
     instance.category=llfx_category(descriptor+40);
     fx_live.enabled|=1; panel_dirty=1;
     frame(17420,51);
-    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==PANEL_AMBER);
-    assert(framebuffer[122][2]==PANEL_AMBER && framebuffer[150][30]==PANEL_AMBER);
-    assert(framebuffer[115][8]==BLK && framebuffer[116][8]==PANEL_AMBER);
+    uint16_t drive_color=llfx_categories[LLFX_CAT_DRV].color;
+    assert(!strcmp(glass[2][0].text,"DRV") && framebuffer[122][8]==drive_color);
+    assert(framebuffer[122][2]==drive_color && framebuffer[150][30]==drive_color);
+    assert(framebuffer[115][8]==BLK && framebuffer[116][8]==drive_color);
     for (unsigned y=147;y<=150;++y) {
         assert(framebuffer[y][11]==BLK && framebuffer[y][48]==BLK);
-        for (unsigned x=12;x<48;++x) assert(framebuffer[y][x]==PANEL_AMBER);
+        for (unsigned x=12;x<48;++x) assert(framebuffer[y][x]==drive_color);
     }
     assert(framebuffer[146][30]==BLK);
     fx_live.enabled&=~1u; panel_dirty=1;

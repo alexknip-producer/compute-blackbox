@@ -31,7 +31,7 @@ static unsigned idle_pa, idle_ph, enc_last;
 static int enc_partial;
 enum { PH_PARA = (1u<<4) | (1u<<6), PH_MOD = (1u<<7) | (1u<<8) };
 // TIMER5 is the single producer, the foreground the single consumer.
-enum { ENC_QUEUE = 64 };
+enum { ENC_QUEUE = 64, ENC_MOD = 1, ENC_PARA = 2 };
 // read/write counters start at zero. Every published entry is written first.
 static volatile int8_t encoder_events[ENC_QUEUE] __attribute__((section(".noinit")));
 static volatile uint32_t encoder_read, encoder_write;
@@ -166,7 +166,10 @@ static void panel_encoder_tick(void)
         unsigned ph=FM1_PR(FM1_PH,FM1_IN)^idle_ph;
 #if COMPUTE_M7
         unsigned shift_keys=(ph & PH_MOD ? KEY_MOD : 0) | (ph & PH_PARA ? KEY_PUSH : 0);
-        if (panel_shift(shift_keys,1)) step*=2;
+        panel_shift(shift_keys,1);
+        unsigned modifiers=(shift_keys & KEY_MOD ? ENC_MOD : 0) |
+                           (shift_keys & KEY_PUSH ? ENC_PARA : 0);
+        step*=1+(int)modifiers;
 #else
         if (ph & PH_MOD) step*=2;
 #endif
@@ -356,13 +359,15 @@ static const char *panel_service_name(void)
     return services[service];
 }
 
-static void panel_effect_turn(int step, int shifted)
+static void panel_effect_turn(int step, int modifiers)
 {
     FxInstance *inst = fx_live.slot[fx_selected];
     if (!inst) { panel_home(); return; }
     unsigned count = inst->image[32];
+    int shifted=modifiers!=0;
 #if COMPUTE_M7
-    if (page==FX_VIEW) {
+    int held_edit=page==FX_VIEW && (modifiers & ENC_PARA);
+    if (page==FX_VIEW && !held_edit) {
         if (fx_pitsch(inst) || fx_metadata(inst->image)) {
             int dir=step<0 ? -1 : 1;
             unsigned pos=0;
@@ -374,37 +379,44 @@ static void panel_effect_turn(int step, int shifted)
         } else fx_field=wrapped(fx_field,step,count+1);
         return;
     }
-    if (!fx_writable(inst,fx_field)) return;
-#endif
-    if (!count) return;
-    if (page == FX_VIEW) fx_field = wrapped(fx_field, step, count);
-    else {
-#if COMPUTE_M7
-        FxControl c=fx_view_control(inst,fx_field);
-        int current=fx_display_value(inst,fx_field);
-        unsigned promoted=fx_meta_promoted(inst,fx_field);
-        if (promoted>c.max) promoted=0;
-        if (promoted && current>(int)c.min) {
-            if (current==(int)promoted) current=c.min+c.step;
-            else if (current<(int)promoted) current+=c.step;
-        }
-#else
-        FxControl c=fx_control(inst->image,fx_field);
-        int current=fx_get(inst,fx_field);
-#endif
-        int value = current + step*(int)c.step*(shifted ? (c.unit==LLFX_UNIT_MS ? 50 : 10) : 1);
-        if (value < (int)c.min) value = c.min;
-        if (value > (int)c.max) value = c.max;
-#if COMPUTE_M7
-        if (promoted && value>(int)c.min) {
-            if (value==(int)(c.min+c.step)) value=promoted;
-            else if (value<=(int)promoted) value-=c.step;
-        }
-#endif
-        fm1_irq_off();
-        fx_put(inst->image, inst->value, fx_field, value);
-        fm1_irq_on();
+    if (fx_field>=count || !fx_writable(inst,fx_field)) return;
+    if (held_edit) {
+        // Bypass and the sequence editor are actions, not editable values.
+        if (!fx_field_visible(inst,fx_field) || fx_step_index(inst,fx_field)>=0) return;
+        shifted=modifiers & ENC_MOD;
     }
+#else
+    if (!count) return;
+    if (page==FX_VIEW) {
+        fx_field=wrapped(fx_field,step,count);
+        return;
+    }
+#endif
+#if COMPUTE_M7
+    FxControl c=fx_view_control(inst,fx_field);
+    int current=fx_display_value(inst,fx_field);
+    unsigned promoted=fx_meta_promoted(inst,fx_field);
+    if (promoted>c.max) promoted=0;
+    if (promoted && current>(int)c.min) {
+        if (current==(int)promoted) current=c.min+c.step;
+        else if (current<(int)promoted) current+=c.step;
+    }
+#else
+    FxControl c=fx_control(inst->image,fx_field);
+    int current=fx_get(inst,fx_field);
+#endif
+    int value = current + step*(int)c.step*(shifted ? (c.unit==LLFX_UNIT_MS ? 50 : 10) : 1);
+    if (value < (int)c.min) value = c.min;
+    if (value > (int)c.max) value = c.max;
+#if COMPUTE_M7
+    if (promoted && value>(int)c.min) {
+        if (value==(int)(c.min+c.step)) value=promoted;
+        else if (value<=(int)promoted) value-=c.step;
+    }
+#endif
+    fm1_irq_off();
+    fx_put(inst->image, inst->value, fx_field, value);
+    fm1_irq_on();
 }
 #else
 #define panel_service_name() services[service]
@@ -414,8 +426,9 @@ static void panel_effect_turn(int step, int shifted)
 static int editor_prompt_turn(void);
 static int editor_prompt_buttons(unsigned keys,unsigned up);
 #endif
-static void panel_adjust(int step, int shifted)
+static void panel_adjust(int step, int modifiers)
 {
+    int shifted=modifiers!=0;
 #if COMPUTE_BLE
     if (editor_prompt_turn()) return;
 #endif
@@ -466,7 +479,7 @@ static void panel_adjust(int step, int shifted)
 #endif
         return;
     }
-    if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, shifted);
+    if (page == FX_VIEW || page == FX_EDIT) panel_effect_turn(step, modifiers);
     else if (page == PLAY) {
         do service = wrapped(service, step, SERVICE_COUNT);
         while (
@@ -804,7 +817,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         para_shift=1;
     // The existing MIDI-learn chord works in either contact order.
     if ((keys & (KEY_PUSH|KEY_MOD))==(KEY_PUSH|KEY_MOD) && (down & (KEY_PUSH|KEY_MOD))) {
-        int used=!push_pending;
+        int used=!push_pending || para_consumed;
         panel_shift(keys,1);
         push_pending=0;
         if (!used && (page==FX_EDIT || page==FX_VIEW))
@@ -889,7 +902,8 @@ static int panel_poll(void)
     while (encoder_read != encoder_write) {
         int event = encoder_events[encoder_read % ENC_QUEUE];
         ++encoder_read;
-        panel_adjust(event > 0 ? 1 : -1, event == 2 || event == -2);
+        int direction=event>0 ? 1 : -1;
+        panel_adjust(direction,event*direction-1);
     }
     unsigned keys = (FM1_PR(FM1_PA, FM1_IN) ^ idle_pa) & 15;
     if ((FM1_PR(FM1_PH, FM1_IN) ^ idle_ph) & PH_PARA) keys |= KEY_PUSH;

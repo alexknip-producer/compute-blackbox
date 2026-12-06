@@ -59,10 +59,11 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
 #if COMPUTE_BLE
         reply[n++] = 255; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
+        reply[n++] = 7; // Editor events, sequence UI and wireless library.
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
+        reply[n++] = 3; // Editor events and sequence UI.
 #endif
-        reply[n++] = 3 | (COMPUTE_BLE ? 4 : 0); // Editor events, sequence UI and wireless library.
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && length == 7 && fx_u32(p+1)) {
