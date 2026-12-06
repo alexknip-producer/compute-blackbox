@@ -1174,6 +1174,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1398035019,
+      "version": 1,
+      "name": "STRECKWERK",
+      "category": "SFX",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/STRECKWERK.llfx",
+      "sha256": "7bd849e631fd6f9f386e48a91aebbc8c77d024b72d7e01fad61d4efda8fe9e78",
+      "packageBytes": 15780,
+      "stateBytes": 38904,
+      "splitStateBytes": 0,
+      "origin": "COMPUTE"
+    },
+    {
       "id": 1161954053,
       "version": 1,
       "name": "LO-FI RADIO",

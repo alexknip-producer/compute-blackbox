@@ -503,3 +503,15 @@ build/modules/pedal-effects/zerfallmaschine.llfx: $(ZERFALL_SRC)/module.json $(Z
 .PHONY: gain-staging-test
 gain-staging-test: m9-ble
 	python3 tests/gain_staging.py "$$(sh tools/build.sh m9-ble-dir)"/*.fwsc "$$(mktemp -d)/capture"
+
+STRECKWERK_SRC := modules/pedal-effects/streckwerk
+STRECKWERK_LLFX := build/modules/pedal-effects/STRECKWERK.llfx
+
+.PHONY: streckwerk streckwerk-test
+streckwerk: $(STRECKWERK_LLFX)
+
+$(STRECKWERK_LLFX): $(STRECKWERK_SRC)/module.json $(STRECKWERK_SRC)/streckwerk.c $(STRECKWERK_SRC)/module.ui.json modules/pedal-effects/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+
+streckwerk-test: streckwerk
+	python3 tests/streckwerk.py $(STRECKWERK_LLFX)

@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../modules/pedal-effects/streckwerk/streckwerk.c"
+#include "streckwerk-controls.h"
+
+static Streckwerk state;
+static uint8_t port[LLFX_SNAPSHOT32_PORT_BYTES];
+static unsigned frame;
+
+static void set(unsigned field, unsigned value)
+{
+    assert(value <= controls[field].max && value >= controls[field].min);
+    uint8_t *p = port + LLFX_SNAPSHOT32_VALUES;
+    for (unsigned j = 0; j < controls[field].width; ++j) {
+        unsigned bit = controls[field].bit + j;
+        unsigned mask = 1u << (bit & 7);
+        p[bit / 8] = (p[bit / 8] & ~mask) | ((value >> j & 1u) ? mask : 0);
+    }
+}
+
+static void reset(void)
+{
+    memset(&state, 0, sizeof state);
+    memset(port, 0, sizeof port);
+    frame = 0;
+    for (unsigned j = 0; j < CONTROL_COUNT; ++j) set(j, controls[j].initial);
+}
+
+static void process(Streckwerk *instance, int32_t *pcm, unsigned frames)
+{
+    memcpy(port + LLFX_AUDIO_FRAME, &frame, sizeof frame);
+    llfx_process(instance, port, pcm, frames);
+    frame += frames;
+}
+
+static void tone(unsigned frames, float hz, int gain)
+{
+    assert(!(frames & 7));
+    for (; frames; frames -= 8) {
+        int32_t block[16];
+        for (unsigned j = 0; j < 8; ++j)
+            block[2*j] = block[2*j+1] = (int)(gain * sinf((frame+j) * hz * (6.28318530718f/RATE)));
+        process(&state, block, 8);
+    }
+}
+
+static void capture_and_hold(void)
+{
+    reset();
+    set(F_ATTACK_LVL, 0);
+    set(F_CAPTURE, 200);
+    set(F_CAP_OFFSET, 10);
+    set(F_TRIG_GAP, 100);
+    set(F_PEDAL_HOLD, 1);
+    tone(480, 82.4f, 1600000);
+    assert(state.capture == WAITING);
+    tone(480, 82.4f, 1600000);
+    assert(state.capture == RECORDING && state.count < 480 && state.count > 400);
+    tone(240, 82.4f, 1600000);
+    tone(4800, 0.f, 0);
+    assert(state.valid && state.size[0] >= MIN_CAPTURE && state.size[0] < 9600);
+    assert(state.active && state.envelope[0].amp.value > 0.f && state.envelope[0].releasing);
+
+    port[LLFX_FOOT_HELD] = 1;
+    tone(6000, 0.f, 0);
+    assert(state.held && !state.envelope[0].releasing && state.dry.value == 1.f);
+    tone(6000, 220.f, 1800000);
+    assert(state.latest == 0 && !state.capture);
+    port[LLFX_FOOT_HELD] = 0;
+    tone(6000, 0.f, 0);
+    assert(!state.held && state.envelope[0].releasing && state.dry.value == 0.f);
+    tone(14000, 0.f, 0);
+    assert(!state.active);
+
+    set(F_FOOT_MODE, 1);
+    tone(8, 0.f, 0);
+    ++port[LLFX_FOOT_PRESSES];
+    tone(608, 0.f, 0);
+    assert(state.held && state.active);
+    ++port[LLFX_HOLD_CANCEL];
+    tone(8, 0.f, 0);
+    assert(!state.held);
+    ++port[LLFX_FOOT_PRESSES];
+    tone(8, 0.f, 0);
+    assert(state.held);
+    ++port[LLFX_FOOT_PRESSES];
+    tone(8, 0.f, 0);
+    assert(!state.held);
+}
+
+static void playback(void)
+{
+    reset();
+    set(F_CAPTURE, 20);
+    set(F_ATTACK_LVL, 0);
+    set(F_HOLD_MODE, 1);
+    set(F_ENV_ATT, 96);
+    set(F_ATT_TIME, 200);
+    set(F_AMP_ATTACK, 100);
+    set(F_LFO_DEPTH, 120);
+    set(F_LFO_RATE, 120);
+    set(F_RETRIG_RATE, 122);
+    set(F_STRETCH, 129);
+    set(F_JITTER, 0);
+    int32_t initial[16] = {220000, -120000};
+    process(&state, initial, 8);
+    for (unsigned j = 0; j < 16; ++j) assert(initial[j] == 0);
+    tone(3104, 110.f, 2100000);
+    assert(state.valid && state.player[state.primary].scan == 0.f);
+    Envelope *e = &state.envelope[state.latest];
+    assert(e->amp.value > .4f && e->amp.value < .5f);
+    assert(e->pitch.value > 2.f && e->pitch.value < 3.f);
+    assert(e->speed > .25f && e->speed <= 4.001f);
+    float pitch = e->pitch.value, lfo = state.lfo_phase;
+    tone(4800, 0, 0);
+    assert(e->amp.value == 1.f && e->pitch.value > pitch && state.lfo_phase != lfo);
+    set(F_ENGINE, 0);
+    set(F_XFADE, 50);
+    tone(400, 0, 0);
+    assert(state.player[state.primary].engine == 0 && e->amp.value == 1.f);
+    tone(3000, 196.f, 1500000);
+    assert(state.latest == 1);
+    tone(4000, 0, 0);
+    set(F_HOLD_MODE, 0);
+    set(F_ENV_REL, 0);
+    set(F_REL_TIME, 100);
+    set(F_AMP_RELEASE, 1000);
+    e = &state.envelope[state.latest];
+    pitch = e->pitch.value;
+    tone(8, 0, 0);
+    // Relative release begins where attack had reached.
+    assert(e->releasing && fabsf(e->pitch.value - pitch) < .03f);
+    assert(fabsf(e->pitch.target - (pitch - 12.f)) < .001f);
+    tone(4800, 0, 0);
+    assert(e->amp.value > .8f && e->amp.value < .95f);
+    assert(e->pitch.value == e->pitch.target);
+}
+
+enum { FRAMES = 49856 };
+static int32_t source[2*FRAMES], output[2*FRAMES], split[2*FRAMES];
+static Streckwerk other;
+
+static void partition(unsigned engine, unsigned max_risk)
+{
+    reset();
+    set(F_ENGINE, engine);
+    set(F_HOLD_MODE, 1);
+    set(F_ATTACK_LVL, 0);
+    set(F_CAPTURE, 20);
+    set(F_TRIG_GAP, 40);
+    set(F_AMP_ATTACK, 0);
+    set(F_CHANGE_FADE, 100);
+    set(F_SPREAD, max_risk ? 100 : 0);
+    set(F_JITTER, max_risk ? 100 : 0);
+    set(F_XFADE, max_risk ? 50 : 0);
+    set(F_GRAIN_SIZE, max_risk ? 5 : 200);
+    set(F_LFO_DEPTH, max_risk ? 120 : 0);
+    set(F_LFO_RATE, 120);
+    set(F_ENV_ATT, 96);
+    set(F_RETRIG_RATE, max_risk ? 122 : 1);
+    float hz = 7.5f;
+    memcpy(port+LLFX_SYNC_HZ, &hz, sizeof hz);
+    for (unsigned j = 0; j < FRAMES; ++j) {
+        unsigned part = j / 10000, at = j % 10000;
+        float phase = j * (6.28318530718f / RATE);
+        float chord = .65f*sinf(phase*110.f) + .25f*sinf(phase*164.8f) + .1f*sinf(phase*220.f);
+        source[2*j] = at < 4500 ? (int)(1200000.f * (part+1) * chord) : 0;
+        source[2*j+1] = source[2*j]/2 + 17;
+    }
+    memcpy(output, source, sizeof source);
+    memcpy(split, source, sizeof source);
+    memset(&other, 0, sizeof other);
+    for (unsigned j = 0; j < FRAMES; j += 8) process(&state, output + 2*j, 8);
+    frame = 0;
+    for (unsigned j = 0; j < FRAMES; j += 16) process(&other, split + 2*j, 16);
+    assert(!memcmp(output, split, sizeof output));
+    assert(!memcmp(&state, &other, sizeof state));
+    assert(state.active && state.size[0] == 960 && state.size[1] == 960);
+    unsigned stereo = 0, audible = 0;
+    for (unsigned j = 0; j < FRAMES; ++j) {
+        assert(output[2*j] >= -9000000 && output[2*j] <= 9000000);
+        assert(output[2*j+1] >= -9000000 && output[2*j+1] <= 9000000);
+        stereo |= output[2*j] != output[2*j+1];
+        audible |= output[2*j] != 0;
+    }
+    assert(audible && stereo == max_risk);
+    // A second instance can remain quiet even while the first is looping.
+    memset(&other, 0, sizeof other);
+    int32_t silence[16] = {0};
+    process(&other, silence, 8);
+    assert(!other.active && state.active);
+}
+
+static void stereo_fold(void)
+{
+    reset();
+    set(F_ATTACK_LVL, 0);
+    set(F_CAPTURE, 20);
+    set(F_JITTER, 0);
+    set(F_AMP_ATTACK, 0);
+    set(F_HOLD_MODE, 1);
+    memset(&other, 0, sizeof other);
+    unsigned spread_seen = 0;
+    for (unsigned at = 0; at < 9000; at += 8) {
+        int32_t center[16], spread[16];
+        for (unsigned j = 0; j < 8; ++j)
+            center[2*j] = center[2*j+1] = (int)(1800000.f*sinf((at+j)*.024f));
+        memcpy(spread, center, sizeof spread);
+        set(F_SPREAD, 0);
+        frame = at;
+        process(&state, center, 8);
+        set(F_SPREAD, 100);
+        frame = at;
+        process(&other, spread, 8);
+        for (unsigned j = 0; j < 16; j += 2) {
+            assert(abs(spread[j]+spread[j+1]-2*center[j]) <= 4);
+            spread_seen |= spread[j] != spread[j+1];
+        }
+    }
+    assert(spread_seen);
+}
+
+int main(void)
+{
+    capture_and_hold();
+    playback();
+    stereo_fold();
+    for (unsigned engine = 0; engine < 2; ++engine)
+        for (unsigned stress = 0; stress < 2; ++stress) partition(engine, stress);
+    puts("PASS capture, wet-only, AR, pitch LFO, 200 Hz, Sync, Hold, banks, stereo, instance isolation");
+}

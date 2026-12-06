@@ -204,6 +204,32 @@ try {
   await clear(link,status);
   const cleared=await snapshot();
   assert(cleared.prefs===0xffffffff && !cleared.files.some(f=>f.kind==="working" || f.kind==="preset"));
+  // The actual STRECKWERK package uses fields across both LLP4 pages.
+  const streckwerk=await bytes("modules/pedal-effects-v1/STRECKWERK.llfx");
+  const streckId=checkModule(streckwerk).id;
+  await upload(link,streckwerk,1,false,true);
+  const installed=(await installedEffects(link)).find(entry=>entry.id===streckId);
+  await apply(edit.add,[...le32(streckId),...le32(installed.generation),0]);
+  const slot=()=>revision().then(rev=>editorSlot(link,0,rev,false,true));
+  let streck=await slot();
+  assert.equal(streck.name,"STRECKWERK");
+  assert.deepEqual(streck.layout.sections.map(group=>group.title),
+    ["Main","Amplitude","Engine","Pitch Env","Pitch LFO","Trigger","Tweaks"]);
+  const field=name=>streck.params.findIndex(param=>param.name===name);
+  assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
+  assert(streck.params[field("SYNC")].hidden);
+  for (const [name,value] of [["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
+                             ["SYNC",14],["TRIG GAP",111],["CHANGE FADE",86]])
+    await apply(edit.param,[0,field(name),value&255,value>>8]);
+  streck=await slot();
+  assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
+  assert(!streck.params[field("SYNC")].hidden);
+  const saved=streck.params.map(param=>param.value);
+  await apply(edit.save,[0]);
+  await apply(edit.param,[0,field("CHANGE FADE"),9,0]);
+  await apply(edit.load,[0]);
+  assert.deepEqual((await slot()).params.map(param=>param.value),saved);
+  console.log("PASS STRECKWERK install, UI groups and conditions, 32-byte snapshot recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
   console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");
