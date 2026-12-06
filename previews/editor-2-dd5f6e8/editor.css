@@ -1,6 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @import url("installer.css?v=m8-ui-03") layer(installer);
-:root {--compute-font:"VT323","Terminal",monospace; --bg:#0d0d0b; --panel:#171714; --ink:#ffcf00; --dim:#c4ba96; --line:#544e38; --acc:var(--ink); --c:var(--ink); color-scheme:dark}
+:root {
+  --compute-font:"VT323","Terminal",monospace;
+  --control-font:system-ui,"Segoe UI",sans-serif;
+  --bg:#090f1b;
+  --panel:#111b29;
+  --surface:#1b2737;
+  --steel:#2b394c;
+  --paper:#f1f3f5;
+  --ink:var(--compute-yellow);
+  --dim:#bcc9d8;
+  --line:#48596e;
+  --acc:var(--ink);
+  --c:var(--ink);
+  color-scheme:dark;
+}
 body {font:1.28rem/1.12 var(--compute-font); padding:12px max(16px,env(safe-area-inset-right)) 32px max(16px,env(safe-area-inset-left))}
 .wrap {max-width:none; gap:0}
 [hidden] {display:none!important}
@@ -12,6 +26,26 @@ button,summary {cursor:pointer}
 :focus-visible {outline:2px solid var(--ink);outline-offset:2px}
 #editor-view h2,dialog h2 {margin:0;font:normal 1.65rem/1 var(--compute-font)}
 .appbar {display:flex;align-items:center;gap:24px;padding:8px 0;border-top:4px solid var(--acc);border-bottom:1px solid var(--line)}
+/* Use the display face for instrument navigation, and text type for values and labels. */
+#block, #settings, .sound-tools, .device-bar, .resource-tools, .library-filters,
+.package-row, .catalog-tools, #add-results, dialog label, .presets details, .performance-row>label, #add-dialog>label {
+  font:normal .94rem/1.45 var(--control-font);
+  color:var(--paper);
+}
+#editor-view #block :is(button,input,select), #settings :is(select,input,button) {
+  color:var(--paper);
+  background:var(--bg);
+}
+#block :is(legend,summary) {font:600 .94rem/1.45 var(--control-font);color:var(--paper)}
+#editor-view #block h2 {font:normal 2.2rem/.95 var(--compute-font);color:var(--paper);overflow-wrap:anywhere}
+#block .pos {font-size:.82rem}
+#block .params {gap:12px 24px}
+#block .params fieldset {min-width:0}
+.choice {display:grid;grid-template-columns:minmax(5rem,30%) minmax(0,1fr);align-items:center;gap:12px}
+.choice select {width:100%;min-width:0}
+#editor-view #block .choice select {background:var(--steel);padding:6px 10px}
+#block details[open]>select {margin-block:8px}
+.package-name strong {color:var(--paper)}
 .appbar>div,.tabs,.device-bar,.row,.performance-row,.block-head,.preset-head,.catalog-tools,.resource-tools,.sound-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .appbar h1 {font:normal 2.45rem/.95 var(--compute-font);letter-spacing:.03em}
 .appbar>div>span,.pos,.cap-io,.device-bar,small {color:var(--dim)}
@@ -25,7 +59,7 @@ button,summary {cursor:pointer}
 #live-editor {padding:0}
 #live-controls {display:grid;grid-template-columns:clamp(185px,17vw,270px) minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 .presets,.sound {padding:14px;min-width:0}
-.presets {border-right:1px solid var(--line)}
+.presets {background:#0e1621;border-right:1px solid var(--line)}
 .presets>label,.presets details label,.preset-files {display:block;margin:7px 0}
 .presets :is(input,select) {width:100%}
 #live-presets option {padding:3px}
@@ -42,19 +76,33 @@ button,summary {cursor:pointer}
 .chain.parallel {flex-direction:column;border-inline:2px solid var(--line);padding-inline:10px}
 .tile {position:relative;display:grid;min-width:106px;max-width:155px;border:1px solid var(--line);border-top:3px solid var(--c);background:var(--bg)}
 .tile.sel {outline:2px solid var(--ink);outline-offset:1px}
-#live-chain .tile button {border:0}
-#live-chain .tsel {display:grid;align-content:center;gap:2px;min-height:48px;color:var(--dim)}
-#live-chain .on .tsel {color:var(--c);background:var(--bg)}
-.tile .tt {font-size:1rem}
+#live-chain article.tile {
+  --fill:color-mix(in srgb,var(--c) 32%,#172131);
+  --foot:color-mix(in srgb,var(--fill) 65%,#0e1725);
+  background:var(--fill);
+}
+#live-chain article.tile.on {--fill:color-mix(in srgb,var(--c) 46%,#101722)}
+#live-chain .tile button {border:0;color:white;background:transparent}
+#live-chain .tsel {display:grid;align-content:center;gap:2px;min-height:54px}
+
+.tile .tt {font:500 .73rem/1.3 var(--control-font)}
 .tile .tl {font:normal 1.28rem/1 var(--compute-font);overflow-wrap:anywhere}
-#live-chain .pw {border-top:1px solid var(--line);color:var(--dim);font-size:1rem}
+#live-chain .tile .pw {background:var(--foot);font:500 .78rem/1.2 var(--control-font)}
 .pw i {display:inline-block;width:7px;height:7px;margin-right:5px;border:1px solid currentColor}
 .on .pw i {background:var(--c)}
 .empty-range {align-content:center}
 .chain .move-target,.chain.moving .empty-range,.touch-move,.close-effect,.block:empty {display:none}
 .chain.moving .move-target {display:grid;align-items:center}
-.block {padding:14px;background:var(--bg);border-top:3px solid var(--c)}
-.block-head {margin-bottom:14px}
+.block {container-type:inline-size;padding:9px 14px 14px;background:var(--surface);color:var(--paper);border-top:3px solid var(--c)}
+.block-head {margin:0 0 8px;gap:4px 12px}
+.block-actions {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+@container (max-width:640px) {
+  .block-head {display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"name name back" "pos actions actions";row-gap:4px}
+  .block-head h2 {grid-area:name}
+  .block-head .close-effect {grid-area:back}
+  .block-head .pos {grid-area:pos;max-width:9rem}
+  .block-actions {grid-area:actions;justify-content:flex-end}
+}
 .block-head .pos {margin-right:auto}
 .params {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:10px 24px}
 .params>fieldset,.params>.voice-columns,.params>.pitch-steps,.params>details {grid-column:1/-1}
@@ -89,10 +137,10 @@ dialog::backdrop {background:#000b}
 #library-packages legend {display:none}
 .module-category {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 20px}
 .module-category h3 {grid-column:1/-1;border-bottom:1px solid var(--line);margin:12px 0 2px;padding-bottom:3px;font-size:1.32rem;font-weight:normal;text-transform:uppercase}
-.package-row {display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #353325;flex-wrap:wrap}
+.package-row {display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .package-name {flex:1 1 7rem;min-width:0;border-left:3px solid var(--c);padding-left:7px}
 .package-name strong {display:block;font-weight:normal}
-.package-name small {font-size:1rem;margin-right:4px}
+.package-name small {font-size:.75rem;margin-right:4px}
 .package-row details[open] {order:4;flex-basis:100%}
 .package-row details[open]>* {margin-right:6px}
 
@@ -138,7 +186,7 @@ footer {padding:10px 0}
  .empty-range {display:flex;align-items:center;justify-content:space-between}
  .block {display:none}
  body.inspecting {overflow:hidden}
- body.inspecting .block {display:block;position:fixed;inset:0;z-index:9;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom))}
+ body.inspecting .block {display:block;position:fixed;inset:0;z-index:9;overflow:auto;padding:max(8px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom))}
  .close-effect {display:block;order:-1}
  .prm input[type=range] {touch-action:none;min-height:44px}
  .catalog-tools .row {margin:0}
