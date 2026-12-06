@@ -103,20 +103,25 @@ export function startEditor(session,onStage=()=>{}) {
     $("system-controls").disabled=!ready;
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
-    $("live-load").disabled=!used;
+
     $("live-export").disabled=!used || wireless;
     $("live-import").disabled=$("live-file").disabled=wireless;
     $("live-save").disabled=!state || state.active===255;
-    $("live-copy").disabled=!selectedDevice?.presetColors || !state || Number($("live-presets").value)===state.active;
+    $("live-copy").disabled=!selectedDevice?.presetColors || !state;
     $("preset-color").disabled=!selectedDevice?.presetColors;
-    $("library-remove").disabled=wireless || !ready || !installed.length;
-    $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     const libraryReady=!!selectedDevice && libraryRevision!==null;
-    for (const {row,action,uninstall,indicator,element} of packageControls) {
+    for (const {row,action,uninstall,indicator,element,add} of packageControls) {
       const saved=installed.find(item=>item.id===row.id);
-      indicator.textContent=!libraryReady ? "Unknown" : saved ? (needsUpdate(row,saved) ? "Update available" : "Installed") : "Available";
+      indicator.textContent=!libraryReady ? "" : saved ? (needsUpdate(row,saved) ? "Update available" : "Installed") : "Available";
       action.textContent=saved ? (saved.damaged ? "Repair" : needsUpdate(row,saved) ? "Update" : "Reinstall") : "Install";
       action.disabled=uninstall.disabled=wireless || !libraryReady || locked || working;
+      add.hidden=!saved;
+      add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,state.parallel?2:16).every(Boolean);
+      action.hidden=!row.file;
+      const reinstall=!!saved && !needsUpdate(row,saved) && !saved.damaged;
+      const details=element.querySelector("details");
+      if (reinstall && action.parentNode!==details) details.append(action);
+      if (!reinstall && action.parentNode!==element) element.insertBefore(action,add);
       uninstall.hidden=!saved;
       const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
       element.hidden=!(row.name+" "+row.category).toLowerCase().includes(query) ||
@@ -156,13 +161,13 @@ export function startEditor(session,onStage=()=>{}) {
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
     rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
-    document.body.classList.remove("inspecting"); $("open-effect").hidden=true;
+    document.body.classList.remove("inspecting");
     lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
     state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
-    $("ir-installed").replaceChildren(); $("library-installed").replaceChildren(); $("library-space").textContent="";
+    $("ir-installed").replaceChildren(); $("library-space").textContent="";
     $("live-status").textContent="Connect a Black Box running M8.";
   }
   function update(device,blocked) {
@@ -287,6 +292,7 @@ export function startEditor(session,onStage=()=>{}) {
     const restoreFocus=chain.contains(document.activeElement);
     function select(i) {
       focusSlot=i;
+      if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
       if (selectedDevice?.incremental) {
         const row=slots.find(item=>item.i===i);
         if (row && !row.missing && samples.get(i)?.revision!==s.rev) row.loading=true;
@@ -356,7 +362,8 @@ export function startEditor(session,onStage=()=>{}) {
       };
       handle.onpointercancel=endDrag;
       tile.append(handle);
-      tile.style.setProperty("--c",categoryColor(category));
+      const source=installed.find(item=>item.id===s.ids[i]);
+      tile.style.setProperty("--c",categoryColor(category || source?.category || online.find(item=>item.id===s.ids[i])?.category));
       tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
       dropTarget(tile,i);
       tile.ondragend=endDrag;
@@ -382,8 +389,9 @@ export function startEditor(session,onStage=()=>{}) {
     chain.replaceChildren(...strip);
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     const block=$("block");
-    $("open-effect").hidden=!selected;
+
     if (!selected) {
+      document.body.classList.remove("inspecting");
       block.replaceChildren();
       return;
     }
@@ -705,7 +713,7 @@ export function startEditor(session,onStage=()=>{}) {
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
     paintChain(s,slots);
-    paintInstalled();
+    renderCatalog();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     paintStatus(s);
@@ -781,7 +789,7 @@ export function startEditor(session,onStage=()=>{}) {
       if (device!==selectedDevice) return;
       installed=entries;
       libraryRevision=s.library;
-      paintInstalled();
+      renderCatalog();
       controls();
     }
     if (device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
@@ -885,20 +893,35 @@ export function startEditor(session,onStage=()=>{}) {
     }).finally(()=>{pollBusy=false;});
   }
   const dest=()=>Number($("live-presets").value);
-  $("live-presets").onchange=controls;
-  $("open-effect").onclick=()=>document.body.classList.add("inspecting");
+  if (typeof matchMedia==="function") {
+    const mobile=matchMedia("(max-width:700px)");
+    const sizeBank=()=>{$("live-presets").size=mobile.matches ? 1 : 10;};
+    sizeBank(); mobile.addEventListener("change",sizeBank);
+  }
+  $("live-presets").onchange=()=>{
+    controls();
+    if (state && names[dest()]!=null && dest()!==state.active) {
+      if (!state.dirty || confirm("Discard unsaved changes and load this preset?")) send(edit.load,[dest()]);
+      else {$("live-presets").value=String(state.active); controls();}
+    }
+  };
   $("preset-search").oninput=()=>{
     const query=$("preset-search").value.trim().toLowerCase();
     for (const option of $("live-presets").options) option.hidden=!option.textContent.toLowerCase().includes(query);
   };
-  $("live-load").onclick=()=>send(edit.load,[dest()]);
+
   $("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
   $("live-new").onclick=()=>selectedDevice.workingPreset ? send(edit.temp,[]) : send(edit.empty,[dest()]);
   $("live-copy").onclick=()=>{
-    const slot=dest();
-    if (!bankColors || slot===state.active) return;
+    if (!bankColors) return;
+    const free=names.findIndex((name,i)=>name===null && i!==state.active);
+    const slot=dest()!==state.active ? dest() : free>=0 ? free : (dest()+1)%names.length;
+    options($("save-as-target"),names.flatMap((name,i)=>i===state.active ? [] : [[presetNumber(i)+" · "+(name??"Empty"),i]]),slot);
     saveTarget={slot,rev:state.rev,device:selectedDevice};
-    $("save-as-target").textContent="Slot "+presetNumber(slot)+" · "+(names[slot]===null ? "Empty" : names[slot]||"Untitled");
+    $("save-as-target").onchange=()=>{
+      saveTarget.slot=Number($("save-as-target").value);
+      $("save-as-write").textContent=names[saveTarget.slot]==null ? "Save" : "Overwrite slot "+presetNumber(saveTarget.slot);
+    };
     $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+presetNumber(slot);
     $("save-as-name").value=state.name;
     $("save-as-name").setCustomValidity("");
@@ -960,7 +983,7 @@ export function startEditor(session,onStage=()=>{}) {
   };
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
-  const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
+
   let addState,replacing=false;
   const addSource=()=>$("add-source").value;
   let limits=[];
@@ -972,9 +995,6 @@ export function startEditor(session,onStage=()=>{}) {
   function installedRows(includeDamaged) {
     return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
-  }
-  function paintInstalled() {
-    options($("library-installed"),installedRows(true),$("library-installed").value);
   }
   function sourceOptions(keep) {
     const source=addSource();
@@ -988,9 +1008,9 @@ export function startEditor(session,onStage=()=>{}) {
     }
     const rows=source==="installed" ? installedRows(false) :
       online.filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
-    options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
     const query=$("add-search").value.trim().toLowerCase();
     const visible=rows.filter(([name,,category])=>(name+" "+category).toLowerCase().includes(query));
+    options($("add-module"),visible,keep ?? "");
     $("add-results").replaceChildren(...visible.map(([name,value,category])=>{
       const button=h("button",{type:"button",className:"add-result",onclick:()=>{
         $("add-module").value=String(value); sourceOptions(value);
@@ -1001,7 +1021,7 @@ export function startEditor(session,onStage=()=>{}) {
     $("add-apply").disabled=local ? !$("add-file").files[0] : !visible.some(([,value])=>String(value)===$("add-module").value);
     $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
   }
-  async function openAdd(s,first,replace=false) {
+  async function openAdd(s,first,replace=false,preferred) {
     try {
       limits=[];
       const device=selectedDevice;
@@ -1020,14 +1040,13 @@ export function startEditor(session,onStage=()=>{}) {
     $("add-source").value="installed";
     $("add-search").value="";
     $("add-file").value="";
-    sourceOptions();
+    sourceOptions(preferred);
     $("add-dialog").showModal();
   }
   $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
   $("add-search").oninput=()=>sourceOptions($("add-module").value);
   for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
   $("add-cancel").onclick=()=>$("add-dialog").close();
-  $("library-add").onclick=()=>openAdd(state);
   $("add-apply").onclick=()=>{
     const slot=Number($("add-position").value), source=addSource(), s=addState;
     const op=replacing ? edit.replace : edit.add;
@@ -1058,10 +1077,10 @@ export function startEditor(session,onStage=()=>{}) {
       $("tab-sound").click();
     });
   };
-  $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   function packageRow(row) {
     const indicator=h("small",{});
-    const label=h("span",{className:"package-name"},row.name," ",indicator);
+    const label=h("span",{className:"package-name"},h("strong",{textContent:row.name}),h("small",{textContent:row.origin || "Local"}),indicator);
+    const add=h("button",{textContent:"Add",onclick:()=>openAdd(state,undefined,false,row.id)});
     const details=h("details",{},h("summary",{textContent:"Details"}),h("small",{textContent:moduleDetails(row)}));
     const action=h("button",{type:"button"});
     const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
@@ -1081,7 +1100,7 @@ export function startEditor(session,onStage=()=>{}) {
           throw new Error("The pedal did not confirm the library change.");
         if (device===selectedDevice) {
           installed=entries;
-          paintInstalled();
+          renderCatalog();
         }
         return row.name+(add ? " installed." : " uninstalled.");
       },report)?.finally(()=>{
@@ -1097,10 +1116,26 @@ export function startEditor(session,onStage=()=>{}) {
       try {saveFile(await downloadModule(row),row.file.split("/").pop());}
       catch(error) {status(error.message);}
     };
-    const element=h("div",{className:"package-row"},label,details,feedback,action,uninstall,download);
-    packageControls.push({row,action,uninstall,indicator,element});
+    details.append(download,uninstall);
+    if (!row.file) download.hidden=true;
+    const element=h("div",{className:"package-row"},label,details,feedback,action,add);
+    packageControls.push({row,action,uninstall,indicator,element,add});
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
+  }
+  let renderedOnline, renderedInstalled;
+  function renderCatalog() {
+    if (online===renderedOnline && installed===renderedInstalled) return;
+    renderedOnline=online; renderedInstalled=installed;
+    packageControls=[];
+    const sections=new Map();
+    for (const row of orderedModules([...online,...installed.filter(e=>!online.some(pkg=>pkg.id===e.id))],online)) {
+      if (!sections.has(row.category))
+        sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
+      sections.get(row.category).append(packageRow(row));
+    }
+    $("library-online").replaceChildren(...sections.values());
+    $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh() {
     refreshing=true;
@@ -1108,16 +1143,7 @@ export function startEditor(session,onStage=()=>{}) {
     try {
       const list=await moduleCatalog();
       online=orderedModules(list,list);
-      paintInstalled();
-      packageControls=[];
-      const sections=new Map();
-      for (const row of online) {
-        if (!sections.has(row.category))
-          sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
-        sections.get(row.category).append(packageRow(row));
-      }
-      $("library-online").replaceChildren(...sections.values());
-      $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
+      renderCatalog();
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
     } finally {

@@ -233,6 +233,13 @@ def incremental():
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
         expect(page.locator(".package-row").first).to_be_attached()
+        page.locator(".presets summary").first.click()
+        page.locator("#live-copy").click()
+        expect(page.locator("#save-as-target option")).to_have_count(39)
+        page.locator("#save-as-target").select_option("3")
+        expect(page.locator("#save-as-write")).to_have_text("Save")
+        page.locator("#save-as-cancel").click()
+        page.locator(".presets summary").first.click()
         page.locator("#tab-library").click()
         page.locator("#library-search").fill("KENTAUR")
         expect(page.locator(".package-row:visible")).to_have_count(1)
@@ -253,7 +260,7 @@ def incremental():
             if output and width in (1920,390):
                 page.screenshot(path=str(Path(output)/f"sound-{width}.png"),full_page=True)
             if width == 390:
-                page.locator("#open-effect").click()
+                page.locator(".tile.sel .tsel").click()
                 expect(page.locator("body")).to_have_class("inspecting")
                 if output:
                     page.screenshot(path=str(Path(output)/"sound-mobile-effect.png"))
