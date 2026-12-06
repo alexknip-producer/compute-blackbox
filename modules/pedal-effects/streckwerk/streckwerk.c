@@ -38,8 +38,10 @@ typedef struct {
 } Head;
 
 typedef struct {
-    Head head[2];
-    float scan, blend, blend_step, loop_fade;
+    Head head[4];
+    struct { unsigned left; float step; } fade[4];
+    unsigned voices, release_frames;
+    float scan, blend, blend_step;
     unsigned engine, bank, length, newest, overlap, hop;
 } Player;
 
@@ -66,7 +68,7 @@ typedef struct {
     float retrig_step, retrig_phase;
 } Streckwerk;
 
-_Static_assert(sizeof(Streckwerk) == 38812, "manifest state size");
+_Static_assert(sizeof(Streckwerk) == 38932, "manifest state size");
 
 INLINE unsigned max_u(unsigned a, unsigned b) { return a > b ? a : b; }
 INLINE unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }
@@ -101,7 +103,8 @@ static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
     s->amp_release = max_u(TRANSITION, MS * AMP_RELEASE(p));
     s->attack_gain = INITIAL_ATK(p) * .01f;
     s->mix = MIX(p) * .01f;
-    s->loop_fade = XFADE(p) * .01f;
+    unsigned fade = XFADE(p);
+    s->loop_fade = (fade <= 50 ? fade : min_u(75, 50 + 2 * (fade - 50))) * .01f;
     s->scan_step = stretch == 129 ? 0.f : 1.f / max_u(1, stretch);
     s->capture_random = CAP_RANDOM(p) * .01f;
     s->detune = DETUNE(p) * (1.f / 1200);
@@ -142,18 +145,29 @@ INLINE unsigned window_length(Streckwerk *s, unsigned available)
     return available - (unsigned)((available - 20 * MS) * s->capture_random * random_unit(s));
 }
 
-INLINE void loop_head(Streckwerk *s, Head *h)
+INLINE void start_head(Streckwerk *s, Head *h, float pos)
 {
-    h->pos = 0.f;
-    h->speed = 1.f;
+    h->pos = pos;
+    h->speed = s->detune ? exp2_control(random_unit(s) * s->detune) : 1.f;
     pan_head(s, h);
 }
 
-INLINE void grain_head(Streckwerk *s, Player *p, Head *h)
+// Each new repeat fades into the sum of the repeats already playing.
+// Its attack ends on the previous repeat's last frame, even at different pitches.
+static __attribute__((noinline)) void loop_head(Streckwerk *s, Player *p)
 {
-    h->pos = p->scan;
-    h->speed = s->detune ? exp2_control(random_unit(s) * s->detune) : 1.f;
-    pan_head(s, h);
+    unsigned attack = p->release_frames;
+    p->newest = (p->newest + 1) & 3;
+    p->voices = attack ? p->voices + 1 : 1;
+    Head *h = &p->head[p->newest];
+    start_head(s, h, 0.f);
+    unsigned duration = (unsigned)(p->length / h->speed);
+    unsigned fade = (unsigned)(duration * s->loop_fade);
+    // A repeat lasts at most length frames. This spacing bounds overlap to four.
+    p->hop = max_u(duration - fade, (p->length + 3) / 4);
+    p->release_frames = duration - p->hop;
+    p->fade[p->newest].left = attack;
+    p->fade[p->newest].step = attack ? 1.f / attack : 0.f;
 }
 
 INLINE unsigned grain_hop(Streckwerk *s, Player *p, float speed)
@@ -171,13 +185,14 @@ static __attribute__((noinline)) void start_player(Streckwerk *s, Player *p,
     p->length = length;
     p->engine = engine;
     p->newest = 0;
-    p->scan = p->blend = p->blend_step = p->loop_fade = 0.f;
+    p->scan = p->blend = p->blend_step = 0.f;
     p->overlap = 0;
     if (engine == GRAIN) {
-        grain_head(s, p, &p->head[0]);
+        start_head(s, &p->head[0], p->scan);
         p->hop = grain_hop(s, p, p->head[0].speed);
     } else {
-        loop_head(s, &p->head[0]);
+        p->release_frames = 0;
+        loop_head(s, p);
     }
 }
 
@@ -206,7 +221,7 @@ static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
     const int16_t *pcm = s->pcm[p->bank];
     if (!p->hop) {
         p->newest ^= 1;
-        grain_head(s, p, &p->head[p->newest]);
+        start_head(s, &p->head[p->newest], p->scan);
         unsigned hop = grain_hop(s, p, p->head[p->newest].speed);
         p->hop = hop;
         p->blend = 0.f;
@@ -233,35 +248,27 @@ static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
 static __attribute__((noinline)) void loop_tick(Streckwerk *s, Player *p,
                                                Output *out)
 {
-    unsigned size = p->length;
+    if (!p->hop) loop_head(s, p);
+    --p->hop;
+    unsigned count = p->voices;
+    unsigned index = (p->newest + 5 - count) & 3;
     const int16_t *pcm = s->pcm[p->bank];
-    Head *head = &p->head[p->newest];
-    if (!p->overlap) {
-        float remaining = size - head->pos;
-        if (remaining <= 0.f) {
-            loop_head(s, head);
-        } else if (s->loop_fade && remaining <= size * s->loop_fade) {
-            p->newest ^= 1;
-            loop_head(s, &p->head[p->newest]);
-            p->blend = 0.f;
-            p->loop_fade = 1.f / max_f(remaining, 1.f);
-            p->overlap = 1;
-            head = &p->head[p->newest];
+    for (unsigned i = 0; i < count; ++i, index = (index + 1) & 3) {
+        Head *h = &p->head[index];
+        float sample = interpolate(pcm, min_f(h->pos, p->length - 1.f), p->length, 0);
+        h->pos += h->speed;
+        float side = sample * h->pan;
+        if (!i) {
+            out->mid = sample;
+            out->side = side;
+            continue;
         }
+        float t = 1.f - p->fade[index].left * p->fade[index].step;
+        float gain = t * t * (3.f - 2.f * t);
+        out->mid += (sample - out->mid) * gain;
+        out->side += (side - out->side) * gain;
+        if (!--p->fade[index].left) p->voices = count - i;
     }
-    float sample = interpolate(pcm, min_f(head->pos, size - 1.f), size, 0);
-    if (p->overlap) {
-        Head *old = &p->head[p->newest ^ 1];
-        float previous = interpolate(pcm, min_f(old->pos, size - 1.f), size, 0);
-        mix_heads(out, previous, old->pan, sample, head->pan, p->blend);
-        old->pos = min_f(old->pos + 1.f, size);
-        p->blend += p->loop_fade;
-        if (p->blend >= 1.f) p->overlap = 0;
-    } else {
-        out->mid = sample;
-        out->side = sample * head->pan;
-    }
-    head->pos += 1.f;
 }
 
 INLINE void start_envelope(Streckwerk *s, Envelope *e)
@@ -458,8 +465,9 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
         for (unsigned j = 0; j < frames; ++j)
             scan = wrap_position(scan + s->scan_step, size);
         p->scan = scan;
-    } else if (p->overlap || head->pos + distance + .02f >= size * (1.f - s->loop_fade)) {
-        return 0;
+    } else {
+        if (p->voices != 1 || p->hop < frames) return 0;
+        p->hop -= frames;
     }
     read_span(s->pcm[p->bank], head, old, p, volume * e->amp.value,
               s->dry.value, pcm, frames);
@@ -467,14 +475,14 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
 }
 
 static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
-                                                    unsigned frames, float retrig)
+                                                    const int32_t *raw, unsigned frames, float retrig)
 {
     // One timing quantum across all DMA sizes. Detect the preceding quantum,
     // so the dry path is causal and every capture starts at the same sample.
-    unsigned onset = detect(s, s->input_peak * (1.f / 2048));
+    unsigned onset = detect(s, raw ? s->input_peak * (1.f / 2048) : 0.f);
     int32_t peak = 0;
-    for (unsigned j = 0; j < 2*frames; ++j) {
-        int32_t magnitude = __builtin_abs(pcm[j]);
+    for (unsigned j = 0; raw && j < 2*frames; ++j) {
+        int32_t magnitude = __builtin_abs(llfx_raw_input_sample(raw, j >> 1, j & 1));
         if (peak < magnitude) peak = magnitude;
     }
     s->input_peak = peak;
@@ -528,6 +536,10 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
             if (!s->swap.left && (restart || newest->engine != s->engine)) {
                 unsigned fade = newest->engine != s->engine ? 96 : 48;
                 unsigned length = restart ? window_length(s, s->size[newest->bank]) : newest->length;
+                if (restart && newest->engine == s->engine && s->engine != GRAIN) {
+                    float span = min_f(min_u(newest->length, length), 1.f / retrig);
+                    fade = max_u(1, (unsigned)(span * s->loop_fade));
+                }
                 select_player(s, newest->bank, fade, length);
                 newest = &s->player[s->primary];
                 previous = e;
@@ -595,6 +607,7 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
     float retrig = s->retrig_mode ? llfx_sync_hz(port, 0.f) * (1.f / RATE) : s->retrig_step;
     ramp_to(&s->wet, s->mix, TRANSITION);
 
+    const int32_t *raw = llfx_raw_input(port);
     for (unsigned i = 0; i < frames; i += SLICE)
-        process_slice(s, pcm + 2*i, min_u(SLICE, frames-i), retrig);
+        process_slice(s, pcm + 2*i, raw ? raw + 2*i : 0, min_u(SLICE, frames-i), retrig);
 }

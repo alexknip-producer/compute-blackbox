@@ -217,7 +217,7 @@ try {
   let streck=await slot();
   assert.equal(streck.name,"STRECKWERK");
   assert.deepEqual(streck.layout.sections.map(group=>group.title),
-    ["Main","Amplitude","Grains","Trigger","Tweaks"]);
+    ["Main","Amplitude","Playback","Trigger","Tweaks"]);
   const field=name=>streck.params.findIndex(param=>param.name===name);
   assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
   assert(streck.params[field("SYNC")].hidden);
@@ -226,7 +226,7 @@ try {
     await apply(edit.param,[0,field(name),value&255,value>>8]);
   streck=await slot();
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
-  assert(!streck.params[field("SYNC")].hidden && streck.params[field("DETUNE")].hidden);
+  assert(!streck.params[field("SYNC")].hidden && !streck.params[field("DETUNE")].hidden);
   const saved=streck.params.map(param=>param.value);
   await apply(edit.save,[0]);
   await apply(edit.param,[0,field("CHANGE FADE"),9,0]);

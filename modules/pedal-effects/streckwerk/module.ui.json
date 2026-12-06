@@ -2,9 +2,9 @@
   "sections": [
     {"title": "Main", "fields": ["ENGINE", "CAPTURE", "CAP RANDOM", "STRETCH", "XFADE", "MIX", "SPREAD"]},
     {"title": "Amplitude", "fields": ["INITIAL ATK", "AMP ATTACK", "AMP RELEASE"]},
-    {"title": "Grains", "fields": ["GRAIN SIZE", "DETUNE"]},
+    {"title": "Playback", "fields": ["GRAIN SIZE", "DETUNE"]},
     {"title": "Trigger", "fields": ["HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD"]},
     {"title": "Tweaks", "fields": ["SENS", "CHANGE FADE"]}
   ],
-  "controls": {"STRETCH": {"widget": "slider"}, "DETUNE": {"widget": "slider"}, "RETRIG RATE": {"widget": "slider"}}
+  "controls": {"XFADE": {"widget": "slider"}, "STRETCH": {"widget": "slider"}, "DETUNE": {"widget": "slider"}, "RETRIG RATE": {"widget": "slider"}}
 }

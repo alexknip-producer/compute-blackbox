@@ -32,6 +32,7 @@ static void reset(void)
 
 static void process(Streckwerk *instance, int32_t *pcm, unsigned frames)
 {
+    memcpy(port + LLFX_SNAPSHOT32_RAW, &pcm, sizeof pcm);
     memcpy(port + LLFX_AUDIO_FRAME, &frame, sizeof frame);
     llfx_process(instance, port, pcm, frames);
     frame += frames;
@@ -282,14 +283,98 @@ static void random_windows_and_grains(void)
     assert(p->head[p->newest].speed==1.f);
 }
 
+// A constant slot signal has no attacks. Trigger only from a separately
+// supplied physical right channel, with nonzero padding above its PCM24.
+static void raw_trigger_and_slot_capture(void)
+{
+    reset();
+    set(F_INITIAL_ATK,0);
+    set(F_AMP_ATTACK,0);
+    set(F_HOLD_MODE,1);
+    set(F_CAPTURE,20);
+    const int32_t level=128*2048;
+    for (unsigned j=0;j<1500;++j) {
+        int32_t input[16], slot[16];
+        const int32_t *raw=j<32 ? NULL : input;
+        for (unsigned i=0;i<8;++i) {
+            input[2*i]=0x55000000;
+            input[2*i+1]=0x55000000 | (j>=150 && j<410 ? 0xf00000 : 0);
+            slot[2*i]=slot[2*i+1]=level;
+        }
+        memcpy(port+LLFX_SNAPSHOT32_RAW,&raw,sizeof raw);
+        llfx_process(&state,port,slot,8);
+        if (j<=150) assert(!state.valid && !state.capture);
+        if (j==151) assert(state.capture==RECORDING);
+        if (j>400) assert(slot[0]==level && slot[1]==level);
+    }
+    assert(state.valid && state.size[state.latest]==20*MS && !state.gate);
+    for (unsigned i=0;i<20*MS;++i) assert(state.pcm[state.latest][i]==128);
+}
+
+static float loop_splice(unsigned control, unsigned cents, unsigned *max_voices)
+{
+    reset();
+    set(F_ENGINE,0);
+    set(F_XFADE,control);
+    set(F_DETUNE,cents);
+    configure(&state,port + LLFX_SNAPSHOT32_VALUES);
+    state.random=719;
+    enum { length=960 };
+    // A ramp gives the worst possible discontinuity at a hard wrap.
+    for (int i=0;i<length;++i) state.pcm[0][i]=32*i-15000;
+    Player *p=&state.player[0];
+    start_player(&state,p,0,0,length);
+    unsigned repeats=0;
+    float largest=0.f,last=0.f;
+    for (unsigned i=0;i<20*length;++i) {
+        unsigned newest=p->newest;
+        float rate=p->head[newest].speed;
+        Output out;
+        loop_tick(&state,p,&out);
+        Head *head=&p->head[p->newest];
+        if (newest!=p->newest) {
+            assert(head->speed>=1.f && head->speed<=1.059464f);
+            if (cents) assert(head->speed!=rate);
+            assert(head->pos==head->speed);
+            ++repeats;
+        } else assert(head->speed==rate);
+        assert(p->voices>=1 && p->voices<=4);
+        *max_voices=max_u(*max_voices,p->voices);
+        assert(out.mid>=-15001.f && out.mid<=15700.f && out.side==0.f);
+        if (i) largest=max_f(largest,fabsf(out.mid-last));
+        last=out.mid;
+    }
+    assert(repeats>=19);
+    return largest;
+}
+
+static void loop_repeats(void)
+{
+    unsigned voices=0;
+    assert(loop_splice(0,100,&voices)>29000.f && voices==1);
+    assert(loop_splice(35,0,&voices)<200.f && voices==2);
+    assert(loop_splice(63,100,&voices)<150.f && voices==4);
+
+    // Automate the blend while different-speed repeats still own their tails.
+    Player *p=&state.player[0];
+    for (unsigned j=0;j<20*960;++j) {
+        if (j%223==0) state.loop_fade=state.loop_fade==0.f ? .75f : 0.f;
+        Output out;
+        loop_tick(&state,p,&out);
+        assert(p->voices>=1 && p->voices<=4 && fabsf(out.mid)<=15700.f);
+    }
+}
+
 int main(void)
 {
     capture_and_hold();
     playback();
+    raw_trigger_and_slot_capture();
+    loop_repeats();
     strummed_chords();
     random_windows_and_grains();
     stereo_fold();
     for (unsigned engine = 0; engine < 2; ++engine)
         for (unsigned stress = 0; stress < 2; ++stress) partition(engine, stress);
-    puts("PASS capture, wet-only, AR, per-grain detune, 200 Hz, Sync, Hold, banks, stereo, instance isolation");
+    puts("PASS capture, wet-only, AR, loop overlap, raw sidechain, per-repeat and per-grain detune, 200 Hz, Sync, Hold, banks, stereo, instance isolation");
 }

@@ -1,21 +1,22 @@
 {
   "audio_headroom": true,
   "id": "0x5354524b",
-  "version": 2,
+  "version": 3,
   "name": "STRECKWERK",
   "category": "SFX",
   "sample_rate": 48000,
   "abi_minor": 4,
   "snapshot_bytes": 32,
+  "raw_input": true,
   "host_controls": true,
-  "state_bytes": 38812,
+  "state_bytes": 38932,
   "latency_frames": 0,
   "parameters": [
     {"name": "ENGINE", "min": 0, "max": 1, "default": 1, "step": 1, "choices": ["LOOP", "GRAIN"]},
     {"name": "CAPTURE", "min": 20, "max": 200, "default": 80, "step": 1, "unit": "ms"},
     {"name": "CAP RANDOM", "min": 0, "max": 100, "default": 0, "step": 1},
     {"name": "STRETCH", "min": 1, "max": 129, "default": 32, "step": 1, "choices": ["1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x", "10x", "11x", "12x", "13x", "14x", "15x", "16x", "17x", "18x", "19x", "20x", "21x", "22x", "23x", "24x", "25x", "26x", "27x", "28x", "29x", "30x", "31x", "32x", "33x", "34x", "35x", "36x", "37x", "38x", "39x", "40x", "41x", "42x", "43x", "44x", "45x", "46x", "47x", "48x", "49x", "50x", "51x", "52x", "53x", "54x", "55x", "56x", "57x", "58x", "59x", "60x", "61x", "62x", "63x", "64x", "65x", "66x", "67x", "68x", "69x", "70x", "71x", "72x", "73x", "74x", "75x", "76x", "77x", "78x", "79x", "80x", "81x", "82x", "83x", "84x", "85x", "86x", "87x", "88x", "89x", "90x", "91x", "92x", "93x", "94x", "95x", "96x", "97x", "98x", "99x", "100x", "101x", "102x", "103x", "104x", "105x", "106x", "107x", "108x", "109x", "110x", "111x", "112x", "113x", "114x", "115x", "116x", "117x", "118x", "119x", "120x", "121x", "122x", "123x", "124x", "125x", "126x", "127x", "128x", "INF"]},
-    {"name": "XFADE", "min": 0, "max": 50, "default": 10, "step": 1},
+    {"name": "XFADE", "min": 0, "max": 63, "default": 35, "step": 1, "choices": ["0%", "1%", "2%", "3%", "4%", "5%", "6%", "7%", "8%", "9%", "10%", "11%", "12%", "13%", "14%", "15%", "16%", "17%", "18%", "19%", "20%", "21%", "22%", "23%", "24%", "25%", "26%", "27%", "28%", "29%", "30%", "31%", "32%", "33%", "34%", "35%", "36%", "37%", "38%", "39%", "40%", "41%", "42%", "43%", "44%", "45%", "46%", "47%", "48%", "49%", "50%", "52%", "54%", "56%", "58%", "60%", "62%", "64%", "66%", "68%", "70%", "72%", "74%", "75%"]},
     {"name": "MIX", "min": 0, "max": 100, "default": 100, "step": 1},
     {"name": "SPREAD", "min": 0, "max": 100, "default": 0, "step": 1},
     {"name": "INITIAL ATK", "min": 0, "max": 100, "default": 100, "step": 1},
@@ -32,7 +33,7 @@
     {"name": "CHANGE FADE", "min": 0, "max": 100, "default": 20, "step": 1, "unit": "ms"}
   ],
   "metadata": {
-    "visible": {"STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]], "DETUNE": [["ENGINE", 1]]},
+    "visible": {"STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
     "stable_schema": 2,
     "stable_since": {"CAP RANDOM": 2, "DETUNE": 2},
     "stable": {
