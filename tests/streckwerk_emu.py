@@ -47,6 +47,9 @@ def main():
         if mode != "raw":
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
                      "INITIAL ATK": 0}
+            if "-pad" in mode:
+                knobs.update({"MAX POLY": int("mono" not in mode), "CAPTURE": 40,
+                              "AMP RELEASE": 3000, "XFADE": 63})
             if mode == "dry":
                 knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
@@ -121,14 +124,20 @@ def main():
 
     cases = [(mode, dma) for mode in ("raw", "loop", "loop-overlap", "grain", "grain-window", "loop-stress", "grain-stress")
              for dma in (8, 16)]
+    cases += [(engine + suffix, dma) for engine in ("loop", "grain")
+              for suffix in ("-pad-mono", "-pad", "-pad-stress")
+              for dma in (8, 16)]
     if args.di:
-        cases = [(mode, dma) for mode in ("loop-overlap", "grain-window") for dma in (8, 16)]
+        cases = [(mode, dma) for mode in ("loop-pad", "grain-pad") for dma in (8, 16)]
     else:
         cases += [("dry", 8), ("grain-learn", 8), ("grain-edit", 8), ("grain-edit", 16), ("grain-stress", "minimal")]
         cases += [("grain-stress", dma) for dma in (32, 64, 128)]
     with ThreadPoolExecutor(args.jobs) as pool:
         hashes = dict(zip(cases, pool.map(run, cases)))
     if not args.di:
+        for engine in ("loop", "grain"):
+            for dma in (8, 16):
+                assert hashes[engine + "-pad", dma] != hashes[engine + "-pad-mono", dma]
         assert hashes["dry", 8] == hashes["raw", 8], "dry gained latency or changed PCM"
         unchanged = pcm.read(out / "grain-8/output.wav")
         learned = pcm.read(out / "grain-learn-8/output.wav")

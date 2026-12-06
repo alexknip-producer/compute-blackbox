@@ -222,27 +222,34 @@ try {
   assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
   assert(streck.params[field("SYNC")].hidden);
   for (const [name,value] of [["DETUNE",83],["INITIAL ATK",37],["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
-                             ["SYNC",14],["WINDOW RAND",91],["CHANGE FADE",86]])
+                             ["SYNC",14],["WINDOW RAND",91],["CHANGE FADE",86],["MAX POLY",1]])
     await apply(edit.param,[0,field(name),value&255,value>>8]);
   streck=await slot();
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
   assert(!streck.params[field("SYNC")].hidden && !streck.params[field("DETUNE")].hidden);
+  assert(streck.params[field("CHANGE FADE")].hidden);
   const saved=streck.params.map(param=>param.value);
   await apply(edit.save,[0]);
-  await apply(edit.param,[0,field("CHANGE FADE"),9,0]);
+  await apply(edit.param,[0,field("MAX POLY"),0,0]);
   await apply(edit.load,[0]);
   assert.deepEqual((await slot()).params.map(param=>param.value),saved);
   // Schema 1 predates the new fields. Reserved bits can contain arbitrary values.
   const legacy=await readPreset(link,1,(await presetBank(link)).generation);
-  assert.equal(legacy[40+20],2);
+  assert.equal(legacy[40+20],3);
+  const migrated=saved.slice();
+  migrated[field("MAX POLY")]=0;
+  legacy[40+20]=2;
+  sealPreset(legacy);
+  await writePreset(link,1,(await presetBank(link)).generation,legacy);
+  await apply(edit.load,[0]);
+  assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
   legacy[40+20]=1;
   sealPreset(legacy);
   await writePreset(link,1,(await presetBank(link)).generation,legacy);
   await apply(edit.load,[0]);
-  const migrated=saved.slice();
   migrated[field("DETUNE")]=migrated[field("WINDOW RAND")]=0;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
-  console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1 recall");
+  console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1/2 recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
   console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");

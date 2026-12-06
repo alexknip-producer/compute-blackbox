@@ -2,7 +2,7 @@
 #include "../dsp.h"
 
 enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
-       TRANSITION = 24, SLICE = 8, GRAIN = 1, IDLE = 0, RECORDING, READY };
+       TRANSITION = 24, SLICE = 8, GRAIN = 1, IDLE = 0, RECORDING, READY, WAIT_BANK };
 #define ENGINE(p) llfx_bits(p, 0, 1)
 #define CAPTURE(p) llfx_bits(p, 1, 8)
 #define WINDOW_RAND(p) llfx_bits(p, 9, 7)
@@ -21,6 +21,7 @@ enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
 #define FOOT_MODE(p) llfx_bits(p, 106, 1)
 #define PEDAL_HOLD(p) llfx_bits(p, 107, 1)
 #define SENS(p) llfx_bits(p, 108, 7)
+#define MAX_POLY(p) llfx_bits(p, 122, 1)
 #define CHANGE_FADE(p) llfx_bits(p, 115, 7)
 
 typedef struct {
@@ -45,11 +46,16 @@ typedef struct {
     unsigned engine, bank, length, newest, overlap, hop;
 } Player;
 
+typedef struct { float mid, side; } Output;
+
 typedef struct {
     int16_t pcm[2][CAPACITY];
     Envelope envelope[2];
     Player player[2];
     Ramp dry, wet, swap;
+    Ramp restart_blend;
+    Output anchor, last_primary;
+    unsigned polyphonic, tail;
     uint32_t random;
     uint8_t values[16];
     uint8_t press, cancel, latch, held;
@@ -68,7 +74,7 @@ typedef struct {
     float retrig_step, retrig_phase;
 } Streckwerk;
 
-_Static_assert(sizeof(Streckwerk) == 38932, "manifest state size");
+_Static_assert(sizeof(Streckwerk) == 38972, "manifest state size");
 
 INLINE unsigned max_u(unsigned a, unsigned b) { return a > b ? a : b; }
 INLINE unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }
@@ -93,6 +99,7 @@ static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
 {
     unsigned rate = RETRIG_RATE(p), stretch = STRETCH(p);
     s->engine = ENGINE(p);
+    s->polyphonic = MAX_POLY(p);
     s->next_trig = HOLD_MODE(p);
     s->foot_mode = FOOT_MODE(p);
     s->foot_enabled = PEDAL_HOLD(p);
@@ -201,8 +208,6 @@ INLINE float interpolate(const int16_t *pcm, float pos, unsigned size)
     float a = pcm[i], b = j < size ? pcm[j] : a;
     return a + (pos - i) * (b - a);
 }
-
-typedef struct { float mid, side; } Output;
 
 INLINE void mix_heads(Output *out, float a, float ap, float b, float bp, float blend)
 {
@@ -321,6 +326,17 @@ INLINE void envelope_gate(Streckwerk *s, Envelope *e)
 static __attribute__((noinline)) void select_player(Streckwerk *s, unsigned bank,
                                                    unsigned fade, unsigned length)
 {
+    if (s->tail && bank == s->player[s->primary].bank) {
+        // Both readers are occupied. Splice a playback restart from the last
+        // rendered primary sample without borrowing the releasing reader.
+        s->anchor = s->active ? s->last_primary : (Output){0.f, 0.f};
+        start_player(s, &s->player[s->primary], bank, s->engine, length);
+        s->restart_blend = (Ramp){0};
+        ramp_to(&s->restart_blend, 1.f, min_u(fade, MS));
+        s->active = 1;
+        return;
+    }
+    s->restart_blend.left = 0;
     s->primary ^= 1;
     start_player(s, &s->player[s->primary], bank, s->engine, length);
     s->swap.value = s->swap.target = 1.f;
@@ -341,7 +357,14 @@ INLINE void finish_capture(Streckwerk *s)
     s->latest = bank;
     s->valid = 1;
     start_envelope(s, &s->envelope[bank]);
+    unsigned overlap = s->polyphonic && s->active;
     select_player(s, bank, s->swap_frames, s->count);
+    if (overlap) {
+        Envelope *old = &s->envelope[bank ^ 1];
+        if (!old->releasing) articulate(s, old);
+        s->tail = 1;
+        s->swap.left = 0;
+    }
     s->retrig_phase = 0.f;
 }
 
@@ -505,9 +528,18 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
         if (peak < magnitude) peak = magnitude;
     }
     s->input_peak = peak;
-    if (onset && !s->held && !s->capture && !s->swap.left) {
+    if (s->tail && (!s->polyphonic || (onset && !s->held && !s->capture))) {
+        // Retire the older voice before writing into its PCM bank.
+        Ramp *amp = &s->envelope[s->latest ^ 1].amp;
+        if (amp->left > 2 * MS) {
+            amp->left = 2 * MS;
+            amp->step = -amp->value / amp->left;
+        }
+    }
+    if (onset && !s->held && !s->capture && (!s->swap.left ||
+        (s->polyphonic && s->player[0].bank == s->player[1].bank))) {
         s->writing = s->valid ? s->latest ^ 1 : 0;
-        s->capture = RECORDING;
+        s->capture = s->tail ? WAIT_BANK : RECORDING;
         s->limit = s->capture_frames;
         s->count = 0;
     }
@@ -522,7 +554,7 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     }
     dry_target(s);
     float wet_settled = 2048.f * s->wet.target;
-    if (!s->capture && !s->dry.left && !s->wet.left) {
+    if (!s->capture && !s->tail && !s->restart_blend.left && !s->dry.left && !s->wet.left) {
         if (!s->active && s->dry.value == 1.f) return;
         if (s->active && !s->swap.left && !retrig && newest->engine == s->engine &&
             !e->amp.left && e->amp.value &&
@@ -530,6 +562,7 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     }
 
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
+        if (s->capture == WAIT_BANK && !s->tail) s->capture = RECORDING;
         if (s->capture == RECORDING) {
             s->pcm[s->writing][s->count++] = (int16_t)(llfx_mono(pcm) >> 11);
             if (s->count == s->limit || !s->gate) s->capture = READY;
@@ -564,6 +597,12 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
             }
             float amp = ramp_tick(&e->amp);
             render(s, newest, &out);
+            if (s->restart_blend.left) {
+                float blend = ramp_tick(&s->restart_blend);
+                out.mid = s->anchor.mid + blend * (out.mid - s->anchor.mid);
+                out.side = s->anchor.side + blend * (out.side - s->anchor.side);
+            }
+            if (s->tail) s->last_primary = out;
             if (s->swap.left) {
                 Player *old = &s->player[s->primary ^ 1];
                 float previous_amp = amp;
@@ -587,9 +626,20 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
             }
         }
 
+        if (s->tail) {
+            Player *tail = &s->player[s->primary ^ 1];
+            float gain = ramp_tick(&s->envelope[tail->bank].amp);
+            if (gain > 0.f) {
+                Output voice;
+                render(s, tail, &voice);
+                out.mid += gain * voice.mid;
+                out.side += gain * voice.side;
+            } else s->tail = 0;
+        }
+
         float dry = ramp_tick(&s->dry);
         float wet = s->wet.left ? 2048.f * ramp_tick(&s->wet) : wet_settled;
-        if (dry == 1.f && (!s->active || !wet)) continue;
+        if (dry == 1.f && ((!s->active && !s->tail) || !wet)) continue;
         float left = wet * (out.mid + out.side), right = wet * (out.mid - out.side);
         if (dry) {
             left += pcm[0] * dry;

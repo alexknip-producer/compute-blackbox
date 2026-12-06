@@ -447,8 +447,79 @@ static void loop_repeats(void)
     }
 }
 
+// Two attacks with independently identifiable constant slot signals. RAW
+// stays identical when isolating either captured voice to check their sum.
+static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mix)
+{
+    reset();
+    set(F_ENGINE,engine);
+    set(F_MAX_POLY,1);
+    set(F_HOLD_MODE,hold);
+    set(F_INITIAL_ATK,0);
+    set(F_CAPTURE,20);
+    set(F_AMP_ATTACK,100);
+    set(F_AMP_RELEASE,1000);
+    unsigned steals=0;
+    for (unsigned i=0;i<24000;i+=8) {
+        unsigned note=i/8000, age=i%8000;
+        int32_t raw[16], slot[16];
+        const int32_t *sidechain=raw;
+        memcpy(port+LLFX_SNAPSHOT32_RAW,&sidechain,sizeof sidechain);
+        for (unsigned j=0;j<16;++j) {
+            raw[j]=age<2000 ? 1800000 : 0;
+            slot[j]=(mask & (1u<<note)) ? (note+1)*262144 : 0;
+        }
+        llfx_process(&state,port,slot,8);
+        if (note==1 && age>=1200 && age<6000) {
+            assert(state.tail && state.latest==1);
+            Envelope *old=&state.envelope[0];
+            assert(old->releasing && old->amp.value>0.f && old->amp.left);
+            if (mask==3) mix[age/8]=slot[0];
+            else mix[age/8]-=slot[0];
+            if (age==4000 && mask!=3) assert(slot[0]>30000);
+        }
+        if (state.capture==WAIT_BANK) {
+            assert(note==2 && !state.count && state.latest==1);
+            ++steals;
+        }
+        if (state.capture==RECORDING) assert(!state.tail);
+    }
+    assert(steals && state.latest==0 && state.tail);
+    // A held foreground voice can change engine and retrigger at 200 Hz.
+    // Its separate, older reader must continue its existing release.
+    unsigned tail_bank=state.latest^1;
+    unsigned remaining=state.envelope[tail_bank].amp.left;
+    set(F_PEDAL_HOLD,1);
+    set(F_RETRIG_RATE,122);
+    set(F_ENGINE,!engine);
+    port[LLFX_FOOT_HELD]=1;
+    tone(2048,0,0);
+    assert(state.held && state.tail && state.latest==0);
+    assert(state.envelope[tail_bank].amp.left==remaining-2048);
+    assert(state.player[state.primary].engine!=engine);
+    assert(state.player[state.primary^1].engine==engine);
+    // Retire one voice when returning to monophonic operation.
+    set(F_MAX_POLY,0);
+    tone(128,0,0);
+    assert(!state.tail);
+}
+
+static void polyphonic_sum(void)
+{
+    for (unsigned engine=0;engine<=1;++engine) {
+        for (unsigned hold=0;hold<=1;++hold) {
+            int32_t mix[750]={0};
+            pad_notes(engine,hold,3,mix);
+            pad_notes(engine,hold,1,mix);
+            pad_notes(engine,hold,2,mix);
+            for (unsigned i=150;i<750;++i) assert(abs(mix[i])<=2);
+        }
+    }
+}
+
 int main(void)
 {
+    polyphonic_sum();
     capture_and_hold();
     playback();
     raw_trigger_and_slot_capture();
