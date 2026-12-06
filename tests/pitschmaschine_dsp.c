@@ -44,8 +44,8 @@ static void check(unsigned size)
     const float sixteenth=5760; // 125 BPM
     memcpy(port+LLFX_SYNC_FRAMES,&sixteenth,4);
     run(5760);
-    assert(machine.position==0 && machine.pitch==-12);
-    run(1); assert(machine.position==1 && machine.pitch==0);
+    assert(machine.position==0 && machine.pitch==-12 && machine.playhead==1);
+    run(1); assert(machine.position==1 && machine.pitch==0 && machine.playhead==2);
     // Keep the remaining fraction across a real-time BPM change.
     run(2879);
     const float slower=11520;
@@ -243,7 +243,7 @@ int main(int argc,char **argv)
     FILE *f=fopen(argv[1],"rb"); assert(f);
     size_t n=fread(package,1,sizeof package,f); fclose(f);
     assert(n>68 && n<sizeof package && package[33]==6);
-    const int8_t *bank=(const int8_t *)package+n-68-(package[4]==2 ? package[n-6]+256*package[n-5] : 0);
+    const int8_t *bank=(const int8_t *)package+n-68-((package[4]&63)==2 ? package[n-6]+256*package[n-5] : 0);
     memcpy(port+LLFX_SEQUENCE_PATTERNS,&bank,sizeof bank);
     check(8); check(16); attack_chord(8); attack_chord(16);
     free_rate(); poly_pitch_chord(12,25); poly_pitch_chord(36,75);

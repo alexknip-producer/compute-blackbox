@@ -305,12 +305,23 @@ build/modules/pedal-effects/pitschmaschine.llfx: $(PITSCH_SRC)/module.json $(PIT
 
 .PHONY: pitschmaschine-test
 pitschmaschine-test: pitschmaschine m8-test
+	$(MAKE) sequence-host-test
+
+.PHONY: sequence-host-test
+sequence-host-test: pitschmaschine
+	mkdir -p build/host
+	python3 tools/gains.py > build/host/gains.inc
+	python3 tools/usb_filter.py > build/host/usb_coeff.inc
+	$(CC) $(M6_MODEL) -Dllfx_process=mistress_process -DLLFX_SAMPLE_RATE=48000 -c modules/mistress/mistress.c -o build/host/mistress.o
+	$(CC) $(M6_MODEL) -Dllfx_process=sync_delay -c modules/digital-delay/delay.c -o build/host/sync-delay.o
+	$(CC) $(M6_MODEL) -Dllfx_process=digital_delay_process -DLLFX_WET_FRAMES=64 -c modules/digital-delay/delay.c -o build/host/wet-delay.o
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx -DLLFX_SAMPLE_RATE=48000 tests/pitschmaschine_dsp.c -lm -o build/host/pitsch-dsp
 	build/host/pitsch-dsp build/modules/pedal-effects/pitschmaschine.llfx
 	$(CC) $(M6_MODEL) -DTEST_PITSCH -DCOMPUTE_M7=1 -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 $(M6_AUDIO) $(PITSCH_SRC)/pitschmaschine.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/pitschmaschine
 	build/host/pitschmaschine build/modules/pedal-effects/pitschmaschine.llfx
 	python3 tests/module_ui.py build/host/ui-probe.llfx
 	build/host/pitschmaschine --ui-probe build/host/ui-probe.llfx
+	build/host/pitschmaschine --sequence32 build/host/sequence32.llfx
 
 GLITSCH_SRC := $(PEDAL_FX)/glitschmaschine
 .PHONY: glitschmaschine glitschmaschine-test

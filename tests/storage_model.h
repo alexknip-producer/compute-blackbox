@@ -4,11 +4,12 @@
 static uint8_t storage_ack[144];
 static unsigned storage_ack_size;
 static void ota_wr32(uint8_t *p,uint32_t v) { memcpy(p,&v,4); }
-static void ota_send_msg(unsigned cmd,const uint8_t *p,unsigned n)
+static int ota_send_msg(unsigned cmd,const uint8_t *p,unsigned n)
 {
     assert(cmd==FX_REPLY && n<=sizeof storage_ack);
     storage_ack_size=n;
     memcpy(storage_ack,p,n);
+    return 0;
 }
 enum { SXQ=64 };
 static unsigned so_r,so_w;

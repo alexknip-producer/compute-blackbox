@@ -33,3 +33,18 @@ with tempfile.TemporaryDirectory() as tmp:
     (folder/"module.ui.json").write_text(json.dumps(ui))
     (folder/"probe.c").write_text("void llfx_process(void *s, int *b, unsigned n, const unsigned char *p) {}\n")
     build(folder/"module.json", folder/"probe.c", Path(sys.argv[1]), [], None)
+
+    # 102 packed bits, no native clock, factory bank or pitch-specific fields.
+    cells=[f"Pulse {i}" for i in range(32)]
+    generic={"abi_minor":4, "name":"PULSE PROBE", "id":"0x50333250","version":1,
+             "state_bytes":16,"latency_frames":0,
+             "parameters":[dict(param(n,6),min=2,default=2,step=2) for n in reversed(cells)]
+                          +[dict(param("Count",32),min=2,default=32)]}
+    layout={"sequence":{"steps":cells,"length":"Count","playhead":True}}
+    for invalid in [cells[:1],cells+[cells[0]],cells[:-1],cells[:-1]+["Count"]]:
+        try: module_metadata(generic,{"sequence":dict(layout["sequence"],steps=invalid)})
+        except ValueError: pass
+        else: raise AssertionError("invalid variable sequence accepted")
+    (folder/"module.json").write_text(json.dumps(generic))
+    (folder/"module.ui.json").write_text(json.dumps(layout))
+    build(folder/"module.json",folder/"probe.c",Path(sys.argv[1]).with_name("sequence32.llfx"),[],None)

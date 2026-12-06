@@ -959,6 +959,7 @@ static void llp_midi(unsigned pkt)
                 fx_put(inst->image,inst->value,field,c.min+c.step*((steps*value+63)/127));
                 if (field+1==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
                 fm1_irq_on();
+                seq_external(inst,field);
             }
             break;
         }

@@ -18,29 +18,46 @@ static int ui_range(const uint8_t *d,unsigned top)
 {
     return !fx_u16(d+12) && fx_u16(d+14)==top && d[18]==1;
 }
+static unsigned ui_header(const uint8_t *u) { return u[0]&128 ? 9+u[7] : UI_HEADER; }
+static unsigned ui_groups(const uint8_t *u) { return u[0]&127; }
+
 static unsigned fx_ui_validate(const uint8_t *p,const uint8_t *u,unsigned size)
 {
     unsigned count=p[32];
-    if (size<UI_HEADER+2 || fx_u16(u+size-2)!=size || u[0]>32 ||
-        size!=UI_HEADER+2*count+UI_SECTION*u[0]+UI_RULE*u[1]+2) return FX_FORMAT;
-    for (unsigned i=2;i<UI_HEADER;++i) {
-        if (u[i]>count || (!u[2] && u[i])) return FX_FORMAT;
-        if (!u[i]) {
-            if (i>=6 && u[2]) return FX_FORMAT;
+    if (size<11 || fx_u16(u+size-2)!=size || ui_groups(u)>32) return FX_FORMAT;
+    int ext=!!(u[0]&128);
+    unsigned first=ext ? 9 : 6, end=ui_header(u);
+    if (size!=end+2*count+UI_SECTION*ui_groups(u)+UI_RULE*u[1]+2) return FX_FORMAT;
+    if (ext && (u[7]<2 || u[7]>32 || u[8]>1 ||
+        (u[8] && (!fx_state_bytes(p) || p[35] || p[33]==5)))) return FX_FORMAT;
+    if (ext && u[6]) {
+        if (u[6]>count) return FX_FORMAT;
+        const uint8_t *len=fx_param(p,u[6]-1);
+        if (fx_u16(len+12)<2 || fx_u16(len+14)!=u[7] || len[18]!=1) return FX_FORMAT;
+    }
+    if (u[2] && (!fx_sequence(p) || end-first!=16)) return FX_FORMAT;
+    for (unsigned i=2;i<end;++i) {
+        if (ext && (i==7 || i==8)) continue;
+        unsigned r=u[i];
+        if (r>count || (!u[2] && i<6 && r)) return FX_FORMAT;
+        if (!r) {
+            if (i>=first && (ext || u[2])) return FX_FORMAT;
             continue;
         }
-        const uint8_t *c=fx_param(p,u[i]-1);
-        if (!fx_sequence(p) || ((i==2 || i>=6) && !ui_range(c,i==2 ? 4 : 48))) return FX_FORMAT;
-        if (i>=6) for (unsigned j=6;j<i;++j) if (u[i]==u[j]) return FX_FORMAT;
+        if (i>=first && !ext && !u[2]) return FX_FORMAT;
+        const uint8_t *c=fx_param(p,r-1);
+        if (u[2] && (i==2 || i>=first) && !ui_range(c,i==2 ? 4 : 48)) return FX_FORMAT;
+        if (ext || i>=first) for (unsigned j=ext ? 2 : first;j<i;++j)
+            if (!(ext && (j==7 || j==8)) && r==u[j]) return FX_FORMAT;
     }
-    const uint8_t *d=u+UI_HEADER;
+    const uint8_t *d=u+end;
     for (unsigned i=0;i<count;++i,d+=2) {
-        if (d[0]>u[0] || d[1]>3) return FX_FORMAT;
+        if (d[0]>ui_groups(u) || d[1]>3) return FX_FORMAT;
         const uint8_t *c=fx_param(p,i);
         if ((d[1]==2 && !fx_u16(c+22)) ||
             (d[1]==3 && !ui_range(c,48))) return FX_FORMAT;
     }
-    for (unsigned i=0;i<u[0];++i,d+=UI_SECTION)
+    for (unsigned i=0;i<ui_groups(u);++i,d+=UI_SECTION)
         if (d[0]>2 || !fx_label(d+1,16)) return FX_FORMAT;
     unsigned foot=0;
     for (unsigned i=0;i<u[1];++i,d+=UI_RULE) {
@@ -66,7 +83,7 @@ static __attribute__((noinline)) const uint8_t *fx_ui_rule(const FxInstance *ins
 {
     const uint8_t *u=fx_ui(inst->image);
     if (!u) return NULL;
-    const uint8_t *d=u+UI_HEADER+2*inst->image[32]+UI_SECTION*u[0];
+    const uint8_t *d=u+ui_header(u)+2*inst->image[32]+UI_SECTION*ui_groups(u);
     for (unsigned i=0;i<u[1];++i,d+=UI_RULE)
         if (d[0]==field && d[1]==kind) return d;
     return NULL;
@@ -77,30 +94,52 @@ static __attribute__((noinline)) const uint8_t *fx_ui_rule(const FxInstance *ins
 static __attribute__((noinline)) unsigned fx_seq_ref(const FxInstance *inst,unsigned role)
 {
     const uint8_t *u=fx_ui(inst->image);
-    if (u) return u[2+role];
+    if (u) return u[(role>=4 && (u[0]&128) ? 5 : 2)+role];
     if (!fx_pitsch(inst)) return 0;
     static const uint8_t legacy[]={PS_PATTERN+1,PS_RATE+1,PS_MOMENTARY+1,PS_MOM_RETRIG+1};
     return role<4 ? legacy[role] : PS_FIRST_STEP+1+role-4;
 }
 
+static unsigned fx_seq_capacity(const FxInstance *inst)
+{
+    const uint8_t *u=fx_ui(inst->image);
+    return u && (u[0]&128) ? u[7] : fx_seq_ref(inst,0) ? 16 : 0;
+}
+
+static unsigned fx_seq_length_ref(const FxInstance *inst)
+{
+    const uint8_t *u=fx_ui(inst->image);
+    return u && (u[0]&128) ? u[6] : 0;
+}
+
+static int fx_seq_playhead(const FxInstance *inst)
+{
+    const uint8_t *u=fx_ui(inst->image);
+    return u && (u[0]&128) && u[8] ? (int)*(volatile uint8_t *)inst->state-1 : -1;
+}
+
 static __attribute__((noinline)) int fx_step_index(const FxInstance *inst,unsigned field)
 {
-    if (fx_seq_ref(inst,0))
-        for (unsigned i=0;i<16;++i) if (fx_seq_ref(inst,4+i)==field+1) return i;
+    const uint8_t *u=fx_ui(inst->image);
+    if (u) {
+        unsigned end=ui_header(u), first=u[0]&128 ? 9 : 6;
+        for (unsigned i=first;i<end;++i) if (u[i]==field+1) return i-first;
+    } else if (fx_pitsch(inst) && field>=PS_FIRST_STEP && field<PS_COUNT)
+        return field-PS_FIRST_STEP;
     return -1;
 }
 
 static int fx_signed_control(const FxInstance *inst,unsigned field)
 {
     const uint8_t *u=fx_ui(inst->image);
-    return u ? u[UI_HEADER+2*field+1]==3 : fx_pitsch(inst) && ps_signed(field);
+    return u ? u[ui_header(u)+2*field+1]==3 : fx_pitsch(inst) && ps_signed(field);
 }
 
 static int fx_writable(const FxInstance *inst,unsigned field)
 {
     const uint8_t *r=fx_ui_rule(inst,field,0);
     if (r && (!r[2] || !fx_meta_condition(inst,r[2],r[3],fx_u16(r+4)))) return 0;
-    return fx_step_index(inst,field)<0 || fx_get(inst,fx_seq_ref(inst,0)-1)==4;
+    return !fx_seq_ref(inst,0) || fx_step_index(inst,field)<0 || fx_get(inst,fx_seq_ref(inst,0)-1)==4;
 }
 
 static FxControl fx_view_control(const FxInstance *inst,unsigned field)
@@ -115,7 +154,7 @@ static FxControl fx_view_control(const FxInstance *inst,unsigned field)
 static unsigned fx_display_value(const FxInstance *inst,unsigned field)
 {
     int step=fx_step_index(inst,field);
-    if (step>=0) {
+    if (step>=0 && fx_seq_ref(inst,0)) {
         unsigned pattern=fx_get(inst,fx_seq_ref(inst,0)-1);
         const int8_t *bank=(const int8_t *)(fx_payload(inst->image)+fx_u16(inst->image+28));
         if (pattern<4) return 24+bank[16*pattern+step];

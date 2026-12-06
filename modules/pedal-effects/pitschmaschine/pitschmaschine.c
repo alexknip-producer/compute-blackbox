@@ -23,6 +23,7 @@ INLINE float refilling_read(const History *h,unsigned w,float delay,unsigned val
 #include "classic.h"
 
 typedef struct {
+    uint8_t playhead;
     History left;
     union { History right; Classic classic; } engine;
     unsigned algorithm;
@@ -245,4 +246,5 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
         }
         s->write=(s->write+1)&MASK;
     }
+    llfx_sequence_playhead(s, mode==SEQUENCE ? s->position+1 : 0);
 }

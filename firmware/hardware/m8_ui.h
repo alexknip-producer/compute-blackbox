@@ -519,6 +519,8 @@ static void control_text(char *val,const FxInstance *inst,unsigned field,unsigne
     number(val,value<24 ? 24-value : value-24);
 }
 
+#include "sequence_view.h"
+
 static void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
@@ -532,13 +534,13 @@ static void edit_view(void)
         visible=0;
         for (unsigned j=0;j<=total;++j) {
             unsigned k=fx_field_order(inst,j);
-            if (!fx_field_visible(inst,k)) continue;
+            if (!seq_panel_visible(inst,k)) continue;
             order[visible]=k;
             if (k==fx_field) cursor=visible;
             ++visible;
         }
-        if (!fx_field_visible(inst,fx_field)) { fx_field=order[0]; cursor=0; page=FX_VIEW; }
-        if (!fx_writable(inst,fx_field) && fx_field<total) page=FX_VIEW;
+        if (!seq_panel_visible(inst,fx_field)) { fx_field=order[0]; cursor=0; page=FX_VIEW; }
+        if (fx_field<total && !fx_writable(inst,fx_field)) page=FX_VIEW;
     }
     char val[18],scene[]="Scene A";
     scene[6]+=llp_edit.scene;
@@ -578,6 +580,10 @@ static void edit_view(void)
             continue;
         }
         if (k>total) {line(2+i,"",SMALL,UI_DIM,BLK);continue;}
+        if (fx_step_index(inst,k)==0) {
+            line(2+i,"EDIT",NAME,k==fx_field ? color : WHT,k==fx_field ? UI_CARD : BLK);
+            continue;
+        }
         unsigned v=fx_display_value(inst,k);
         FxControl range=fx_view_control(inst,k);
         const char *choice=fx_choice(inst->image,k,v);
@@ -591,7 +597,7 @@ static void edit_view(void)
         cell(2+i,1,118,choice?choice:val,NAME,sel && page==FX_EDIT ? YEL : WHT,bg,FLAT);
     }
     char *end=number(val,cursor+1); *end++='/'; number(end,visible);
-    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:fx_step_index(inst,fx_field)>=0 && !fx_writable(inst,fx_field)?"Push: copy to custom":"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
+    cell(5,0,165,llp_learning?"Move CC: bypass":panel_fx_notice?panel_fx_notice:"Hold PARA: manage",SMALL,UI_DIM,BLK,FLAT);
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 
@@ -1034,6 +1040,10 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
 #else
     int prompt=0;
 #endif
+    if (!prompt && page==SEQUENCE_VIEW && seq_current()) {
+        sequence_draw(now);
+        return 1;
+    }
     if (!prompt && tap_mode) { tap_view(); return 1; }
     if (!prompt && page==TUNER) {tuner_view(); return 1;}
     if (!prompt && page==ABOUT_VIEW) {about_view(); return 1;}
@@ -1051,7 +1061,7 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
     CpuStamp begin={0};
     if (back_paint_pending) begin=cpu_stamp();
     if (screen!=ui_screen || panel_dirty || now-updated>=100) {
-        if (!ui_screen || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==TUNER_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
+        if (!ui_screen || ui_screen==SEQ_SCREEN || ui_screen==LIVE_SCREEN || ui_screen==TAP_SCREEN || ui_screen==TUNER_SCREEN || ui_screen==ABOUT_SCREEN) memset(glass,0,sizeof glass);
         if (screen!=ui_screen) next_row=0;
         memset(target,0,sizeof target);
         if (screen==1) {

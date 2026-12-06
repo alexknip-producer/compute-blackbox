@@ -1,6 +1,8 @@
 {
   "sequence": {
     "pattern": "PATTERN",
+    "length": "STEPS",
+    "playhead": true,
     "steps": [
       "STEP 01",
       "STEP 02",

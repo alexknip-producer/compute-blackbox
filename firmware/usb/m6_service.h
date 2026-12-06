@@ -61,7 +61,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
-        reply[n++] = 1; // Editor event stream v1.
+        reply[n++] = 3; // Event stream v1 and variable-length sequence UI.
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && length == 7 && fx_u32(p+1)) {

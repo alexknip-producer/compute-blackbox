@@ -457,7 +457,7 @@ static void run(void)
 #if COMPUTE_BLE
              || bt.prompt || page==BT_VIEW || page==SETTINGS_HUB
 #endif
-             || page==TUNER || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,configured ? faults-dma_meter.fault_base : 0,now)) {
+             || page==TUNER || page==SEQUENCE_VIEW || (page==CPU_VIEW && cpu_diag_page)) && ui_graphic(position,clipped,configured ? faults-dma_meter.fault_base : 0,now)) {
             if (guard.pending && now>=6000 && healthy) guard.failed=guard.pending=0;
             continue;
         }

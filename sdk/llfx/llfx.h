@@ -83,6 +83,12 @@ static inline const uint8_t *llfx_parameter_data(const uint8_t *p)
               LLFX_SNAPSHOT_BYTES==24 ? LLFX_SEQUENCE_VALUES : 0);
 }
 
+// Opt-in synchronous sequence telemetry. Reserve byte zero of instance state.
+static inline void llfx_sequence_playhead(void *state, unsigned one_based)
+{
+    *(volatile uint8_t *)state=(uint8_t)one_based;
+}
+
 static inline const int8_t *llfx_sequence_patterns(const uint8_t *p)
 {
     const int8_t *bank;

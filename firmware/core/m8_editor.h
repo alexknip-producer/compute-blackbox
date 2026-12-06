@@ -96,6 +96,7 @@ static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
         fx_put(inst->image,inst->value,v[1],value);
         if (v[1]+1u==fx_seq_ref(inst,0)) ps_unpack_factory(inst);
         fm1_irq_on();
+        seq_external(inst,v[1]);
         return FX_OK;
     }
     return FX_FORMAT;

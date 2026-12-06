@@ -3,7 +3,7 @@
 // openpocket.c and ui.h (see NOTICE.md). All UI operations run in foreground.
 enum { KEY_FX = 1, KEY_HOME = 2, FOOT_UP = 4, FOOT_DOWN = 8, KEY_PUSH = 16,
        FEET = FOOT_UP | FOOT_DOWN, ROM_KEYS = KEY_HOME | KEY_FX };
-enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW };
+enum { PLAY, SETTINGS, EDIT_VALUE, TUNER, FX_VIEW, FX_EDIT, CPU_VIEW, LLP_VIEW, CHAIN_VIEW, SETTINGS_HUB, DIRECT_VIEW, SETTINGS_GROUP, SETTING_PICK, LIVE_BANK, CONFIRM_VIEW, ABOUT_VIEW, BT_VIEW, SEQUENCE_VIEW };
 enum { GATE_SERVICE, TUNER_SERVICE, USB_SERVICE,
 #if COMPUTE_M5
        CPU_SERVICE,
@@ -305,6 +305,9 @@ static void panel_control_text(char *out,unsigned value,unsigned unit)
 #if COMPUTE_M5
 static unsigned fx_selected, fx_field;
 static int cpu0_percent = -1;
+#if COMPUTE_M7
+#include "sequence_panel.h"
+#endif
 
 static void panel_effect_open(unsigned slot)
 {
@@ -366,7 +369,7 @@ static void panel_effect_turn(int step, int shifted)
             while (pos<count && fx_field_order(inst,pos)!=fx_field) ++pos;
             for (;step;step-=dir) {
                 do {pos=wrapped(pos,dir,count+1); fx_field=fx_field_order(inst,pos);}
-                while (!fx_field_visible(inst,fx_field));
+                while (!seq_panel_visible(inst,fx_field));
             }
         } else fx_field=wrapped(fx_field,step,count+1);
         return;
@@ -417,6 +420,7 @@ static void panel_adjust(int step, int shifted)
     if (editor_prompt_turn()) return;
 #endif
 #if COMPUTE_M7
+    if (page==SEQUENCE_VIEW) { seq_turn(step); return; }
     if (tap_mode) { if (!(auto_tap.mode & AUTO_LISTEN)) tempo_adjust(step); return; }
 #endif
     if (page == TUNER) {
@@ -569,6 +573,7 @@ static void panel_push(void)
 
 #if COMPUTE_M7
         else if (fx_field==fx_live.slot[fx_selected]->image[32]) fx_toggle(fx_selected);
+        else if (fx_step_index(fx_live.slot[fx_selected],fx_field)==0) seq_open(fx_live.slot[fx_selected]);
         else if (!fx_writable(fx_live.slot[fx_selected],fx_field)) {
             FxInstance *inst=fx_live.slot[fx_selected];
             if (fx_step_index(inst,fx_field)>=0 && fx_get(inst,fx_seq_ref(inst,0)-1)<4) {
@@ -634,7 +639,7 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     enum { FOOT_HOLD_TICKS=300000u*FM1_TICKS_PER_US };
     static const unsigned key_bits[]={KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB};
     static unsigned pending_tap, second_tap;
-    if (pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
+    if (page!=SEQUENCE_VIEW && pending_tap && !(stable & KEY_HOME) && ticks-home_release>=PANEL_DOUBLE_TICKS) {
         pending_tap=0;
         int cycle=page==PLAY;
         unsigned was_live=live_mode;
@@ -665,6 +670,26 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     unsigned para_consumed=para_used, mod_consumed=mod_used;
     if (!((keys|raw) & KEY_PUSH)) para_shift=para_used=0;
     if (!((keys|raw) & KEY_MOD)) mod_used=0;
+    if (page==SEQUENCE_VIEW) {
+        pending_tap=second_tap=held=mod_replace_preview=0;
+        shortcut_cancel();
+        if (single_foot==FOOT_UP) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
+        single_foot=foot_chord=foot_long=rom_chord=0;
+        if (down & KEY_PUSH) {push_pending=1; push_since=ticks;}
+        if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=PANEL_HOLD_TICKS) {
+            seq_menu(); push_pending=0;
+        }
+        if (up & KEY_PUSH) {
+            if (push_pending) seq_click();
+            push_pending=0;
+        } else if (down & FOOT_DOWN) seq_back();
+        else if (down & FOOT_UP) seq_next_page();
+        if (page!=SEQUENCE_VIEW) {
+            drain_keys=keys|raw;
+            previous=stable=push_pending=para_shift=para_used=mod_used=0;
+        }
+        return 0;
+    }
     int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (!tap_mode && (keys & FEET)==FEET);
     if (chord) {
         push_pending=0;

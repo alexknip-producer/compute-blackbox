@@ -1,0 +1,43 @@
+name: Build experimental onboard sequence editor
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sequence-editor.yml'
+      - 'firmware/core/sequence_panel.h'
+      - 'firmware/hardware/sequence_view.h'
+      - 'tests/module_ui.py'
+      - 'tests/pitschmaschine_host.h'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: make m9-ble-test
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make sequence-host-test
+      - run: sh tools/build.sh m12-sequence-editor
+      - run: python3 tests/package.py build/m12-sequence-editor-01
+      - run: python3 tools/stage-sequence-release.py
+      - run: node tests/installer.mjs && node tests/editor.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m12-sequence-editor-01
+          if-no-files-found: error
+          path: |
+            build/m12-sequence-editor-01/*.fwsc
+            build/m12-sequence-editor-01/manifest.json
+            build/modules/pedal-effects/pitschmaschine.llfx
+            build/host/sequence32.llfx
+      - name: Publish verified experiment in the installer catalog
+        run: |
+          git add web/catalog.js web/modules/catalog.json web/modules/pedal-effects-v1/pitschmaschine.llfx web/firmware/m12-sequence-editor-01
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified M12 sequence editor and PITSCHMASCHINE v9'
+            git push origin HEAD:main
+          fi

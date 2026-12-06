@@ -113,3 +113,39 @@ length before the existing LMD1 length. Hosts advertise support in bit 6
 of capability byte 5. ED_SLOT mode 5 returns revision-checked pages of
 up to 96 bytes plus SPL1 resource indices and the total layout length.
 The editor shares the existing module definition cache for incremental reads.
+
+### Onboard sequence editor
+
+A packed module may put 2–32 unique parameter names in `sequence.steps`
+in playback order. Each field keeps its descriptor range, increment, choices,
+unit and widget. Bind `sequence.length` to an integer parameter with minimum
+at least 2, maximum equal to the step count, and increment 1. Without this
+binding the length is fixed. Hidden steps keep their packed values. All fields
+must fit the module's existing snapshot. Factory banks on profiles 4/6 still
+require their original four rows of sixteen offsets. Only those banks declare
+`metadata.sequence_controls` and the pattern service roles.
+
+Example UI for a three-position sequencer:
+
+```json
+{"sequence":{"steps":["First","Second","Last"],"length":"Count","playhead":true}}
+```
+
+With `playhead: true`, reserve byte zero of synchronous instance state as a
+mailbox. Call `llfx_sequence_playhead(state, one_based_position)` after each
+audio block. Zero clears the marker. The foreground samples this byte at LCD
+cadence. Worker/split modules can use the editor without a playhead.
+
+In the UI trailer, bit 7 of the section count selects the variable header.
+After section/rule counts and four existing service refs come the one-based
+length ref (zero for fixed length), capacity, playhead flag, then exactly
+capacity one-based step refs. The fields, sections, rules and size footer
+follow as before. Legacy trailers retain their 22-byte headers and work
+as fixed 16-step bindings. No DSP port or preset fields are added.
+
+On the pedal, open EDIT with PARA. Turn to select, press to toggle value
+editing. The right switch advances eight steps per page. Hold PARA for
+SAVE, DISCARD, CANCEL or STEPS. The left switch exits or prompts for changes.
+SAVE leaves the edited sound in the working preset. Persist it with the
+usual LLP save command. DISCARD undoes local edits, preserving later remote
+writes. Factory material is copied to CUSTOM on the first value adjustment.

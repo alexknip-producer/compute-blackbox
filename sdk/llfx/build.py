@@ -54,20 +54,38 @@ def ui_metadata(spec, ui, names, condition):
     seq = ui.get("sequence")
     binding = bytes(20)
     if seq is not None:
-        keys(seq, ("pattern", "steps", "free_rate", "hold", "hold_retrig"))
-        if not spec.get("metadata", {}).get("sequence_controls"):
-            raise ValueError("sequence bindings require sequence_controls")
+        keys(seq, ("pattern", "steps", "free_rate", "hold", "hold_retrig", "length", "playhead"))
         steps = seq["steps"]
         params = spec["parameters"]
-        def range_is(name, top):
+        def ref(key):
+            return 1+names.index(seq[key]) if key in seq else 0
+        roles = [ref(key) for key in ("pattern", "free_rate", "hold", "hold_retrig")]
+        length = ref("length")
+        refs = [1+names.index(name) for name in steps]
+        used = [r for r in roles+[length]+refs if r]
+        if not 2 <= len(refs) <= 32 or len(used) != len(set(used)):
+            raise ValueError("invalid or duplicate sequence bindings")
+        factory = bool(spec.get("metadata", {}).get("sequence_controls"))
+        if factory != bool(roles[0]) or (not factory and any(roles)):
+            raise ValueError("factory service roles require a factory sequence")
+        def limits(name):
             p = params[names.index(name)]
-            return (p["min"], p["max"], p["step"]) == (0, top, 1)
-        if (len(steps) != 16 or len(set(steps)) != 16 or not range_is(seq["pattern"], 4)
-                or not all(range_is(name, 48) for name in steps)):
+            return p["min"], p["max"], p["step"]
+        if factory and (len(steps) != 16 or limits(seq["pattern"]) != (0,4,1)
+                        or any(limits(k) != (0,48,1) for k in steps)):
             raise ValueError("invalid factory sequence fields")
-        binding = bytes([names.index(seq["pattern"])+1,
-                         *(1+names.index(seq[k]) if k in seq else 0 for k in ("free_rate","hold","hold_retrig")),
-                         *(names.index(k)+1 for k in steps)])
+        playhead = seq.get("playhead", False)
+        if type(playhead) is not bool or (playhead and (not spec["state_bytes"] or
+                spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split"))):
+            raise ValueError("playhead requires synchronous per-instance state")
+        if length:
+            minimum, maximum, stride = limits(seq["length"])
+            if minimum < 2 or maximum != len(steps) or stride != 1:
+                raise ValueError("invalid sequence length range")
+        if factory and not length and not playhead:
+            binding = bytes(roles+refs)
+        else:
+            binding = bytes(roles+[length,len(refs),int(playhead)]+refs)
     elif spec.get("metadata", {}).get("sequence_controls"):
         raise ValueError("supply bindings for the sequence service")
     fields = bytearray()
@@ -106,7 +124,8 @@ def ui_metadata(spec, ui, names, condition):
             rules += struct.pack("<BBBBHH", i, kind, ref, mask, match, maximum)
     if len(groups)>32 or len(rules)//8>255:
         raise ValueError("too many UI sections or rules")
-    data = bytes([len(groups),len(rules)//8]) + binding + fields + b"".join(groups) + rules
+    extended_seq = seq is not None and not (factory and not length and not playhead)
+    data = bytes([len(groups) | (128 if extended_seq else 0),len(rules)//8]) + binding + fields + b"".join(groups) + rules
     return data + struct.pack("<H",len(data)+2)
 
 
