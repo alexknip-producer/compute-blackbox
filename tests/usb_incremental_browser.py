@@ -74,6 +74,8 @@ def incremental():
         def usb_wire(frame):
             if frame == [240,0,50,69,0,0,0,64,127,247]:
                 return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28,b"\0"))
+            if frame[:3] == [240, 0x7d, 76]:
+                return []
             wire=sum(v << (7*i) for i,v in enumerate(frame[1:-1]))
             data=wire.to_bytes((len(frame)-2)*7//8,"little")
             answer=request(list(data[6:-1]))
@@ -86,6 +88,31 @@ def incremental():
         page.locator("#connect").click()
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
+        assert page.locator(".tile.on").first.evaluate("""el => {
+          const sample=document.createElement('span');
+          sample.style.color=getComputedStyle(el).getPropertyValue('--c');
+          el.append(sample);
+          const same=getComputedStyle(el.querySelector('.pw')).backgroundColor===getComputedStyle(sample).color;
+          sample.remove();
+          return same;
+        }""")
+        page.wait_for_timeout(1600)
+        assert "drain" not in page.locator("#live-status").inner_text()
+        assert "drain" not in page.locator("#library-status").inner_text()
+        assert page.locator("#live-save").is_enabled()
+        slider=page.locator('#block input[type=range]')
+        bounds=slider.bounding_box()
+        page.evaluate("window.dragNode=document.querySelector('#block input[type=range]')")
+        page.mouse.move(bounds['x']+8,bounds['y']+bounds['height']/2)
+        page.mouse.down()
+        for step in range(1,11):
+            page.mouse.move(bounds['x']+8+(bounds['width']-16)*step/10,bounds['y']+bounds['height']/2)
+            page.wait_for_timeout(20)
+        assert page.evaluate("window.dragNode===document.querySelector('#block input[type=range]')")
+        page.mouse.up()
+        page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
+        assert writes and writes[-1][1] > 90, writes
+        writes.clear()
         page.evaluate("""async () => { const el=document.querySelector('#block input[type=range]'); window.testRange=el; el.dispatchEvent(new PointerEvent('pointerdown')); for(let n=20;n<=60;n++){el.value=n;el.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,8));} }""")
         before=[v for op,v in writes if op==1]
         assert len(before)>=2 and len(before)<41, before
