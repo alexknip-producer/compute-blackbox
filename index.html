@@ -8,7 +8,7 @@
 <title>COMPUTE — Modular Firmware for Black Box</title>
 <meta name="description" content="COMPUTE is independent low-latency modular firmware for M-VAVE Black Box, with the 48 kHz LL Modular Engine, installable LLFX effects, performance presets and a browser editor.">
 <link rel="stylesheet" href="compute.css?v=terminal">
-<link rel="stylesheet" href="installer.css?v=m8-micro-01">
+<link rel="stylesheet" href="installer.css?v=m12-series">
 </head>
 <body><main class="wrap">
   <header>
@@ -41,8 +41,12 @@
 
   <section class="card" id="installCard">
     <h2><b>2</b><span>Firmware Installation</span></h2>
+    <div class="row"><button class="alt latest-build" id="select-latest" type="button">Latest M12 · Editor 2.0</button></div>
     <label class="version-select">COMPUTE version
-      <select id="firmware-version"></select>
+      <select id="firmware-version">
+        <optgroup id="firmware-m12" label="M12 releases"></optgroup>
+        <optgroup id="firmware-earlier" label="Earlier builds"></optgroup>
+      </select>
     </label>
     <p class="note"><span>Package</span> <strong id="pkgver">…</strong></p>
     <p class="note warnbox">These builds require the supported AC791N Black Box with a 1 MiB flash layout and app at 0x4000. Keep this tab open and the pedal connected to USB and power until the update finishes.</p>
@@ -83,4 +87,4 @@
   <section class="card"><details><summary>Device log</summary><pre id="log"></pre></details></section>
   <footer><a href="https://github.com/alexknip-producer/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=events-manifest-2"></script></body></html>
+</main><script type="module" src="installer.js?v=m12-series"></script></body></html>

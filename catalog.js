@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
+export const latestM12Version = "m9-editor-events-01";
+
 // Publish the newest build first.
 const builds = [
-  { version: "m9-editor-events-01", title: "Experimental M9 · Two-way Editor sync", digest: "782d13e815011a3cd873c7f00c98a04c350783ee8e8682c58dc0a0f552f99cd3" },
-  { version: "m12-headroom-01", title: "Experimental M12 · LLFX audio headroom", digest: "f9ace7d08b78111bc5af0788971fca664db32dbccd7a2b1bb12b94e48ab378b2" },
-  { version: "m12-universal-01", title: "Experimental M12 · Universal LLFX controls", digest: "a9f8fced30f95721a94eec208096ad7431739eedd75f5e20449d743ddb97e860" },
+  { version: latestM12Version, series: "M12", title: "M12 · Editor 2.0 (latest)", displayLabel: "M12 · Editor 2.0", digest: "782d13e815011a3cd873c7f00c98a04c350783ee8e8682c58dc0a0f552f99cd3" },
+  { version: "m12-headroom-01", series: "M12", title: "M12 · LLFX audio headroom", digest: "f9ace7d08b78111bc5af0788971fca664db32dbccd7a2b1bb12b94e48ab378b2" },
+  { version: "m12-universal-01", series: "M12", title: "M12 · Universal LLFX controls", digest: "a9f8fced30f95721a94eec208096ad7431739eedd75f5e20449d743ddb97e860" },
   { version: "m9-cab-recording-01", title: "Experimental M9 · CAB recording mode", digest: "30cc563c18721bf0622f4b39d71f62076f095ba4c4ec5d435b0e6d8dd17194ab" },
   { version: "m9-cab-fallback-01", title: "Experimental M9 · CAB IR fallback", digest: "f1c2c6ae03c5dcef0ab841754da15177f7da2c2e17614473b47a06323fa3d45c" },
   { version: "m9-ble-editor-03", title: "Experimental M9 · Wireless Editor 03", digest: "8932d665c3d06cf99407aab66c0332c21f8a015217ea7293f93663ced32583c1" },
@@ -161,5 +163,5 @@ export async function loadBuild(version) {
   if (await sha256hex(manifest) !== build.digest) throw new Error("Manifest SHA-256 mismatch");
   const { packages: [entry], label } = JSON.parse(new TextDecoder().decode(manifest));
   const pkg = await verifyPackage(await getBytes(dir + entry.file), entry);
-  return { ...pkg, label, sha256: entry.sha256 };
+  return { ...pkg, label, displayLabel: build.displayLabel ?? label, sha256: entry.sha256 };
 }
