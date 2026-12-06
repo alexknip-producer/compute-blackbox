@@ -5,18 +5,18 @@
 enum { LLFX_CAT_CMP, LLFX_CAT_DRV, LLFX_CAT_AMP, LLFX_CAT_CAB, LLFX_CAT_EQ, LLFX_CAT_PIT, LLFX_CAT_MOD, LLFX_CAT_DLY, LLFX_CAT_REV, LLFX_CAT_SYN, LLFX_CAT_SFX, LLFX_CAT_FX, LLFX_CAT_COUNT };
 static const struct { const char *name, *tag; uint8_t button; uint16_t color; }
 llfx_categories[LLFX_CAT_COUNT]={
-    {"Comp", "CMP", 0, 0x5d9f},
-    {"Drive", "DRV", 0, 0xfe00},
-    {"Amp", "AMP", 1, 0xfb20},
-    {"Cab", "CAB", 5, 0xcc4a},
-    {"EQ", "EQ", 0, 0x6fe8},
-    {"Pitch", "PIT", 0, 0xc31f},
-    {"Modulation", "MOD", 2, 0x7d5f},
-    {"Delay", "DLY", 3, 0x47ff},
-    {"Reverb", "REV", 4, 0x8fe0},
-    {"Synth", "SYN", 0, 0xf8b2},
-    {"SFX", "SFX", 0, 0xfb1a},
-    {"Other", "FX", 0, 0xffe0},
+    {"Comp", "CMP", 0, 0x077f},
+    {"Drive", "DRV", 0, 0xf647},
+    {"Amp", "AMP", 1, 0xec47},
+    {"Cab", "CAB", 5, 0xb44b},
+    {"EQ", "EQ", 0, 0xaea9},
+    {"Pitch", "PIT", 0, 0xfa77},
+    {"Modulation", "MOD", 2, 0x53fd},
+    {"Delay", "DLY", 3, 0xe79f},
+    {"Reverb", "REV", 4, 0x0637},
+    {"Synth", "SYN", 0, 0xb27f},
+    {"SFX", "SFX", 0, 0xeaca},
+    {"Other", "FX", 0, 0x8493},
 };
 static const struct { const char *text; uint8_t length, category; } llfx_category_aliases[]={
     {"CMP", 3, LLFX_CAT_CMP},

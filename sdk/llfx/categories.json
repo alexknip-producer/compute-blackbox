@@ -1,14 +1,125 @@
 [
-  {"tag":"CMP","name":"Comp","button":"FX","rgb565":"5d9f","aliases":["COMP","DYN","DYNAMICS","COMPRESSOR","COMPRESSION"]},
-  {"tag":"DRV","name":"Drive","button":"FX","rgb565":"fe00","aliases":["DIST","DISTORTION","OVERDRIVE","FUZZ","BOOST"]},
-  {"tag":"AMP","name":"Amp","button":"AMP","rgb565":"fb20","aliases":["AMPLIFIER"]},
-  {"tag":"CAB","name":"Cab","button":"CAB","rgb565":"cc4a","aliases":["CABINET","IR"]},
-  {"tag":"EQ","name":"EQ","button":"FX","rgb565":"6fe8","aliases":["EQUALIZER","EQUALISER"]},
-  {"tag":"PIT","name":"Pitch","button":"FX","rgb565":"c31f","aliases":["PITCH SHIFT","OCTAVE"]},
-  {"tag":"MOD","name":"Modulation","button":"MOD","rgb565":"7d5f","aliases":["MODULATION FX"]},
-  {"tag":"DLY","name":"Delay","button":"DLY","rgb565":"47ff","aliases":["DEL","ECHO"]},
-  {"tag":"REV","name":"Reverb","button":"REV","rgb565":"8fe0","aliases":[]},
-  {"tag":"SYN","name":"Synth","button":"FX","rgb565":"f8b2","aliases":["SYNTHESIS","SYNTHESIZER","SYNTHESISER"]},
-  {"tag":"SFX","name":"SFX","button":"FX","rgb565":"fb1a","aliases":["GLITCH","GLI","GLX","SPECIAL FX"]},
-  {"tag":"FX","name":"Other","button":"FX","rgb565":"ffe0","aliases":["EFFECT"]}
+  {
+    "tag": "CMP",
+    "name": "Comp",
+    "button": "FX",
+    "rgb565": "077f",
+    "aliases": [
+      "COMP",
+      "DYN",
+      "DYNAMICS",
+      "COMPRESSOR",
+      "COMPRESSION"
+    ]
+  },
+  {
+    "tag": "DRV",
+    "name": "Drive",
+    "button": "FX",
+    "rgb565": "f647",
+    "aliases": [
+      "DIST",
+      "DISTORTION",
+      "OVERDRIVE",
+      "FUZZ",
+      "BOOST"
+    ]
+  },
+  {
+    "tag": "AMP",
+    "name": "Amp",
+    "button": "AMP",
+    "rgb565": "ec47",
+    "aliases": [
+      "AMPLIFIER"
+    ]
+  },
+  {
+    "tag": "CAB",
+    "name": "Cab",
+    "button": "CAB",
+    "rgb565": "b44b",
+    "aliases": [
+      "CABINET",
+      "IR"
+    ]
+  },
+  {
+    "tag": "EQ",
+    "name": "EQ",
+    "button": "FX",
+    "rgb565": "aea9",
+    "aliases": [
+      "EQUALIZER",
+      "EQUALISER"
+    ]
+  },
+  {
+    "tag": "PIT",
+    "name": "Pitch",
+    "button": "FX",
+    "rgb565": "fa77",
+    "aliases": [
+      "PITCH SHIFT",
+      "OCTAVE"
+    ]
+  },
+  {
+    "tag": "MOD",
+    "name": "Modulation",
+    "button": "MOD",
+    "rgb565": "53fd",
+    "aliases": [
+      "MODULATION FX"
+    ]
+  },
+  {
+    "tag": "DLY",
+    "name": "Delay",
+    "button": "DLY",
+    "rgb565": "e79f",
+    "aliases": [
+      "DEL",
+      "ECHO"
+    ]
+  },
+  {
+    "tag": "REV",
+    "name": "Reverb",
+    "button": "REV",
+    "rgb565": "0637",
+    "aliases": []
+  },
+  {
+    "tag": "SYN",
+    "name": "Synth",
+    "button": "FX",
+    "rgb565": "b27f",
+    "aliases": [
+      "SYNTHESIS",
+      "SYNTHESIZER",
+      "SYNTHESISER"
+    ]
+  },
+  {
+    "tag": "SFX",
+    "name": "SFX",
+    "button": "FX",
+    "rgb565": "eaca",
+    "aliases": [
+      "GLITCH",
+      "GLI",
+      "GLX",
+      "SPECIAL FX"
+    ]
+  },
+  {
+    "tag": "FX",
+    "name": "Other",
+    "button": "FX",
+    "rgb565": "8493",
+    "aliases": [
+      "EFFECT"
+    ]
+  }
 ]

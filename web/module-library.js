@@ -2,7 +2,7 @@ import {decodeModuleUI} from "./module-ui.js";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
-import {categories,categoryAliases} from "./llfx-categories.js?v=m8-panel-library-01";
+import {categories,categoryAliases} from "./llfx-categories.js?v=llfx-colors-01";
 
 const categoryIndex = name => {
   const key=name?.trim().toUpperCase();
