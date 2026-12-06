@@ -202,7 +202,7 @@ export async function basicFiles() {
   const response=await fetch(new URL("manifest.json",dir),{cache:"no-store"});
   if (!response.ok) throw Error("Basic module manifest unavailable.");
   const bytes=new Uint8Array(await response.arrayBuffer());
-  if (await sha256hex(bytes)!="2b57008d77f34d9c347b4105a571d18e40191bb1b36abc963c63162d4e8ba010") throw Error("Basic module manifest SHA-256 mismatch.");
+  if (await sha256hex(bytes)!="79ca692cba0e1a5ec9b5f75fae0035b7ac8193d0d2957ee66bf1d2f41d0b4161") throw Error("Basic module manifest SHA-256 mismatch.");
   const m=JSON.parse(decode.decode(bytes));
   if (m.format!==1 || !Array.isArray(m.modules) || !m.modules.length || new Set(m.modules.map(e=>e.id)).size!==m.modules.length) throw Error("Invalid basic module manifest.");
   return Promise.all(m.modules.map(async e=>({...e,kind:"fx",bytes:await downloadModule({...e,url:new URL(e.file,dir)})})));
