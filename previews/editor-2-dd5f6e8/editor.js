@@ -665,7 +665,15 @@ export function startEditor(session,onStage=()=>{}) {
     }
     const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
-      h("button",{className:"close-effect",type:"button",textContent:"Back",onclick:()=>document.body.classList.remove("inspecting")}),
+      h("button",{className:"close-effect",type:"button",textContent:"← Chain",ariaLabel:"Back to signal chain",onclick:()=>{
+        document.body.classList.remove("inspecting");
+        chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+      }}),
+      h("button",{className:"effect-actions-toggle",type:"button",textContent:"Actions",ariaExpanded:"false",onclick:event=>{
+        const toggle=event.currentTarget;
+        const open=toggle.parentElement.classList.toggle("actions-open");
+        toggle.setAttribute("aria-expanded",String(open));
+      }}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
       h("div",{className:"block-actions"},
         h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
