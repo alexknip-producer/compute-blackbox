@@ -121,15 +121,16 @@ def check_lead_drive(proc, state_type):
     # v2 LEAD at 234.375 Hz, gain 45, stock stack: 36.63 dB gain at
     # 0.1% FS and 4.45% harmonics at 0.5% FS. Compare at the same Volume.
     controls = [3, *DEFAULT[1:]]
+    output_trim_db = -4
     for stomp in (0, 1):
         controls[8] = stomp
         controls[1] = 45
         small_gain, _ = response(proc, state_type, controls, 234.375, .001)
         _, distortion = response(proc, state_type, controls, 234.375, .005)
         loud_gain, _ = response(proc, state_type, controls, 234.375, .25)
-        assert 20*math.log10(small_gain) > 38.979 and distortion > .15
-        # The fundamental on a hard attack stays within 1 dB of v2.
-        assert abs(20*math.log10(loud_gain) - (1.73 if stomp else .75)) < 1
+        assert 20*math.log10(small_gain) - output_trim_db > 38.979 and distortion > .15
+        # Compare hard-attack fundamentals after accounting for the Lead output trim.
+        assert abs(20*math.log10(loud_gain) - output_trim_db - (1.73 if stomp else .75)) < 1
         controls[1] = 5
         _, low = response(proc, state_type, controls, 234.375, .005)
         controls[1] = 100

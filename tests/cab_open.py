@@ -61,6 +61,24 @@ with tempfile.TemporaryDirectory() as tmp:
     amp, Amp = module("build/modules/pedal-effects/ritmik-amp.llfx", Path(tmp)/"amp")
     pitch, Pitch = module("build/modules/pedal-effects/poly-pitch.llfx", Path(tmp)/"pitch")
     Params = ct.c_uint8*16
+    # Switch from Clean to Lead while a note is ringing. The amp and CAB
+    # retain their factory controls, including Volume. The stock speaker's
+    # low-mid resonance needs room before a +6 dB Master boost.
+    for size in (8, 16):
+        amp_state, cab_state = Amp(), State()
+        amp_knobs = Params(0, 45, 50, 50, 50, 50, 70, 35, 0)
+        cab_knobs = Params(0, 50, 50, 50, 100, 0)
+        peak = 0
+        for start in range(0, 8192, size):
+            if start == 2048:
+                amp_knobs[0] = 3
+            block = [round(.18 * (1 << 23) * math.sin(t * math.tau * 110 / 48000))
+                     for t in range(start, start + size) for _ in range(2)]
+            block = call(amp, amp_state, amp_knobs, block)
+            block = call(process, cab_state, cab_knobs, block)
+            if start >= 2048:
+                peak = max(peak, max(map(abs, block)))
+        assert (1 << 21) < peak < (1 << 23) * 10**(-8 / 20), (size, peak)
     # Digest of the current amp and pitch with CAB OPEN at MIX OUT off.
     # Includes SOLA searches and grain restarts.
     for size in (8,16):
@@ -74,5 +92,5 @@ with tempfile.TemporaryDirectory() as tmp:
             for entry, state, knobs in chain:
                 block = call(entry,state,knobs,block)
             digest.update(struct.pack("<"+"i"*len(block),*block))
-        assert digest.hexdigest() == "394045fb49e26ae5ea98ddabdf675994d02b7554c68c837168f4a74e62a10ed1", digest.hexdigest()
-print("CAB OPEN: six reference responses, DMA8/16, stereo DI and mute passed")
+        assert digest.hexdigest() == "4a9b2a8980594a7d421b6ab128dfb7ce4c089f91070e9248368d29daf0c03ba9", digest.hexdigest()
+print("CAB OPEN: six reference responses, stereo DI, mute and Lead headroom passed at DMA8/16")
