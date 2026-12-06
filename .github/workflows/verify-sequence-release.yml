@@ -52,3 +52,33 @@ jobs:
                   print("Waiting for Pages deployment:", repr(exc), flush=True)
                   time.sleep(15)
           PY
+  compare-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: f995402016d756a082f34dfdd135cad07ce6c1f8
+          path: reference
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Compare playback of the shipped images at DMA16
+        run: |
+          (cd reference && sh tools/build.sh m12-llfx-colors)
+          sh tools/build.sh m12-sequence-editor
+          for variant in reference candidate; do
+            if [ "$variant" = reference ]; then
+              image=reference/build/m12-llfx-colors-01
+              public=reference/web/firmware/m12-llfx-colors-01
+              module=reference/web/modules/pedal-effects-v1/pitschmaschine.llfx
+            else
+              image=build/m12-sequence-editor-01
+              public=web/firmware/m12-sequence-editor-01
+              module=web/modules/pedal-effects-v1/pitschmaschine.llfx
+            fi
+            tools/compumulator.sh run --mode strict --dma 16 --firmware "$public"/*.fwsc --elf "$image/compute.elf" --module "$module" --out "build/compare-$variant"
+          done
+          tools/compumulator.sh compare build/compare-reference/report.json build/compare-candidate/report.json --exact-pcm
