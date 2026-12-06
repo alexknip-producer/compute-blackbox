@@ -1,0 +1,54 @@
+name: Verify published sequence editor
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-sequence-release.yml'
+      - 'web/firmware/m12-sequence-editor-01/**'
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and verify the live installer, catalog, package and module
+        run: |
+          python3 - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          import json, time, urllib.request
+
+          version = "m12-sequence-editor-01"
+          site = "https://alexknip-producer.github.io/compute-blackbox/"
+          def fetch(path):
+              separator = "&" if "?" in path else "?"
+              with urllib.request.urlopen(site+path+separator+"check="+str(time.time_ns()), timeout=20) as response:
+                  return response.read()
+
+          for attempt in range(25):
+              try:
+                  page = fetch("?version="+version)
+                  assert b"installer.js?v=sequence-editor-01" in page
+                  catalog = fetch("catalog.js").decode()
+                  directory = "firmware/"+version+"/"
+                  manifest = fetch(directory+"manifest.json")
+                  assert manifest == (Path("web")/directory/"manifest.json").read_bytes()
+                  digest = sha256(manifest).hexdigest()
+                  assert any(version in line and digest in line for line in catalog.splitlines())
+                  package, = json.loads(manifest)["packages"]
+                  raw = fetch(directory+package["file"])
+                  assert len(raw) == package["size"] and sha256(raw).hexdigest() == package["sha256"]
+                  modules = json.loads(fetch("modules/catalog.json"))["modules"]
+                  row, = [r for r in modules if r["id"] == 0x5054534d]
+                  module = fetch("modules/"+row["file"])
+                  assert row["version"] == 9 and sha256(module).hexdigest() == row["sha256"]
+                  print(f"PASS {site}?version={version}\n{len(raw)} bytes, SHA-256 {package['sha256']}\nLLFX v9 {row['sha256']}")
+                  break
+              except (AssertionError, ValueError, OSError) as exc:
+                  if attempt == 24: raise
+                  print("Waiting for Pages deployment:", repr(exc), flush=True)
+                  time.sleep(15)
+          PY
