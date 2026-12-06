@@ -13,7 +13,7 @@
 #endif
 enum { STORE_REPLY_BYTES=8+33*4 };
 static uint8_t last_activation[17];
-static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
+static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 {
     memcpy(reply, p, 7);
     unsigned n = 8;
