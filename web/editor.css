@@ -215,3 +215,31 @@ footer {padding:10px 0}
  .package-row {min-height:46px}
  #module-library .package-row button,.package-row summary {min-height:40px;align-content:center}
 }
+
+@font-face {
+  font-family: "Iosevka Aile";
+  src: url("./fonts/IosevkaAile-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Iosevka Aile";
+  src: url("./fonts/IosevkaAile-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+:root { --control-font: "Iosevka Aile", sans-serif; }
+#editor-view :is(button,input,select,textarea), dialog :is(button,input,select,textarea) {
+  font-family: var(--control-font);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#editor-view :is(.tabs button,.tabs a) {font-family:var(--compute-font);font-weight:400}
+#block :is(legend,summary) {font-weight:500}
+#editor-view :is(output,.msg,.pill,small), dialog p {font-family:var(--control-font);font-weight:400;line-height:1.4}
+#editor-view :is(output,.value,.readout) {font-variant-numeric:tabular-nums}
+#editor-view .package-name strong, #add-dialog #add-results .add-result strong {font-family:var(--compute-font);font-size:1.28rem}
+#copilot :is(button,select,input) {font-family:var(--control-font);font-weight:500;font-variant-numeric:tabular-nums}
+#copilot :is(#cp-status,.cp-footer) {font-family:var(--control-font);font-weight:400;line-height:1.3}
