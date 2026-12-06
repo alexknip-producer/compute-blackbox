@@ -14,6 +14,7 @@ static void sequence_draw(uint32_t now)
     static int old_head;
     int fresh=ui_screen!=SEQ_SCREEN;
     if (!fresh && !panel_dirty && now-updated<50) return;
+    if (!seq_current()) return;
     updated=now;
     ui_screen=SEQ_SCREEN;
     panel_dirty=0;

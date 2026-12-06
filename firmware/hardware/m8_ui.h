@@ -1040,9 +1040,9 @@ static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_
 #else
     int prompt=0;
 #endif
-    if (!prompt && page==SEQUENCE_VIEW && seq_current()) {
+    if (!prompt && page==SEQUENCE_VIEW) {
         sequence_draw(now);
-        return 1;
+        if (page==SEQUENCE_VIEW) return 1;
     }
     if (!prompt && tap_mode) { tap_view(); return 1; }
     if (!prompt && page==TUNER) {tuner_view(); return 1;}

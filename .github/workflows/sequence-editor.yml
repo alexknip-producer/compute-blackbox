@@ -20,8 +20,9 @@ jobs:
       - run: make m9-ble-test
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
-      - run: make sequence-host-test
       - run: sh tools/build.sh m12-sequence-editor
+      - run: make sequence-host-test CC="clang -g -fsanitize=address -fno-omit-frame-pointer"
+        if: ${{ !cancelled() }}
       - run: python3 tests/package.py build/m12-sequence-editor-01
       - run: python3 tools/stage-sequence-release.py
       - run: node tests/installer.mjs && node tests/editor.mjs
