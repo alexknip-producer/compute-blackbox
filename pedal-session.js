@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {Updater} from "./pxota.js?v=copilot-01";
+import {decodeUSBEditorEvent} from "./editor-events.js?v=events-1";
 
 // Each page owns its connection. Identity, port pairing and actual SysEx
 // transport are shared with the updater and LLFX client.
 export function pedalSession(log, disconnected) {
-  let updater;
+  let updater, access;
   async function open() {
     if (!updater) {
-      const access=await navigator.requestMIDIAccess({sysex:true});
+      access=await navigator.requestMIDIAccess({sysex:true});
       updater=new Updater(access,log);
       access.onstatechange=({port})=>{ if (port.state==="disconnected") disconnected(port); };
     }
@@ -19,7 +20,17 @@ export function pedalSession(log, disconnected) {
     dev?.link.close();
     throw new Error("Reconnect the selected pedal.");
   }
-  return {open,selectedLink,connectedLink:selected=>updater.connectedLink(selected)};
+  function watchEvents(selected,listener) {
+    const input=access?.inputs.get(selected.inputId);
+    if (!input?.addEventListener) return;
+    const receive=({data})=>{
+      const event=decodeUSBEditorEvent(data);
+      if (event) listener(event);
+    };
+    input.addEventListener("midimessage",receive);
+    return ()=>input.removeEventListener("midimessage",receive);
+  }
+  return {open,selectedLink,watchEvents,connectedLink:selected=>updater.connectedLink(selected)};
 }
 
 // Both pages share the pedal's single SysEx command channel. A background

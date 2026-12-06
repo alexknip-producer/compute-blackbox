@@ -33,7 +33,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -58,7 +58,7 @@ export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16)
-      return {audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16) && !!link.exchange, auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
   } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
@@ -344,8 +344,19 @@ export function le32(n) {
 export const presetNumber=slot=>slot>=0 && slot<40 ? String(slot).padStart(2,"0") : "--";
 const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
 
-export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false) {
-  const known=link.exchange && previous ? [...le32(previous.rev),previous.dma] : [];
+export function subscribeEditorEvents(link,token) {
+  return exchange(link,transaction()(59,0),[1,...le32(token)],1);
+}
+
+export async function editorEventStats(link) {
+  const data=await exchange(link,transaction()(59,1),[],1);
+  if (data.length!==12) throw Error("Invalid editor event counters");
+  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  return [0,4,8].map(i=>view.getUint32(i,true));
+}
+
+export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false) {
+  const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
   const b = await exchange(link,transaction()(35,globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
   if (known.length && !b.length) return previous;
   if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
@@ -412,15 +423,20 @@ export async function editorSlot(link,slot,rev,sequence=false,metadata=false,def
   return {name,category,params,features,layout,ir,longIR};
 }
 
-export async function editorValues(link,slot,rev,previous) {
+export async function editorValues(link,slot,rev,previous,context=[]) {
   const values=[];
   let crc,signature,count;
   for (let first=0; !first || first<count; first+=24) {
     const known=!first && previous ? le32(previous.signature) : [];
-    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,3,...known]);
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,3,...context,...known]);
     if (known.length && !b.length) return previous;
     if (b.length<9) throw Error("Incomplete module values");
     const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+    if (first && (crc!==view.getUint32(0,true) || signature!==view.getUint32(4,true) || count!==b[8])) {
+      const error=Error("Module values changed while reading");
+      error.pedalStatus=5;
+      throw error;
+    }
     crc=view.getUint32(0,true);
     signature=view.getUint32(4,true);
     count=b[8];

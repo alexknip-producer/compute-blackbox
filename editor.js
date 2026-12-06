@@ -2,9 +2,9 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m12-headroom-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=events-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-headroom-01";
-import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
+import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
 import {localModule} from "./nam.js?v=nam-dual-01";
@@ -75,13 +75,77 @@ export async function updateInstalled(link,catalog,device,status) {
 }
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
-export function startEditor(session,onStage=()=>{}) {
+export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   const definitions=new Map(), samples=new Map(), intents=new Map();
+  const sectionState=new Map();
   let draining=false, activeIntent=null;
+  let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   const interrupted=Symbol("foreground command");
+  let eventStream=null, eventTimer=0;
+  const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
+  const newEventToken=()=>crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+  function scheduleEvents(delay) {
+    if (eventTimer || !eventStream?.latest || document.hidden) return;
+    delay=Math.max(delay,(eventStream.nextRead || 0)-performance.now());
+    eventTimer=window.setTimeout(()=>{
+      eventTimer=0;
+      poll(true);
+    },delay);
+  }
+  function startEvents(device) {
+    eventStream?.stop?.();
+    clearTimeout(eventTimer);
+    eventTimer=0;
+    eventStream=null;
+    $("sync-timing").textContent=device ? "Sync · polling" : "";
+    if (!device?.editorEvents || !device.incremental) return;
+    const stream={token:newEventToken(),sequence:null,renewed:-Infinity,retry:0,
+      received:0,missed:0,latest:null,elapsed:0,stats:null,nextStats:0};
+    stream.stop=watchEvents(device,event=>{
+      if (eventStream!==stream || event.token!==stream.token) return;
+      const advance=stream.sequence===null ? event.sequence :
+        (event.sequence-stream.sequence)&65535;
+      if (!advance || advance>=32768) return;
+      stream.sequence=event.sequence;
+      stream.received++;
+      stream.missed+=advance-1;
+      stream.latest={revision:event.revision,at:performance.now()};
+      scheduleEvents(0);
+    });
+    if (stream.stop) eventStream=stream;
+  }
+  function showSync(stream) {
+    const active=performance.now()-stream.renewed<6000;
+    $("sync-timing").textContent="Sync · "+(active ? "events + polling" : "polling")+
+      " · Received "+stream.received+" · Missed "+stream.missed+
+      (stream.received ? " · Event to UI "+Math.round(stream.elapsed)+" ms" : "")+
+      (stream.stats ? " · Pedal sent "+stream.stats[0]+" / coalesced "+stream.stats[1]+" / throttled "+stream.stats[2] : "");
+  }
+  async function maintainEvents(link,stream) {
+    const now=performance.now();
+    if (now-stream.renewed>=2000 && now>=stream.retry) {
+      if (stream.retry && now-stream.renewed>=6000) {
+        stream.token=newEventToken();
+        stream.sequence=null;
+      }
+      stream.retry=now+2000;
+      try {
+        await subscribeEditorEvents(link,stream.token);
+        stream.renewed=now;
+      } catch(error) {
+        if (error===interrupted) throw error;
+      }
+    }
+    if (!$("settings").hidden && now-stream.renewed<6000 && now>=stream.nextStats) {
+      stream.nextStats=now+5000;
+      try {stream.stats=await editorEventStats(link);}
+      catch(error) {if (error===interrupted) throw error;}
+    }
+    if (eventStream===stream) showSync(stream);
+  }
   let bankColors=null, saveTarget=null;
   const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
   function colorOptions(select,selected) {
@@ -98,26 +162,37 @@ export function startEditor(session,onStage=()=>{}) {
     const wireless=selectedDevice?.transport==="Bluetooth";
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
+    $("system-controls").disabled=!ready;
     const used=names[Number($("live-presets").value)]!=null;
     $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
-    $("live-load").disabled=!used;
+
     $("live-export").disabled=!used || wireless;
     $("live-import").disabled=$("live-file").disabled=wireless;
     $("live-save").disabled=!state || state.active===255;
-    $("live-copy").disabled=!selectedDevice?.presetColors || !state || Number($("live-presets").value)===state.active;
+    $("live-copy").disabled=!selectedDevice?.presetColors || !state;
     $("preset-color").disabled=!selectedDevice?.presetColors;
-    $("library-remove").disabled=wireless || !ready || !installed.length;
-    $("library-add").disabled=!ready || state.ids.slice(0,state.parallel?2:16).every(Boolean);
     const libraryReady=!!selectedDevice && libraryRevision!==null;
-    for (const {row,box,updateButton} of packageControls) {
+    for (const {row,action,uninstall,indicator,element,add} of packageControls) {
       const saved=installed.find(item=>item.id===row.id);
-      box.checked=!!saved && !needsUpdate(row,saved);
-      box.indeterminate=!libraryReady || needsUpdate(row,saved) || box.getAttribute("aria-busy")==="true";
-      box.disabled=wireless || !libraryReady || locked || working;
-      updateButton.hidden=!saved;
-      updateButton.textContent=saved?.damaged ? "Repair" : needsUpdate(row,saved) ? "Update available" : "Reinstall";
-      updateButton.disabled=box.disabled;
+      indicator.textContent=!libraryReady ? "" : saved ? (needsUpdate(row,saved) ? "Update available" : "Installed") : "Available";
+      action.textContent=saved ? (saved.damaged ? "Repair" : needsUpdate(row,saved) ? "Update" : "Reinstall") : "Install";
+      action.disabled=uninstall.disabled=wireless || !libraryReady || locked || working;
+      add.hidden=!saved;
+      add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,state.parallel?2:16).every(Boolean);
+      action.hidden=!row.file;
+      const reinstall=!!saved && !needsUpdate(row,saved) && !saved.damaged;
+      const details=element.querySelector("details");
+      if (reinstall && action.parentNode!==details) details.append(action);
+      if (!reinstall && action.parentNode!==element) element.insertBefore(action,add);
+      uninstall.hidden=!saved;
+      const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
+      element.hidden=!(row.name+" "+row.category).toLowerCase().includes(query) ||
+        (filter==="installed" && !saved) || (filter==="available" && !!saved) ||
+        (filter==="updates" && !needsUpdate(row,saved)) ||
+        (["compute","legacy"].includes(filter) && row.origin?.toLowerCase()!==filter);
     }
+    for (const section of $("library-online").children)
+      section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
     const count=availableUpdates(online,installed).length;
     $("library-refresh").disabled=refreshing || working;
     $("library-update-all").disabled=wireless || !selectedDevice || locked || working || refreshing;
@@ -147,12 +222,14 @@ export function startEditor(session,onStage=()=>{}) {
     lastReadout.clear();
     if ($("add-dialog").open) $("add-dialog").close();
     dragSlot=null; $("live-chain").classList.remove("moving");
-    rows=[]; samples.clear(); intents.clear(); detailDue=false;
+    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
+    document.body.classList.remove("inspecting");
+    lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
     state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
     $("block").replaceChildren(); focusSlot=0;
     $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
     $("live-presets").replaceChildren(); $("live-name").value="";
-    $("ir-installed").replaceChildren(); $("library-installed").replaceChildren(); $("library-space").textContent="";
+    $("ir-installed").replaceChildren(); $("library-space").textContent="";
     $("live-status").textContent="Connect a Black Box running M8.";
   }
   function update(device,blocked) {
@@ -166,6 +243,7 @@ export function startEditor(session,onStage=()=>{}) {
       if (current) cacheOwner=current.inputId;
       selectedDevice=current;
       reset();
+      startEvents(current);
       if (current) window.setTimeout(poll,0);
     }
     controls();
@@ -173,8 +251,11 @@ export function startEditor(session,onStage=()=>{}) {
   function send(op,bytes,rev=state.rev) {
     if (selectedDevice?.incremental && [edit.param,edit.enable,edit.scene].includes(op)) {
       if (!state || locked || working) return;
+      if (op===edit.param && (intents.has("scene") || activeIntent?.key==="scene")) return;
+      if (op===edit.scene) gesture=null;
       const key=op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
       if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
+      if (intents.has(key) && op===edit.param) ++coalescedEdits;
       intents.set(key,{key,op,bytes,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
       markPending();
       if (!draining) {
@@ -204,11 +285,12 @@ export function startEditor(session,onStage=()=>{}) {
   function updateMasks(s) {
     for (const tile of $("live-chain").querySelectorAll("[data-slot]")) {
       const i=Number(tile.dataset.slot), button=tile.querySelector(".pw");
+      if (!button) continue;
       if (s.missing & (1<<i)) continue;
       const on=!!(s.masks[s.scene] & (1<<i));
       if (tile.classList.contains("on")===on) continue;
       tile.classList.toggle("on",on);
-      button.lastChild.textContent=on ? "On" : "Bypassed";
+      button.lastChild.textContent=on ? "ON" : "BYPASS";
       button.setAttribute("aria-label",rows.find(row=>row.i===i).name+(on?" bypass":" enable"));
     }
     for (const [i,button] of Array.from($("live-scenes").children).entries())
@@ -217,6 +299,14 @@ export function startEditor(session,onStage=()=>{}) {
   }
   async function drainEdits() {
     while (intents.size) {
+      // One command is in flight at a time. Pace additional parameter traffic
+      // using measured round-trip time; replace queued values while waiting.
+      if (intents.values().next().value.op===edit.param) {
+        const interval=selectedDevice?.transport==="Bluetooth" ? Math.max(70,editRtt*2) : Math.max(33,editRtt);
+        const delay=lastParameterSend+interval-performance.now();
+        if (delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
+        if (!intents.size) break;
+      }
       const intent=intents.values().next().value;
       intents.delete(intent.key);
       activeIntent=intent;
@@ -225,15 +315,31 @@ export function startEditor(session,onStage=()=>{}) {
           if (state!==intent.snapshot || (intent.op===edit.param && intent.scene!==state.scene))
             throw Error("Pedal changed. Select the control again.");
           const started=performance.now();
-          const ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          if (intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
+          let ack;
+          if (intent.device.transport==="Bluetooth") {
+            ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          } else {
+            await editorEdit(link,state.rev,intent.op,intent.bytes);
+            const current=await editorState(link,intent.device.presetColors,intent.device.overclock,
+              intent.device.longTapMute,intent.device.presetMidi,null,intent.device.globalMidi);
+            if (selectedDevice!==intent.device || state!==intent.snapshot) return;
+            if (current.active!==state.active || current.bank!==state.bank || current.parallel!==state.parallel ||
+                current.ids.some((id,i)=>id!==state.ids[i]) ||
+                (intent.op!==edit.scene && current.scene!==intent.scene))
+              throw Error("Pedal changed. Select the control again.");
+            ack={rev:current.rev,scene:current.scene,mask:current.masks[current.scene],dirty:current.dirty,
+              value:intent.bytes[2]+256*intent.bytes[3]};
+          }
           const confirmed=performance.now();
+          if (intent.op===edit.param) editRtt=editRtt ? editRtt*.8+(confirmed-started)*.2 : confirmed-started;
           if (selectedDevice!==intent.device || state!==intent.snapshot) return;
           state.rev=ack.rev; state.scene=ack.scene; state.masks[ack.scene]=ack.mask; state.dirty=ack.dirty;
           if (intent.op===edit.param) {
             const [slot,field]=intent.bytes;
             const param=rows.find(row=>row.i===slot)?.params[field];
             if (param) param.value=ack.value;
-            if (slot===focusSlot && !intents.has(intent.key))
+            if (slot===focusSlot && !intents.has(intent.key) && gesture!==intent.key)
               $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
             detailDue=true;
           }
@@ -241,7 +347,8 @@ export function startEditor(session,onStage=()=>{}) {
           requestAnimationFrame(()=>{
             if (selectedDevice===intent.device)
               $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
-                Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms";
+                Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms"+
+                " · Sent "+sentEdits+" · Coalesced "+coalescedEdits;
           });
         });
       } catch(error) {
@@ -262,6 +369,7 @@ export function startEditor(session,onStage=()=>{}) {
     const restoreFocus=chain.contains(document.activeElement);
     function select(i) {
       focusSlot=i;
+      if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
       if (selectedDevice?.incremental) {
         const row=slots.find(item=>item.i===i);
         if (row && !row.missing && samples.get(i)?.revision!==s.rev) row.loading=true;
@@ -312,11 +420,27 @@ export function startEditor(session,onStage=()=>{}) {
         }
       };
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
-        h("i",{}),missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
+        missing?name.split(" LLFX")[0]:on?"ON":"BYPASS");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.dataset.slot=i;
-      tile.style.setProperty("--c",categoryColor(category));
+      const handle=h("button",{type:"button",className:"touch-move",textContent:"↕",title:"Drag to move"});
+      handle.setAttribute("aria-label","Drag "+name+" to move");
+      handle.onpointerdown=e=>{
+        if (e.pointerType!=="touch" && e.pointerType!=="pen") return;
+        e.preventDefault(); dragSlot={i,rev:s.rev}; handle.setPointerCapture(e.pointerId);
+      };
+      handle.onpointerup=e=>{
+        if (!dragSlot) return;
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(".tile[data-slot]");
+        const to=Number(target?.dataset.slot);
+        if (target && dragSlot.rev===s.rev && to!==i) moveSlot(i,to);
+        endDrag();
+      };
+      handle.onpointercancel=endDrag;
+      tile.append(handle);
+      const source=installed.find(item=>item.id===s.ids[i]);
+      tile.style.setProperty("--c",categoryColor(category || source?.category || online.find(item=>item.id===s.ids[i])?.category));
       tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
       dropTarget(tile,i);
       tile.ondragend=endDrag;
@@ -329,8 +453,10 @@ export function startEditor(session,onStage=()=>{}) {
       const first=i++;
       while (i<end && !s.ids[i]) ++i;
       const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
-      strip.push(h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
-        h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"})));
+      const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
+        h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"}));
+      empty.dataset.slot=first;
+      strip.push(empty);
       for (let slot=first;slot<i;++slot) {
         const target=h("div",{className:"tile move-target",textContent:"Slot "+(slot+1)});
         dropTarget(target,slot);
@@ -340,7 +466,9 @@ export function startEditor(session,onStage=()=>{}) {
     chain.replaceChildren(...strip);
     if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
     const block=$("block");
+
     if (!selected) {
+      document.body.classList.remove("inspecting");
       block.replaceChildren();
       return;
     }
@@ -356,6 +484,34 @@ export function startEditor(session,onStage=()=>{}) {
     block.style.setProperty("--c",categoryColor(category));
     const layout=selected.layout, sequence=layout?.sequence;
     const cab=!!(selected.features&2), nam=!!(selected.features&4);
+    function bindSlider(slider,k,read,display) {
+      const key=[edit.param,i,k].join("/");
+      let controlScene=null, lastSubmitted=null;
+      const valid=()=>state===s && (controlScene===null || s.scene===controlScene) && selectedDevice && !locked && !working;
+      const begin=()=>{controlScene=s.scene; gesture=key;};
+      const submit=()=>{
+        const n=read();
+        if (n===lastSubmitted) return;
+        lastSubmitted=n;
+        send(edit.param,[i,k,n&255,n>>8],s.rev);
+      };
+      const finish=()=>{
+        controlScene=lastSubmitted=null;
+        if (gesture===key) gesture=null;
+        if (!draining && detailDue) window.setTimeout(poll,0);
+      };
+      slider.onpointerdown=()=>{if (selectedDevice?.incremental && valid()) begin();};
+      slider.oninput=()=>{
+        display();
+        if (selectedDevice?.incremental && valid()) {if (controlScene===null) begin(); submit();}
+      };
+      slider.onchange=()=>{if (valid()) submit(); finish();};
+      slider.onpointercancel=()=>{if (valid()) submit(); finish();};
+      // A click without a value change still ends the gesture.
+      slider.onpointerup=()=>window.setTimeout(finish,0);
+      slider.onblur=finish;
+      display();
+    }
     const widgets=params.map((p,k)=>{
       if (p.hidden) return null;
       const style=layout?.fields[k].widget;
@@ -364,10 +520,9 @@ export function startEditor(session,onStage=()=>{}) {
         const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
         input.setAttribute("aria-label",label);
         const value=h("output",{});
-        input.oninput=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
-        input.oninput();
-        input.onchange=()=>send(edit.param,[i,k,Number(input.value)+24,0],s.rev);
-        const confirmValue=n=>{input.value=n-24;input.oninput();};
+        const display=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
+        bindSlider(input,k,()=>Number(input.value)+24,display);
+        const confirmValue=n=>{input.value=n-24;display();};
         return h("label",{className:"prm",confirmValue},label,input,value);
       }
       const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
@@ -387,18 +542,14 @@ export function startEditor(session,onStage=()=>{}) {
         };
         slider.setAttribute("aria-label",p.name);
         const display=h("output",{});
-        slider.oninput=()=>{
+        const displayValue=()=>{
           const n=readValue();
           const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
           display.value=label;
           slider.setAttribute("aria-valuetext",label);
         };
-        slider.oninput();
-        slider.onchange=()=>{
-          const n=readValue();
-          send(edit.param,[i,k,n&255,n>>8],s.rev);
-        };
-        return h("div",{className:"prm",confirmValue:n=>{slider.value=position(n);slider.oninput();}},
+        bindSlider(slider,k,readValue,displayValue);
+        return h("div",{className:"prm",confirmValue:n=>{slider.value=position(n);displayValue();}},
           h("span",{},p.name),slider,display);
       }
       if (p.choices) {
@@ -410,7 +561,7 @@ export function startEditor(session,onStage=()=>{}) {
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
       }
       if (cab && (k===selected.ir || k===selected.longIR)) {
         const pick=h("select",{});
@@ -419,24 +570,34 @@ export function startEditor(session,onStage=()=>{}) {
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
         pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
-        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
       }
       const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
       const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
       slider.setAttribute("aria-label",p.name);
       value.setAttribute("aria-label",p.name+" value");
-      slider.oninput=()=>{value.value=slider.value;};
-      slider.onchange=()=>{value.value=slider.value;value.onchange();};
+      bindSlider(slider,k,()=>Number(slider.value),()=>{value.value=slider.value;});
+      let draftScene=null;
+      value.oninput=()=>{if (draftScene===null) draftScene=s.scene;};
       value.onchange=()=>{
-        if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
+        const scene=draftScene;
+        draftScene=null;
+        if ((scene!==null && scene!==s.scene) || !value.reportValidity() || value.value==="") {
+          value.value=slider.value;
+          return;
+        }
         const n=Number(value.value);
+        slider.value=n;
         send(edit.param,[i,k,n&255,n>>8],s.rev);
       };
-      return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
+      value.onblur=()=>{draftScene=null;value.value=slider.value;};
+      const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
+      return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
     });
     if (cab) {
       widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
         $("tab-library").click();
+        $("ir-controls").open=true;
         const slot=params[selected.ir]?.value;
         if (slot!==undefined) $("ir-wav-slot").value=String(slot);
         $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
@@ -491,12 +652,15 @@ export function startEditor(session,onStage=()=>{}) {
         h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
     }
     const sectionKey=i+"/"+s.ids[i];
-    const openGroups=new Set(block.dataset.sectionKey===sectionKey ?
-      [...block.querySelectorAll("details[data-section][open]")].map(node=>node.dataset.section) : []);
     block.dataset.sectionKey=sectionKey;
     const sections=(layout?.sections||[]).map(({kind,title},index)=>{
       const section=h(kind===2?"details":"fieldset",{},h(kind===2?"summary":"legend",{},title));
-      if (kind===2) {section.dataset.section=index; section.open=openGroups.has(String(index));}
+      if (kind===2) {
+        section.dataset.section=index;
+        const key=sectionKey+"/"+index;
+        section.open=sectionState.get(key) || false;
+        section.ontoggle=()=>sectionState.set(key,section.open);
+      }
       return section;
     });
     const extras=widgets.splice(params.length), ordered=[], steps=[];
@@ -597,17 +761,28 @@ export function startEditor(session,onStage=()=>{}) {
     }
     const move=to=>moveSlot(i,to);
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
+      h("button",{className:"close-effect",type:"button",textContent:"← Chain",ariaLabel:"Back to signal chain",onclick:()=>{
+        document.body.classList.remove("inspecting");
+        chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+      }}),
+      h("button",{className:"effect-actions-toggle",type:"button",textContent:"Actions",ariaExpanded:"false",onclick:event=>{
+        const toggle=event.currentTarget;
+        const open=toggle.parentElement.classList.toggle("actions-open");
+        toggle.setAttribute("aria-expanded",String(open));
+      }}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
-      h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
-      h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
-      ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
-      h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
+      h("div",{className:"block-actions"},
+        h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
+        h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+        ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
+        h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
       h("div",{className:"params"},...widgets.filter(Boolean)));
   }
   function paint(s,slots) {
     const activeChanged=!state || state.active!==s.active;
     const prior=$("live-presets").value || "0";
     options($("live-presets"),names.map((name,i)=>[presetNumber(i)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    $("preset-search").oninput();
     if (bankColors && s.color!==undefined) {
       colorOptions($("preset-color"),s.color);
       for (const opt of $("live-presets").options) {
@@ -643,7 +818,7 @@ export function startEditor(session,onStage=()=>{}) {
     $("live-latency").value=String(s.latency);
     $("live-limit").value=s.limit;
     paintChain(s,slots);
-    paintInstalled();
+    renderCatalog();
     options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
     $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
     paintStatus(s);
@@ -682,10 +857,10 @@ export function startEditor(session,onStage=()=>{}) {
     const i=focusSlot, row=rows.find(r=>r.i===i);
     if (!row || row.missing) {detailDue=false;return;}
     const old=samples.get(i);
-    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null);
+    const context=device.editorEvents ? [...le32(s.ids[i]),s.active,s.scene] : [];
+    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null,context);
     if (selectedDevice!==device || i!==focusSlot || s!==state) return;
     sample.revision=s.rev;
-    if (sample===old && !row.loading) {detailDue=false;return;}
     let schema=definitions.get(sample.crc);
     if (!schema) {
       schema=await editorSlot(link,i,s.rev,true,true,true);
@@ -695,31 +870,45 @@ export function startEditor(session,onStage=()=>{}) {
     }
     if (schema.params.length!==sample.values.length) throw Error("Module definition changed");
     samples.set(i,Object.assign(sample,{id:s.ids[i]}));
-    Object.assign(row,schema,{loading:false,params:schema.params.map((p,k)=>({...p,...sample.values[k],
-      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}))});
+    const params=schema.params.map((p,k)=>({...p,...sample.values[k],
+      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
+    const shape=p=>JSON.stringify({...p,value:undefined});
+    const previous=row.params;
+    const updateInPlace=old && !row.loading && !schema.layout?.sequence && previous.length===params.length &&
+      previous.every((p,k)=>shape(p)===shape(params[k]));
+    Object.assign(row,schema,{loading:false,params});
     detailDue=false;
+    if (updateInPlace) {
+      for (const [k,p] of params.entries()) {
+        if (p.value===previous[k].value) continue;
+        const widget=$("block").querySelector('[data-control-index="'+k+'"]');
+        widget?.confirmValue?.(p.value);
+      }
+      return;
+    }
     paintChain(s,rows); markPending();
   }
-  async function sync(link,device) {
-    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi);
+  async function sync(link,device,fast=false) {
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
       installed=entries;
       libraryRevision=s.library;
-      paintInstalled();
+      renderCatalog();
       controls();
     }
-    if (device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
+    if (!fast && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
         " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
-    } else $("ir-timing").textContent="";
+    } else if (!fast) $("ir-timing").textContent="";
     if (state && s.rev===state.rev && s.dma===state.dma) {
       if (device.incremental && detailDue) return loadDetail(link,device,state);
-      return updateReadouts(link,device,s);
+      if (!fast) return updateReadouts(link,device,s);
+      return;
     }
     // Physical switches and parameter changes normally leave the bank and chain intact.
     if (device.incremental && state && Object.keys(s).every(key=>{
@@ -779,7 +968,7 @@ export function startEditor(session,onStage=()=>{}) {
           report(message+" Editor sync: "+error.message);
           return;
         }
-        report(typeof message==="string" ? message : "Applied");
+        report(typeof message==="string" ? message : "");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
         report(error.message);
@@ -790,37 +979,82 @@ export function startEditor(session,onStage=()=>{}) {
     })).catch(e=>{report(e.message);}).finally(()=>{working=false;controls();});
     return pending;
   }
-  function poll() {
-    if (dragSlot || draining || working || locked || pollBusy || !selectedDevice || document.hidden) return;
+  function poll(fromEvent=false) {
+    if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) {
+      if (fromEvent && selectedDevice) scheduleEvents(eventInterval(selectedDevice));
+      return;
+    }
     pollBusy=true;
-    const device=selectedDevice;
-    pending=withLink(device,link=>{
-      const foregroundWaiting=()=>draining || working || device!==selectedDevice;
-      const background=device.incremental ? {exchange:async (...args)=>{
+    const device=selectedDevice, stream=eventStream;
+    let retryDelay=eventInterval(device);
+    pending=withLink(device,async link=>{
+      const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice;
+      const background=device.incremental && link.exchange ? {exchange:async (...args)=>{
         if (foregroundWaiting()) throw interrupted;
         const result=await link.exchange(...args);
         if (foregroundWaiting()) throw interrupted;
         return result;
-      }} : link;
-      return sync(background,device);
+      }} : device.incremental ? {
+        send(frame) {if (foregroundWaiting()) throw interrupted; return link.send(frame);},
+        drain() {if (foregroundWaiting()) throw interrupted; return link.drain();},
+        async read(timeout) {const result=await link.read(timeout); if (foregroundWaiting()) throw interrupted; return result;}
+      } : link;
+      const event=stream?.latest;
+      const started=performance.now();
+      // Revision values can wrap or collide. Only the authoritative read
+      // orders state; never apply notification values to the editor.
+      await sync(background,device,fromEvent);
+      if (event && stream===eventStream) {
+        const now=performance.now();
+        stream.elapsed=now-event.at;
+        stream.nextRead=started+Math.max(eventInterval(device),(now-started)*2);
+        if (event===stream.latest) stream.latest=null;
+        if (!$("settings").hidden) showSync(stream);
+      }
+      if (!fromEvent && stream===eventStream && stream) await maintainEvents(background,stream);
     },true).catch(e=>{
       if (e===interrupted || device!==selectedDevice) return;
-      if (!device.incremental || !state || e.pedalStatus===5) state=null;
+      if (device.incremental && e.pedalStatus===5) {
+        detailDue=true;
+        return;
+      }
+      retryDelay=1000;
+      if (!device.incremental) state=null;
       controls();
       if (!state) onStage(device,"Synchronizing");
       $("live-status").textContent=e.message;
-    }).finally(()=>{pollBusy=false;});
+    }).finally(()=>{pollBusy=false;scheduleEvents(retryDelay);});
   }
   const dest=()=>Number($("live-presets").value);
-  $("live-presets").onchange=controls;
-  $("live-load").onclick=()=>send(edit.load,[dest()]);
+  if (typeof matchMedia==="function") {
+    const mobile=matchMedia("(max-width:700px)");
+    const sizeBank=()=>{$("live-presets").size=mobile.matches ? 1 : 10;};
+    sizeBank(); mobile.addEventListener("change",sizeBank);
+  }
+  $("live-presets").onchange=()=>{
+    controls();
+    if (state && names[dest()]!=null && dest()!==state.active) {
+      if (!state.dirty || confirm("Discard unsaved changes and load this preset?")) send(edit.load,[dest()]);
+      else {$("live-presets").value=String(state.active); controls();}
+    }
+  };
+  $("preset-search").oninput=()=>{
+    const query=$("preset-search").value.trim().toLowerCase();
+    for (const option of $("live-presets").options) option.hidden=!option.textContent.toLowerCase().includes(query);
+  };
+
   $("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
   $("live-new").onclick=()=>selectedDevice.workingPreset ? send(edit.temp,[]) : send(edit.empty,[dest()]);
   $("live-copy").onclick=()=>{
-    const slot=dest();
-    if (!bankColors || slot===state.active) return;
+    if (!bankColors) return;
+    const free=names.findIndex((name,i)=>name===null && i!==state.active);
+    const slot=dest()!==state.active ? dest() : free>=0 ? free : (dest()+1)%names.length;
+    options($("save-as-target"),names.flatMap((name,i)=>i===state.active ? [] : [[presetNumber(i)+" · "+(name??"Empty"),i]]),slot);
     saveTarget={slot,rev:state.rev,device:selectedDevice};
-    $("save-as-target").textContent="Slot "+presetNumber(slot)+" · "+(names[slot]===null ? "Empty" : names[slot]||"Untitled");
+    $("save-as-target").onchange=()=>{
+      saveTarget.slot=Number($("save-as-target").value);
+      $("save-as-write").textContent=names[saveTarget.slot]==null ? "Save" : "Overwrite slot "+presetNumber(saveTarget.slot);
+    };
     $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+presetNumber(slot);
     $("save-as-name").value=state.name;
     $("save-as-name").setCustomValidity("");
@@ -882,7 +1116,7 @@ export function startEditor(session,onStage=()=>{}) {
   };
   for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
     [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
-  const entry=()=>installed.find(e=>e.id===Number($("library-installed").value));
+
   let addState,replacing=false;
   const addSource=()=>$("add-source").value;
   let limits=[];
@@ -895,21 +1129,33 @@ export function startEditor(session,onStage=()=>{}) {
     return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
       (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
   }
-  function paintInstalled() {
-    options($("library-installed"),installedRows(true),$("library-installed").value);
-  }
   function sourceOptions(keep) {
     const source=addSource();
     const local=source==="local";
     $("add-file").hidden=!local;
-    $("add-module").hidden=local;
+    $("add-search").parentElement.hidden=local;
+    $("add-results").hidden=local;
+    for (const button of $("add-tabs").children) {
+      button.disabled=$('add-source').querySelector('[value="'+button.dataset.source+'"]').disabled;
+      button.setAttribute('aria-pressed',String(button.dataset.source===source));
+    }
     const rows=source==="installed" ? installedRows(false) :
-      online.filter(availableForAdd).map(e=>[e.name+" · "+moduleDetails(e),e.file,e.category]);
-    options($("add-module"),rows,keep ?? (source==="installed" ? $("library-installed").value : ""));
-    $("add-apply").disabled=local ? !$("add-file").files[0] : !rows.length;
+      online.filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
+    const query=$("add-search").value.trim().toLowerCase();
+    const visible=rows.filter(([name,,category])=>(name+" "+category).toLowerCase().includes(query));
+    options($("add-module"),visible,keep ?? "");
+    $("add-results").replaceChildren(...visible.map(([name,value,category])=>{
+      const button=h("button",{type:"button",className:"add-result",onclick:()=>{
+        $("add-module").value=String(value); sourceOptions(value);
+      }},h("strong",{textContent:name.split(" · ")[0]}),h("small",{textContent:category || "Other"}));
+      button.style.setProperty("--category-color",categoryColor(category));
+      button.setAttribute("aria-pressed",String(String(value)===$("add-module").value));
+      return button;
+    }));
+    $("add-apply").disabled=local ? !$("add-file").files[0] : !visible.some(([,value])=>String(value)===$("add-module").value);
     $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
   }
-  async function openAdd(s,first,replace=false) {
+  async function openAdd(s,first,replace=false,preferred) {
     try {
       limits=[];
       const device=selectedDevice;
@@ -926,13 +1172,15 @@ export function startEditor(session,onStage=()=>{}) {
     addState=s;
     options($("add-position"),free,first ?? free[0][1]);
     $("add-source").value="installed";
+    $("add-search").value="";
     $("add-file").value="";
-    sourceOptions();
+    sourceOptions(preferred);
     $("add-dialog").showModal();
   }
   $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
+  $("add-search").oninput=()=>sourceOptions($("add-module").value);
+  for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
   $("add-cancel").onclick=()=>$("add-dialog").close();
-  $("library-add").onclick=()=>openAdd(state);
   $("add-apply").onclick=()=>{
     const slot=Number($("add-position").value), source=addSource(), s=addState;
     const op=replacing ? edit.replace : edit.add;
@@ -963,16 +1211,18 @@ export function startEditor(session,onStage=()=>{}) {
       $("tab-sound").click();
     });
   };
-  $("library-remove").onclick=()=>{const e=entry(); if(e && confirm("Uninstall "+e.name+" from the pedal?")) transact(link=>removeEffect(link,e));};
   function packageRow(row) {
-    const box=h("input",{type:"checkbox"});
-    const label=h("label",{},box,h("span",{},row.name," ",h("small",{},moduleDetails(row))));
-    const updateButton=h("button",{type:"button",hidden:true});
+    const indicator=h("small",{});
+    const label=h("span",{className:"package-name"},h("strong",{textContent:row.name}),h("small",{textContent:row.origin || "Local"}),indicator);
+    const add=h("button",{textContent:"Add",onclick:()=>openAdd(state,undefined,false,row.id)});
+    const details=h("details",{},h("summary",{textContent:"Details"}),h("small",{textContent:moduleDetails(row)}));
+    const action=h("button",{type:"button"});
+    const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
     const feedback=h("output",{className:"package-status"});
     const report=message=>{ feedback.textContent=message; status(message); };
     function changePackage(add,force=false) {
       const device=selectedDevice;
-      box.setAttribute("aria-busy","true");
+      action.setAttribute("aria-busy","true");
       report(add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
@@ -984,26 +1234,42 @@ export function startEditor(session,onStage=()=>{}) {
           throw new Error("The pedal did not confirm the library change.");
         if (device===selectedDevice) {
           installed=entries;
-          paintInstalled();
+          renderCatalog();
         }
         return row.name+(add ? " installed." : " uninstalled.");
       },report)?.finally(()=>{
-        box.removeAttribute("aria-busy");
+        action.removeAttribute("aria-busy");
         controls();
       });
     }
-    box.onchange=()=>changePackage(box.checked);
-    updateButton.onclick=()=>changePackage(true,true);
+    action.onclick=()=>changePackage(true,true);
+    uninstall.onclick=()=>{if (confirm("Uninstall "+row.name+" from the pedal?")) changePackage(false);};
     const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
     download.setAttribute("aria-label","Download "+row.name);
     download.onclick=async()=>{
       try {saveFile(await downloadModule(row),row.file.split("/").pop());}
       catch(error) {status(error.message);}
     };
-    packageControls.push({row,box,updateButton});
-    const element=h("div",{className:"package-row"},label,feedback,updateButton,download);
+    details.append(download,uninstall);
+    if (!row.file) download.hidden=true;
+    const element=h("div",{className:"package-row"},label,details,feedback,action,add);
+    packageControls.push({row,action,uninstall,indicator,element,add});
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
+  }
+  let renderedOnline, renderedInstalled;
+  function renderCatalog() {
+    if (online===renderedOnline && installed===renderedInstalled) return;
+    renderedOnline=online; renderedInstalled=installed;
+    packageControls=[];
+    const sections=new Map();
+    for (const row of orderedModules([...online,...installed.filter(e=>!online.some(pkg=>pkg.id===e.id))],online)) {
+      if (!sections.has(row.category))
+        sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
+      sections.get(row.category).append(packageRow(row));
+    }
+    $("library-online").replaceChildren(...sections.values());
+    $("library-count").textContent=packageControls.length+" effects";
   }
   async function refresh() {
     refreshing=true;
@@ -1011,16 +1277,7 @@ export function startEditor(session,onStage=()=>{}) {
     try {
       const list=await moduleCatalog();
       online=orderedModules(list,list);
-      paintInstalled();
-      packageControls=[];
-      const sections=new Map();
-      for (const row of online) {
-        if (!sections.has(row.category))
-          sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
-        sections.get(row.category).append(packageRow(row));
-      }
-      $("library-online").replaceChildren(...sections.values());
-      $("library-count").textContent=new Set(online.map(e=>e.id)).size+" effects · "+online.length+" packages";
+      renderCatalog();
       if ($("add-dialog").open) sourceOptions($("add-module").value);
       return online;
     } finally {
@@ -1029,6 +1286,7 @@ export function startEditor(session,onStage=()=>{}) {
     }
   }
   const refreshCatalog=()=>refresh().catch(e=>status(e.message));
+  $("library-search").oninput=$("library-filter").onchange=controls;
   $("library-refresh").onclick=refreshCatalog;
   $("library-update-all").onclick=()=>{
     const device=selectedDevice;
@@ -1095,6 +1353,7 @@ export function startEditor(session,onStage=()=>{}) {
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
   refreshCatalog();
+  document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
   window.setInterval(poll,1000);
   controls();
   return {update,idle:()=>pending};
