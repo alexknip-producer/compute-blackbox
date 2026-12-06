@@ -27,6 +27,10 @@ GATT = """() => {
     disconnect(){this.connected=false;pedal.dispatchEvent(new Event("gattserverdisconnected"));}
   };
   window.unplug=()=>pedal.gatt.disconnect();
+  window.pushEditorEvent=body=>{
+    io.value=new DataView(Uint8Array.from([0,0,0,0,0,body.length,...body]).buffer);
+    io.dispatchEvent(new Event("characteristicvaluechanged"));
+  };
   let body=[], decision=0, serial=0, cached=null;
   if (window.modern) {
     io.properties={read:true};

@@ -3,6 +3,7 @@ import { sha256hex, verifyPackage } from "./pxpkg.js";
 
 // Publish the newest build first.
 const builds = [
+  { version: "m9-editor-events-01", title: "Experimental M9 · Two-way Editor sync", digest: "5e83e2d269be28ba375b39db3f46bc3e27887682727957969c4f7ca3476d5a42" },
   { version: "m12-headroom-01", title: "Experimental M12 · LLFX audio headroom", digest: "f9ace7d08b78111bc5af0788971fca664db32dbccd7a2b1bb12b94e48ab378b2" },
   { version: "m12-universal-01", title: "Experimental M12 · Universal LLFX controls", digest: "a9f8fced30f95721a94eec208096ad7431739eedd75f5e20449d743ddb97e860" },
   { version: "m9-cab-recording-01", title: "Experimental M9 · CAB recording mode", digest: "30cc563c18721bf0622f4b39d71f62076f095ba4c4ec5d435b0e6d8dd17194ab" },

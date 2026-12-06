@@ -1,14 +1,14 @@
 import { orderedModules } from "./module-library.js?v=m12-headroom-01";
-import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=usb-safe-edit-1";
+import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=events-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=bypass-disclosures-2";
+import { startEditor } from "./editor.js?v=events-1";
 
 const $ = id => document.getElementById(id);
-import {pedalSession,usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
+import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=m9-cab-recording-01";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=events-1";
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
   const prior=wireless;
@@ -44,7 +44,8 @@ function stageText(selected,label) {
   copilot?.update(stage,device,probing || writing,$("state").textContent);
 }
 function render(){
-  if (!stage && !editor) editor=startEditor(connectedLink,stageText);
+  if (!stage && !editor) editor=startEditor(connectedLink,stageText,(selected,listener)=>
+    selected.transport==="Bluetooth" ? wireless?.watchEvents(listener) : session.watchEvents(selected,listener));
   editor?.update(stage ? null : device,writing || probing);
   copilot?.update(stage,device,writing || probing,$("state").textContent);
   const id=device?.id;

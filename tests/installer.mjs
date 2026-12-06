@@ -13,6 +13,7 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
   assert.ok(build.label.includes(version));
 }
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
+assert.equal((await loadBuild("m9-editor-events-01")).product, "BlackBox_972");
 assert.equal((await loadBuild("m9-ble-02")).label, "COMPUTE 0.2.2 m9-ble-02");
 assert.equal((await loadBuild("m9-ble-01")).label, "COMPUTE 0.2.2 m9-ble-01");
 assert.equal((await loadBuild("m3-gate-01")).label, "COMPUTE 0.2.2 m3-gate-01");
@@ -33,7 +34,7 @@ const html = await readFile(new URL("index.html", root), "utf8");
 const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {replaceChildren(...items) {this.options=items;}}]));
 let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
-globalThis.document = { getElementById: el };
+globalThis.document = { getElementById: el, addEventListener() {} };
 globalThis.window = { location: { search: "" }, addEventListener() {}, setInterval() {} };
 globalThis.location = window.location;
 const picker = el("firmware-version");
