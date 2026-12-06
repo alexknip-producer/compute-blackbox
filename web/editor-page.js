@@ -2,7 +2,7 @@ import { orderedModules } from "./module-library.js?v=m12-headroom-01";
 import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=usb-incremental-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=add-fx-colors-1";
+import { startEditor } from "./editor.js?v=usb-status-2";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
@@ -49,7 +49,7 @@ function render(){
   copilot?.update(stage,device,writing || probing,$("state").textContent);
   const id=device?.id;
   const reconnect=$("state").textContent.includes("Reconnect");
-  $("connect").textContent=$("cp-connect").textContent=reconnect ? "Reconnect" : "Connect";
+  $("connect").textContent=$("cp-connect").textContent=device ? "Disconnect" : reconnect ? "Reconnect" : "Connect";
   $("cp-connect-pedal").textContent=reconnect ? "Reconnect pedal" : "Connect pedal";
   $("connect").disabled=writing || probing;
   $("transport").disabled=$("cp-transport").disabled=writing || probing;
@@ -93,6 +93,20 @@ function showCatalog(entries) {
 }
 async function connect() {
   if (probing || writing) return;
+  if (device) {
+    probing=true;
+    render();
+    try {
+      await editor?.idle();
+      await usePedal(()=>{
+        reconnectPedal=wireless?.pedal || null;
+        releaseWireless();
+        device=null;
+        $("state").textContent="Disconnected";
+      });
+    } finally {probing=false;render();}
+    return;
+  }
   probing = true;
   $("bt-report").textContent="";
   $("bt-message").textContent="";

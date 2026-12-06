@@ -869,7 +869,7 @@ export function startEditor(session,onStage=()=>{}) {
           report(message+" Editor sync: "+error.message);
           return;
         }
-        report(typeof message==="string" ? message : "Applied");
+        report(typeof message==="string" ? message : "");
       } catch(error) {
         // Restore authoritative controls for rejected or stale edits.
         report(error.message);

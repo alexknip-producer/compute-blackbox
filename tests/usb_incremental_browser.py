@@ -92,6 +92,14 @@ def incremental():
         page.evaluate("window.testRange.dispatchEvent(new Event('change',{bubbles:true}))")
         page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
         assert [v for op,v in writes if op==1][-1]==60, writes
+        expect(page.locator("#connect")).to_have_text("Disconnect")
+        page.locator("#connect").click()
+        expect(page.locator("#connect")).to_have_text("Connect")
+        expect(page.locator("#state")).to_have_text("Disconnected")
+        expect(page.locator("#live-save")).to_be_disabled()
+        page.locator("#connect").click()
+        expect(page.locator("#connect")).to_have_text("Disconnect")
+        expect(page.locator("#library-status")).not_to_have_text("Applied")
         assert not errors, errors
         print("PASS USB continuous gesture",len(before),"intermediate values, final confirmed")
         browser.close()
