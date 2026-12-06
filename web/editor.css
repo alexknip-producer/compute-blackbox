@@ -128,7 +128,10 @@ dialog label {display:flex;align-items:center;gap:8px;margin:10px 0}
 dialog::backdrop {background:#000b}
 #add-results {display:grid;max-height:44dvh;overflow:auto;margin:10px 0}
 .add-result {display:flex;align-items:center;justify-content:space-between;text-align:left}
-.add-result[aria-pressed=true] small {color:inherit}
+#add-dialog #add-results .add-result {font:normal 1.28rem/1.1 var(--compute-font);color:var(--category-color);background:var(--bg);border:1px solid var(--line);border-left:4px solid var(--category-color);padding:6px 10px;gap:12px}
+#add-dialog #add-results .add-result strong {font-weight:normal}
+#add-dialog #add-results .add-result small {font:inherit;color:var(--category-color);opacity:.85}
+#add-dialog #add-results .add-result[aria-pressed=true] {background:color-mix(in srgb,var(--category-color) 20%,var(--bg));outline:1px solid var(--category-color);outline-offset:-1px}
 #module-library {gap:8px}
 .resource-tools>details {padding:4px 9px;border-left:2px solid var(--line)}
 .catalog-tools {color:var(--dim)}

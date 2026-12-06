@@ -110,6 +110,23 @@ console.log("PASS dynamic GitHub catalog, every published LLFX, CRC, SHA-256 and
 // Exercise paging over actual SysEx frames, including choice names on the last page.
 const {editorSlot,editorState,editorColors,editorEdit,edit,presetNumber,copilotState,copilotAction}=await import("../web/llfx.js");
 const {pack7,unpack7}=await import("../web/pxota.js");
+// USB uses send/read rather than the Bluetooth exchange method.
+{
+  const {effectCapabilities,quickEdit,edit}=await import("../web/llfx.js");
+  let answer, sends=0;
+  const link={send(frame) {
+    ++sends;
+    const request=unpack7(frame.slice(1,-1));
+    const header=request.slice(6,13);
+    const payload=header[0]===9 ? [16,255,1,255,255,16] : [2,0,0,0,3,0,128,42,0];
+    const body=[...header,0,...payload];
+    answer=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((sum,n)=>sum+n,0)&255]),0xf7];
+    return true;
+  },async read() {return answer;}};
+  assert.equal((await effectCapabilities(link)).incremental,true);
+  assert.deepEqual(await quickEdit(link,1,edit.param,[0,0,42,0]),{rev:2,mask:3,scene:0,dirty:true,value:42});
+  assert.equal(sends,2);
+}
 let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
 assert.throws(()=>checkModule(image,true,true,false),/profile/);
 let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));

@@ -1,0 +1,101 @@
+"""Continuous parameter editing over the browser USB MIDI transport."""
+import shutil
+import struct
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+from copilot_browser import ORIGIN, serve, PORTS, packed
+
+def incremental():
+    requests, writes = [], []
+    rev, mask, value, scene = 1, 3, 10, 0
+    tuning = False
+
+    def request(body):
+        nonlocal rev, mask, value, scene, tuning
+        if body == [1]:
+            return [1]
+        if body == [0]:
+            return [0, 20, *b"BlackBox_972"]
+        op, index = body[0], int.from_bytes(body[5:7], "little")
+        requests.append((op, index, body[12] if op == 36 else None))
+        data = b""
+        if op == 9:
+            data = bytes([16, 255, 1, 255, 255, 31])
+        elif op == 35:
+            if index == 6:
+                data = bytes(16)
+            elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
+                data = bytearray(132)
+                struct.pack_into("<III", data, 0, rev, 1, 1)
+                data[17] = scene
+                struct.pack_into("<H", data, 26 + 2 * scene, mask)
+                struct.pack_into("<II", data, 53, 101, 102)
+        elif op == 5:
+            data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
+                            for n, name in [(101, b"Effect A"), (102, b"Effect B")])
+        elif op == 37:
+            data = bytes(56) if index == 40 else struct.pack("<BB17s", 40, 0, b"Current")
+        elif op == 36:
+            if body[12] == 3:
+                if len(body) == 13 or int.from_bytes(body[13:17], "little") != value:
+                    data = struct.pack("<IIBHHB", index + 10, value, 1, value, 99, 0)
+            else:
+                assert body[12] == 4
+                data = struct.pack("<20sBB12sHHHHBBBB", b"Effect A", 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
+        elif op == 38:
+            assert int.from_bytes(body[7:11], "little") == rev
+            arg = index & 0x7fff
+            writes.append((arg, body[-2] if arg == 1 else body[-1]))
+            rev += 1
+            if arg == 2:
+                mask = (mask & ~(1 << body[11])) | (body[12] << body[11])
+            elif arg == 1:
+                value = int.from_bytes(body[-2:], "little")
+            else:
+                assert arg == 7
+                scene = body[-1]
+            return [0, *struct.pack("<IHB", rev, mask, scene | 128), *(struct.pack("<H", value) if arg == 1 else b"")]
+        elif op in (40, 42):
+            if op == 42:
+                tuning = (index & 255) == 2
+            data = struct.pack("<BBbH", 2, 69, -2, 442) if tuning else bytes(40)
+        else:
+            assert op == 12, op
+        return [*body[:7], 0, *data]
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.route(ORIGIN+"/**", serve)
+        catalog=(Path(__file__).resolve().parents[1]/"web/modules/catalog.json").read_bytes()
+        page.route("https://raw.githubusercontent.com/**", lambda route: route.fulfill(body=catalog,content_type="application/json"))
+        def usb_wire(frame):
+            if frame == [240,0,50,69,0,0,0,64,127,247]:
+                return packed(b"\0\x59\x11" + bytes(3) + b"BlackBox_972".ljust(28,b"\0"))
+            wire=sum(v << (7*i) for i,v in enumerate(frame[1:-1]))
+            data=wire.to_bytes((len(frame)-2)*7//8,"little")
+            answer=request(list(data[6:-1]))
+            if answer and answer[0] == 0 and len(answer)>8 and data[6]==38:
+                answer=list(data[6:13])+answer
+            return packed(b"\0\x59\x49"+bytes([len(answer),0,0])+bytes(answer)+bytes([~sum(answer)&255]))
+        page.expose_function("modelWire",usb_wire)
+        page.add_init_script("("+PORTS+")()")
+        page.goto(ORIGIN+"/editor.html")
+        page.locator("#connect").click()
+        knob = page.get_by_role("spinbutton", name="Gain value")
+        expect(knob).to_have_value("10")
+        page.evaluate("""async () => { const el=document.querySelector('#block input[type=range]'); window.testRange=el; el.dispatchEvent(new PointerEvent('pointerdown')); for(let n=20;n<=60;n++){el.value=n;el.dispatchEvent(new Event('input',{bubbles:true})); await new Promise(r=>setTimeout(r,8));} }""")
+        before=[v for op,v in writes if op==1]
+        assert len(before)>=2 and len(before)<41, before
+        page.evaluate("window.testRange.dispatchEvent(new Event('change',{bubbles:true}))")
+        page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
+        assert [v for op,v in writes if op==1][-1]==60, writes
+        assert not errors, errors
+        print("PASS USB continuous gesture",len(before),"intermediate values, final confirmed")
+        browser.close()
+
+
+if __name__ == "__main__":
+    incremental()

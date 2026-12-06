@@ -2,7 +2,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=m12-headroom-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=usb-incremental-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-headroom-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
@@ -886,12 +886,15 @@ export function startEditor(session,onStage=()=>{}) {
     const device=selectedDevice;
     pending=withLink(device,link=>{
       const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice;
-      const background=device.incremental ? {exchange:async (...args)=>{
+      const background=device.incremental && link.exchange ? {exchange:async (...args)=>{
         if (foregroundWaiting()) throw interrupted;
         const result=await link.exchange(...args);
         if (foregroundWaiting()) throw interrupted;
         return result;
-      }} : link;
+      }} : device.incremental ? {
+        send(frame) {if (foregroundWaiting()) throw interrupted; return link.send(frame);},
+        async read(timeout) {const result=await link.read(timeout); if (foregroundWaiting()) throw interrupted; return result;}
+      } : link;
       return sync(background,device);
     },true).catch(e=>{
       if (e===interrupted || device!==selectedDevice) return;
@@ -1024,6 +1027,7 @@ export function startEditor(session,onStage=()=>{}) {
       const button=h("button",{type:"button",className:"add-result",onclick:()=>{
         $("add-module").value=String(value); sourceOptions(value);
       }},h("strong",{textContent:name.split(" · ")[0]}),h("small",{textContent:category || "Other"}));
+      button.style.setProperty("--category-color",categoryColor(category));
       button.setAttribute("aria-pressed",String(String(value)===$("add-module").value));
       return button;
     }));
