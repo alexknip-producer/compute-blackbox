@@ -675,15 +675,21 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         shortcut_cancel();
         if (single_foot==FOOT_UP) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
         single_foot=foot_chord=foot_long=rom_chord=0;
-        if (down & KEY_PUSH) {push_pending=1; push_since=ticks;}
-        if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=PANEL_HOLD_TICKS) {
-            seq_menu(); push_pending=0;
+        if (down & ~KEY_PUSH) seq_exit();
+        else {
+            if (down & KEY_PUSH) {push_pending=1; push_since=ticks;}
+            if (push_pending && (keys & KEY_PUSH) && ticks-push_since>=PANEL_HOLD_TICKS) {
+                if (seq_current() && seq.length_ref) {
+                    seq.mode=SEQ_LENGTH;
+                    panel_dirty=1;
+                }
+                push_pending=0;
+            }
+            if (up & KEY_PUSH) {
+                if (push_pending) seq_click();
+                push_pending=0;
+            }
         }
-        if (up & KEY_PUSH) {
-            if (push_pending) seq_click();
-            push_pending=0;
-        } else if (down & FOOT_DOWN) seq_back();
-        else if (down & FOOT_UP) seq_next_page();
         if (page!=SEQUENCE_VIEW) {
             drain_keys=keys|raw;
             previous=stable=push_pending=para_shift=para_used=mod_used=0;

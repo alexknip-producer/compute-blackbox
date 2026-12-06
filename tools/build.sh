@@ -31,19 +31,20 @@ if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
-    adaptive|wet|m6|m8|m9-ble|m9-editor-events|m12-llfx-colors|m12-sequence-editor|m12-ble-storage)
+    adaptive|wet|m6|m8|m9-ble|m9-editor-events|m12-llfx-colors|m12-sequence-editor|m12-ble-storage|m12-sequence-live)
         test "$#" -eq 1
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ] || [ "$1" = m9-editor-events ] || [ "$1" = m12-llfx-colors ] || [ "$1" = m12-sequence-editor ] || [ "$1" = m12-ble-storage ]; then
+        if [ "$1" = m9-ble ] || [ "$1" = m9-editor-events ] || [ "$1" = m12-llfx-colors ] || [ "$1" = m12-sequence-editor ] || [ "$1" = m12-ble-storage ] || [ "$1" = m12-sequence-live ]; then
             adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; bench=0
             id=$m9_id
             if [ "$1" = m9-editor-events ]; then id=$events_id; fi
             if [ "$1" = m12-llfx-colors ]; then id=$colors_id; fi
             if [ "$1" = m12-sequence-editor ]; then id=m12-sequence-editor-01; fi
             if [ "$1" = m12-ble-storage ]; then id=m12-ble-storage-01; fi
+            if [ "$1" = m12-sequence-live ]; then id=m12-sequence-live-01; fi
             b=build/$id
         fi
         version=72; slot=0x3A740; package_flags=--m6 ;;

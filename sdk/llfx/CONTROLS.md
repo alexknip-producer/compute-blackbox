@@ -144,8 +144,8 @@ follow as before. Legacy trailers retain their 22-byte headers and work
 as fixed 16-step bindings. No DSP port or preset fields are added.
 
 On the pedal, open EDIT with PARA. Turn to select, press to toggle value
-editing. The right switch advances eight steps per page. Hold PARA for
-SAVE, DISCARD, CANCEL or STEPS. The left switch exits or prompts for changes.
-SAVE leaves the edited sound in the working preset. Persist it with the
-usual LLP save command. DISCARD undoes local edits, preserving later remote
-writes. Factory material is copied to CUSTOM on the first value adjustment.
+editing. The cursor moves across pages as you turn PARA. For a variable-length
+sequence, hold PARA to edit STEPS, then press PARA to return to step selection.
+Any other panel button or footswitch closes the sequence on its first press.
+Edits apply immediately to the working preset. Use the usual LLP save command
+to store the preset in flash. Factory material is copied to CUSTOM on the first value adjustment.

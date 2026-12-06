@@ -53,27 +53,26 @@ static int test_sequence32(const char *path)
         unsigned pixels=ui_pixels;
         mailbox=length; sequence_draw(400);
         assert(seq.cursor==length-1 && ui_pixels-pixels<=2*24*5);
-        keys_at(FOOT_UP,410); keys_at(0,450);
-        assert(seq.cursor<8 && !llfx_foot_held(inst.value,LLFX_FOOT_UP));
         keys_at(KEY_PUSH,500); keys_at(KEY_PUSH,1300); keys_at(0,1400);
-        assert(seq.mode==SEQ_MENU);
-        seq_click(); assert(seq.mode==SEQ_VALUE);
-        keys_at(FOOT_DOWN,1500); keys_at(0,1540);
-        assert(seq.mode==SEQ_MENU && !tap_mode);
-        seq_turn(1); seq_click(); assert(seq.mode==SEQ_LENGTH);
+        assert(page==SEQUENCE_VIEW && seq.mode==SEQ_LENGTH);
         if (length>2) seq_turn(-1);
-        assert(fx_get(&inst,last)==4);
-        seq_click(); seq_turn(-1); seq_turn(-1); seq_click();
-        assert(page==FX_VIEW && fx_get(&inst,last)==2 && fx_get(&inst,32)==length);
+        keys_at(KEY_PUSH,1500); keys_at(0,1540);
+        assert(page==SEQUENCE_VIEW && seq.mode==SEQ_SELECT);
+        keys_at(FOOT_UP,1600); keys_at(0,1640);
+        assert(page==FX_VIEW && fx_get(&inst,last)==4);
+        assert(fx_get(&inst,32)==(length>2 ? length-1 : length));
+        assert(!llfx_foot_held(inst.value,LLFX_FOOT_UP));
     }
-    seq_open(&inst); seq_click(); seq_turn(1);
-    assert(!editor_action(ED_PARAM,(uint8_t[]){0,31,6,0},4));
-    seq_turn(-1); seq_menu(); seq_turn(-1); seq_click();
-    assert(page==FX_VIEW && fx_get(&inst,31)==6);
-    seq_open(&inst); seq_click(); seq_turn(-1); seq_menu();
-    seq_turn(-1); seq_turn(-1); seq_click();
-    assert(page==FX_VIEW && fx_get(&inst,31)==4);
-    puts("PASS 2/8/9/16/17/24/32, paging, independent playhead/instances, live edit, external merge and rollback");
+    const unsigned exits[]={KEY_HOME,KEY_FX,KEY_AMP,KEY_MOD,KEY_DLY,KEY_REV,KEY_CAB,FOOT_DOWN,FOOT_UP,KEY_PUSH|KEY_FX};
+    for (unsigned j=0;j<sizeof exits/sizeof *exits;++j) {
+        fx_put(inst.image,inst.value,31,2);
+        seq_open(&inst); seq_click(); seq_turn(1);
+        assert(fx_get(&inst,31)==4);
+        if (j&1) assert(!editor_action(ED_PARAM,(uint8_t[]){0,31,6,0},4));
+        keys_at(exits[j],1800); keys_at(exits[j],2800); keys_at(0,2840);
+        assert(page==FX_VIEW && fx_get(&inst,31)==(j&1 ? 6u : 4u) && !tap_mode);
+    }
+    puts("PASS 2/8/9/16/17/24/32 steps, playhead, PARA length editing, all exit keys, retained local/remote edits");
     return 0;
 }
 
@@ -171,12 +170,11 @@ static int test_pitsch_host(const char *path)
     ps_edit(PS_PATTERN,2);
     assert(!fx_writable(inst,PS_FIRST_STEP) && fx_display_value(inst,PS_FIRST_STEP)==0);
     panel_effect_open(0); fx_field=PS_FIRST_STEP;
-    uint8_t entry[24];
-    memcpy(entry,inst->value+LLFX_SEQUENCE_VALUES,sizeof entry);
     panel_push(); seq_click(); seq_turn(1);
     assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==1);
-    seq_menu(); seq_turn(-1); seq_click();
-    assert(!memcmp(entry,inst->value+LLFX_SEQUENCE_VALUES,sizeof entry));
+    seq_exit();
+    assert(page==FX_VIEW && fx_get(inst,PS_FIRST_STEP)==1);
+    ps_edit(PS_PATTERN,2);
     assert(!editor_action(ED_COPY_CUSTOM,(uint8_t[]){0},1));
     assert(fx_get(inst,PS_PATTERN)==4 && fx_get(inst,PS_FIRST_STEP)==0 && fx_get(inst,PS_COUNT-1)==48);
     for (unsigned i=0;i<16;++i) ps_edit(PS_FIRST_STEP+i,3*i);

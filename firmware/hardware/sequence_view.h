@@ -9,7 +9,7 @@ static char *seq_digits(char *p,unsigned n)
 static void sequence_draw(uint32_t now)
 {
     static uint32_t updated;
-    static unsigned old_mode,old_action,old_cursor,old_length,old_page;
+    static unsigned old_mode,old_cursor,old_length,old_page;
     static unsigned old_value[8],old_style[8];
     static int old_head;
     int fresh=ui_screen!=SEQ_SCREEN;
@@ -20,21 +20,17 @@ static void sequence_draw(uint32_t now)
     panel_dirty=0;
     unsigned first=seq.cursor/8*8;
     unsigned end=first+8<seq.length ? first+8 : seq.length;
-    unsigned menu=seq.mode>=SEQ_MENU;
-    int clear=fresh || (old_mode>=SEQ_MENU)!=menu;
+    int clear=fresh || (old_mode==SEQ_LENGTH)!=(seq.mode==SEQ_LENGTH);
     uint16_t color=llfx_categories[seq.inst->category].color;
     if (clear) lcd_rect(0,0,240,240,BLK);
-    if (menu) {
-        static const char *const labels[]={"SAVE","DISCARD","CANCEL","STEPS"};
-        for (unsigned i=0;i<(seq.fields[seq.capacity].ref ? 4u : 3u);++i) {
-            if (!clear && i!=seq.action && i!=old_action) continue;
-            uint16_t bg=i==seq.action ? (seq.mode==SEQ_LENGTH ? SEQ_ORANGE : color) : BLK;
+    if (seq.mode==SEQ_LENGTH) {
+        if (clear || old_length!=seq.length) {
             char text[16]="STEPS ";
             number(text+6,seq.length);
-            ft_box(0,10+i*56,240,i==SEQ_STEPS ? text : labels[i],&FT_NM,i==seq.action ? BLK : WHT,bg,1);
+            ft_box(0,90,240,text,&FT_NM,BLK,SEQ_ORANGE,1);
         }
     } else {
-        unsigned field=seq.fields[seq.cursor].ref-1;
+        unsigned field=seq.steps[seq.cursor];
         unsigned v=fx_display_value(seq.inst,field);
         if (clear || old_cursor!=seq.cursor || old_value[seq.cursor%8]!=v || old_mode!=seq.mode) {
             char num[8], val[24]={0};
@@ -56,7 +52,7 @@ static void sequence_draw(uint32_t now)
         int head=(fx_live.enabled & (1u<<fx_selected)) ? fx_seq_playhead(seq.inst) : -1;
         for (unsigned j=0;j<8;++j) {
             unsigned k=first+j,x=j*30,style=k>=end ? 0 : k!=seq.cursor ? 1 : seq.mode==SEQ_VALUE ? 3 : 2;
-            unsigned f=style ? seq.fields[k].ref-1 : 0;
+            unsigned f=style ? seq.steps[k] : 0;
             unsigned value=style ? fx_display_value(seq.inst,f) : 0;
             if (clear || first!=old_page || style!=old_style[j] || value!=old_value[j]) {
                 uint16_t bg=style>=2 ? UI_CARD : BLK;
@@ -88,5 +84,5 @@ static void sequence_draw(uint32_t now)
         }
     }
     old_mode=seq.mode; old_cursor=seq.cursor; old_page=first;
-    old_length=seq.length; old_action=seq.action;
+    old_length=seq.length;
 }
