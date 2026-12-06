@@ -1,14 +1,14 @@
 import { orderedModules } from "./module-library.js?v=sequence-editor-01";
-import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=sequence-editor-01";
+import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=ble-storage-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=sequence-editor-01";
+import { startEditor } from "./editor.js?v=ble-storage-01";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
 let device, catalog, copilot, stage=false, probing=false, writing=false;
 
-import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=events-1";
+import {connectBluetooth,bluetoothHelp} from "./bluetooth-editor.js?v=ble-storage-01";
 let wireless=null, reconnectPedal=null;
 function releaseWireless() {
   const prior=wireless;
@@ -55,6 +55,9 @@ function render(){
   $("connect").disabled=writing || probing;
   $("transport").disabled=$("cp-transport").disabled=writing || probing;
   $("usb-note").hidden=device?.transport!=="Bluetooth";
+  $("usb-note").textContent=device?.wirelessLibrary
+    ? "USB required for preset files, diagnostics and firmware."
+    : "USB required for module and resource transfers, preset files, diagnostics and firmware.";
   $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
   $("copy-bt").disabled=!$("bt-report").textContent;
   $("devinfo").hidden=!id;

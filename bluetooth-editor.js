@@ -7,6 +7,7 @@ const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
 export const bluetoothHelp="Web Bluetooth requires HTTPS and Chrome or Edge on Windows, or Chrome on Android.";
 const message="Disconnected — Reconnect";
+const library=new Set([1,2,4,6,7,11,14,60]);
 const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59]);
 
 function within(promise,ms,reason) {
@@ -183,8 +184,10 @@ async function openEditor(pedal,disconnected,stage) {
     show("Synchronizing");
     const link={
       get lost(){return closed;},close(){}, // Per-command lease, owned by this connection.
+      // Fit the logical WRITE into full ATT payloads when that avoids an extra fragment.
+      get uploadChunk() {return Math.max(chunk,Math.floor(80/chunk)*chunk)-7;},
       async exchange(header,data,timeout) {
-        if (!allowed.has(header[0])) throw new Error("This operation requires USB.");
+        if (!allowed.has(header[0]) && !(link.wirelessLibrary && library.has(header[0]))) throw new Error("This operation requires USB.");
         const compact=modern && header[0]===38 && (header[6]&128);
         const gesture=modern && header[0]===42 && header[5]!==1; // preset loads may access Flash
         const reply=await request(Uint8Array.from([...header,...data]),compact || gesture ? 900 : timeout);

@@ -9,12 +9,14 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
   "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
   "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
   "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
-  "This operation requires USB.", "USB transfer in progress. Try again when it finishes.",
+  "This operation requires USB.", "Another library transfer is in progress. Try again when it finishes.",
   "Module instance limit reached.", "AUX audio port occupied."];
 
 async function exchange(link, header, data, attempts=3) {
   if (link.exchange) {
-    const reply=await link.exchange(header,data,[38,42,50].includes(header[0]) ? 20000 : 2500);
+    const reply=await link.exchange(header,data,[4,6,7,11,14,38,42,50].includes(header[0]) ? 20000 : 2500);
+    if (reply[0]===7 && [4,11].includes(header[0]))
+      throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
     if (reply[0]) {
       const error=new Error(errors[reply[0]] || "Unknown pedal error");
       error.pedalStatus=reply[0];
@@ -57,32 +59,50 @@ function transaction() {
 export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
-    if (data[0] >= 3 && data[0] <= 16)
-      return {sequenceUI:!!(data[6]&2),editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+    if (data[0] >= 3 && data[0] <= 16) {
+      const wirelessLibrary=!!(data[6]&4);
+      if (link.exchange) link.wirelessLibrary=wirelessLibrary;
+      return {wirelessLibrary,sequenceUI:!!(data[6]&2),editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+    }
   } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
 }
 
-async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[]) {
+async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[], {progress,signal}={}) {
   if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
   const header = transaction();
-  await exchange(link, header(1, file.length), [slot-1, Number(parallel)]);
-  for (let pos = 0; pos < file.length; pos += 256)
-    await exchange(link, header(2, pos), file.subarray(pos, pos+256));
-  if (!snapshots.length) return exchange(link,header(commit,file.length),payload);
+  const chunk=link.uploadChunk || 256;
+  try {
+    signal?.throwIfAborted();
+    progress?.(0,file.length);
+    await exchange(link,header(1,file.length),[slot-1,Number(parallel)]);
+    for (let pos=0;pos<file.length;pos+=chunk) {
+      signal?.throwIfAborted();
+      const end=Math.min(pos+chunk,file.length);
+      await exchange(link,header(2,pos),file.subarray(pos,end));
+      progress?.(end,file.length);
+    }
+    signal?.throwIfAborted();
+    if (!snapshots.length) return await exchange(link,header(commit,file.length),payload);
+  } catch (error) {
+    if (link.wirelessLibrary && !link.lost) {
+      try {await exchange(link,header(60,0),[]);} catch { /* The lease also expires on timeout. */ }
+    }
+    throw error;
+  }
   // Sixteen LLP3 instance records fit inside a single SysEx frame.
   for (let i=0;i<snapshots.length;i+=16)
     await exchange(link,header(commit,i),snapshots.slice(i,i+16).flatMap(slot=>[...slot]));
 
 }
 
-export function upload(link, file, slot = 1, parallel = false, persistent = false) {
-  return transfer(link, file, slot, parallel, persistent ? 4 : 3);
+export function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
+  return transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
 }
 
 // Operation 11 installs a library resource at the stable slot in its LIR1
 // header. BEGIN's effect-slot and topology bytes are zero for this operation.
-export async function uploadImpulse(link, file) {
+export async function uploadImpulse(link, file, options) {
   if (file.length < 172 || file.length > 65534) throw new Error("Invalid LIR1 size");
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   const taps = view.getUint32(16, true);
@@ -109,7 +129,7 @@ export async function uploadImpulse(link, file) {
   }
   if ((~crc>>>0)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
   if (!(await effectCapabilities(link)).split) throw new Error("Pedal requires LLFX ABI 1.3 with LIR1 support");
-  return transfer(link, file, 1, false, 11);
+  return transfer(link, file, 1, false, 11, [], [], options);
 }
 
 export function uploadSerial(link, files) {
