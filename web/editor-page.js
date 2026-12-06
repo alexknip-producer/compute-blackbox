@@ -2,7 +2,7 @@ import { orderedModules } from "./module-library.js?v=m12-headroom-01";
 import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=events-1";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=events-1";
+import { startEditor } from "./editor.js?v=events-bypass-2";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";

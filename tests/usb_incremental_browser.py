@@ -102,10 +102,14 @@ def incremental():
         assert "drain" not in page.locator("#library-status").inner_text()
         assert page.locator("#live-save").is_enabled()
         power=page.locator('[data-slot="0"] .pw')
+        expect(power).to_have_text("ON")
+        on_color=power.evaluate("el => getComputedStyle(el.parentElement).backgroundColor")
         power.click()
-        expect(power).to_have_text("Bypassed")
+        expect(power).to_have_text("BYPASS")
+        assert power.evaluate("el => getComputedStyle(el).color") == "rgb(212, 216, 223)"
+        assert power.evaluate("el => getComputedStyle(el.parentElement).backgroundColor") != on_color
         power.click()
-        expect(power).to_have_text("On")
+        expect(power).to_have_text("ON")
         page.locator("#live-scenes button").nth(1).click()
         expect(page.locator("#live-scenes button").nth(1)).to_have_attribute("aria-pressed","true")
         page.locator("#live-scenes button").nth(0).click()

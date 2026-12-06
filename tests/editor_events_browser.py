@@ -151,7 +151,7 @@ def verify(browser, bluetooth):
     pedal.scene, pedal.mask, pedal.rev = 2, 0, pedal.rev+1
     pedal.emit(page, bluetooth)
     expect(page.locator("#live-scenes button").nth(2)).to_have_attribute("aria-pressed", "true")
-    expect(page.locator('[data-slot="0"] .pw')).to_have_text("Bypassed")
+    expect(page.locator('[data-slot="0"] .pw')).to_have_text("BYPASS")
     # Edit the very same slider after an in-place scene change.
     slider.press("ArrowRight")
     expect(slider).to_have_value("63")
