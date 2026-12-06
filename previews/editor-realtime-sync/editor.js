@@ -1,0 +1,1360 @@
+import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
+// SPDX-License-Identifier: GPL-3.0-only
+// Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
+// live controls generated from its descriptors, and a separate saved bank.
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=events-1";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-headroom-01";
+import {usePedal} from "./pedal-session.js?v=events-1";
+import {prepareCab} from "./cab-wav.js";
+import {selectTone} from "./tone3000.js";
+import {localModule} from "./nam.js?v=nam-dual-01";
+const $=id=>document.getElementById(id);
+function h(tag,props,...children) {
+  const node=document.createElement(tag);
+  Object.assign(node,props);
+  node.append(...children);
+  return node;
+}
+const moduleDetails=row=>[row.origin,"V"+row.version,row.variant,memoryDetails(row)].filter(Boolean).join(" · ");
+function options(select,rows,keep) {
+  const items=[], groups=new Map();
+  for (const [label,value,category] of rows) {
+    const option=new Option(label,String(value));
+    if (category) {
+      option.style.color=categoryColor(category);
+      option.style.backgroundColor="#10131a";
+      if (!groups.has(category)) {
+        const group=h("optgroup",{label:category});
+        groups.set(category,group);
+        items.push(group);
+      }
+      groups.get(category).append(option);
+    } else items.push(option);
+  }
+  select.replaceChildren(...items);
+  if (rows.some(([,v])=>String(v)===String(keep))) select.value=String(keep);
+}
+
+function saveFile(bytes,filename) {
+  const url=URL.createObjectURL(new Blob([bytes]));
+  h("a",{href:url,download:filename}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function needsUpdate(row,item) {
+  return item && (item.version<row.version || (item.damaged && item.version===row.version));
+}
+function availableUpdates(catalog, installed) {
+  return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
+}
+async function installOnline(link,row,device) {
+  const bytes=await downloadModule(row);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom);
+  await upload(link,bytes,1,false,true);
+}
+export function pitchText(value) {
+  const cents=(value-50)*48;
+  const interval=(cents/100).toFixed(cents%100 ? 2 : 0);
+  return (cents>0 ? "+" : "")+interval+" ST";
+}
+
+export async function updateInstalled(link,catalog,device,status) {
+  // Read under the MIDI lock: another editor may have updated the library since polling.
+  const installed=await installedEffects(link);
+  if (!installed.length) return "No modules installed on the pedal.";
+  const updates=availableUpdates(catalog,installed);
+  for (const [i,row] of updates.entries()) {
+    status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
+    try {
+      await installOnline(link,row,device);
+    } catch (error) {
+      throw new Error(`Updated ${i}/${updates.length}. Stopped at ${row.name}: ${error.message}`);
+    }
+  }
+  return updates.length ? `Updated ${updates.length} of ${updates.length} modules.` : "All installed modules are up to date.";
+}
+
+// The installer lends its selected MIDI pair exclusively for each transaction.
+export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
+  let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
+  let pending=Promise.resolve(), working=false, pollBusy=false;
+  let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
+  const definitions=new Map(), samples=new Map(), intents=new Map();
+  const sectionState=new Map();
+  let draining=false, activeIntent=null;
+  let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
+  const interrupted=Symbol("foreground command");
+  let eventStream=null, eventTimer=0;
+  const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
+  const newEventToken=()=>crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+  function scheduleEvents(delay) {
+    if (eventTimer || !eventStream?.latest || document.hidden) return;
+    delay=Math.max(delay,(eventStream.nextRead || 0)-performance.now());
+    eventTimer=window.setTimeout(()=>{
+      eventTimer=0;
+      poll(true);
+    },delay);
+  }
+  function startEvents(device) {
+    eventStream?.stop?.();
+    clearTimeout(eventTimer);
+    eventTimer=0;
+    eventStream=null;
+    $("sync-timing").textContent=device ? "Sync · polling" : "";
+    if (!device?.editorEvents || !device.incremental) return;
+    const stream={token:newEventToken(),sequence:null,renewed:-Infinity,retry:0,
+      received:0,missed:0,latest:null,elapsed:0,stats:null,nextStats:0};
+    stream.stop=watchEvents(device,event=>{
+      if (eventStream!==stream || event.token!==stream.token) return;
+      const advance=stream.sequence===null ? event.sequence :
+        (event.sequence-stream.sequence)&65535;
+      if (!advance || advance>=32768) return;
+      stream.sequence=event.sequence;
+      stream.received++;
+      stream.missed+=advance-1;
+      stream.latest={revision:event.revision,at:performance.now()};
+      scheduleEvents(0);
+    });
+    if (stream.stop) eventStream=stream;
+  }
+  function showSync(stream) {
+    const active=performance.now()-stream.renewed<6000;
+    $("sync-timing").textContent="Sync · "+(active ? "events + polling" : "polling")+
+      " · Received "+stream.received+" · Missed "+stream.missed+
+      (stream.received ? " · Event to UI "+Math.round(stream.elapsed)+" ms" : "")+
+      (stream.stats ? " · Pedal sent "+stream.stats[0]+" / coalesced "+stream.stats[1]+" / throttled "+stream.stats[2] : "");
+  }
+  async function maintainEvents(link,stream) {
+    const now=performance.now();
+    if (now-stream.renewed>=2000 && now>=stream.retry) {
+      if (stream.retry && now-stream.renewed>=6000) {
+        stream.token=newEventToken();
+        stream.sequence=null;
+      }
+      stream.retry=now+2000;
+      try {
+        await subscribeEditorEvents(link,stream.token);
+        stream.renewed=now;
+      } catch(error) {
+        if (error===interrupted) throw error;
+      }
+    }
+    if (!$("settings").hidden && now-stream.renewed<6000 && now>=stream.nextStats) {
+      stream.nextStats=now+5000;
+      try {stream.stats=await editorEventStats(link);}
+      catch(error) {if (error===interrupted) throw error;}
+    }
+    if (eventStream===stream) showSync(stream);
+  }
+  let bankColors=null, saveTarget=null;
+  const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
+  function colorOptions(select,selected) {
+    options(select,colorNames.map((label,i)=>[label,i]),selected);
+    select.style.color=bankColors.palette[selected];
+    for (const option of select.options) {
+      option.style.color=bankColors.palette[Number(option.value)];
+      option.style.backgroundColor="#10131a";
+    }
+  }
+  const status=msg=>{$("library-status").textContent=msg;};
+  let packageControls=[], refreshing=false, libraryRevision=null;
+  function controls() {
+    const wireless=selectedDevice?.transport==="Bluetooth";
+    const ready=!!selectedDevice && !!state && !locked && !working;
+    $("live-controls").disabled=!ready;
+    $("system-controls").disabled=!ready;
+    const used=names[Number($("live-presets").value)]!=null;
+    $("live-new").disabled=!selectedDevice?.workingPreset && (used || !selectedDevice?.presetColors);
+
+    $("live-export").disabled=!used || wireless;
+    $("live-import").disabled=$("live-file").disabled=wireless;
+    $("live-save").disabled=!state || state.active===255;
+    $("live-copy").disabled=!selectedDevice?.presetColors || !state;
+    $("preset-color").disabled=!selectedDevice?.presetColors;
+    const libraryReady=!!selectedDevice && libraryRevision!==null;
+    for (const {row,action,uninstall,indicator,element,add} of packageControls) {
+      const saved=installed.find(item=>item.id===row.id);
+      indicator.textContent=!libraryReady ? "" : saved ? (needsUpdate(row,saved) ? "Update available" : "Installed") : "Available";
+      action.textContent=saved ? (saved.damaged ? "Repair" : needsUpdate(row,saved) ? "Update" : "Reinstall") : "Install";
+      action.disabled=uninstall.disabled=wireless || !libraryReady || locked || working;
+      add.hidden=!saved;
+      add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,state.parallel?2:16).every(Boolean);
+      action.hidden=!row.file;
+      const reinstall=!!saved && !needsUpdate(row,saved) && !saved.damaged;
+      const details=element.querySelector("details");
+      if (reinstall && action.parentNode!==details) details.append(action);
+      if (!reinstall && action.parentNode!==element) element.insertBefore(action,add);
+      uninstall.hidden=!saved;
+      const filter=$("library-filter").value, query=$("library-search").value.trim().toLowerCase();
+      element.hidden=!(row.name+" "+row.category).toLowerCase().includes(query) ||
+        (filter==="installed" && !saved) || (filter==="available" && !!saved) ||
+        (filter==="updates" && !needsUpdate(row,saved)) ||
+        (["compute","legacy"].includes(filter) && row.origin?.toLowerCase()!==filter);
+    }
+    for (const section of $("library-online").children)
+      section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
+    const count=availableUpdates(online,installed).length;
+    $("library-refresh").disabled=refreshing || working;
+    $("library-update-all").disabled=wireless || !selectedDevice || locked || working || refreshing;
+    $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
+    $("library-local").disabled=wireless || !ready;
+    $("ir-controls").hidden=!selectedDevice?.split;
+    $("ir-file").disabled=$("ir-source").disabled=$("ir-wav-slot").disabled=$("ir-length").disabled=wireless || !ready;
+    $("ir-remove").hidden=!selectedDevice?.irRemove;
+    $("ir-remove").disabled=wireless || !ready || !selectedDevice?.irRemove || !impulses.length;
+    $("ir-installed").disabled=!ready || !impulses.length;
+    $("ir-empty").hidden=!!impulses.length;
+    paintIrSlots();
+    $("ir-install").disabled=wireless || !ready || !selectedDevice?.split;
+  }
+  let focusSlot=0, dragSlot=null;
+  function withLink(device,action,skipBusy=false) {
+    return usePedal(async()=>{
+      if (device!==selectedDevice) return;
+      const link=await session(device);
+      try {
+        if (device===selectedDevice) await action(link);
+      } finally { link.close(); }
+    },skipBusy);
+  }
+  function reset() {
+    probeAfter.clear();
+    lastReadout.clear();
+    if ($("add-dialog").open) $("add-dialog").close();
+    dragSlot=null; $("live-chain").classList.remove("moving");
+    rows=[]; samples.clear(); intents.clear(); detailDue=false; gesture=null;
+    document.body.classList.remove("inspecting");
+    lastParameterSend=editRtt=sentEdits=coalescedEdits=0;
+    state=null; $("ir-timing").textContent=$("edit-timing").textContent="";
+    $("block").replaceChildren(); focusSlot=0;
+    $("live-chain").replaceChildren(); $("live-scenes").replaceChildren();
+    $("live-presets").replaceChildren(); $("live-name").value="";
+    $("ir-installed").replaceChildren(); $("library-space").textContent="";
+    $("live-status").textContent="Connect a Black Box running M8.";
+  }
+  function update(device,blocked) {
+    locked=blocked;
+    const current=device?.editor ? device : null;
+    if (current!==selectedDevice) {
+      if (current && (!current.incremental || cacheOwner!==current.inputId)) {
+        libraryRevision=bankRevision=irRevision=null;
+        names=[]; installed=[]; impulses=[]; bankColors=null; definitions.clear();
+      }
+      if (current) cacheOwner=current.inputId;
+      selectedDevice=current;
+      reset();
+      startEvents(current);
+      if (current) window.setTimeout(poll,0);
+    }
+    controls();
+  }
+  function send(op,bytes,rev=state.rev) {
+    if (selectedDevice?.incremental && [edit.param,edit.enable,edit.scene].includes(op)) {
+      if (!state || locked || working) return;
+      if (op===edit.param && (intents.has("scene") || activeIntent?.key==="scene")) return;
+      if (op===edit.scene) gesture=null;
+      const key=op===edit.scene ? "scene" : [op,bytes[0],op===edit.param ? bytes[1] : ""].join("/");
+      if (!intents.has(key) && intents.size>=32) {status("Wait for pending edits");return;}
+      if (intents.has(key) && op===edit.param) ++coalescedEdits;
+      intents.set(key,{key,op,bytes,snapshot:state,scene:state.scene,device:selectedDevice,start:performance.now()});
+      markPending();
+      if (!draining) {
+        draining=true;
+        pending=pending.then(drainEdits).finally(()=>{
+          draining=false;
+          if (selectedDevice && (!state || detailDue)) window.setTimeout(poll,0);
+        });
+      }
+      return;
+    }
+    return transact(link=>editorEdit(link,rev,op,bytes));
+  }
+  function markPending() {
+    const chain=$("live-chain"), block=$("block");
+    for (const el of [...chain.querySelectorAll("[aria-busy]"),...block.querySelectorAll("[aria-busy]"),$("live-scenes")])
+      el.removeAttribute("aria-busy");
+    for (const intent of [activeIntent,...intents.values()]) {
+      if (!intent || intent.device!==selectedDevice) continue;
+      const [slot,field]=intent.bytes;
+      const el=intent.op===edit.scene ? $("live-scenes") : intent.op===edit.enable ?
+        chain.querySelector('[data-slot="'+slot+'"] .pw') :
+        slot===focusSlot && block.querySelector('[data-control-index="'+field+'"]');
+      if (el) el.setAttribute("aria-busy","true");
+    }
+  }
+  function updateMasks(s) {
+    for (const tile of $("live-chain").querySelectorAll("[data-slot]")) {
+      const i=Number(tile.dataset.slot), button=tile.querySelector(".pw");
+      if (!button) continue;
+      if (s.missing & (1<<i)) continue;
+      const on=!!(s.masks[s.scene] & (1<<i));
+      if (tile.classList.contains("on")===on) continue;
+      tile.classList.toggle("on",on);
+      button.lastChild.textContent=on ? "On" : "Bypassed";
+      button.setAttribute("aria-label",rows.find(row=>row.i===i).name+(on?" bypass":" enable"));
+    }
+    for (const [i,button] of Array.from($("live-scenes").children).entries())
+      button.setAttribute("aria-pressed",String(s.scene===i));
+    paintStatus(s);
+  }
+  async function drainEdits() {
+    while (intents.size) {
+      // One command is in flight at a time. Pace additional parameter traffic
+      // using measured round-trip time; replace queued values while waiting.
+      if (intents.values().next().value.op===edit.param) {
+        const interval=selectedDevice?.transport==="Bluetooth" ? Math.max(70,editRtt*2) : Math.max(33,editRtt);
+        const delay=lastParameterSend+interval-performance.now();
+        if (delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
+        if (!intents.size) break;
+      }
+      const intent=intents.values().next().value;
+      intents.delete(intent.key);
+      activeIntent=intent;
+      try {
+        await withLink(intent.device,async link=>{
+          if (state!==intent.snapshot || (intent.op===edit.param && intent.scene!==state.scene))
+            throw Error("Pedal changed. Select the control again.");
+          const started=performance.now();
+          if (intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
+          let ack;
+          if (intent.device.transport==="Bluetooth") {
+            ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          } else {
+            await editorEdit(link,state.rev,intent.op,intent.bytes);
+            const current=await editorState(link,intent.device.presetColors,intent.device.overclock,
+              intent.device.longTapMute,intent.device.presetMidi,null,intent.device.globalMidi);
+            if (selectedDevice!==intent.device || state!==intent.snapshot) return;
+            if (current.active!==state.active || current.bank!==state.bank || current.parallel!==state.parallel ||
+                current.ids.some((id,i)=>id!==state.ids[i]) ||
+                (intent.op!==edit.scene && current.scene!==intent.scene))
+              throw Error("Pedal changed. Select the control again.");
+            ack={rev:current.rev,scene:current.scene,mask:current.masks[current.scene],dirty:current.dirty,
+              value:intent.bytes[2]+256*intent.bytes[3]};
+          }
+          const confirmed=performance.now();
+          if (intent.op===edit.param) editRtt=editRtt ? editRtt*.8+(confirmed-started)*.2 : confirmed-started;
+          if (selectedDevice!==intent.device || state!==intent.snapshot) return;
+          state.rev=ack.rev; state.scene=ack.scene; state.masks[ack.scene]=ack.mask; state.dirty=ack.dirty;
+          if (intent.op===edit.param) {
+            const [slot,field]=intent.bytes;
+            const param=rows.find(row=>row.i===slot)?.params[field];
+            if (param) param.value=ack.value;
+            if (slot===focusSlot && !intents.has(intent.key) && gesture!==intent.key)
+              $("block").querySelector('[data-control-index="'+field+'"]')?.confirmValue?.(ack.value);
+            detailDue=true;
+          }
+          updateMasks(state);
+          requestAnimationFrame(()=>{
+            if (selectedDevice===intent.device)
+              $("edit-timing").textContent="Command "+Math.round(confirmed-started)+" ms · UI "+
+                Math.round(performance.now()-confirmed)+" ms · Total "+Math.round(performance.now()-intent.start)+" ms"+
+                " · Sent "+sentEdits+" · Coalesced "+coalescedEdits;
+          });
+        });
+      } catch(error) {
+        if (intent.device===selectedDevice) {
+          intents.clear(); state=null; samples.clear(); detailDue=true; controls();
+          status(error.message); onStage(selectedDevice,"Synchronizing");
+        }
+      } finally {activeIntent=null; markPending();}
+    }
+  }
+  // EttoreBox sound view: the signal strip selects one block inspector.
+  // Slot indices remain the device's actual indices, including missing LLFX.
+  function paintChain(s,slots) {
+    const selected=slots.find(slot=>slot.i===focusSlot) || slots[0];
+    focusSlot=selected?.i ?? 0;
+    const chain=$("live-chain");
+    chain.classList.toggle("parallel",!!s.parallel);
+    const restoreFocus=chain.contains(document.activeElement);
+    function select(i) {
+      focusSlot=i;
+      if (matchMedia("(max-width:700px)").matches) document.body.classList.add("inspecting");
+      if (selectedDevice?.incremental) {
+        const row=slots.find(item=>item.i===i);
+        if (row && !row.missing && samples.get(i)?.revision!==s.rev) row.loading=true;
+        detailDue=true; window.setTimeout(poll,0);
+      }
+      paintChain(s,slots);
+      chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+    }
+    function moveSlot(from,to) {
+      return transact(async link=>{
+        await editorEdit(link,s.rev,edit.move,[from,to]);
+        focusSlot=to;
+      });
+    }
+    function toggleSlot(i) {
+      const key=[edit.enable,i,""].join("/");
+      const last=intents.get(key) || (activeIntent?.key===key ? activeIntent : null);
+      const enabled=last?.device===selectedDevice ? last.bytes[1] : s.masks[s.scene]&(1<<i);
+      send(edit.enable,[i,+!enabled],s.rev);
+    }
+    function endDrag() {
+      dragSlot=null;
+      chain.classList.remove("moving");
+    }
+    function dropTarget(tile,to) {
+      tile.ondragover=e=>{if (dragSlot?.rev===s.rev) e.preventDefault();};
+      tile.ondrop=e=>{
+        e.preventDefault();
+        if (dragSlot?.rev===s.rev && dragSlot.i!==to) moveSlot(dragSlot.i,to);
+        endDrag();
+      };
+    }
+    const tiles=slots.map(({i,name,missing,category},index)=>{
+      const on=!!(s.masks[s.scene]&(1<<i)) && !missing;
+      const choose=h("button",{className:"tsel",tabIndex:i===focusSlot?0:-1,onclick:()=>select(i)},
+        h("span",{className:"tt",textContent:"Slot "+(i+1)}),h("strong",{className:"tl",textContent:name}));
+      choose.setAttribute("aria-pressed",String(i===focusSlot));
+      choose.setAttribute("aria-keyshortcuts","Space ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight");
+      choose.onkeydown=event=>{
+        const step=event.key==="ArrowLeft" ? -1 : event.key==="ArrowRight" ? 1 : 0;
+        if (step) {
+          event.preventDefault();
+          if (event.altKey) {
+            if (i+step>=0 && i+step<(s.parallel?2:16)) moveSlot(i,i+step);
+          } else if (slots[index+step]) select(slots[index+step].i);
+        } else if (event.key===" " && !missing) {
+          event.preventDefault(); toggleSlot(i);
+        }
+      };
+      const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
+        missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
+      power.setAttribute("aria-label",name+(on?" bypass":" enable"));
+      const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
+      tile.dataset.slot=i;
+      const handle=h("button",{type:"button",className:"touch-move",textContent:"↕",title:"Drag to move"});
+      handle.setAttribute("aria-label","Drag "+name+" to move");
+      handle.onpointerdown=e=>{
+        if (e.pointerType!=="touch" && e.pointerType!=="pen") return;
+        e.preventDefault(); dragSlot={i,rev:s.rev}; handle.setPointerCapture(e.pointerId);
+      };
+      handle.onpointerup=e=>{
+        if (!dragSlot) return;
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(".tile[data-slot]");
+        const to=Number(target?.dataset.slot);
+        if (target && dragSlot.rev===s.rev && to!==i) moveSlot(i,to);
+        endDrag();
+      };
+      handle.onpointercancel=endDrag;
+      tile.append(handle);
+      const source=installed.find(item=>item.id===s.ids[i]);
+      tile.style.setProperty("--c",categoryColor(category || source?.category || online.find(item=>item.id===s.ids[i])?.category));
+      tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
+      dropTarget(tile,i);
+      tile.ondragend=endDrag;
+      return tile;
+    });
+    const strip=[];
+    const end=s.parallel ? 2 : 16;
+    for (let i=0,occupied=0;i<end;) {
+      if (s.ids[i]) {strip.push(tiles[occupied++]); ++i; continue;}
+      const first=i++;
+      while (i<end && !s.ids[i]) ++i;
+      const range=i===first+1 ? "Slot "+i : "Slots "+(first+1)+"–"+i;
+      const empty=h("button",{className:"tile empty-range",onclick:()=>openAdd(s,first)},
+        h("span",{className:"tt",textContent:range}),h("strong",{className:"tl",textContent:"+ ADD FX"}));
+      empty.dataset.slot=first;
+      strip.push(empty);
+      for (let slot=first;slot<i;++slot) {
+        const target=h("div",{className:"tile move-target",textContent:"Slot "+(slot+1)});
+        dropTarget(target,slot);
+        strip.push(target);
+      }
+    }
+    chain.replaceChildren(...strip);
+    if (restoreFocus) chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+    const block=$("block");
+
+    if (!selected) {
+      document.body.classList.remove("inspecting");
+      block.replaceChildren();
+      return;
+    }
+    if (selected.loading) {
+      block.replaceChildren(h("output",{textContent:"Loading "+selected.name+" controls…"}));
+      return;
+    }
+    const {i,name,params}=selected;
+    const catalogModule=online.find(row=>row.id===s.ids[i]);
+    const category=selected.category || catalogModule?.category;
+    const origin=moduleOrigin(installed.find(row=>row.id===s.ids[i]),online);
+    const groupInfo=[category && categoryName(category),origin].filter(Boolean).map(label=>" · "+label).join("");
+    block.style.setProperty("--c",categoryColor(category));
+    const layout=selected.layout, sequence=layout?.sequence;
+    const cab=!!(selected.features&2), nam=!!(selected.features&4);
+    function bindSlider(slider,k,read,display) {
+      const key=[edit.param,i,k].join("/");
+      let controlScene=null, lastSubmitted=null;
+      const valid=()=>state===s && (controlScene===null || s.scene===controlScene) && selectedDevice && !locked && !working;
+      const begin=()=>{controlScene=s.scene; gesture=key;};
+      const submit=()=>{
+        const n=read();
+        if (n===lastSubmitted) return;
+        lastSubmitted=n;
+        send(edit.param,[i,k,n&255,n>>8],s.rev);
+      };
+      const finish=()=>{
+        controlScene=lastSubmitted=null;
+        if (gesture===key) gesture=null;
+        if (!draining && detailDue) window.setTimeout(poll,0);
+      };
+      slider.onpointerdown=()=>{if (selectedDevice?.incremental && valid()) begin();};
+      slider.oninput=()=>{
+        display();
+        if (selectedDevice?.incremental && valid()) {if (controlScene===null) begin(); submit();}
+      };
+      slider.onchange=()=>{if (valid()) submit(); finish();};
+      slider.onpointercancel=()=>{if (valid()) submit(); finish();};
+      // A click without a value change still ends the gesture.
+      slider.onpointerup=()=>window.setTimeout(finish,0);
+      slider.onblur=finish;
+      display();
+    }
+    const widgets=params.map((p,k)=>{
+      if (p.hidden) return null;
+      const style=layout?.fields[k].widget;
+      if (p.semitones) {
+        const label=p.name;
+        const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
+        input.setAttribute("aria-label",label);
+        const value=h("output",{});
+        const display=()=>{value.value=(+input.value>0 ? "+" : "")+input.value;};
+        bindSlider(input,k,()=>Number(input.value)+24,display);
+        const confirmValue=n=>{input.value=n-24;display();};
+        return h("label",{className:"prm",confirmValue},label,input,value);
+      }
+      const numericChoices=p.choices?.some(label=>/\d/.test(label)) &&
+        p.choices.every(label=>/^(OFF|Mute|Unison|C|[LR]\d+|[+-]?\d+(?:\.\d+)? (?:ms|ct|ST|dB|%))$/i.test(label));
+      if (p.pitch || p.level || p.physical || (p.choices && (style===1 || (style!==2 && numericChoices)))) {
+        // The metadata promotion changes presentation order only. USB edits
+        // keep the original wire value.
+        const promoted=p.promoted ? p.min+(p.promoted-1)*p.step : null;
+        const first=p.min+p.step;
+        const position=n=>promoted===null ? n :
+          n===promoted ? first : n>=first && n<promoted ? n+p.step : n;
+        const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:position(p.value)});
+        const readValue=()=>{
+          const n=Number(slider.value);
+          if (promoted===null) return n;
+          return n===first ? promoted : n>first && n<=promoted ? n-p.step : n;
+        };
+        slider.setAttribute("aria-label",p.name);
+        const display=h("output",{});
+        const displayValue=()=>{
+          const n=readValue();
+          const label=p.pitch ? pitchText(n) : p.level ? (n ? (n>61 ? "+" : "")+(n-61)+" dB" : "Mute") : p.choices[(n-p.min)/p.step];
+          display.value=label;
+          slider.setAttribute("aria-valuetext",label);
+        };
+        bindSlider(slider,k,readValue,displayValue);
+        return h("div",{className:"prm",confirmValue:n=>{slider.value=position(n);displayValue();}},
+          h("span",{},p.name),slider,display);
+      }
+      if (p.choices) {
+        const pick=h("select",{});
+        const entries=p.choices.map((label,j)=>[label,p.min+j*p.step]);
+        if (p.promoted) entries.splice(1,0,entries.splice(p.promoted-1,1)[0]);
+        options(pick,entries,p.value);
+        pick.onchange=()=>{
+          const n=Number(pick.value);
+          send(edit.param,[i,k,n&255,n>>8],s.rev);
+        };
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
+      }
+      if (cab && (k===selected.ir || k===selected.longIR)) {
+        const pick=h("select",{});
+        const rows=k===selected.longIR ? [["Off",0],["On",1]]
+          : impulses.filter(e=>e.id>=p.min && e.id<=p.max).map(e=>[e.name+" · "+e.id,e.id]);
+        if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
+        options(pick,rows,p.value);
+        pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
+      }
+      const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
+      const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
+      slider.setAttribute("aria-label",p.name);
+      value.setAttribute("aria-label",p.name+" value");
+      bindSlider(slider,k,()=>Number(slider.value),()=>{value.value=slider.value;});
+      let draftScene=null;
+      value.oninput=()=>{if (draftScene===null) draftScene=s.scene;};
+      value.onchange=()=>{
+        const scene=draftScene;
+        draftScene=null;
+        if ((scene!==null && scene!==s.scene) || !value.reportValidity() || value.value==="") {
+          value.value=slider.value;
+          return;
+        }
+        const n=Number(value.value);
+        slider.value=n;
+        send(edit.param,[i,k,n&255,n>>8],s.rev);
+      };
+      value.onblur=()=>{draftScene=null;value.value=slider.value;};
+      const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
+      return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
+    });
+    if (cab) {
+      widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
+        $("tab-library").click();
+        $("ir-controls").open=true;
+        const slot=params[selected.ir]?.value;
+        if (slot!==undefined) $("ir-wav-slot").value=String(slot);
+        $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
+      }}));
+    }
+    if(((cab && selected.ir>=0) || nam) && selectedDevice?.transport!=="Bluetooth") {
+      const slot=cab ? params[selected.ir]?.value : i;
+      const long=cab && !!params[selected.longIR]?.value;
+      const device=selectedDevice;
+      const sourceKey=(id,gen)=>"compute-tone-source/"+(cab?"ir/":"nam/")+id+"/"+gen;
+      const previous=cab ? impulses.find(e=>e.id===slot) : installed.find(e=>e.id===s.ids[i]);
+      const attribution=previous && localStorage.getItem(sourceKey(previous.id,previous.generation));
+      if(attribution) {
+        const t=JSON.parse(attribution);
+        widgets.push(h("a",{href:t.url,target:"_blank",rel:"noopener noreferrer"},
+          ...(t.image?[h("img",{src:t.image,width:32,alt:""})]:[]),t.title+" · @"+t.creator+" · "+t.license+" · TONE3000"));
+      }
+      const browse=async()=>{
+        try {
+          const picked=await selectTone(cab?"ir":"nam",cab ?
+            "Replace IR slot "+slot+" · "+(long?"Long (8192 taps)":"Short (512 taps)")+" · shared across presets" :
+            "Install the capture and load it in NAM slot "+(i+1));
+          if(!picked) return;
+          const bytes=cab ? await prepareCab(picked.file,slot,long) : await localModule([picked.file]);
+          if(selectedDevice!==device || working || locked) throw Error("Pedal connection changed. Select the tone again.");
+          await transact(async link=>{
+            if((await editorState(link)).rev!==s.rev) throw Error("Preset changed. Select the tone again.");
+            let entry;
+            if(cab) {
+              await uploadImpulse(link,bytes);
+              entry=(await installedEffects(link,true,12)).find(e=>e.id===slot);
+            } else {
+              if (!device.namDual) throw Error("NAM Layer Split requires compatible firmware.");
+              const {id}=checkModule(bytes);
+              await upload(link,bytes,i+1,s.parallel,true);
+              entry=(await installedEffects(link)).find(e=>e.id===id);
+              const current=await editorState(link);
+              if(current.active!==s.active || current.scene!==s.scene || current.parallel!==s.parallel ||
+                 (current.ids[i]!==id && current.ids[i]!==s.ids[i]))
+                throw Error("Installed in library. The selected slot changed.");
+              if(current.ids[i]!==id) await activateEffect(link,entry,i+1,s.parallel);
+            }
+            const t=picked.tone;
+            if(entry) localStorage.setItem(sourceKey(entry.id,entry.generation),JSON.stringify({
+              title:t.title,creator:t.user.username,license:t.license,url:t.url,image:t.images?.[0]}));
+            state=null;
+            return "Loaded "+picked.file.name+" · @"+t.user.username+" · Powered by TONE3000";
+          });
+        } catch(error) {status(error.message);}
+      };
+      widgets.push(h("button",{type:"button",onclick:browse,"ariaLabel":"Browse TONE3000"},"Browse ",
+        h("img",{src:"tone3000.svg",width:92,alt:"TONE3000"})));
+    }
+    const sectionKey=i+"/"+s.ids[i];
+    block.dataset.sectionKey=sectionKey;
+    const sections=(layout?.sections||[]).map(({kind,title},index)=>{
+      const section=h(kind===2?"details":"fieldset",{},h(kind===2?"summary":"legend",{},title));
+      if (kind===2) {
+        section.dataset.section=index;
+        const key=sectionKey+"/"+index;
+        section.open=sectionState.get(key) || false;
+        section.ontoggle=()=>sectionState.set(key,section.open);
+      }
+      return section;
+    });
+    const extras=widgets.splice(params.length), ordered=[], steps=[];
+    for (const [k,p] of params.map((p,k)=>[k,p]).sort((a,b)=>(a[1].order??a[0])-(b[1].order??b[0]))) {
+      const widget=widgets[k];
+      if (!widget) continue;
+      widget.dataset.controlIndex=k;
+      if (p.readOnly) for (const input of widget.querySelectorAll("input,select")) input.disabled=true;
+      const step=sequence?.steps.indexOf(k)??-1, group=layout?.fields[k].group;
+      if (step>=0) {widget.className="pitch-step"; steps[step]=widget;}
+      else if (group) sections[group-1].append(widget);
+      else ordered.push(widget);
+    }
+    let columns;
+    for (const [i,section] of sections.entries()) {
+      if (section.children.length===1) continue;
+      if (layout.sections[i].kind!==1) { columns=null; ordered.push(section); }
+      else {
+        if (!columns) {columns=h("div",{className:"voice-columns"});ordered.push(columns);}
+        columns.append(section);
+      }
+    }
+    if (steps.some(Boolean)) {
+      const row=h("div",{className:"pitch-steps"},...steps.filter(Boolean));
+      if (params[sequence.pattern].value<4)
+        row.append(h("button",{textContent:"Copy to Custom",onclick:()=>send(edit.copyCustom,[i],s.rev)}));
+      ordered.push(row);
+    }
+    widgets.splice(0,widgets.length,...ordered,...extras);
+    if (selectedDevice.microPresets && !selected.missing) {
+      const group=h("details",{}), pick=h("select",{"ariaLabel":"Micro Preset"});
+      const actions=h("div",{className:"row"});
+      const buttons={};
+      const selectedId=()=>pick.value==="" ? -1 : Number(pick.value);
+      function enableActions() {
+        for (const key of ["Load","Export"]) buttons[key].disabled=selectedId()<0;
+        for (const key of ["Rename","Delete","Replace"]) buttons[key].disabled=selectedId()<128;
+      }
+      const request=(link,op,data=[],id=selectedId())=>microRequest(link,i,s.rev,op,Math.max(0,id),data);
+      function inputName(initial) {
+        const name=window.prompt("Micro Preset name (1–15 characters)",initial);
+        if (name===null) return null;
+        if (!/^[ -~]{1,15}$/.test(name)) throw Error("Use 1–15 printable ASCII characters.");
+        const data=new Uint8Array(16);
+        data.set(new TextEncoder().encode(name)); return data;
+      }
+      const importFile=h("input",{type:"file",accept:".json",hidden:true});
+      importFile.onchange=async()=>{
+        try {
+          const file=importFile.files[0]; if (!file) return;
+          if (file.size>4096) throw Error("Invalid Micro Preset file");
+          const obj=JSON.parse(await file.text());
+          if (obj.format!=="LLFX-Micro-1" || !Array.isArray(obj.record) || ![56,64].includes(obj.record.length) ||
+              obj.record.some(x=>!Number.isInteger(x)||x<0||x>255)) throw Error("Invalid Micro Preset file");
+          transact(link=>request(link,7,obj.record));
+        } catch(e) {status(e.message);}
+        importFile.value="";
+      };
+      for (const label of ["Load","Save as","Replace","Rename","Delete","Import","Export"]) {
+        const button=h("button",{type:"button",textContent:label}); buttons[label]=button; actions.append(button);
+        button.onclick=()=>{
+          if(label==="Import") {importFile.click();return;}
+          if(label==="Delete" && !window.confirm("Delete this user Micro Preset?")) return;
+          let data=[];
+          if(label==="Rename" || label==="Save as") {
+            try {data=inputName(label==="Rename"?pick.selectedOptions[0].textContent:"");}
+            catch(e) {status(e.message);return;}
+            if(!data) return;
+          }
+          transact(async link=>{
+            if(label==="Export") {
+              const record=await request(link,1);
+              saveFile(JSON.stringify({format:"LLFX-Micro-1",record:Array.from(record)}),"micro-preset.json");
+              return "Micro Preset exported";
+            }
+            await request(link,{"Load":2,"Save as":3,"Replace":4,"Rename":5,"Delete":6}[label],data);
+          });
+        };
+      }
+      let loaded=false;
+      group.ontoggle=()=>{
+        if (!group.open || loaded) return;
+        transact(async link=>{
+          const rows=await microList(link,i,s.rev);
+          pick.replaceChildren();
+          for(const [title,user] of [["Factory",false],["User",true]]) {
+            const section=h("optgroup",{label:title});
+            for(const [name,id] of rows) if ((id>=128)===user) section.append(new Option(name,String(id)));
+            if(section.children.length) pick.append(section);
+          }
+          loaded=true; enableActions(); return "Micro Presets loaded";
+        });
+      };
+      pick.onchange=enableActions;
+      enableActions();
+      group.append(h("summary",{textContent:"Micro Preset"}),pick,actions,importFile);
+      widgets.unshift(group);
+    }
+    const move=to=>moveSlot(i,to);
+    block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
+      h("button",{className:"close-effect",type:"button",textContent:"← Chain",ariaLabel:"Back to signal chain",onclick:()=>{
+        document.body.classList.remove("inspecting");
+        chain.querySelector(".sel .tsel")?.focus({preventScroll:true});
+      }}),
+      h("button",{className:"effect-actions-toggle",type:"button",textContent:"Actions",ariaExpanded:"false",onclick:event=>{
+        const toggle=event.currentTarget;
+        const open=toggle.parentElement.classList.toggle("actions-open");
+        toggle.setAttribute("aria-expanded",String(open));
+      }}),
+      h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
+      h("div",{className:"block-actions"},
+        h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
+        h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+        ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
+        h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
+      h("div",{className:"params"},...widgets.filter(Boolean)));
+  }
+  function paint(s,slots) {
+    const activeChanged=!state || state.active!==s.active;
+    const prior=$("live-presets").value || "0";
+    options($("live-presets"),names.map((name,i)=>[presetNumber(i)+" · "+(name===null ? "Empty" : name||"Untitled"),i]),activeChanged && s.active<40 ? s.active : prior);
+    $("preset-search").oninput();
+    if (bankColors && s.color!==undefined) {
+      colorOptions($("preset-color"),s.color);
+      for (const opt of $("live-presets").options) {
+        const i=Number(opt.value);
+        if (names[i]===null) continue;
+        opt.style.color=bankColors.palette[bankColors.slots[i]];
+        opt.style.backgroundColor="#10131a";
+      }
+    }
+    $("long-tap-mute").disabled=s.longTapMute===undefined;
+    $("long-tap-mute").checked=s.longTapMute!==0;
+    $("live-scene-cc").disabled=s.sceneCc===undefined;
+    $("live-scene-cc").value=s.sceneCc ?? "";
+    $("live-clock").disabled=$("live-thru").disabled=s.midiClock===undefined;
+    $("live-clock").value=s.midiClock ?? 0;
+    $("live-thru").checked=!!s.midiThru;
+    $("live-midi-bpm").disabled=s.midiBpm===undefined;
+    $("live-midi-bpm").checked=!!s.midiBpm;
+    $("live-bpm").disabled=s.bpm===undefined;
+    $("live-overclock").disabled=s.overclock===undefined;
+    $("live-overclock").value=s.overclock ?? 0;
+    $("live-bpm").value=s.bpm ?? "";
+    $("live-name").value=s.name;
+    $("live-save").disabled=s.active===255;
+    $("live-scenes").replaceChildren(...Array.from("ABCD",(letter,i)=>{
+      const button=h("button",{textContent:letter,disabled:s.active===255,onclick:()=>send(edit.scene,[i],s.rev)});
+      button.setAttribute("aria-pressed",String(i===s.scene));
+      return button;
+    }));
+    $("live-route").value=String(s.parallel);
+    $("live-gate").checked=!!s.gate[0];
+    ["threshold","attack","release"].forEach((key,i)=>{$("live-"+key).value=String(s.gate[i+1]);});
+    $("live-latency").value=String(s.latency);
+    $("live-limit").value=s.limit;
+    paintChain(s,slots);
+    renderCatalog();
+    options($("ir-installed"),impulses.map(e=>[(e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · slot "+e.id,e.id]),$("ir-installed").value);
+    $("library-space").textContent=(s.free/1024).toFixed(1)+" KiB available";
+    paintStatus(s);
+  }
+  function paintStatus(s) {
+    $("live-status").textContent=(s.active===254 ? "Preset -- · Unsaved · "+"ABCD"[s.scene] : s.active===255 ? "Unsaved chain" : "Preset "+presetNumber(s.active)+(s.dirty ? "*" : "")+" · "+(s.name||"Untitled")+" · "+"ABCD"[s.scene])+" · DMA"+s.dma+(s.midiBpm ? " · "+s.effectiveBpm+" BPM" : "");
+  }
+  const probeAfter=new Map();
+  const lastReadout=new Map();
+  async function updateReadouts(link,device,s) {
+    if (device.transport==="Bluetooth" || document.hidden || $("block").closest("[hidden]")) return;
+    const slot=focusSlot, id=s.ids[slot], enabled=s.masks[s.scene]&~s.missing;
+    const unique=id && s.ids.filter((other,i)=>other===id && (enabled&(1<<i))).length===1;
+    const key=id+"/"+slot;
+    let values=lastReadout.get(key);
+    if (id && device.midiIO && (unique || device.managedVoice) && (enabled&(1<<slot)) && !(probeAfter.get(key)>performance.now())) {
+      values=await delayReadouts(link,id,slot,!unique);
+      // A module without readouts needs only an occasional discovery request.
+      probeAfter.set(key,performance.now()+(values ? 250 : 5000));
+      lastReadout.set(key,values);
+    }
+    if (!(enabled&(1<<slot))) values=null;
+    if (selectedDevice!==device || focusSlot!==slot || dragSlot || document.hidden || $("block").closest("[hidden]")) return;
+    const block=$("block");
+    for (const old of block.querySelectorAll(".delay-readout")) old.remove();
+    for (const [k,text] of values || []) {
+      if (k==="status") {
+        block.prepend(h("output",{className:"delay-readout tracker-readout",textContent:text}));
+        continue;
+      }
+      const widget=block.querySelector('[data-control-index="'+k+'"]');
+      if (widget) widget.append(h("small",{className:"delay-readout",textContent:text}));
+    }
+  }
+  async function loadDetail(link,device,s) {
+    const i=focusSlot, row=rows.find(r=>r.i===i);
+    if (!row || row.missing) {detailDue=false;return;}
+    const old=samples.get(i);
+    const context=device.editorEvents ? [...le32(s.ids[i]),s.active,s.scene] : [];
+    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null,context);
+    if (selectedDevice!==device || i!==focusSlot || s!==state) return;
+    sample.revision=s.rev;
+    let schema=definitions.get(sample.crc);
+    if (!schema) {
+      schema=await editorSlot(link,i,s.rev,true,true,true);
+      if (device!==selectedDevice || i!==focusSlot || s!==state) return;
+      if (definitions.size>=64) definitions.delete(definitions.keys().next().value);
+      definitions.set(sample.crc,schema);
+    }
+    if (schema.params.length!==sample.values.length) throw Error("Module definition changed");
+    samples.set(i,Object.assign(sample,{id:s.ids[i]}));
+    const params=schema.params.map((p,k)=>({...p,...sample.values[k],
+      ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
+    const shape=p=>JSON.stringify({...p,value:undefined});
+    const previous=row.params;
+    const updateInPlace=old && !row.loading && !schema.layout?.sequence && previous.length===params.length &&
+      previous.every((p,k)=>shape(p)===shape(params[k]));
+    Object.assign(row,schema,{loading:false,params});
+    detailDue=false;
+    if (updateInPlace) {
+      for (const [k,p] of params.entries()) {
+        if (p.value===previous[k].value) continue;
+        const widget=$("block").querySelector('[data-control-index="'+k+'"]');
+        widget?.confirmValue?.(p.value);
+      }
+      return;
+    }
+    paintChain(s,rows); markPending();
+  }
+  async function sync(link,device,fast=false) {
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);
+    if (selectedDevice!==device) return;
+    if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
+      const entries=await installedEffects(link);
+      if (device!==selectedDevice) return;
+      installed=entries;
+      libraryRevision=s.library;
+      renderCatalog();
+      controls();
+    }
+    if (!fast && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
+      const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
+      if (selectedDevice!==device) return;
+      $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
+        " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
+    } else if (!fast) $("ir-timing").textContent="";
+    if (state && s.rev===state.rev && s.dma===state.dma) {
+      if (device.incremental && detailDue) return loadDetail(link,device,state);
+      if (!fast) return updateReadouts(link,device,s);
+      return;
+    }
+    // Physical switches and parameter changes normally leave the bank and chain intact.
+    if (device.incremental && state && Object.keys(s).every(key=>{
+      if (["rev","masks","scene","dirty"].includes(key)) return true;
+      const a=state[key], b=s[key];
+      return a===b || (Array.isArray(b) && a?.length===b.length && b.every((v,i)=>v===a[i]));
+    })) {
+      Object.assign(state,s);
+      updateMasks(state);
+      detailDue=true;
+      return loadDetail(link,device,state);
+    }
+    const bank=bankRevision!==s.bank ? await editorNames(link,s.rev,device.incremental) : names;
+    const colors=device.presetColors && bankRevision!==s.bank ? await editorColors(link,s.rev) : device.presetColors ? bankColors : null;
+    if (device.split && irRevision!==s.library) {
+      const entries=await installedEffects(link,true,12);
+      if (device!==selectedDevice) return;
+      impulses=entries; irRevision=s.library;
+    }
+    const slots=[];
+    for (const [i,id] of s.ids.entries()) {
+      if (!id) continue;
+      if (s.missing & (1<<i)) {
+        const file=installed.find(m=>m.id===id);
+        const detail=file?.incompatible ? "Incompatible" : file?.damaged ? "Damaged" : file ? "Unloaded" : "Missing";
+        slots.push({i,name:detail+" LLFX "+(file?.name || id.toString(16)),params:[],missing:true});
+      }
+      else if (device.incremental) {
+        const prior=state?.ids[i]===id && state.library===s.library && rows.find(row=>row.i===i && !row.missing);
+        slots.push(prior || {i,name:installed.find(e=>e.id===id)?.name || "LLFX "+id.toString(16),params:[],loading:true});
+      } else {
+        const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
+        slots.push({i,...slot});
+      }
+    }
+    if (device!==selectedDevice || dragSlot) return;
+    names=bank; bankColors=colors; bankRevision=s.bank; rows=slots;
+    paint(s,slots);
+    state=s;
+    controls();
+    onStage(device,"Ready");
+    if (device.incremental) {detailDue=true;await loadDetail(link,device,s);}
+    else await updateReadouts(link,device,s);
+  }
+  function transact(action,report=status) {
+    if (working || locked || !selectedDevice) return;
+    working=true;
+    controls();
+    const device=selectedDevice;
+    pending=pending.then(()=>withLink(device,async link=>{
+      try {
+        const message=await action(link);
+        try { await sync(link,device); }
+        catch (error) {
+          if (typeof message!=="string") throw error;
+          state=null;
+          report(message+" Editor sync: "+error.message);
+          return;
+        }
+        report(typeof message==="string" ? message : "");
+      } catch(error) {
+        // Restore authoritative controls for rejected or stale edits.
+        report(error.message);
+        state=null;
+        try { await sync(link,device); } catch { /* Poll again after reconnect. */ }
+        throw error;
+      }
+    })).catch(e=>{report(e.message);}).finally(()=>{working=false;controls();});
+    return pending;
+  }
+  function poll(fromEvent=false) {
+    if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) {
+      if (fromEvent && selectedDevice) scheduleEvents(eventInterval(selectedDevice));
+      return;
+    }
+    pollBusy=true;
+    const device=selectedDevice, stream=eventStream;
+    let retryDelay=eventInterval(device);
+    pending=withLink(device,async link=>{
+      const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice;
+      const background=device.incremental && link.exchange ? {exchange:async (...args)=>{
+        if (foregroundWaiting()) throw interrupted;
+        const result=await link.exchange(...args);
+        if (foregroundWaiting()) throw interrupted;
+        return result;
+      }} : device.incremental ? {
+        send(frame) {if (foregroundWaiting()) throw interrupted; return link.send(frame);},
+        drain() {if (foregroundWaiting()) throw interrupted; return link.drain();},
+        async read(timeout) {const result=await link.read(timeout); if (foregroundWaiting()) throw interrupted; return result;}
+      } : link;
+      const event=stream?.latest;
+      const started=performance.now();
+      // Revision values can wrap or collide. Only the authoritative read
+      // orders state; never apply notification values to the editor.
+      await sync(background,device,fromEvent);
+      if (event && stream===eventStream) {
+        const now=performance.now();
+        stream.elapsed=now-event.at;
+        stream.nextRead=started+Math.max(eventInterval(device),(now-started)*2);
+        if (event===stream.latest) stream.latest=null;
+        if (!$("settings").hidden) showSync(stream);
+      }
+      if (!fromEvent && stream===eventStream && stream) await maintainEvents(background,stream);
+    },true).catch(e=>{
+      if (e===interrupted || device!==selectedDevice) return;
+      if (device.incremental && e.pedalStatus===5) {
+        detailDue=true;
+        return;
+      }
+      retryDelay=1000;
+      if (!device.incremental) state=null;
+      controls();
+      if (!state) onStage(device,"Synchronizing");
+      $("live-status").textContent=e.message;
+    }).finally(()=>{pollBusy=false;scheduleEvents(retryDelay);});
+  }
+  const dest=()=>Number($("live-presets").value);
+  if (typeof matchMedia==="function") {
+    const mobile=matchMedia("(max-width:700px)");
+    const sizeBank=()=>{$("live-presets").size=mobile.matches ? 1 : 10;};
+    sizeBank(); mobile.addEventListener("change",sizeBank);
+  }
+  $("live-presets").onchange=()=>{
+    controls();
+    if (state && names[dest()]!=null && dest()!==state.active) {
+      if (!state.dirty || confirm("Discard unsaved changes and load this preset?")) send(edit.load,[dest()]);
+      else {$("live-presets").value=String(state.active); controls();}
+    }
+  };
+  $("preset-search").oninput=()=>{
+    const query=$("preset-search").value.trim().toLowerCase();
+    for (const option of $("live-presets").options) option.hidden=!option.textContent.toLowerCase().includes(query);
+  };
+
+  $("live-save").onclick=()=>state.active===254 ? $("live-copy").onclick() : send(edit.save,[state.active]);
+  $("live-new").onclick=()=>selectedDevice.workingPreset ? send(edit.temp,[]) : send(edit.empty,[dest()]);
+  $("live-copy").onclick=()=>{
+    if (!bankColors) return;
+    const free=names.findIndex((name,i)=>name===null && i!==state.active);
+    const slot=dest()!==state.active ? dest() : free>=0 ? free : (dest()+1)%names.length;
+    options($("save-as-target"),names.flatMap((name,i)=>i===state.active ? [] : [[presetNumber(i)+" · "+(name??"Empty"),i]]),slot);
+    saveTarget={slot,rev:state.rev,device:selectedDevice};
+    $("save-as-target").onchange=()=>{
+      saveTarget.slot=Number($("save-as-target").value);
+      $("save-as-write").textContent=names[saveTarget.slot]==null ? "Save" : "Overwrite slot "+presetNumber(saveTarget.slot);
+    };
+    $("save-as-write").textContent=names[slot]===null ? "Save" : "Overwrite slot "+presetNumber(slot);
+    $("save-as-name").value=state.name;
+    $("save-as-name").setCustomValidity("");
+    colorOptions($("save-as-color"),state.color);
+    $("save-as-dialog").showModal();
+    $("save-as-cancel").focus();
+  };
+  $("save-as-color").onchange=()=>{$("save-as-color").style.color=bankColors.palette[Number($("save-as-color").value)];};
+  $("save-as-name").oninput=()=>$("save-as-name").setCustomValidity("");
+  $("live-overclock").onchange=()=>send(edit.overclock,[Number($("live-overclock").value)]);
+  $("preset-color").onchange=()=>send(edit.presetColor,[Number($("preset-color").value)]);
+  $("save-as-cancel").onclick=()=>$("save-as-dialog").close();
+  $("save-as-write").onclick=()=>{
+    const draft=saveTarget, name=$("save-as-name").value;
+    if (!/^[ -~]{0,16}$/.test(name)) { $("save-as-name").setCustomValidity("Use up to 16 printable ASCII characters."); $("save-as-name").reportValidity(); return; }
+    $("save-as-dialog").close();
+    if (!draft || selectedDevice!==draft.device || state?.rev!==draft.rev) {status("Preset changed. Select the destination again."); return;}
+    send(edit.saveAs,[draft.slot,Number($("save-as-color").value),...new TextEncoder().encode(name)],draft.rev);
+
+  };
+  $("live-export").onclick=()=>{
+    const slot=dest(), gen=state.bank;
+    if (names[slot]===null) {status("Select a saved preset.");return;}
+    transact(async link=>saveFile(await readPreset(link,slot+1,gen),"COMPUTE-"+presetNumber(slot)+".llp"));
+  };
+  $("live-import").onclick=()=>{
+    const slot=dest(), gen=state.bank, file=$("live-file").files[0];
+    if (![448,456,584,712].includes(file?.size)) {status("Select an LLP preset file.");return;}
+    if (names[slot]!==null && !confirm("Replace saved preset "+presetNumber(slot)+"?")) return;
+    transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
+  };
+  $("live-rename").onclick=()=>{
+    const name=$("live-name").value;
+    if (/^[ -~]{0,16}$/.test(name)) send(edit.name,[...new TextEncoder().encode(name)]);
+    else status("Use up to 16 printable ASCII characters.");
+  };
+  $("live-route").onchange=()=>send(edit.route,[Number($("live-route").value)]);
+  options($("live-latency"),["MINIMAL",8,16,32,64,128].map((x,i)=>[i?"FIXED "+x:x,i]),0);
+  $("live-set-latency").onclick=()=>{
+    const limit=$("live-limit");
+    if (limit.reportValidity() && limit.value!=="") send(edit.latency,[Number($("live-latency").value),Number(limit.value)]);
+  };
+  for (const [key,labels] of [["threshold",["AUTO",...Array.from({length:25},(_,i)=>(-84+i*3)+" dBFS")]],
+      ["attack",["AUTO","1 ms","4 ms","12 ms","30 ms"]],["release",["AUTO","40 ms","100 ms","250 ms","600 ms"]]]) {
+    options($("live-"+key),labels.map((x,i)=>[x,i]),0);
+  }
+  $("long-tap-mute").onchange=()=>send(edit.longTapMute,[+$("long-tap-mute").checked]);
+  $("live-scene-cc").onchange=()=>{
+    const input=$("live-scene-cc");
+    if (input.value!=="" && input.reportValidity()) send(edit.sceneCc,[Number(input.value)]);
+    else input.value=state?.sceneCc ?? "";
+  };
+  $("live-clock").onchange=$("live-thru").onchange=()=>send(edit.midiConfig,[Number($("live-clock").value),+$("live-thru").checked]);
+  $("live-midi-bpm").onchange=()=>send(edit.midiBpm,[+$("live-midi-bpm").checked]);
+  $("live-bpm").onchange=()=>{
+    const input=$("live-bpm");
+    if (input.value && input.reportValidity()) send(edit.bpm,[Number(input.value)]);
+    else input.value=state?.bpm ?? "";
+  };
+  for (const key of ["gate","threshold","attack","release"]) $("live-"+key).onchange=()=>send(edit.gate,
+    [+($("live-gate").checked),...["threshold","attack","release"].map(x=>Number($("live-"+x).value))]);
+
+  let addState,replacing=false;
+  const addSource=()=>$("add-source").value;
+  let limits=[];
+  function availableForAdd(row) {
+    const ids=addState.ids, pos=Number($("add-position").value);
+    const copies=ids.filter((id,i)=>id===row.id && !(replacing && i===pos)).length;
+    return !ids.some((id,i)=>id===row.id && limits[i] && copies>=limits[i]);
+  }
+  function installedRows(includeDamaged) {
+    return orderedModules(installed,online).filter(e=>includeDamaged || (availableForAdd(e) && !e.damaged && !e.incompatible)).map(e=>[
+      (e.damaged?"Damaged · ":e.incompatible?"Incompatible · ":"")+e.name+" · "+moduleDetails(e),e.id,e.category]);
+  }
+  function sourceOptions(keep) {
+    const source=addSource();
+    const local=source==="local";
+    $("add-file").hidden=!local;
+    $("add-search").parentElement.hidden=local;
+    $("add-results").hidden=local;
+    for (const button of $("add-tabs").children) {
+      button.disabled=$('add-source').querySelector('[value="'+button.dataset.source+'"]').disabled;
+      button.setAttribute('aria-pressed',String(button.dataset.source===source));
+    }
+    const rows=source==="installed" ? installedRows(false) :
+      online.filter(e=>availableForAdd(e) && !installed.some(item=>item.id===e.id)).map(e=>[e.name,e.file,e.category]);
+    const query=$("add-search").value.trim().toLowerCase();
+    const visible=rows.filter(([name,,category])=>(name+" "+category).toLowerCase().includes(query));
+    options($("add-module"),visible,keep ?? "");
+    $("add-results").replaceChildren(...visible.map(([name,value,category])=>{
+      const button=h("button",{type:"button",className:"add-result",onclick:()=>{
+        $("add-module").value=String(value); sourceOptions(value);
+      }},h("strong",{textContent:name.split(" · ")[0]}),h("small",{textContent:category || "Other"}));
+      button.style.setProperty("--category-color",categoryColor(category));
+      button.setAttribute("aria-pressed",String(String(value)===$("add-module").value));
+      return button;
+    }));
+    $("add-apply").disabled=local ? !$("add-file").files[0] : !visible.some(([,value])=>String(value)===$("add-module").value);
+    $("add-apply").textContent=source==="installed" ? (replacing ? "Replace in slot" : "Add to slot") : "Install and add";
+  }
+  async function openAdd(s,first,replace=false,preferred) {
+    try {
+      limits=[];
+      const device=selectedDevice;
+      if (device.auxAudio) await withLink(device,async link=>{limits=await instanceLimits(link,s.rev);});
+      if (device!==selectedDevice) return;
+    } catch (e) {status(e.message);return;}
+
+    replacing=replace;
+    $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
+    for (const opt of $("add-source").options)
+      opt.disabled=opt.value!=="installed" && (replace || selectedDevice.transport==="Bluetooth");
+    const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
+    if (!free.length) {status("No free slots");return;}
+    addState=s;
+    options($("add-position"),free,first ?? free[0][1]);
+    $("add-source").value="installed";
+    $("add-search").value="";
+    $("add-file").value="";
+    sourceOptions(preferred);
+    $("add-dialog").showModal();
+  }
+  $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
+  $("add-search").oninput=()=>sourceOptions($("add-module").value);
+  for (const button of $("add-tabs").children) button.onclick=()=>{$("add-source").value=button.dataset.source; sourceOptions();};
+  $("add-cancel").onclick=()=>$("add-dialog").close();
+  $("add-apply").onclick=()=>{
+    const slot=Number($("add-position").value), source=addSource(), s=addState;
+    const op=replacing ? edit.replace : edit.add;
+    const selection=$("add-module").value, files=Array.from($("add-file").files);
+    const remote=online.find(row=>row.file===selection), device=selectedDevice;
+    $("add-dialog").close();
+    transact(async link=>{
+      let rev=s.rev;
+      let effect=installed.find(e=>e.id===Number(selection));
+      if (source!=="installed") {
+        const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom);
+        if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
+        if (!availableForAdd({id})) throw Error("Module instance limit reached.");
+        const existing=installed.find(e=>e.id===id);
+        if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
+        await upload(link,bytes,1,false,true);
+        const current=await editorState(link);
+        if (current.active!==s.active || current.bank!==s.bank || current.parallel!==s.parallel ||
+            current.scene!==s.scene || current.ids.some((id,i)=>id!==s.ids[i])) throw new Error("Installed only. Chain changed.");
+        rev=current.rev;
+        effect=(await installedEffects(link)).find(e=>e.id===id);
+      }
+      if (!effect) throw new Error("Module missing from the pedal library");
+      if (effect.damaged || effect.incompatible) throw new Error(effect.damaged ? "Damaged installed module" : "Incompatible installed module");
+      await editorEdit(link,rev,op,[...le32(effect.id),...le32(effect.generation),slot]);
+      focusSlot=slot;
+      $("tab-sound").click();
+    });
+  };
+  function packageRow(row) {
+    const indicator=h("small",{});
+    const label=h("span",{className:"package-name"},h("strong",{textContent:row.name}),h("small",{textContent:row.origin || "Local"}),indicator);
+    const add=h("button",{textContent:"Add",onclick:()=>openAdd(state,undefined,false,row.id)});
+    const details=h("details",{},h("summary",{textContent:"Details"}),h("small",{textContent:moduleDetails(row)}));
+    const action=h("button",{type:"button"});
+    const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
+    const feedback=h("output",{className:"package-status"});
+    const report=message=>{ feedback.textContent=message; status(message); };
+    function changePackage(add,force=false) {
+      const device=selectedDevice;
+      action.setAttribute("aria-busy","true");
+      report(add ? "Installing…" : "Uninstalling…");
+      return transact(async link=>{
+        const current=(await installedEffects(link)).find(item=>item.id===row.id);
+        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device);
+        if (!add && current) await removeEffect(link,current);
+        const entries=await installedEffects(link);
+        const saved=entries.find(item=>item.id===row.id);
+        if (add ? !saved || needsUpdate(row,saved) : saved)
+          throw new Error("The pedal did not confirm the library change.");
+        if (device===selectedDevice) {
+          installed=entries;
+          renderCatalog();
+        }
+        return row.name+(add ? " installed." : " uninstalled.");
+      },report)?.finally(()=>{
+        action.removeAttribute("aria-busy");
+        controls();
+      });
+    }
+    action.onclick=()=>changePackage(true,true);
+    uninstall.onclick=()=>{if (confirm("Uninstall "+row.name+" from the pedal?")) changePackage(false);};
+    const download=h("button",{type:"button",textContent:".llfx",title:"Download "+row.name});
+    download.setAttribute("aria-label","Download "+row.name);
+    download.onclick=async()=>{
+      try {saveFile(await downloadModule(row),row.file.split("/").pop());}
+      catch(error) {status(error.message);}
+    };
+    details.append(download,uninstall);
+    if (!row.file) download.hidden=true;
+    const element=h("div",{className:"package-row"},label,details,feedback,action,add);
+    packageControls.push({row,action,uninstall,indicator,element,add});
+    element.style.setProperty("--c",categoryColor(row.category));
+    return element;
+  }
+  let renderedOnline, renderedInstalled;
+  function renderCatalog() {
+    if (online===renderedOnline && installed===renderedInstalled) return;
+    renderedOnline=online; renderedInstalled=installed;
+    packageControls=[];
+    const sections=new Map();
+    for (const row of orderedModules([...online,...installed.filter(e=>!online.some(pkg=>pkg.id===e.id))],online)) {
+      if (!sections.has(row.category))
+        sections.set(row.category,h("section",{className:"module-category"},h("h3",{textContent:row.category})));
+      sections.get(row.category).append(packageRow(row));
+    }
+    $("library-online").replaceChildren(...sections.values());
+    $("library-count").textContent=packageControls.length+" effects";
+  }
+  async function refresh() {
+    refreshing=true;
+    controls();
+    try {
+      const list=await moduleCatalog();
+      online=orderedModules(list,list);
+      renderCatalog();
+      if ($("add-dialog").open) sourceOptions($("add-module").value);
+      return online;
+    } finally {
+      refreshing=false;
+      controls();
+    }
+  }
+  const refreshCatalog=()=>refresh().catch(e=>status(e.message));
+  $("library-search").oninput=$("library-filter").onchange=controls;
+  $("library-refresh").onclick=refreshCatalog;
+  $("library-update-all").onclick=()=>{
+    const device=selectedDevice;
+    return transact(async link=>{
+      status("Checking GitHub and installed modules…");
+      return updateInstalled(link,await refresh(),device,status);
+    });
+  };
+  $("library-local").onclick=()=>{
+    const files=Array.from($("library-file").files);
+    transact(async link=>{
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI,!!selectedDevice.audioHeadroom);
+      await upload(link,bytes,1,false,true);
+    });
+  };
+  $("ir-remove").onclick=()=>{
+    const e=impulses.find(item=>item.id===Number($("ir-installed").value));
+    if (e && confirm("Delete "+e.name+" from IR slot "+e.id+"? Cabinets using this slot will pass audio through."))
+      return transact(link=>removeImpulse(link,e));
+  };
+  function paintIrSlots() {
+    const pick=$("ir-wav-slot");
+    options(pick,Array.from({length:8},(_,slot)=>{
+      const ir=impulses.find(item=>item.id===slot);
+      return ["Slot "+slot+" · "+(ir ? ir.name : "Empty"),slot];
+    }),pick.value || "0");
+  }
+  function showIrSource() {
+    const source=$("ir-source").value, wav=source==="wav", local=source==="local";
+    $("ir-file-label").hidden=!(wav || local);
+    $("ir-wav-slot-label").hidden=$("ir-length-label").hidden=!wav;
+    $("ir-file").accept=wav ? ".wav,audio/wav" : ".llir";
+    $("ir-file").value="";
+    $("ir-destination").textContent=wav
+      ? "The selected slot will be replaced if occupied."
+      : local ? "The destination slot is stored in the .llir file."
+      : "The bundled IR uses its original slot.";
+  }
+  $("ir-source").onchange=showIrSource;
+  showIrSource();
+  $("ir-install").onclick=()=>transact(async link=>{
+    const source=$("ir-source").value;
+    let bytes;
+    if (source==="wav") {
+      const file=$("ir-file").files[0];
+      if (!file) throw new Error("Choose a WAV file to install.");
+      bytes=await prepareCab(file,Number($("ir-wav-slot").value),$("ir-length").value==="1");
+    } else if (source==="local") {
+      const file=$("ir-file").files[0];
+      if (!file || file.size>33112) throw new Error("Choose a .llir file up to 33112 bytes.");
+      bytes=new Uint8Array(await file.arrayBuffer());
+    } else {
+      const response=await fetch("modules/pedal-effects-v1/ir/"+encodeURIComponent(source)+".llir");
+      if (!response.ok) throw new Error("Could not download cabinet IR.");
+      bytes=new Uint8Array(await response.arrayBuffer());
+    }
+    if (bytes.length<8 || String.fromCharCode(...bytes.slice(0,4))!=="LIR1")
+      throw new Error("Invalid .llir file.");
+    const slot=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(6,true);
+    const previous=impulses.find(item=>item.id===slot);
+    if (previous && !confirm("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR."))
+      return "IR installation cancelled.";
+    await uploadImpulse(link,bytes);
+    return "IR installed in slot "+slot+". Select it in CAB IR.";
+  });
+  refreshCatalog();
+  document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
+  window.setInterval(poll,1000);
+  controls();
+  return {update,idle:()=>pending};
+}

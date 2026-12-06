@@ -1,0 +1,574 @@
+import {decodeModuleUI} from "./module-ui.js";
+// SPDX-License-Identifier: GPL-3.0-only
+import { pack7, unpack7 } from "./pxota.js?v=copilot-01";
+
+const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
+  "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "mode or load limit",
+  "effect storage is full", "effect storage I/O error", "damaged installed effect",
+  "insufficient effect state RAM", "insufficient executable RAM", "no free effect instances",
+  "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
+  "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
+  "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
+  "This operation requires USB.", "USB transfer in progress. Try again when it finishes.",
+  "Module instance limit reached.", "AUX audio port occupied."];
+
+async function exchange(link, header, data, attempts=3) {
+  if (link.exchange) {
+    const reply=await link.exchange(header,data,[38,42,50].includes(header[0]) ? 20000 : 2500);
+    if (reply[0]) {
+      const error=new Error(errors[reply[0]] || "Unknown pedal error");
+      error.pedalStatus=reply[0];
+      throw error;
+    }
+    return reply.slice(1);
+  }
+  const body = [...header, ...data];
+  const check = ~body.reduce((a, b) => a + b, 0) & 255;
+  const frame = [0xf0, ...pack7([0, 0x59, 0x48, body.length & 255, body.length >> 8, 0, ...body, check]), 0xf7];
+  for (let attempt = 0; attempt < attempts; ++attempt) {
+    if (!link.send(frame)) throw new Error("MIDI send failed");
+    const deadline = Date.now() + ([4,11,34,38,47,50,51,52,56,57].includes(header[0]) ? 20000 : ([6,7].includes(header[0]) || (header[0]===42 && header[5]===1)) ? 5000 : 1200);
+    while (Date.now() < deadline) {
+      const reply = await link.read(deadline - Date.now());
+      if (!reply) break;
+      if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
+      const d = unpack7(reply.slice(1, -1));
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+          !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
+      if (d[13]===7 && [4,11].includes(header[0]))
+        throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
+      if (d[13]) {
+        const error=new Error(errors[d[13]] || "unknown pedal error");
+        error.pedalStatus=d[13];
+        throw error;
+      }
+      return Uint8Array.from(d.slice(14, -1));
+    }
+  }
+  throw new Error("No LLFX acknowledgement. Check the firmware build ID and USB-MIDI connection.");
+}
+
+function transaction() {
+  const token = crypto.getRandomValues(new Uint8Array(4));
+  if (!token.some(Boolean)) token[0] = 1;
+  return (op, n) => [op, ...token, n & 255, n >> 8];
+}
+
+export async function effectCapabilities(link) {
+  try {
+    const data = await exchange(link, transaction()(9, 0), []);
+    if (data[0] >= 3 && data[0] <= 16)
+      return {editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+  } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
+  return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.
+}
+
+async function transfer(link, file, slot, parallel, commit, snapshots=[], payload=[]) {
+  if (file.length < 68 || file.length > 65534 || !Number.isInteger(slot) || slot < 1 || slot > 16 || (parallel && slot > 2)) throw new Error("Invalid file size or slot");
+  const header = transaction();
+  await exchange(link, header(1, file.length), [slot-1, Number(parallel)]);
+  for (let pos = 0; pos < file.length; pos += 256)
+    await exchange(link, header(2, pos), file.subarray(pos, pos+256));
+  if (!snapshots.length) return exchange(link,header(commit,file.length),payload);
+  // Sixteen LLP3 instance records fit inside a single SysEx frame.
+  for (let i=0;i<snapshots.length;i+=16)
+    await exchange(link,header(commit,i),snapshots.slice(i,i+16).flatMap(slot=>[...slot]));
+
+}
+
+export function upload(link, file, slot = 1, parallel = false, persistent = false) {
+  return transfer(link, file, slot, parallel, persistent ? 4 : 3);
+}
+
+// Operation 11 installs a library resource at the stable slot in its LIR1
+// header. BEGIN's effect-slot and topology bytes are zero for this operation.
+export async function uploadImpulse(link, file) {
+  if (file.length < 172 || file.length > 65534) throw new Error("Invalid LIR1 size");
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+  const taps = view.getUint32(16, true);
+  const small = Math.floor((Math.min(taps, 512) - 1) / 32);
+  const large = Math.max(0, Math.ceil((taps - 512) / 128));
+  if (view.getUint32(0) !== 0x4c495231 || view.getUint16(4, true) !== 1 ||
+      view.getUint32(8, true) !== file.length ||
+      view.getUint32(12, true) !== 48000 || taps < 1 || taps > 8192 ||
+      file.length !== 172 + small * 132 + large * 516)
+    throw new Error("Invalid LIR1 header or partition lengths");
+  if (view.getUint16(6, true) >= 8) throw new Error("CAB IR supports slots 0–7. Choose one of these slots when converting the WAV.");
+  const name=file.subarray(20,40), end=name.indexOf(0);
+  if (end<1 || !name.subarray(0,end).every(x=>x>=32 && x<=126)) throw new Error("Invalid LIR1 name");
+  for (let off=40;off<168;off+=4)
+    if ((view.getUint32(off,true)&0x7fffffff)>0x41800000) throw new Error("Invalid LIR1 tap");
+  for (let i=0,off=168;i<small+large;++i) {
+    if (view.getUint32(off,true)>0x41800000) throw new Error("Invalid LIR1 scale");
+    off+=i<small ? 132 : 516;
+  }
+  let crc=0xffffffff;
+  for (const byte of file.subarray(0,-4)) {
+    crc^=byte;
+    for (let bit=0;bit<8;++bit) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  }
+  if ((~crc>>>0)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
+  if (!(await effectCapabilities(link)).split) throw new Error("Pedal requires LLFX ABI 1.3 with LIR1 support");
+  return transfer(link, file, 1, false, 11);
+}
+
+export function uploadSerial(link, files) {
+  const size = files.reduce((sum, f) => sum + f.length, 0);
+  if (!files.length || files.length > 16 || size > 65534) throw new Error("Chain exceeds transfer limits");
+  const bundle = new Uint8Array(size);
+  let offset = 0;
+  for (const file of files) { bundle.set(file, offset); offset += file.length; }
+  return transfer(link, bundle, 1, false, 8);
+}
+
+export function clearSlot(link, slot) {
+  return exchange(link, transaction()(10, slot-1), []);
+}
+
+export async function installedEffects(link, paged = true, op = 5) {
+  const entries = [];
+  const header = transaction();
+  do {
+    const bytes = await exchange(link, header(op, entries.length), []);
+    if (bytes.length % 33 || bytes.length > 132) throw new Error("Invalid pedal catalog");
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < bytes.length; i += 33) {
+      const [name, category=""] = new TextDecoder().decode(bytes.subarray(i+13, i+33)).split("\0");
+      entries.push({id: view.getUint32(i, true), version: view.getUint32(i+4, true),
+        generation: view.getUint32(i+8, true), name, category, damaged: bytes[i+12]===1, incompatible: bytes[i+12]===2});
+    }
+    if (!paged || bytes.length < 132) return entries;
+  } while (entries.length <= 78);
+  throw new Error("Invalid pedal catalog size");
+}
+
+export async function bluetoothDiagnostic(link, scope="full") {
+  const header = transaction();
+  const fields = ["mode", "error", "stage", "rfGroup", "operation", "address", "vmBase", "trimMask", "expected", "observed",
+                  "vcoSteps", "vcoFound", "vcoBand", "comparator"];
+  let bytes;
+  try {
+    bytes = await exchange(link, header(58, 1), []);
+    fields.push("samples", "pllTarget", "baseTarget", "endTarget", "endWritten", "pllFinal", "baseFinal", "endFinal",
+                "guardHead", "guardTail", "bands0", "bands1", "t34Final", ...Array.from({length:7}, (_, i) => "probe"+i));
+  } catch (error) {
+    if (error.pedalStatus !== 5) throw error;
+    try { bytes = await exchange(link, header(58, 0), []); }
+    catch (legacy) {
+      if (legacy.pedalStatus === 5) throw new Error("This firmware does not provide Bluetooth diagnostics.");
+      throw legacy;
+    }
+  }
+  if (bytes.length !== 4 * fields.length) throw new Error("Invalid Bluetooth diagnostic length");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const report=Object.fromEntries(fields.map((field, i) => [field, view.getUint32(4 * i, true)]));
+  if (report.samples & 32) {
+    const id=await exchange(link,header(58,25),[]);
+    report.buildId=new TextDecoder().decode(id);
+  }
+  if ((report.samples & 64) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,26),[]);
+    if (bytes.length!==32) throw new Error("Incomplete scale return diagnostic");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const fields=["reason","boot","pc","stage","slot","expected","entry","leaving"];
+    report.scale=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
+  }
+  if ((report.samples & 128) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,27),[]);
+    const fields=["boot","reason","rx","tx","count","offset","room","window","completed","inSlice",
+                  "c0User","c0Irq","c1User","c1Irq"];
+    if (bytes.length!==4*fields.length) throw new Error("Incomplete audio DMA diagnostic");
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    report.dma=Object.fromEntries(fields.map((key,i)=>[key,view.getUint32(i*4,true)]));
+  }
+  if ((report.samples & 256) && scope!=="cpu") {
+    const bytes=await exchange(link,header(58,28),[]);
+    const fields="wall audio timer ownMax vector state lateRx lateTx repeatRx repeatTx unpaired expired address active slice reclaimed service irq transition last frames phase interrupted".split(" ");
+    if (bytes.length!==4*fields.length) throw new Error("Incomplete IRQ timing and DMA fault counters");
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    report.timing=Object.fromEntries(fields.map((key,i)=>[key,v.getUint32(i*4,true)]));
+  }
+  if (report.samples & 4) {
+    const run=await exchange(link,header(58,2),[]);
+    const names=["zeroEnd","advStarts","advEvents","eventIrq","rxIrq","connEvents","guardSamples",
+      "liveHead","liveMiddle","liveTail","radioFault","calibration","calProbes","coarseBank","calRows",
+      "divider","calBank","lutWords","calUs","lutSource"];
+    if (run.length!==names.length*4+48) throw new Error("Invalid Bluetooth runtime diagnostic length");
+    const values=new DataView(run.buffer,run.byteOffset,run.byteLength);
+    names.forEach((name,i)=>{report[name]=values.getUint32(i*4,true);});
+    if (report.calRows>47) throw new Error("Invalid VCO row count");
+    report.thresholds=Array.from(run.subarray(names.length*4,names.length*4+report.calRows));
+  }
+  if (report.samples & 8) {
+    const trace="bank divider comparator reject irq state connected ready connIrq maxTicks pending groupPending stop goodGuards substep";
+    const cpu="online retirement barred request complete rejected faults faultCpu dbg emu pc sp phase frames original fatal fatalPc fatalSp fatalDbg fatalEmu p33 soc watchdog";
+    const pages=[
+      ["trace",trace],["cpu",cpu],
+      ["crash","valid reason owned stage group op address samples starts adv eventIrq rxIrq events guards head middle tail fault lut rows probes zeroEnd expected observed pll base end written pllTarget baseTarget endTarget t34 vmBase vmMask"],
+      ["priorTrace",trace],["priorCpu",cpu],
+      ["rollback","valid ownership bootHead bootMiddle bootTail afterOwnership afterHead afterMiddle afterTail"]
+    ];
+    for (const [i,[name,layout]] of pages.entries()) {
+      const fields=layout.split(" ");
+      const data=await exchange(link,header(58,i+3),[]);
+      if (data.length!==fields.length*4) throw new Error("Incomplete "+name+" diagnostic page");
+      const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+      report[name]=Object.fromEntries(fields.map((field,k)=>[field,view.getUint32(k*4,true)]));
+    }
+  }
+  if ((report.samples & 16) && scope==="full") {
+    async function words(page,count) {
+      const bytes=await exchange(link,header(58,page),[]);
+      if (bytes.length!==4*count) throw new Error("Incomplete exception context page "+page);
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      return Array.from({length:count},(_,i)=>view.getUint32(4*i,true));
+    }
+    const [overflow0,overflow1,...slots]=await words(9,8);
+    report.bspCrash=await words(24,33);
+    report.exceptions=[];
+    report.overflow=[overflow0,overflow1];
+    for (const [slot,order] of slots.entries()) {
+      if (!order) continue;
+      const page=10+2*slot;
+      const raw=[...await words(page,32),...await words(page+1,13)];
+      if (raw[0]!==order || raw[1]>3) throw new Error("Inconsistent frozen exception context");
+      let peer;
+      if (slot%3===0) {
+        const sample=await words(22+Math.floor(slot/3),29);
+        if (sample[0]===order) peer=sample.slice(1);
+      }
+      report.exceptions.push({peer,core:Math.floor(slot/3), order, stage:raw[1], boot:raw[2], ticks:raw[3],
+        vector:raw[4],dbg:raw[5],emu:raw[6],frame:raw.slice(7,33),etm:raw.slice(33,37),bus:raw.slice(37)});
+    }
+    report.exceptions.sort((a,b)=>a.order-b.order);
+  }
+  return report;
+}
+
+export async function splitStats(link) {
+  const b=await exchange(link,transaction()(13,0),[]);
+  if (b.length!==36) throw new Error("Invalid CAB stats");
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  return Array.from({length:9},(_,i)=>v.getUint32(i*4,true));
+}
+
+function entryKey(entry) {
+  const bytes = new Uint8Array(8);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, entry.id, true);
+  view.setUint32(4, entry.generation, true);
+  return bytes;
+}
+
+export async function removeImpulse(link, entry) {
+  await exchange(link, transaction()(14, 0), entryKey(entry));
+}
+
+export async function removeEffect(link, entry) {
+  await exchange(link, transaction()(6, 0), entryKey(entry));
+}
+
+export async function activateEffect(link, entry, slot = 1, parallel = false) {
+  await exchange(link, transaction()(7, 0), [...entryKey(entry), slot-1, Number(parallel)]);
+}
+
+// LLP1 transport helpers and backup IDs retain their one-based API.
+export async function presetBank(link) {
+  const bytes = await exchange(link, transaction()(32, 0), []);
+  const capacity = bytes[4], groups = Math.ceil(capacity / 8);
+  if (capacity !== 40 || bytes.length !== 7+groups) throw new Error("Invalid LLP directory");
+  const occupied = [];
+  for (let i = 0; i < capacity; ++i)
+    if (bytes[5+(i >> 3)] & (1 << (i % 8))) occupied.push(i+1);
+  const active = bytes[5+groups];
+  return {generation: new DataView(bytes.buffer).getUint32(0, true), capacity, occupied,
+    active: active === 255 ? null : active+1, scene: bytes[6+groups]};
+}
+
+function presetBase(slot, generation) {
+  if (!Number.isInteger(slot) || slot < 1 || slot > 40 ||
+      !Number.isInteger(generation) || generation < 0 || generation > 0xffffffff)
+    throw new Error("Invalid LLP slot or generation");
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, generation, true);
+  return bytes;
+}
+
+export async function readPreset(link, slot, generation, op=33) {
+  const base = presetBase(slot, generation);
+  let file;
+  for (let offset = 0; !file || offset < file.length; offset += 128) {
+    const bytes = await exchange(link, transaction()(op, slot-1), [...base, offset & 255, offset >> 8]);
+    if (!file) {
+      const size=bytes.length>=8 && new DataView(bytes.buffer,bytes.byteOffset).getUint32(4,true);
+      if (![448,456,584,712].includes(size)) throw new Error("Invalid LLP size");
+      file=new Uint8Array(size);
+    }
+    if (bytes.length !== Math.min(128, file.length-offset)) throw new Error("Incomplete LLP file");
+    file.set(bytes, offset);
+  }
+  return file;
+}
+
+export async function writePreset(link, slot, generation, file) {
+  const base = presetBase(slot, generation);
+  if (file.length===712) {
+    await requireSnapshot32(link);
+    await transfer(link,file,1,false,52,[],[slot-1,...base]);
+    return;
+  }
+  if (![448,456,584].includes(file.length)) throw new Error("Invalid LLP file size");
+  await exchange(link, transaction()(34, slot-1), [...base, ...file]);
+}
+
+export async function requireSnapshot32(link) {
+  if (!(await effectCapabilities(link)).snapshot32) throw Error("Firmware requires 32-byte LLFX snapshot support.");
+}
+
+export async function validatePreset(link,file) {
+  if (file.length===712) {
+    await requireSnapshot32(link);
+    return transfer(link,file,1,false,53);
+  }
+  return storageRequest(link,46,0,file);
+}
+
+export const edit = Object.freeze({param:1, enable:2, move:17, midiConfig:27, replace:26, remove:4, add:5, route:6,
+  scene:7, name:8, load:9, save:10, create:11, latency:12, gate:13, bpm:14, midiBpm:15, sceneColor:16, presetColor:18, saveAs:19, empty:20, overclock:21, copyCustom:22, longTapMute:23, temp:24, sceneCc:25});
+
+export function le32(n) {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0,n,true);
+  return b;
+}
+export const presetNumber=slot=>slot>=0 && slot<40 ? String(slot).padStart(2,"0") : "--";
+const stringAt = b => new TextDecoder().decode(b).split("\0")[0];
+
+export function subscribeEditorEvents(link,token) {
+  return exchange(link,transaction()(59,0),[1,...le32(token)],1);
+}
+
+export async function editorEventStats(link) {
+  const data=await exchange(link,transaction()(59,1),[],1);
+  if (data.length!==12) throw Error("Invalid editor event counters");
+  const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  return [0,4,8].map(i=>view.getUint32(i,true));
+}
+
+export async function editorState(link,colors=false,overclock=false,longTap=false,presetMidi=false,previous=null,globalMidi=false,conditional=false) {
+  const known=(link.exchange || conditional) && previous ? [...le32(previous.rev),previous.dma] : [];
+  const b = await exchange(link,transaction()(35,globalMidi ? 5 : presetMidi ? 4 : longTap ? 3 : overclock ? 2 : colors ? 1 : 0),known);
+  if (known.length && !b.length) return previous;
+  if (b.length !== 117 && b.length !== 120 && b.length !== 128 && b.length !== 129 && b.length !== 130 && b.length !== 131 && b.length !== 132) throw new Error("Invalid live state");
+  const v = new DataView(b.buffer);
+  return {rev:v.getUint32(0,true), bank:v.getUint32(4,true), library:v.getUint32(8,true),
+    free:v.getUint32(12,true), active:b[16], scene:b[17], parallel:b[18], latency:b[19],
+    bpm:b[117], midiClock:globalMidi ? (b[118]>>1)&3 : undefined, midiThru:globalMidi ? (b[118]>>3)&1 : undefined,
+    midiBpm:globalMidi ? b[118]&1 : b[118], effectiveBpm:b[119], limit:b[20], gate:[...b.slice(21,25)], dma:b[25], masks:[0,1,2,3].map(i=>v.getUint16(26+2*i,true)),
+    sceneCc:b.length===132 ? b[131]&127 : undefined, dirty:b.length===132 && !!(b[131]&128),
+    longTapMute:b[130], overclock:b[129], color:b.length>=129 ? b[128] : undefined,
+    sceneColors:b.length>=128 ? Array.from({length:4},(_,i)=>v.getUint16(120+2*i,true)) : undefined,
+    missing:v.getUint16(34,true), name:stringAt(b.slice(36,53)),
+    ids:Array.from({length:16},(_,i)=>v.getUint32(53+4*i,true))};
+}
+
+export async function instanceLimits(link,rev) {
+  const b=await exchange(link,transaction()(35,6),le32(rev));
+  if (b.length!==16) throw Error("Invalid instance limits");
+  return b;
+}
+
+export async function editorSlot(link,slot,rev,sequence=false,metadata=false,definition=false) {
+  const params = [];
+  let name, category, count, features;
+  for (let first=0; first===0 || first<count; first+=4) {
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,...(metadata ? [definition ? 4 : 2] : sequence ? [1] : [])]);
+    if (b.length<21 || (first && b[20]!==count)) throw new Error("Invalid LLFX control page");
+    count=b[20];
+    const stride=metadata ? 24 : 22;
+    const base=metadata ? 22 : 21;
+    if (metadata) features=b[21];
+    if (b.length!==base+stride*Math.min(4,count-first)) throw new Error("Invalid LLFX controls");
+    const labels=new TextDecoder().decode(b.slice(0,20)).split("\0");
+    [name,category=""]=labels;
+    const v=new DataView(b.buffer);
+    for (let i=base; i<b.length; i+=stride) {
+      const choices=[];
+      for (let start=0; start<b[i+21]; start+=8) {
+        const page=await exchange(link,transaction()(39,slot),[...le32(rev),params.length,start,...(definition ? [4] : [])]);
+        if (page.length!==12*Math.min(8,b[i+21]-start)) throw new Error("Invalid LLFX choices");
+        for (let j=0;j<page.length;j+=12) choices.push(stringAt(page.slice(j,j+12)));
+      }
+      params.push({name:stringAt(b.slice(i,i+12)),
+      ...(metadata && b[i+22]!==255 ? {order:b[i+22],promoted:b[i+23]} : {}),
+      min:v.getUint16(i+12,true),max:v.getUint16(i+14,true),step:v.getUint16(i+16,true),
+      value:v.getUint16(i+18,true),ms:(b[i+20]&31)===1,...(b[i+20]&32 ? {hidden:true} : {}),...(b[i+20]&64 ? {readOnly:true} : {}),...(b[i+20]&128 ? {semitones:true} : {}),...((b[i+20]&31)>=9 ? {physical:true} : {}),...((b[i+20]&31)===5 ? {pitch:true} : {}),...((b[i+20]&31)===2 || (b[i+20]&31)===3 ? {level:true} : {}),...(choices.length ? {choices} : {})});
+    }
+  }
+  let layout, ir, longIR;
+  if (features&24) {
+    let bytes;
+    for (let page=0;;++page) {
+      const b=await exchange(link,transaction()(36,slot),[...le32(rev),page,5]);
+      const len=b[2]+256*b[3];
+      if (b.length!==4+Math.min(96,len-page*96) || len>8192 || (bytes && len!==bytes.length))
+        throw Error("Invalid LLFX UI page");
+      ir=b[0]-1; longIR=b[1]-1;
+      if (!bytes) bytes=new Uint8Array(len);
+      bytes.set(b.subarray(4),page*96);
+      if ((page+1)*96>=len) break;
+    }
+    if (bytes.length) layout=decodeModuleUI(bytes,count);
+  }
+  return {name,category,params,features,layout,ir,longIR};
+}
+
+export async function editorValues(link,slot,rev,previous,context=[]) {
+  const values=[];
+  let crc,signature,count;
+  for (let first=0; !first || first<count; first+=24) {
+    const known=!first && previous ? le32(previous.signature) : [];
+    const b=await exchange(link,transaction()(36,slot),[...le32(rev),first,3,...context,...known]);
+    if (known.length && !b.length) return previous;
+    if (b.length<9) throw Error("Incomplete module values");
+    const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+    if (first && (crc!==view.getUint32(0,true) || signature!==view.getUint32(4,true) || count!==b[8])) {
+      const error=Error("Module values changed while reading");
+      error.pedalStatus=5;
+      throw error;
+    }
+    crc=view.getUint32(0,true);
+    signature=view.getUint32(4,true);
+    count=b[8];
+    if (b.length!==9+5*Math.min(24,count-first)) throw Error("Invalid module value page");
+    for (let i=9;i<b.length;i+=5)
+      values.push({value:view.getUint16(i,true),max:view.getUint16(i+2,true),hidden:!!(b[i+4]&1),readOnly:!!(b[i+4]&2)});
+  }
+  return {crc,signature,values};
+}
+
+export async function quickEdit(link,rev,op,data) {
+  const bytes=await editorEdit(link,rev,op|0x8000,data);
+  if (bytes.length!==(op===edit.param ? 9 : 7)) throw Error("Incomplete edit confirmation");
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  return {rev:v.getUint32(0,true),mask:v.getUint16(4,true),scene:bytes[6]&3,
+    dirty:!!(bytes[6]&128),value:bytes.length===9 ? v.getUint16(7,true) : undefined};
+}
+
+export async function editorNames(link,rev,sparse=false) {
+  if (sparse) {
+    const slots=Array(40).fill(null);
+    for (let first=0;first<40;) {
+      const b=await exchange(link,transaction()(37,256+first),le32(rev));
+      if (!b.length || (b.length-1)%18 || b[0]<=first || b[0]>40) throw Error("Invalid preset directory");
+      for (let i=1;i<b.length;i+=18) slots[b[i]]=stringAt(b.slice(i+1,i+18));
+      first=b[0];
+    }
+    return slots;
+  }
+  const slots=[];
+  while (slots.length<40) {
+    const b=await exchange(link,transaction()(37,slots.length),le32(rev));
+    if (b.length!==18*Math.min(6,40-slots.length)) throw new Error("Incomplete preset bank");
+    for (let i=0;i<b.length;i+=18) slots.push(b[i] ? stringAt(b.slice(i+1,i+18)) : null);
+  }
+  return slots;
+}
+export async function editorColors(link,rev) {
+  const bytes=await exchange(link,transaction()(37,40),le32(rev));
+  if (bytes.length!==56) throw new Error("Incomplete preset colors");
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const palette=Array.from({length:8},(_,i)=>{
+    const rgb=view.getUint16(i*2,true);
+    return `rgb(${Math.round((rgb>>11)*255/31)},${Math.round(((rgb>>5)&63)*255/63)},${Math.round((rgb&31)*255/31)})`;
+  });
+  return {palette,slots:bytes.slice(16)};
+}
+export function editorEdit(link,rev,op,values) {
+  return exchange(link,transaction()(38,op),[...le32(rev),...values]);
+}
+
+// Copilot never retries a performance gesture. The next read reconciles a
+// lost acknowledgement without replaying it over a later physical switch.
+function performanceState(bytes) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if (bytes[0]===1 && bytes.length===1) return {mode:"unavailable"};
+  if (bytes[0]===2 && bytes.length===5) return {mode:"tuner",
+    note:bytes[1]===255 ? null : bytes[1], cents:view.getInt8(2), a4:view.getUint16(3,true)};
+  if (bytes[0]!==0 || (bytes.length!==39 && bytes.length!==40) || (bytes[5]>=40 && bytes[5]!==255 && !(bytes.length===40 && bytes[5]===254)) || bytes[6]>3)
+    throw new Error("Invalid Copilot state");
+  const slots=[];
+  for (let i=0;i<40;i++) if (bytes[34+(i>>3)] & (1<<(i%8))) slots.push(i);
+  return {mode:"play",epoch:view.getUint32(1,true),slot:bytes[5],scene:bytes[6],
+    color:view.getUint16(7,true),colors:[9,11,13,15].map(i=>view.getUint16(i,true)),
+    name:stringAt(bytes.slice(17,34)),slots,...(bytes.length===40 ? {dirty:!!bytes[39]} : {})};
+}
+export async function copilotState(link,presetMidi=false,previous=null) {
+  const known=link.exchange && previous?.signature!==undefined ? le32(previous.signature) : [];
+  const bytes=await exchange(link,transaction()(40,Number(presetMidi)),known,1);
+  if (known.length && !bytes.length) return previous;
+  const state=performanceState(bytes);
+  if (link.exchange) state.signature=bytes.reduce((h,b)=>Math.imul(h^b,16777619)>>>0,2166136261);
+  return state;
+}
+export async function copilotPreview(link,slot,epoch) {
+  const bytes=await exchange(link,transaction()(41,slot),le32(epoch),1);
+  if (bytes.length!==19) throw new Error("Invalid preset preview");
+  return {slot,epoch,color:bytes[0]+256*bytes[1],name:stringAt(bytes.slice(2))};
+}
+export const performanceAction=Object.freeze({scene:0, load:1, tunerOn:2, tunerOff:3});
+export async function copilotAction(link,action,epoch,slot,presetMidi=false) {
+  const args=action<=performanceAction.load ? [...le32(epoch),slot] : [];
+  return performanceState(await exchange(link,transaction()(42,action+(presetMidi ? 256 : 0)),args,1));
+}
+
+export function storageRequest(link,op,index=0,data=[]) {
+  return exchange(link,transaction()(op,index),data);
+}
+export async function workingPreset(link,meta) {
+  const file=new Uint8Array(712);
+  for (let offset=0;offset<file.length;offset+=128) {
+    const data=await storageRequest(link,55,offset,meta.subarray(2));
+    if (data.length!==Math.min(128,file.length-offset)) throw Error("Incomplete working preset");
+    file.set(data,offset);
+  }
+  return file;
+}
+
+export function writeWorkingPreset(link,file,origin,dirty) {
+  return transfer(link,file,1,false,56,[],[origin,dirty]);
+}
+
+export function validateResource(link,file,ir,snapshots) {
+  return transfer(link,file,ir ? 2 : 1,false,48,snapshots);
+}
+export function restoreImpulse(link,file) {
+  return transfer(link,file,1,false,11);
+}
+
+export function resourceReader(link,entry) {
+  const header=transaction(), ir=entry.kind==="ir";
+  const key=[entry.kind==="micro" ? 2 : Number(ir),...le32(entry.id+Number(ir)),...le32(entry.generation)];
+  return offset=>exchange(link,header(44,offset),key);
+}
+
+export function microRequest(link,slot,rev,op,index=0,data=[]) {
+  return exchange(link,transaction()(50,slot),[...le32(rev),op,index,...data]);
+}
+export async function microList(link,slot,rev) {
+  const rows=[];
+  do {
+    const b=await microRequest(link,slot,rev,0,rows.length);
+    if (!b.length || (b.length-1)%17 || b[0]>80 || (b.length===1 && rows.length!==b[0]))
+      throw Error("Invalid Micro Preset list");
+    for(let i=1;i<b.length;i+=17) rows.push([stringAt(b.slice(i+1,i+17)),b[i]]);
+    if(rows.length===b[0]) return rows;
+  } while(rows.length<80);
+  throw Error("Invalid Micro Preset count");
+}
+
+export async function transferMicroBank(link,file,validate=false) {
+  if (new DataView(file.buffer,file.byteOffset,file.byteLength).getUint32(0,true)===0x3255504d)
+    await requireSnapshot32(link);
+  return transfer(link,file,3,false,validate ? 48 : 51);
+}

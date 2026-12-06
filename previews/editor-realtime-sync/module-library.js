@@ -1,0 +1,255 @@
+import {decodeModuleUI} from "./module-ui.js";
+// SPDX-License-Identifier: GPL-3.0-only
+import {sha256hex} from "./pxpkg.js";
+
+import {categories,categoryAliases} from "./llfx-categories.js?v=m8-panel-library-01";
+
+const categoryIndex = name => {
+  const key=name?.trim().toUpperCase();
+  return Object.hasOwn(categoryAliases,key) ? categoryAliases[key] : categories.length-1;
+};
+export function categoryName(name) { return categories[categoryIndex(name)].name; }
+export function panelButton(name) { return categories[categoryIndex(name)].button; }
+export function categoryColor(name) {
+  const rgb=Number.parseInt(categories[categoryIndex(name)].rgb565,16);
+  const channel=(shift,max)=>Math.round(((rgb>>shift)&max)*255/max);
+  return `rgb(${channel(11,31)} ${channel(5,63)} ${channel(0,31)})`;
+}
+
+export function moduleOrigin(row,catalog) {
+  if (!row) return undefined;
+  return row.origin || catalog.find(item=>item.id===row.id && item.version===row.version)?.origin;
+}
+
+const moduleNames=new Intl.Collator("en",{sensitivity:"base",numeric:true});
+export function orderedModules(entries,catalog=[]) {
+  return entries.map(row=>{
+    const published=catalog.find(item=>item.id===row.id && item.version===row.version);
+    return {...row,category:categoryName(row.category),origin:moduleOrigin(row,catalog),
+      packageBytes:row.packageBytes ?? published?.packageBytes,
+      stateBytes:row.stateBytes ?? published?.stateBytes,
+      splitStateBytes:row.splitStateBytes ?? published?.splitStateBytes};
+  })
+    .sort((a,b)=>categoryIndex(a.category)-categoryIndex(b.category) || moduleNames.compare(a.name,b.name) ||
+      b.version-a.version || a.id-b.id);
+}
+
+export function moduleMemory(bytes) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const stateBytes=view.getUint16(26,true)+65536*view.getUint16(38,true);
+  let splitStateBytes=0;
+  if (bytes[35]===2) {
+    const labels=bytes[6]===4 ? 68+24*bytes[32]+view.getUint32(64,true) : 64+16*bytes[32];
+    const payload=bytes[6]===4 ? Math.ceil(labels/16)*16 : labels;
+    splitStateBytes=view.getUint32(payload+4,true);
+  }
+  return {packageBytes:bytes.length,stateBytes,splitStateBytes};
+}
+export function memoryDetails(row) {
+  if (!Number.isInteger(row.packageBytes) || !Number.isInteger(row.stateBytes)) return "";
+  const size=bytes=>(bytes/1024).toFixed(1)+" KiB";
+  return "File "+size(row.packageBytes)+" · State "+size(row.stateBytes)+
+    (row.splitStateBytes ? " + split state "+size(row.splitStateBytes) : "");
+}
+
+export const catalogURL="https://raw.githubusercontent.com/alexknip-producer/compute-blackbox/main/web/modules/catalog.json";
+export async function moduleCatalog(url=catalogURL) {
+  // GitHub raw caches branch URLs for five minutes even across page reloads.
+  const request=new URL(url);
+  request.searchParams.set("refresh",crypto.randomUUID());
+  const response=await fetch(request,{cache:"no-store"});
+  if (!response.ok) throw new Error("Could not read the GitHub LLFX catalog");
+  const catalog=await response.json();
+  if (catalog.format!==1 || !Array.isArray(catalog.modules)) throw new Error("Invalid LLFX catalog");
+  return catalog.modules.map(m=>{
+    if (typeof m.name!=="string" || !m.name || typeof m.category!=="string" || !m.category ||
+        (m.origin!==undefined && !["LEGACY","COMPUTE"].includes(m.origin)) ||
+        !Number.isInteger(m.id) || !Number.isInteger(m.version) ||
+        !/^[\w./-]+\.llfx$/i.test(m.file) || m.file.includes("..") || m.file.startsWith("/") ||
+        !/^[a-f0-9]{64}$/.test(m.sha256)) throw new Error("Invalid module listing");
+    const file=new URL(m.file,url);
+    file.searchParams.set("sha256",m.sha256);
+    return {...m,category:categoryName(m.category),panelButton:panelButton(m.category),url:file.href};
+  });
+}
+
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true,audioHeadroom=true) {
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
+    throw new Error("Invalid LLFX file");
+  let crc=0xffffffff;
+  for (const value of b.subarray(0,-4)) {
+    crc^=value;
+    for (let i=0;i<8;i++) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  }
+  if ((~crc>>>0)!==v.getUint32(b.length-4,true)) throw new Error("LLFX CRC mismatch");
+  if (b[34]===129 && !audioHeadroom) throw new Error("Update firmware for LLFX audio headroom.");
+  const sequencePort=b[33]===4 || b[33]===6;
+  if (b[33]===6 && !classicPitch) throw new Error("Update firmware to m8-classic-01 or later for PITSCHMASCHINE.");
+  if (sequencePort && !sequence)
+    throw new Error("PITSCHMASCHINE requires firmware m8-pitsch-02 or later.");
+  const hasMetadata=!!(b[4]&128), wideSnapshot=!!(b[4]&64), container=b[4]&63;
+  if (wideSnapshot && (!snapshot32 || b[6]!==4 || b[33]===5))
+    throw new Error("Module requires firmware with 32-byte LLFX snapshots.");
+  if (hasMetadata && (!metadata || b[6]!==4)) throw new Error("Module requires firmware with LLFX metadata support.");
+  if ((container!==1 && !(microPresets && container===2)) || b[5]!==1 || (![1,2,3,4].includes(b[6]) || (b[6]===4 && !extended)) || b[7]!==1 || v.getUint32(20,true)!==48000 ||
+      v.getUint16(24,true)!==16 || (b[33]!==1 && !(namDual && b[33]===5 && b[6]===4 && !b[35] && v.getUint16(36,true)===8 && !v.getUint32(60,true)) && !(b[33]===2 && hostControls) && !(b[33]===3 && nativeClock) && !(sequencePort && sequence && nativeClock && b[6]===4 && !b[35] && !v.getUint32(60,true))) || (b[34]!==1 && b[34]!==129) || ((b[6]===3 || (b[6]===4 && b[35]===2)) ? (!split || b[35]!==2 || v.getUint16(36,true)!==0 || ![32,64,128].includes(b[60]) || b[61]<2 || b[61]>8 || v.getUint16(62,true)!==16) : b[35] && (!wet || b[35]!==1 || ![2,4].includes(b[6]) ||
+      ![32,64,128].includes(b[60]) || b[61]!==2 || !v.getUint16(62,true)))) throw new Error("Incompatible LLFX audio profile");
+  if ((!b[35] && v.getUint16(60,true)) || (b[6]===1 && v.getUint16(38,true))) throw new Error("Incompatible LLFX ABI");
+  const code=v.getUint16(28,true), entry=v.getUint16(30,true);
+  const state=v.getUint16(26,true)+65536*v.getUint16(38,true);
+  const packed=b[6]===4, stride=packed ? 24 : 16, start=packed ? 68 : 64;
+  const labels=start+stride*b[32];
+  if (b[32]>(packed ? (wideSnapshot ? 255 : 128) : 8) || labels>b.length-4) throw new Error("Invalid LLFX descriptors");
+  const labelBytes=packed ? v.getUint32(64,true) : 0;
+  const end=labels+labelBytes;
+  if (end>b.length-4) throw new Error("Invalid LLFX label length");
+  const payload=packed ? Math.ceil(end/16)*16 : end;
+  if (b.subarray(end,payload).some(value=>value!==0)) throw new Error("Invalid LLFX alignment padding");
+  let extra=sequencePort ? 64 : 0;
+  if (b[35]===2) {
+    const d=payload;
+    if (d+20>b.length || v.getUint32(d)!==0x53504c31) throw new Error("Invalid SPL1 descriptor");
+    const tailState=v.getUint32(d+4,true), constants=v.getUint16(d+8,true), tail=v.getUint16(d+10,true);
+    const selector=b[d+12], enable=b[d+13];
+    if (!tailState || tailState>0x3e000 || ((constants|code)&3) || (tail&1) || tail>=code || tail===entry ||
+        selector>=b[32] || enable>=b[32] || selector===enable || !b[d+14] || b[d+14]>8 || b[d+15]!==1)
+      throw new Error("Invalid SPL1 bounds");
+    const control=start+stride*enable+(packed ? 12 : 8);
+    if (v.getUint16(control,true)!==0 || v.getUint16(control+2,true)!==1 ||
+        v.getUint16(control+4,true)!==0 || b[control+6]!==1 || v.getUint16(start+stride*selector+(packed ? 14 : 10),true)>31)
+      throw new Error("Invalid SPL1 controls");
+    extra=16+constants;
+  }
+  const bank=payload+extra+code, width=wideSnapshot ? 32 : sequencePort ? 24 : b[6]===1 ? 8 : 16;
+  const bankBytes=container===2 ? v.getUint16(b.length-6,true) : 0;
+  if (container===2 && (bank+10>b.length-4 || v.getUint32(bank)!==0x4d505231 ||
+      b[bank+4]!==1 || !b[bank+5] || b[bank+5]>32 || b[bank+6]!==width ||
+      b[bank+7]!==b[32] || bankBytes!==10+b[bank+5]*(16+width))) throw Error("Invalid micro preset bank");
+  if (state>0x3e000 || entry>=code || ((entry|code)&1) || bank+bankBytes+4!==b.length)
+    throw new Error("Invalid LLFX bounds");
+  if (sequencePort && b.subarray(payload+code,payload+code+64).some(v=>v>24 && v<232))
+    throw new Error("Invalid factory pitch sequence");
+  function label(offset,length) {
+    const field=b.subarray(offset,offset+length), end=field.indexOf(0);
+    return end>0 && field.subarray(0,end).every(x=>x>=32 && x<=126);
+  }
+  if (!v.getUint32(12,true) || !v.getUint32(16,true) || !label(40,20)) throw new Error("Invalid LLFX identity");
+  let bit=0, usedLabels=0, levels=0, native=0, tails=false;
+  for (let i=0; i<b[32]; ++i) {
+    const offset=start+stride*i, wide=b[6]>=2;
+    const nameWidth=wide && !packed ? 8 : 12, values=offset+nameWidth;
+    const [min,max,initial,step]=wide ?
+      [v.getUint16(values,true),v.getUint16(values+2,true),v.getUint16(values+4,true),b[values+6]] :
+      b.slice(offset+12,offset+16);
+    if (!label(offset,nameWidth) || (wide && b[values+7]>10) || min>initial ||
+        initial>max || !step || (max-min)%step || (initial-min)%step) throw new Error("Invalid LLFX control");
+    for (let j=0;bankBytes && j<b[bank+5];++j) {
+      const row=bank+8+j*(16+width), data=row+16;
+      const shift=packed ? b[offset+20] : i*(wide ? 16 : 8);
+      const bits=packed ? b[offset+21] : wide ? 16 : 8;
+      let value=0;
+      for(let k=0;k<bits;++k) value+=((b[data+((shift+k)>>3)]>>((shift+k)%8))&1)*2**k;
+      if (!label(row,16) || value<min || value>max || (value-min)%step) throw Error("Invalid micro preset");
+    }
+    const unit=wide ? b[values+7] : 0;
+    const numericTable=unit===9 || unit===10;
+    if (numericTable) {
+      if (tails || b[33]<3 || !packed || !v.getUint16(offset+22,true)) throw new Error("Invalid physical display");
+    } else if (unit>=6) {
+      if (unit===7 && max===2 && !attackRetrig) throw new Error("STUTTER requires firmware m8-stutter-01 or later");
+      const flag=1<<(unit-6);
+      if (b[33]<3 || (native & flag) || min!==Number(sequencePort && unit===6) || (max!==(unit===6 ? 18 : 1) && !(unit===7 && max===2)) || step!==1 ||
+          (packed && v.getUint16(offset+22,true))) throw new Error("Invalid native clock or hold control");
+      native|=flag;
+    } else if (tails) throw new Error("Unexpected control after Tails");
+    else if (wide && b[values+7]===5) {
+      if (min!==0 || max!==100 || step!==1) throw new Error("Invalid LLFX pitch range");
+      if (!pitchUnits) throw new Error("Pitch display requires firmware m8-polyharm-01 or later");
+    } else if (wide && b[values+7]===4) {
+      if (b[35]>1 || !v.getUint16(62,true) || min!==0 || max!==1 || step!==1)
+        throw new Error("Invalid LLFX Tails control");
+      tails=true;
+    } else if (wide && b[values+7]>=2) {
+      const flag=1<<(b[values+7]-2);
+      if ((levels & flag) || min!==0 || max!==67 || step!==1) throw new Error("Invalid LLFX level control");
+      levels|=flag;
+    }
+    if (packed) {
+      const bits=b[offset+21], names=v.getUint16(offset+22,true);
+      if (b[offset+20]!==bit || !bits || bits>16 || bit+bits>8*width || max>=2**bits)
+        throw new Error("Invalid LLFX bit field");
+      bit+=bits;
+      if (names) {
+        const count=1+(max-min)/step;
+        if (names!==1+usedLabels || count>255 || usedLabels+(numericTable ? 2 : 12)*count>labelBytes)
+          throw new Error("Invalid LLFX choice table");
+        if (numericTable) usedLabels+=2*count;
+        else for (let j=0;j<count;j++,usedLabels+=12)
+          if (!label(labels+usedLabels,12)) throw new Error("Invalid LLFX choice name");
+      }
+    }
+  }
+  if ((b[33]===3 || sequencePort) && !native) throw new Error("Missing native control");
+  if (levels && levels!==3) throw new Error("Incomplete LLFX level pair");
+  if (levels && !levelControls) throw new Error("Dry/Wet controls require firmware m8-wet-01 or later");
+  if (!b[35] && v.getUint16(62,true) && !tails) throw new Error("Missing LLFX Tails control");
+  if (tails && !tailControls) throw new Error("Tails control requires firmware m8-tails-01 or later");
+  if (hasMetadata) {
+    const start=labels+usedLabels, size=labelBytes-usedLabels, base=10+14*b[32];
+    const extra=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
+    if (b[start+9]&16) {
+      if (!moduleUI) throw Error("Module requires M12 declarative controls");
+      if (extra<24 || extra>size-2) throw Error("Invalid LLFX UI length");
+      decodeModuleUI(b.subarray(end-2-extra,end-4),b[32]);
+    }
+    if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>31 ||
+        size!==base+extra+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
+    if (b[start+9]&8) {
+      if (!auxAudio) throw Error("Firmware requires LLFX resource declarations support.");
+      const at=start+base+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0);
+      for (const i of [at+1,at+4]) {
+        const field=b[i], mask=v.getUint16(i+1,true);
+        if (field>b[32] || (field ? !mask : mask>1) || (mask && (b[35] || b[33]===5 || v.getUint16(62,true))))
+          throw Error("Invalid AUX audio request");
+      }
+    }
+    if (b[start+9]&4) {
+      if (!midiIO) throw new Error("Module requires firmware with LLFX MIDI I/O.");
+      const midi=start+base+(wideSnapshot ? 1+b[32] : 0), flags=b[midi];
+      if ((flags&8) && !managedVoice) throw new Error("Module requires managed MIDI voice support.");
+      if (!(flags&3) || flags>15 || ((flags&8) && (!(flags&2) || b[35])) || b[midi+1]>15 || b[midi+2]>15 ||
+          v.getUint16(midi+5,true)>511 || b[33]===5 || ((flags&4) && b[35]!==2))
+        throw new Error("Invalid LLFX MIDI configuration");
+    }
+    if (wideSnapshot) {
+      const schema=b[start+base], occupied=new Uint8Array(256), ranks=new Uint8Array(255);
+      for (let i=0;i<b[32];++i) {
+        const d=start+10+14*i, offset=b[d], bits=b[d+1], rank=b[d+2];
+        const max=v.getUint16(68+24*i+14,true), introduced=b[start+base+1+i];
+        if (rank>=b[32] || ranks[rank]++ || Boolean(bits)!==Boolean(schema) ||
+            Boolean(introduced)!==Boolean(schema) || introduced>schema ||
+            bits>16 || offset+bits>256 || (bits && max>=2**bits))
+          throw new Error("Invalid 32-byte LLFX stable layout");
+        for (let bit=offset;bit<offset+bits;++bit)
+          if (occupied[bit]++) throw new Error("Overlapping LLFX stable coordinates");
+      }
+      if (!b[32] && schema) throw new Error("Invalid empty stable layout");
+    }
+    if (b[start+9]&2) {
+      if (!rawInput) throw new Error("Module requires firmware with LLFX RAW INPUT support.");
+      if (b[35]===2 && !rawSplit) throw new Error("Module requires firmware with RAW INPUT for SPL1.");
+      if ((b[35] && b[35]!==2) || b[33]===5) throw new Error("LLFX RAW INPUT requires a CPU0 process or SPL1 head.");
+    }
+  } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
+  return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
+}
+export async function downloadModule(entry) {
+  const response=await fetch(entry.url,{cache:"no-store"});
+  if (!response.ok) throw new Error("Module download failed");
+  const b=new Uint8Array(await response.arrayBuffer());
+  if (await sha256hex(b)!==entry.sha256) throw new Error("Module SHA-256 mismatch");
+  const file=checkModule(b);
+  if (file.id!==entry.id || file.version!==entry.version) throw new Error("Catalog and module disagree");
+  return b;
+}
