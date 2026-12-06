@@ -127,7 +127,7 @@
 body {padding-block:12px max(24px,env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
 .wrap {max-width:none; width:100%; gap:10px}
 .appbar {border-top:0; padding:4px 0; align-items:center}
-.appbar h1 {font:700 1.4rem/1 system-ui,sans-serif; letter-spacing:.04em}
+.appbar h1 {font:700 1.4rem/1 var(--compute-font); letter-spacing:.04em}
 .tabs {gap:.25rem; flex-wrap:wrap; align-items:center}
 .tabs button,.tabs a {font:inherit; color:var(--ink); background:transparent; border:0; padding:.5rem .7rem; text-decoration:none; min-height:44px}
 .tabs button[aria-pressed=true] {border-bottom:2px solid var(--acc)}
