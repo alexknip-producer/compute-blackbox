@@ -667,10 +667,11 @@ export function startEditor(session,onStage=()=>{}) {
     block.replaceChildren(h("div",{className:"block-head"},h("h2",{textContent:name}),
       h("button",{className:"close-effect",type:"button",textContent:"Back",onclick:()=>document.body.classList.remove("inspecting")}),
       h("span",{className:"pos",textContent:"Slot "+(i+1)+groupInfo}),
-      h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
-      h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
-      ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
-      h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)})),
+      h("div",{className:"block-actions"},
+        h("button",{textContent:"←",title:"Move earlier",disabled:i===0,onclick:()=>move(i-1)}),
+        h("button",{textContent:"→",title:"Move later",disabled:i>=(s.parallel?1:15),onclick:()=>move(i+1)}),
+        ...(selectedDevice.replaceInstalled ? [h("button",{textContent:"Replace",onclick:()=>openAdd(s,i,true)})] : []),
+        h("button",{textContent:"Remove",onclick:()=>send(edit.remove,[i],s.rev)}))),
       h("div",{className:"params"},...widgets.filter(Boolean)));
   }
   function paint(s,slots) {

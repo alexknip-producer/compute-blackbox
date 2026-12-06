@@ -37,7 +37,7 @@ button,summary {cursor:pointer}
   background:var(--bg);
 }
 #block :is(legend,summary) {font:600 .94rem/1.45 var(--control-font);color:var(--paper)}
-#block h2 {color:var(--paper)}
+#editor-view #block h2 {font:normal 2.2rem/.95 var(--compute-font);color:var(--paper);overflow-wrap:anywhere}
 #block .pos {font-size:.82rem}
 #block .params {gap:12px 24px}
 #block .params fieldset {min-width:0}
@@ -93,8 +93,16 @@ button,summary {cursor:pointer}
 .empty-range {align-content:center}
 .chain .move-target,.chain.moving .empty-range,.touch-move,.close-effect,.block:empty {display:none}
 .chain.moving .move-target {display:grid;align-items:center}
-.block {padding:16px;background:var(--surface);color:var(--paper);border-top:3px solid var(--c)}
-.block-head {margin-bottom:14px}
+.block {container-type:inline-size;padding:9px 14px 14px;background:var(--surface);color:var(--paper);border-top:3px solid var(--c)}
+.block-head {margin:0 0 8px;gap:4px 12px}
+.block-actions {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+@container (max-width:640px) {
+  .block-head {display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"name name back" "pos actions actions";row-gap:4px}
+  .block-head h2 {grid-area:name}
+  .block-head .close-effect {grid-area:back}
+  .block-head .pos {grid-area:pos;max-width:9rem}
+  .block-actions {grid-area:actions;justify-content:flex-end}
+}
 .block-head .pos {margin-right:auto}
 .params {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start;gap:10px 24px}
 .params>fieldset,.params>.voice-columns,.params>.pitch-steps,.params>details {grid-column:1/-1}
@@ -178,8 +186,7 @@ footer {padding:10px 0}
  .empty-range {display:flex;align-items:center;justify-content:space-between}
  .block {display:none}
  body.inspecting {overflow:hidden}
- body.inspecting .block {display:block;position:fixed;inset:0;z-index:9;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom))}
- .block-head .pos {flex-basis:100%}
+ body.inspecting .block {display:block;position:fixed;inset:0;z-index:9;overflow:auto;padding:max(8px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom))}
  .close-effect {display:block;order:-1}
  .prm input[type=range] {touch-action:none;min-height:44px}
  .catalog-tools .row {margin:0}
