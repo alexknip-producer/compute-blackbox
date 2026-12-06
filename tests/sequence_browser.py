@@ -1,6 +1,7 @@
 """Exercise live length/step changes, discard and stale browser edits over Web MIDI."""
 from playwright.sync_api import expect, sync_playwright
 from editor_events_browser import EventPedal, ORIGIN, PORTS, WEB, serve
+import shutil
 import struct
 
 class SequencePedal(EventPedal):
@@ -27,21 +28,21 @@ class SequencePedal(EventPedal):
                                 1, self.values[k], 0, 0, 255, 0)
                     for k,name in enumerate((b"First", b"Second", b"Third", b"Length")))
         elif op == 38:
-            assert int.from_bytes(body[5:7], "little")==0x8001
+            assert int.from_bytes(body[5:7], "little")==1
             if int.from_bytes(body[7:11], "little")!=self.rev:
                 return [*body[:7], 5]
             k = body[12]
             self.values[k] = int.from_bytes(body[13:15], "little")
             self.writes.append((k,self.values[k]))
             self.rev += 1
-            data = struct.pack("<IHBH",self.rev,self.mask,self.scene,self.values[k])
+            data = b""
         else:
             return super().request(body)
         return [*body[:7], 0, *data]
 
 if __name__=="__main__":
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         page = browser.new_page()
         pedal = SequencePedal()
         errors = []

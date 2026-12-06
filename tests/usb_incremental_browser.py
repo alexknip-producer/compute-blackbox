@@ -20,7 +20,7 @@ def incremental():
         requests.append((op, index, body[12] if op == 36 else None))
         data = b""
         if op == 9:
-            data = bytes([16, 255, 1, 255, 255, 31])
+            data = bytes([16, 255, 1, 255, 255, 31, 2])
         elif op == 35:
             if index == 6:
                 data = bytes(16)
