@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-ble-storage-01";
+export const latestM12Version = "m12-sequence-live-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Wireless Library Transfer", digest: "18d3908ecf66865680f5d3a04439702942ad5c0c5834e2eddcb0ef6fdc8a1250" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Live sequence editing", digest: "a561593c5500b37b375a284da686d7312a399cc081e544255a522df1d375b667" },
+  { version: "m12-ble-storage-01", series: "M12", title: "Experimental M12 · Wireless Library Transfer", digest: "18d3908ecf66865680f5d3a04439702942ad5c0c5834e2eddcb0ef6fdc8a1250" },
   { version: "m12-sequence-editor-01", series: "M12", title: "Experimental M12 · Sequence editor", digest: "3e0ebbc5e8e56f6a03603bf41f5afe03fbbce301f2807ba178ab766a5f52d623" },
   { version: "m12-llfx-colors-01", series: "M12", title: "M12 · LLFX colors", digest: "76a0b4c686ee99f145df3d611d845e7472e317ac2951e8bab5a2a64b024dace0" },
   { version: "m9-editor-events-01", series: "M12", title: "M12 · Editor 2.0", displayLabel: "M12 · Editor 2.0", digest: "782d13e815011a3cd873c7f00c98a04c350783ee8e8682c58dc0a0f552f99cd3" },
@@ -149,7 +150,7 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-export const defaultVersion = latestM12Version;
+export const defaultVersion = "m12-ble-storage-01";
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
