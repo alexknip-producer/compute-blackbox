@@ -54,6 +54,7 @@ static void capture_and_hold(void)
     reset();
     set(F_INITIAL_ATK, 0);
     set(F_CAPTURE, 200);
+    set(F_WINDOW_RAND, 100);
     set(F_PEDAL_HOLD, 1);
     tone(480, 82.4f, 1600000);
     assert(state.capture == RECORDING && state.count < 480 && state.count > 400);
@@ -238,20 +239,12 @@ static void random_windows_and_grains(void)
 {
     reset();
     set(F_CAPTURE, 200);
-    set(F_CAP_RANDOM, 100);
+    set(F_WINDOW_RAND, 100);
     set(F_HOLD_MODE, 1);
     set(F_DETUNE, 100);
     set(F_GRAIN_SIZE, 5);
-    unsigned first=0, varied=0;
-    for (unsigned i=0;i<8;++i) {
-        tone(10400,110,2100000);
-        unsigned size=state.size[state.latest];
-        assert(size>=20*MS && size<=CAPACITY);
-        if (!i) first=size;
-        varied |= size!=first;
-        tone(9600,0,0);
-    }
-    assert(varied);
+    tone(10400,110,2100000);
+    assert(state.size[state.latest]==CAPACITY);
     Player *p=&state.player[state.primary];
     float previous=p->head[p->newest].speed;
     unsigned grains=0;
@@ -266,17 +259,15 @@ static void random_windows_and_grains(void)
         } else assert(speed==previous);
         previous=speed;
     }
-    assert(grains>20);
+    assert(grains>12);
     set(F_RETRIG_RATE,122);
-    unsigned bank=state.latest, length=p->length, changed=0;
+    unsigned bank=state.latest;
     for (unsigned i=0;i<150;++i) {
         tone(8,0,0);
         unsigned current=state.player[state.primary].length;
         assert(state.latest==bank && state.capture==IDLE);
-        assert(current>=20*MS && current<=state.size[bank]);
-        changed |= current!=length;
+        assert(current==CAPACITY);
     }
-    assert(changed);
     set(F_DETUNE,0);
     tone(2000,0,0);
     p=&state.player[state.primary];
@@ -348,6 +339,97 @@ static float loop_splice(unsigned control, unsigned cents, unsigned *max_voices)
     return largest;
 }
 
+// Vary the control during a single held capture, with retrig disabled.
+static void live_windows(unsigned engine, unsigned capture_ms, unsigned grain_ms)
+{
+    reset();
+    set(F_ENGINE,engine);
+    set(F_CAPTURE,capture_ms);
+    set(F_GRAIN_SIZE,grain_ms);
+    set(F_XFADE,63);
+    set(F_HOLD_MODE,1);
+    tone(10400,110,1600000);
+    unsigned bank=state.latest;
+    assert(state.valid && state.size[bank]==capture_ms*MS);
+    unsigned base=engine==GRAIN ? min_u(grain_ms,capture_ms)*MS : capture_ms*MS;
+    unsigned floor=min_u(base,max_u(32*MS,base-base/5));
+    const unsigned depths[]={0,100,50,0};
+    for (unsigned k=0;k<4;++k) {
+        set(F_WINDOW_RAND,depths[k]);
+        unsigned lo=base,hi=0;
+        Player *p=&state.player[state.primary];
+        for (unsigned events=0;events<24;) {
+            unsigned before=p->newest;
+            tone(8,0,0);
+            assert(state.latest==bank && state.capture==IDLE && p->length==capture_ms*MS);
+            if (before==p->newest) continue;
+            // Undo the frames read since this repeat/grain began (unison).
+            unsigned age=engine==GRAIN ? (unsigned)roundf(p->blend / p->blend_step) :
+                                         (unsigned)p->head[p->newest].pos;
+            unsigned hop=p->hop+age;
+            unsigned window=hop+p->release_frames;
+            unsigned minimum=base-(base-floor)*depths[k]/100;
+            assert(window>=minimum && window<=base);
+            assert(engine==GRAIN || p->voices<=4);
+            lo=min_u(lo,window);
+            hi=max_u(hi,window);
+            ++events;
+        }
+        if (depths[k] && floor<base) assert(hi>lo);
+        else assert(lo==base && hi==base);
+    }
+}
+
+static int compare_power(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+// Replay one capture for five seconds. A constant note exposes destructive
+// interference between heads. A chord has its own beating, so check its
+// sustained energy rather than flattening its natural envelope.
+static void sustained_grain(unsigned grain_ms, const float *notes, unsigned count)
+{
+    enum { block = 8, bin = 20 * MS, bins = 250 };
+    double power[bins] = {0}, wet_energy = 0, input_energy = 0;
+    unsigned onsets = 0;
+    reset();
+    set(F_CAPTURE, 154);
+    set(F_GRAIN_SIZE, grain_ms);
+    set(F_STRETCH, 12);
+    set(F_DETUNE, 0);
+    set(F_INITIAL_ATK, 0);
+    set(F_SENS, 48);
+    for (unsigned i = 0; i < RATE + bin * bins; i += block) {
+        int32_t pcm[2 * block];
+        for (unsigned j = 0; j < block; ++j) {
+            double sample = 0;
+            for (unsigned k = 0; k < count; ++k)
+                sample += sin((i+j) * (6.283185307179586 / RATE) * notes[k]);
+            sample *= 1000000. / count;
+            pcm[2*j] = pcm[2*j+1] = (int32_t)sample;
+            if (i >= RATE) input_energy += sample * sample;
+        }
+        unsigned previous = state.capture;
+        process(&state, pcm, block);
+        onsets += !previous && state.capture;
+        if (i >= RATE) {
+            assert(!state.capture && state.envelope[state.latest].amp.value == 1.f);
+            for (unsigned j = 0; j < block; ++j) {
+                double square = (double)pcm[2*j] * pcm[2*j];
+                power[(i-RATE)/bin] += square;
+                wet_energy += square;
+            }
+        }
+    }
+    assert(onsets == 1 && wet_energy > .85 * input_energy && wet_energy < 1.15 * input_energy);
+    if (count == 1) {
+        qsort(power, bins, sizeof *power, compare_power);
+        assert(power[95*bins/100] < 1.42 * power[5*bins/100]); // under 1.53 dB
+    }
+}
+
 static void loop_repeats(void)
 {
     unsigned voices=0;
@@ -371,6 +453,18 @@ int main(void)
     playback();
     raw_trigger_and_slot_capture();
     loop_repeats();
+    live_windows(0,154,177);
+    live_windows(GRAIN,154,177);
+    live_windows(0,20,40);
+    live_windows(GRAIN,154,5);
+    live_windows(GRAIN,154,36);
+    const float guitar_chord[] = {82.41f, 123.47f, 164.81f, 207.65f, 246.94f, 329.63f};
+    for (unsigned i = 0; i < 2; ++i) {
+        unsigned size = i ? 35 : 177;
+        sustained_grain(size, (const float[]){220.f}, 1);
+        sustained_grain(size, (const float[]){93.5f}, 1);
+        sustained_grain(size, guitar_chord, 6);
+    }
     strummed_chords();
     random_windows_and_grains();
     stereo_fold();

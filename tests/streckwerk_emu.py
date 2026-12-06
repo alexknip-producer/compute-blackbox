@@ -50,12 +50,14 @@ def main():
             if mode == "dry":
                 knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
-                knobs.update({"CAPTURE": 80, "CAP RANDOM": 100, "CHANGE FADE": 100,
+                knobs.update({"CAPTURE": 80, "WINDOW RAND": 100, "CHANGE FADE": 100,
                               "XFADE": 63, "GRAIN SIZE": 5,
                               "RETRIG RATE": 122, "SPREAD": 100,
                               "DETUNE": 100})
             if mode == "loop-overlap":
-                knobs.update({"XFADE": 63, "DETUNE": 100, "CAPTURE": 80, "SPREAD": 100})
+                knobs.update({"XFADE": 63, "DETUNE": 100, "CAPTURE": 80, "SPREAD": 100, "WINDOW RAND": 100})
+            if mode == "grain-window":
+                knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "WINDOW RAND": 100})
             if mode == "grain-learn":
                 # From PLAY, open the FX group and edit its first field.
                 # PARA + MOD learns the next CC for ENGINE on the pedal.
@@ -117,10 +119,10 @@ def main():
               flush=True)
         return report["output_sha256"]
 
-    cases = [(mode, dma) for mode in ("raw", "loop", "loop-overlap", "grain", "loop-stress", "grain-stress")
+    cases = [(mode, dma) for mode in ("raw", "loop", "loop-overlap", "grain", "grain-window", "loop-stress", "grain-stress")
              for dma in (8, 16)]
     if args.di:
-        cases = [(mode, dma) for mode in ("loop-overlap", "grain") for dma in (8, 16)]
+        cases = [(mode, dma) for mode in ("loop-overlap", "grain-window") for dma in (8, 16)]
     else:
         cases += [("dry", 8), ("grain-learn", 8), ("grain-edit", 8), ("grain-edit", 16), ("grain-stress", "minimal")]
         cases += [("grain-stress", dma) for dma in (32, 64, 128)]

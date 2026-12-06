@@ -222,7 +222,7 @@ try {
   assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
   assert(streck.params[field("SYNC")].hidden);
   for (const [name,value] of [["DETUNE",83],["INITIAL ATK",37],["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
-                             ["SYNC",14],["CAP RANDOM",91],["CHANGE FADE",86]])
+                             ["SYNC",14],["WINDOW RAND",91],["CHANGE FADE",86]])
     await apply(edit.param,[0,field(name),value&255,value>>8]);
   streck=await slot();
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
@@ -240,7 +240,7 @@ try {
   await writePreset(link,1,(await presetBank(link)).generation,legacy);
   await apply(edit.load,[0]);
   const migrated=saved.slice();
-  migrated[field("DETUNE")]=migrated[field("CAP RANDOM")]=0;
+  migrated[field("DETUNE")]=migrated[field("WINDOW RAND")]=0;
   assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
   console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1 recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
