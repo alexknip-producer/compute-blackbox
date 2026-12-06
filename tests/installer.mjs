@@ -154,6 +154,7 @@ assert.equal(el("persist-effect").disabled,true);
 assert(!elements.has("load-effect"));
 assert(!elements.has("load-chain"));
 identified.id={text:"BlackBox_971",model:"BlackBox",version:971};
+await el("connect").onclick(); // Disconnect the previous pedal.
 await el("connect").onclick();
 assert.equal(list.options[0].text,"No installed effects");
 el("effect-file").files=[new File([bytes],"My build.llfx")];
@@ -165,6 +166,7 @@ assert.equal(list.options[0].text,"KENTAUR · v2");
 await el("remove-effect").onclick();
 assert.equal(list.options[0].text,"No installed effects");
 identified.id={text:"BlackBox_972",model:"BlackBox",version:972};
+await el("connect").onclick();
 await el("connect").onclick();
 assert.equal(slots.options.length,16);
 el("effect-slot").value="3";

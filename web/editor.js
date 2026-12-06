@@ -2,7 +2,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=usb-incremental-1";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=usb-safe-edit-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-headroom-01";
 import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
 import {prepareCab} from "./cab-wav.js";
@@ -253,7 +253,21 @@ export function startEditor(session,onStage=()=>{}) {
             throw Error("Pedal changed. Select the control again.");
           const started=performance.now();
           if (intent.op===edit.param) {lastParameterSend=started; ++sentEdits;}
-          const ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          let ack;
+          if (intent.device.transport==="Bluetooth") {
+            ack=await quickEdit(link,state.rev,intent.op,intent.bytes);
+          } else {
+            await editorEdit(link,state.rev,intent.op,intent.bytes);
+            const current=await editorState(link,intent.device.presetColors,intent.device.overclock,
+              intent.device.longTapMute,intent.device.presetMidi,null,intent.device.globalMidi);
+            if (selectedDevice!==intent.device || state!==intent.snapshot) return;
+            if (current.active!==state.active || current.bank!==state.bank || current.parallel!==state.parallel ||
+                current.ids.some((id,i)=>id!==state.ids[i]) ||
+                (intent.op!==edit.scene && current.scene!==intent.scene))
+              throw Error("Pedal changed. Select the control again.");
+            ack={rev:current.rev,scene:current.scene,mask:current.masks[current.scene],dirty:current.dirty,
+              value:intent.bytes[2]+256*intent.bytes[3]};
+          }
           const confirmed=performance.now();
           if (intent.op===edit.param) editRtt=editRtt ? editRtt*.8+(confirmed-started)*.2 : confirmed-started;
           if (selectedDevice!==intent.device || state!==intent.snapshot) return;

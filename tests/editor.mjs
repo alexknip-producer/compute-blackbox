@@ -118,13 +118,12 @@ const {pack7,unpack7}=await import("../web/pxota.js");
     ++sends;
     const request=unpack7(frame.slice(1,-1));
     const header=request.slice(6,13);
-    const payload=header[0]===9 ? [16,255,1,255,255,16] : [2,0,0,0,3,0,128,42,0];
-    const body=[...header,0,...payload];
+    const body=header[0]===9 ? [...header,0,16,255,1,255,255,16] : [...header,1];
     answer=[0xf0,...pack7([0,0x59,0x49,body.length,0,0,...body,~body.reduce((sum,n)=>sum+n,0)&255]),0xf7];
     return true;
   },async read() {return answer;}};
   assert.equal((await effectCapabilities(link)).incremental,true);
-  assert.deepEqual(await quickEdit(link,1,edit.param,[0,0,42,0]),{rev:2,mask:3,scene:0,dirty:true,value:42});
+  await assert.rejects(quickEdit(link,1,edit.param,[0,0,42,0]),/invalid LLFX format/);
   assert.equal(sends,2);
 }
 let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));

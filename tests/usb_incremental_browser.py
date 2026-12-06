@@ -43,6 +43,9 @@ def incremental():
                 assert body[12] == 4
                 data = struct.pack("<20sBB12sHHHHBBBB", b"Effect A", 1, 0, b"Gain", 0, 99, 1, value, 0, 0, 255, 0)
         elif op == 38:
+            # USB store_service deliberately rejects the Bluetooth quick flag.
+            if index & 0x8000:
+                return [*body[:7], 1]
             assert int.from_bytes(body[7:11], "little") == rev
             arg = index & 0x7fff
             writes.append((arg, body[-2] if arg == 1 else body[-1]))
@@ -54,7 +57,7 @@ def incremental():
             else:
                 assert arg == 7
                 scene = body[-1]
-            return [0, *struct.pack("<IHB", rev, mask, scene | 128), *(struct.pack("<H", value) if arg == 1 else b"")]
+            return [*body[:7], 0]
         elif op in (40, 42):
             if op == 42:
                 tuning = (index & 255) == 2
@@ -79,8 +82,6 @@ def incremental():
             wire=sum(v << (7*i) for i,v in enumerate(frame[1:-1]))
             data=wire.to_bytes((len(frame)-2)*7//8,"little")
             answer=request(list(data[6:-1]))
-            if answer and answer[0] == 0 and len(answer)>8 and data[6]==38:
-                answer=list(data[6:13])+answer
             return packed(b"\0\x59\x49"+bytes([len(answer),0,0])+bytes(answer)+bytes([~sum(answer)&255]))
         page.expose_function("modelWire",usb_wire)
         page.add_init_script("("+PORTS+")()")
@@ -100,6 +101,16 @@ def incremental():
         assert "drain" not in page.locator("#live-status").inner_text()
         assert "drain" not in page.locator("#library-status").inner_text()
         assert page.locator("#live-save").is_enabled()
+        power=page.locator('[data-slot="0"] .pw')
+        power.click()
+        expect(power).to_have_text("Bypassed")
+        power.click()
+        expect(power).to_have_text("On")
+        page.locator("#live-scenes button").nth(1).click()
+        expect(page.locator("#live-scenes button").nth(1)).to_have_attribute("aria-pressed","true")
+        page.locator("#live-scenes button").nth(0).click()
+        expect(page.locator("#live-scenes button").nth(0)).to_have_attribute("aria-pressed","true")
+        writes.clear()
         slider=page.locator('#block input[type=range]')
         bounds=slider.bounding_box()
         page.evaluate("window.dragNode=document.querySelector('#block input[type=range]')")
