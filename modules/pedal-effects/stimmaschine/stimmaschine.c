@@ -16,7 +16,7 @@ typedef struct {
     float phase, auto_phase, held, progress, fast, slow, gain, mix;
     uint32_t rng, lfo_rng, cooldown, grid_a, grid_b;
     unsigned tick;
-    uint8_t armed, moving, a, b, selector_a, selector_b, auto_phone, hold, held_valid;
+    uint8_t armed, moving, a, b, selector_a, selector_b, was_auto, hold, held_valid;
     float held_wet, degrade_peak;
 } Stimm;
 _Static_assert(sizeof(Stimm)==300,"module state size");
@@ -83,11 +83,6 @@ INLINE float rate_hz(const uint8_t *p, unsigned rate)
     return .05f+9.95f*knob*knob;
 }
 
-INLINE unsigned next_phone(unsigned phone)
-{
-    return phone+1==RANDOM_PHONE ? 0 : phone+1;
-}
-
 INLINE void targets(Stimm *s,const uint8_t *p)
 {
     float semitones=(int)p[4]-12;
@@ -106,14 +101,8 @@ INLINE void targets(Stimm *s,const uint8_t *p)
     unsigned a=s->grid_a, b=s->grid_b;
     float t=p[2] ? s->progress : 0.f;
     if (p[2]==TALK_AUTO) {
-        a=locus(s->auto_phone);
-        b=locus(next_phone(s->auto_phone));
-        t=s->auto_phase;
-        s->auto_phase+=rate_hz(p,p[12])*.001f;
-        if (s->auto_phase>=1.f) {
-            s->auto_phase-=1.f;
-            s->auto_phone=next_phone(s->auto_phone);
-        }
+        t=1.f-2.f*__builtin_fabsf(s->auto_phase-.5f);
+        s->auto_phase=wrap1(s->auto_phase+rate_hz(p,p[12])*.001f);
     }
     s->hz[0]=(264.f+38.4f*blend(a&31,b&31,t))*scale;
     s->hz[1]=(650.f+112.f*blend((a>>5)&31,(b>>5)&31,t))*scale;
@@ -176,11 +165,15 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->lfo_rng=0xa511e9b3u;
         s->armed=1;
     }
-    if (cold || p[0]!=s->selector_a) select_phone(&s->a,&s->grid_a,p[0],&s->rng);
-    if (cold || p[1]!=s->selector_b) select_phone(&s->b,&s->grid_b,p[1],&s->rng);
-    s->selector_a=p[0]; s->selector_b=p[1];
     int automatic=p[2]==TALK_AUTO;
-    if (!automatic) { s->auto_phase=0; s->auto_phone=0; }
+    int entering_auto=automatic && !s->was_auto;
+    if (entering_auto) s->auto_phase=0.f;
+    if (cold || p[0]!=s->selector_a || (entering_auto && p[0]==RANDOM_PHONE))
+        select_phone(&s->a,&s->grid_a,p[0],&s->rng);
+    if (cold || p[1]!=s->selector_b || (entering_auto && p[1]==RANDOM_PHONE))
+        select_phone(&s->b,&s->grid_b,p[1],&s->rng);
+    s->selector_a=p[0]; s->selector_b=p[1];
+    s->was_auto=automatic;
     if (!p[2] || automatic) { s->progress=0; s->moving=0; }
     float sens=(100-p[3])*.02f;
     float threshold=64.f+2200.f*sens*sens*sens;

@@ -28,8 +28,77 @@ static void render(unsigned depth,float amp,int decay,double *rms,int *tail,int 
     *rms=sqrt(accum/7200);
 }
 
+static void control_tick(Stimm *s, const uint8_t *p)
+{
+    for (unsigned i=0; i<PERIOD; i+=8) {
+        int32_t pcm[16]={0};
+        llfx_process(s,p,pcm,8);
+    }
+}
+
+static void auto_talk(void)
+{
+    Stimm s={0};
+    uint8_t p[LLFX_PROCESS_BYTES]={2,0,TALK_AUTO,100,12,68,0,2,50,100,0,24,2};
+    int32_t peaks[8]={2000000};
+    const int32_t *peak_ptr=peaks;
+    memcpy(p+24,&peak_ptr,sizeof peak_ptr);
+    p[LLFX_BPM]=120; // Quarter note, two full cycles per second.
+    float from=264.f+38.4f*(locus(p[0])&31);
+    float to=264.f+38.4f*(locus(p[1])&31);
+    for (unsigned i=0; i<=500; ++i) {
+        control_tick(&s,p);
+        float t=1.f-2.f*fabsf(i/500.f-.5f);
+        assert(fabsf(s.hz[0]-blend(from,to,t))<.04f);
+        assert(!s.moving && !s.cooldown && s.armed);
+    }
+
+    p[1]=p[0];
+    for (unsigned i=0; i<510; ++i) {
+        control_tick(&s,p);
+        assert(s.hz[0]==from);
+    }
+
+    p[2]=0;
+    p[0]=p[1]=RANDOM_PHONE;
+    memset(peaks,0,sizeof peaks);
+    control_tick(&s,p);
+    uint32_t expected=s.rng;
+    draw(&expected);
+    draw(&expected);
+    p[2]=TALK_AUTO;
+    control_tick(&s,p);
+    assert(s.rng==expected);
+    assert(s.hz[0]==264.f+38.4f*(s.grid_a&31));
+    for (unsigned i=0; i<1010; ++i) control_tick(&s,p);
+    assert(s.rng==expected);
+    unsigned b=s.grid_b;
+    p[0]=4;
+    control_tick(&s,p);
+    p[0]=RANDOM_PHONE;
+    draw(&expected);
+    control_tick(&s,p);
+    assert(s.rng==expected && s.grid_b==b);
+
+    // Check straight, dotted, triplet and free-running rates at the same BPM.
+    const unsigned rates[]={2,8,14,18,118};
+    const float hz[]={2.f,3.f,4.f/3.f,.05f,10.f};
+    p[6]=6; // S&H uses its own RNG, rate and phase.
+    float shift_phase=s.phase;
+    for (unsigned i=0; i<sizeof rates/sizeof rates[0]; ++i) {
+        p[12]=rates[i];
+        float phase=s.auto_phase;
+        control_tick(&s,p);
+        assert(fabsf(s.auto_phase-wrap1(phase+hz[i]*.001f))<.000001f);
+        assert(s.rng==expected);
+    }
+    assert(fabsf(s.phase-wrap1(shift_phase+5*rate_hz(p,p[5])*.001f))<.000001f);
+    puts("PASS AUTO TALK endpoints, triangle, equal phonemes, Random, BPM and independent Shift at DMA8");
+}
+
 int main(void)
 {
+    auto_talk();
     Stimm s={0};
     uint8_t p[LLFX_PROCESS_BYTES]={2,0,27,50,12,68,0,2,50,0,0,24,68};
     int32_t peaks[16]={0}, pcm[32];

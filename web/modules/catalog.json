@@ -1084,14 +1084,14 @@
     },
     {
       "id": 1398033750,
-      "version": 6,
+      "version": 7,
       "name": "STIMMASCHINE",
       "category": "Synth",
       "panelButton": "FX",
       "file": "pedal-effects-v1/stimmaschine.llfx",
-      "sha256": "9ac6b3839bb86831d318229845228750f4446d7a55eed84db02866ec622266c4",
+      "sha256": "65173d338a2e50fbef03365604f67d6d0738f7ee89df03420d29af6b2897c659",
       "origin": "COMPUTE",
-      "packageBytes": 11474,
+      "packageBytes": 11286,
       "stateBytes": 300,
       "splitStateBytes": 0
     },
