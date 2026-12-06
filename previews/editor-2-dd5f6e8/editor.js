@@ -893,6 +893,7 @@ export function startEditor(session,onStage=()=>{}) {
         return result;
       }} : device.incremental ? {
         send(frame) {if (foregroundWaiting()) throw interrupted; return link.send(frame);},
+        drain() {if (foregroundWaiting()) throw interrupted; return link.drain();},
         async read(timeout) {const result=await link.read(timeout); if (foregroundWaiting()) throw interrupted; return result;}
       } : link;
       return sync(background,device);
