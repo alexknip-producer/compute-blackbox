@@ -6,10 +6,11 @@ on:
     paths:
       - 'firmware/**'
       - 'tools/**'
+      - 'tests/editor_events.c'
       - '.github/workflows/editor-realtime-preview.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   firmware:
@@ -17,6 +18,10 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - name: Test foreground event queue
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror tests/editor_events.c -o "$RUNNER_TEMP/editor-events"
+          "$RUNNER_TEMP/editor-events"
       - name: Install pinned JieLi compiler
         run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - name: Build and verify M9 package
@@ -34,3 +39,13 @@ jobs:
             ${{ env.BUILD_DIR }}/app-sections.txt
             ${{ env.BUILD_DIR }}/compute.map
           if-no-files-found: error
+      - name: Stage verified package for the preview
+        # A Git ref makes the exact package accessible to the preview publisher.
+        # The build never writes to the integration branch or to gh-pages.
+        run: |
+          target="web/firmware/$(basename "$BUILD_DIR")"
+          mkdir -p "$target"
+          cp "$BUILD_DIR"/manifest.json "$BUILD_DIR"/*.fwsc "$target/"
+          git add -f "$target"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Stage editor sync package from $GITHUB_SHA"
+          git push origin "HEAD:refs/heads/codex/editor-events-build-${GITHUB_SHA:0:12}"
