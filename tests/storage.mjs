@@ -72,12 +72,15 @@ try {
   const presetFile=original.files.find(f=>f.kind==="preset");
   const incompatible=presetFile.bytes.slice(), view=new DataView(incompatible.buffer);
   view.setUint32(40+3*24,kentaur.id,true);
-  let crc=0;
-  for (const byte of incompatible.subarray(4,-4)) {
-    crc^=byte<<8;
-    for (let i=0;i<8;i++) crc=((crc<<1)^((crc&0x8000)?0x1021:0))&65535;
+  function sealPreset(file) {
+    let crc=0;
+    for (const byte of file.subarray(4,-4)) {
+      crc^=byte<<8;
+      for (let i=0;i<8;i++) crc=((crc<<1)^((crc&0x8000)?0x1021:0))&65535;
+    }
+    new DataView(file.buffer,file.byteOffset).setUint32(file.length-4,crc,true);
   }
-  view.setUint32(incompatible.length-4,crc,true);
+  sealPreset(incompatible);
   await prepareRestore(link,{...original,files:original.files.map(f=>
     f===presetFile ? {...f,bytes:incompatible} : f)},status);
   assert.deepEqual(signature(await snapshot()),signature(original));
@@ -214,22 +217,32 @@ try {
   let streck=await slot();
   assert.equal(streck.name,"STRECKWERK");
   assert.deepEqual(streck.layout.sections.map(group=>group.title),
-    ["Main","Amplitude","Engine","Pitch Env","Pitch LFO","Trigger","Tweaks"]);
+    ["Main","Amplitude","Grains","Trigger","Tweaks"]);
   const field=name=>streck.params.findIndex(param=>param.name===name);
   assert(streck.params[field("XFADE")].hidden && !streck.params[field("STRETCH")].hidden);
   assert(streck.params[field("SYNC")].hidden);
-  for (const [name,value] of [["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
-                             ["SYNC",14],["TRIG GAP",111],["CHANGE FADE",86]])
+  for (const [name,value] of [["DETUNE",83],["INITIAL ATK",37],["ENGINE",0],["AMP RELEASE",4320],["RETRIG RATE",1],
+                             ["SYNC",14],["CAP RANDOM",91],["CHANGE FADE",86]])
     await apply(edit.param,[0,field(name),value&255,value>>8]);
   streck=await slot();
   assert(!streck.params[field("XFADE")].hidden && streck.params[field("STRETCH")].hidden);
-  assert(!streck.params[field("SYNC")].hidden);
+  assert(!streck.params[field("SYNC")].hidden && streck.params[field("DETUNE")].hidden);
   const saved=streck.params.map(param=>param.value);
   await apply(edit.save,[0]);
   await apply(edit.param,[0,field("CHANGE FADE"),9,0]);
   await apply(edit.load,[0]);
   assert.deepEqual((await slot()).params.map(param=>param.value),saved);
-  console.log("PASS STRECKWERK install, UI groups and conditions, 32-byte snapshot recall");
+  // Schema 1 predates the new fields. Reserved bits can contain arbitrary values.
+  const legacy=await readPreset(link,1,(await presetBank(link)).generation);
+  assert.equal(legacy[40+20],2);
+  legacy[40+20]=1;
+  sealPreset(legacy);
+  await writePreset(link,1,(await presetBank(link)).generation,legacy);
+  await apply(edit.load,[0]);
+  const migrated=saved.slice();
+  migrated[field("DETUNE")]=migrated[field("CAP RANDOM")]=0;
+  assert.deepEqual((await slot()).params.map(param=>param.value),migrated);
+  console.log("PASS STRECKWERK install, visibility, snapshot round trip and schema 1 recall");
   console.log("PASS dirty bank and preset 00 backup/restore, global settings and clearing working NOR");
   console.log("PASS 247-bit LLFX through Sound Editor, SysEx, LLP4, mixed micro presets and offline backup/restore");
   console.log("PASS storage NOR round trip, 18-module kit, IR/NAM, slot 40, missing LLFX, settings, offline restore and rejected preflights");

@@ -51,15 +51,12 @@ static void tone(unsigned frames, float hz, int gain)
 static void capture_and_hold(void)
 {
     reset();
-    set(F_ATTACK_LVL, 0);
+    set(F_INITIAL_ATK, 0);
     set(F_CAPTURE, 200);
-    set(F_CAP_OFFSET, 10);
-    set(F_TRIG_GAP, 100);
     set(F_PEDAL_HOLD, 1);
     tone(480, 82.4f, 1600000);
-    assert(state.capture == WAITING);
-    tone(480, 82.4f, 1600000);
     assert(state.capture == RECORDING && state.count < 480 && state.count > 400);
+    tone(480, 82.4f, 1600000);
     tone(240, 82.4f, 1600000);
     tone(4800, 0.f, 0);
     assert(state.valid && state.size[0] >= MIN_CAPTURE && state.size[0] < 9600);
@@ -96,16 +93,12 @@ static void playback(void)
 {
     reset();
     set(F_CAPTURE, 20);
-    set(F_ATTACK_LVL, 0);
+    set(F_INITIAL_ATK, 0);
     set(F_HOLD_MODE, 1);
-    set(F_ENV_ATT, 96);
-    set(F_ATT_TIME, 200);
     set(F_AMP_ATTACK, 100);
-    set(F_LFO_DEPTH, 120);
-    set(F_LFO_RATE, 120);
+    set(F_DETUNE, 100);
     set(F_RETRIG_RATE, 122);
     set(F_STRETCH, 129);
-    set(F_JITTER, 0);
     int32_t initial[16] = {220000, -120000};
     process(&state, initial, 8);
     for (unsigned j = 0; j < 16; ++j) assert(initial[j] == 0);
@@ -113,11 +106,10 @@ static void playback(void)
     assert(state.valid && state.player[state.primary].scan == 0.f);
     Envelope *e = &state.envelope[state.latest];
     assert(e->amp.value > .4f && e->amp.value < .5f);
-    assert(e->pitch.value > 2.f && e->pitch.value < 3.f);
-    assert(e->speed > .25f && e->speed <= 4.001f);
-    float pitch = e->pitch.value, lfo = state.lfo_phase;
+    float first_speed = state.player[state.primary].head[0].speed;
+    assert(first_speed > 1.f && first_speed <= 1.059464f);
     tone(4800, 0, 0);
-    assert(e->amp.value == 1.f && e->pitch.value > pitch && state.lfo_phase != lfo);
+    assert(e->amp.value == 1.f && state.player[state.primary].head[0].speed != first_speed);
     set(F_ENGINE, 0);
     set(F_XFADE, 50);
     tone(400, 0, 0);
@@ -126,18 +118,13 @@ static void playback(void)
     assert(state.latest == 1);
     tone(4000, 0, 0);
     set(F_HOLD_MODE, 0);
-    set(F_ENV_REL, 0);
-    set(F_REL_TIME, 100);
     set(F_AMP_RELEASE, 1000);
     e = &state.envelope[state.latest];
-    pitch = e->pitch.value;
     tone(8, 0, 0);
-    // Relative release begins where attack had reached.
-    assert(e->releasing && fabsf(e->pitch.value - pitch) < .03f);
-    assert(fabsf(e->pitch.target - (pitch - 12.f)) < .001f);
+    assert(e->releasing);
     tone(4800, 0, 0);
     assert(e->amp.value > .8f && e->amp.value < .95f);
-    assert(e->pitch.value == e->pitch.target);
+
 }
 
 enum { FRAMES = 49856 };
@@ -149,18 +136,14 @@ static void partition(unsigned engine, unsigned max_risk)
     reset();
     set(F_ENGINE, engine);
     set(F_HOLD_MODE, 1);
-    set(F_ATTACK_LVL, 0);
+    set(F_INITIAL_ATK, 0);
     set(F_CAPTURE, 20);
-    set(F_TRIG_GAP, 40);
     set(F_AMP_ATTACK, 0);
     set(F_CHANGE_FADE, 100);
     set(F_SPREAD, max_risk ? 100 : 0);
-    set(F_JITTER, max_risk ? 100 : 0);
     set(F_XFADE, max_risk ? 50 : 0);
     set(F_GRAIN_SIZE, max_risk ? 5 : 200);
-    set(F_LFO_DEPTH, max_risk ? 120 : 0);
-    set(F_LFO_RATE, 120);
-    set(F_ENV_ATT, 96);
+    set(F_DETUNE, max_risk ? 100 : 0);
     set(F_RETRIG_RATE, max_risk ? 122 : 1);
     float hz = 7.5f;
     memcpy(port+LLFX_SYNC_HZ, &hz, sizeof hz);
@@ -198,9 +181,8 @@ static void partition(unsigned engine, unsigned max_risk)
 static void stereo_fold(void)
 {
     reset();
-    set(F_ATTACK_LVL, 0);
+    set(F_INITIAL_ATK, 0);
     set(F_CAPTURE, 20);
-    set(F_JITTER, 0);
     set(F_AMP_ATTACK, 0);
     set(F_HOLD_MODE, 1);
     memset(&other, 0, sizeof other);
@@ -224,12 +206,90 @@ static void stereo_fold(void)
     assert(spread_seen);
 }
 
+// One six-string downstroke, then a second, quieter stroke after a rest.
+// Count actual starts of capture rather than changes in the wet waveform.
+static void strummed_chords(void)
+{
+    const float strings[]={82.41f,123.47f,164.81f,207.65f,246.94f,329.63f};
+    reset();
+    set(F_CAPTURE, 20);
+    set(F_HOLD_MODE, 1);
+    for (unsigned stroke=0; stroke<2; ++stroke) {
+        unsigned captures=0;
+        for (unsigned i=0; i<RATE; i+=8) {
+            int32_t block[16];
+            for (unsigned j=0; j<8; ++j) {
+                float chord=0;
+                for (unsigned k=0; k<6; ++k)
+                    if (i+j>=150*k) chord+=sinf((i+j-150*k)*strings[k]*(6.28318530718f/RATE));
+                block[2*j]=block[2*j+1]=(int)(chord*(stroke ? 230000 : 720000)*expf(-(float)(i+j)/100000.f));
+            }
+            unsigned before=state.capture;
+            process(&state,block,8);
+            captures+=before==IDLE && state.capture==RECORDING;
+        }
+        assert(captures==1);
+        tone(9600,0,0);
+    }
+}
+
+static void random_windows_and_grains(void)
+{
+    reset();
+    set(F_CAPTURE, 200);
+    set(F_CAP_RANDOM, 100);
+    set(F_HOLD_MODE, 1);
+    set(F_DETUNE, 100);
+    set(F_GRAIN_SIZE, 5);
+    unsigned first=0, varied=0;
+    for (unsigned i=0;i<8;++i) {
+        tone(10400,110,2100000);
+        unsigned size=state.size[state.latest];
+        assert(size>=20*MS && size<=CAPACITY);
+        if (!i) first=size;
+        varied |= size!=first;
+        tone(9600,0,0);
+    }
+    assert(varied);
+    Player *p=&state.player[state.primary];
+    float previous=p->head[p->newest].speed;
+    unsigned grains=0;
+    for (unsigned i=0;i<400;++i) {
+        unsigned head=p->newest;
+        tone(8,0,0);
+        float speed=p->head[p->newest].speed;
+        assert(speed>=1.f && speed<=1.059464f);
+        if (p->newest!=head) {
+            assert(speed!=previous && p->head[head].speed==previous);
+            ++grains;
+        } else assert(speed==previous);
+        previous=speed;
+    }
+    assert(grains>20);
+    set(F_RETRIG_RATE,122);
+    unsigned bank=state.latest, length=p->length, changed=0;
+    for (unsigned i=0;i<150;++i) {
+        tone(8,0,0);
+        unsigned current=state.player[state.primary].length;
+        assert(state.latest==bank && state.capture==IDLE);
+        assert(current>=20*MS && current<=state.size[bank]);
+        changed |= current!=length;
+    }
+    assert(changed);
+    set(F_DETUNE,0);
+    tone(2000,0,0);
+    p=&state.player[state.primary];
+    assert(p->head[p->newest].speed==1.f);
+}
+
 int main(void)
 {
     capture_and_hold();
     playback();
+    strummed_chords();
+    random_windows_and_grains();
     stereo_fold();
     for (unsigned engine = 0; engine < 2; ++engine)
         for (unsigned stress = 0; stress < 2; ++stress) partition(engine, stress);
-    puts("PASS capture, wet-only, AR, pitch LFO, 200 Hz, Sync, Hold, banks, stereo, instance isolation");
+    puts("PASS capture, wet-only, AR, per-grain detune, 200 Hz, Sync, Hold, banks, stereo, instance isolation");
 }

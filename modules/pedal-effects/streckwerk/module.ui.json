@@ -1,12 +1,10 @@
 {
   "sections": [
-    {"title": "Main", "fields": ["ENGINE", "CAPTURE", "STRETCH", "XFADE", "MIX", "SPREAD"]},
-    {"title": "Amplitude", "fields": ["ATTACK LVL", "AMP ATTACK", "AMP RELEASE"]},
-    {"title": "Engine", "fields": ["GRAIN SIZE", "JITTER"]},
-    {"title": "Pitch Env", "fields": ["ENV ATT", "ATT TIME", "ENV REL", "REL TIME"]},
-    {"title": "Pitch LFO", "fields": ["LFO DEPTH", "LFO RATE"]},
+    {"title": "Main", "fields": ["ENGINE", "CAPTURE", "CAP RANDOM", "STRETCH", "XFADE", "MIX", "SPREAD"]},
+    {"title": "Amplitude", "fields": ["INITIAL ATK", "AMP ATTACK", "AMP RELEASE"]},
+    {"title": "Grains", "fields": ["GRAIN SIZE", "DETUNE"]},
     {"title": "Trigger", "fields": ["HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD"]},
-    {"title": "Tweaks", "fields": ["SENS", "CAP OFFSET", "TRIG GAP", "CHANGE FADE"]}
+    {"title": "Tweaks", "fields": ["SENS", "CHANGE FADE"]}
   ],
-  "controls": {"STRETCH": {"widget": "slider"}, "ENV ATT": {"widget": "slider"}, "ENV REL": {"widget": "slider"}, "LFO DEPTH": {"widget": "slider"}, "RETRIG RATE": {"widget": "slider"}}
+  "controls": {"STRETCH": {"widget": "slider"}, "DETUNE": {"widget": "slider"}, "RETRIG RATE": {"widget": "slider"}}
 }

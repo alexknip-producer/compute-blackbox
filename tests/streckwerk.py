@@ -26,9 +26,8 @@ def check(path):
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
         lines = ["static const struct { unsigned bit,width,min,max,initial; } controls[] = {"]
-        for p in params:
-            name = p["name"]
-            bit, width = spec["metadata"]["stable"][name]
+        for i, p in enumerate(params):
+            bit, width = data[68+24*i+20:68+24*i+22]
             lines.append(f"    {{{bit}, {width}, {p['min']}, {p['max']}, {p['default']}}},")
         lines.append("};")
         for i, p in enumerate(params):

@@ -1,41 +1,43 @@
-# STRECKWERK v1.0
+# STRECKWERK
 
-STRECKWERK captures a short instrument fragment after an onset and plays it as a digital loop or granular stretch. Capture takes the mono sum at the module's position in the chain. Dry keeps the input stereo and its original timing.
+STRECKWERK captures a short instrument fragment on an attack and repeats it as a digital loop or granular stretch. Capture takes the mono sum at the module's chain position. Dry preserves stereo and its original timing.
 
-- **Main.** Choose **LOOP** for repeating fragments and **GRAIN** for overlapping grains. **CAPTURE** sets the recording window. **XFADE** sets the length of a loop splice. Zero gives the direct jump to the next loop. **STRETCH** divides the grain scan speed from 1× to 128×. **INF** freezes the scan origin. **JITTER** still scatters grain starts. **SPREAD** chooses how far each new loop or grain can pan.
-- **Amplitude.** **ATTACK LVL** controls the instrument until the fragment is ready. **MIX** takes over once playback starts. Set ATTACK LVL to 0 and MIX to 100 for only the captured sound. The **AMP ATTACK** and **AMP RELEASE** ramps shape the wet voice.
-- **Pitch.** **ENV ATT** and **ATT TIME** bend the tail from its starting pitch. **ENV REL** is an additional bend from the pitch reached when release begins. **LFO RATE** and **LFO DEPTH** add sine modulation. Both sources change the read speed, with a combined limit of ±24 semitones.
-- **Trigger.** **GATE** releases when the input falls quiet. **NEXT TRIG** sustains until a new capture takes over. **RETRIG RATE** can be off, free from 0.5 to 200 Hz, or synced to a division of Master BPM. It restarts the reader while its current amp and pitch envelopes keep running. Set **PEDAL HOLD** to ON to assign the right footswitch. **MOMENTARY** sustains while pressed. **LATCH** toggles the hold on each press. During either hold, full-level stereo dry plays over the captured tail.
-- **Tweaks.** **SENS** moves the onset threshold. **CAP OFFSET** waits before recording. **TRIG GAP** groups attacks such as a single strum. **CHANGE FADE** controls the handoff between captures.
+- **Main.** CAPTURE sets the maximum recording length. With CAP RANDOM at zero every attack uses that length. At 100% each accepted attack draws a uniform duration between 20 ms and CAPTURE. Intermediate settings raise the lower bound. Early note release can still shorten the recording. A playback retrig draws a fresh window within the stored fragment. Each draw uses the original recording length, even after many retrigs. Choose LOOP for repeats with an adjustable XFADE or GRAIN for time stretching from 1× to 128× or INF. SPREAD sets stereo pan variation.
+- **Amplitude.** INITIAL ATK sets the level of the live instrument until the fragment is ready. MIX then sets the dry/wet blend. Use INITIAL ATK at zero and MIX at 100% for fully wet output. AMP ATTACK and AMP RELEASE shape the captured voice.
+- **Grains.** GRAIN SIZE sets the grain window. DETUNE is an upper bound in cents. Each new grain draws its own pitch uniformly from unison up to DETUNE, and keeps that pitch throughout its life, including overlaps. Zero gives exact unison. LOOP always plays at the recorded pitch.
+- **Trigger.** GATE releases when the input falls quiet. NEXT TRIG sustains until a new capture takes over. RETRIG RATE restarts playback at 0.5–200 Hz or a Master BPM division while preserving the amp envelope. Set PEDAL HOLD to ON to assign the right footswitch. MOMENTARY sustains while pressed. LATCH toggles on each press. During either hold, full-level stereo dry plays over the captured tail.
+- **Tweaks.** SENS adjusts the input threshold. CHANGE FADE controls the handoff between captures.
 
-The detector follows both channels in eight-frame steps. A fast peak follower and slower reference distinguish attacks from a sustained note. The release detector has its own hysteresis and 12 ms confirmation. A capture that ends early needs at least 5 ms of recorded material. A note that has already gone quiet still gets a brief attack before release. At 48 kHz the detector adds up to one eight-frame quantum to the onset decision, and the wet sound then waits for capture. The audio path adds zero dry frames. The smallest state-change fade is 24 frames, or 0.5 ms.
+The detector measures both input channels in eight-frame steps. A 24 ms peak follower, a 40 ms crest reference and a previous 12 ms window distinguish picks from beating strings. A 70 ms minimum onset spacing groups a strum. The release detector has independent hysteresis and 12 ms confirmation. Capture begins as soon as the onset is detected. A note that ends early needs at least 5 ms of recorded material and gets a brief attack before release. At 48 kHz the detector adds up to one eight-frame quantum to the onset decision, and wet playback waits for the captured fragment. Dry gains no additional frames of latency. The shortest state-change fade is 24 frames, or 0.5 ms.
 
 There are two 200 ms mono PCM16 banks. PCM16 stores the LLFX graph range with three guard bits. The writer fills a free bank incrementally and waits for an in-progress reader handoff before publishing it. Onsets during capture or a bank fade are discarded. Retrig ticks during a fade are also discarded. Each player uses at most two heads, so at most four heads sound during a change of fragment, engine or retrig. GRAIN uses complementary triangular overlap with roughly 50% overlap. Grain length shrinks with available material and current reading speed. Pan uses gains of 1 ± pan, so a stereo fold-down by average preserves the wet amplitude. A fully panned voice can reach +6 dB in one lane.
 
 ## Installation and verification
 
-Install `STRECKWERK.llfx` from the Sound Editor library. The module uses the M12 declarative layout and a 32-byte snapshot with stable MIDI coordinates. `m12-sequence-editor-01` is the published firmware used for qualification. The module is synchronous on CPU0.
+Install `STRECKWERK.llfx` from the Sound Editor library. The module uses the M12 declarative layout and a 32-byte snapshot with stable MIDI coordinates. `m12-sequence-live-01` is the published firmware used for qualification. The module is synchronous on CPU0.
 
 With the JieLi toolchain configured, run from the repository root:
 
 ```sh
 make streckwerk-test
-sh tools/build.sh m12-sequence-editor
-python3 tests/streckwerk_emu.py build/m12-sequence-editor-01/*.fwsc \
+sh tools/build.sh m12-sequence-live
+python3 tests/streckwerk_emu.py build/m12-sequence-live-01/*.fwsc \
   build/modules/pedal-effects/STRECKWERK.llfx /tmp/streckwerk-check
 ```
 
-The C regression uses sanitizers and checks capture timing, short-note completion and release, pitch modulation, foot events, switches between engines, DMA8/16 partitioning, stereo and instance isolation. The strict qualification loads the actual LLFX into firmware, checks execution, and records the DMA, clock frequency, CPU0 interrupt load and deadline margin. It includes a comparison against stereo RAW THRU, pedal MIDI Learn, stable MIDI CC mapping, scenes, foot gestures and the 200 Hz stress case. The USB editor test writes and recalls the module's 32-byte LLP snapshot and verifies conditional UI controls.
+The C regression uses sanitizers and checks capture timing, short-note completion and release, chord onset grouping, random window bounds, per-grain detune, foot events, switches between engines, DMA8/16 partitioning, stereo and instance isolation. The strict qualification loads the actual LLFX into firmware, checks execution, and records the DMA, clock frequency, CPU0 interrupt load and deadline margin. It includes a comparison against stereo RAW THRU, pedal MIDI Learn, stable MIDI CC mapping, scenes, foot gestures and the 200 Hz stress case. The USB editor test writes and recalls the module's 32-byte LLP snapshot and verifies conditional UI controls.
 
-Measured on COMPUMULATOR at 48 kHz and 360 MHz. CPU figures are the total share of CPU0 occupied by the audio interrupt. Parentheses give percentage points above RAW THRU at the same DMA setting. Peak is the longest audio interrupt in the capture.
+The SDK retains the module ID and the stable coordinates of surviving controls. INITIAL ATK inherits ATTACK LVL. Revision 1 LLPs recall with DETUNE and CAP RANDOM at zero.
 
-| Scenario | DMA8 CPU0 | DMA8 peak | DMA16 CPU0 | DMA16 peak |
+COMPUMULATOR strict mode at 48 kHz and 360 MHz produced the following total CPU0 audio interrupt measurements. The peak column gives the longest interrupt.
+
+| Scenario | DMA8 average | DMA8 peak | DMA16 average | DMA16 peak |
 | --- | ---: | ---: | ---: | ---: |
-| RAW THRU | 3.18% | 10.27 µs | 1.82% | 14.69 µs |
-| LOOP | 8.76% (+5.58) | 29.02 µs | 6.61% (+4.79) | 39.12 µs |
-| GRAIN | 9.27% (+6.09) | 30.45 µs | 7.12% (+5.30) | 42.53 µs |
-| LOOP, stress | 11.70% (+8.52) | 24.79 µs | 9.55% (+7.73) | 47.82 µs |
-| GRAIN, stress | 12.28% (+9.10) | 25.78 µs | 10.13% (+8.31) | 51.66 µs |
-| GRAIN, Sync and live changes | 9.40% (+6.22) | 34.50 µs | 7.33% (+5.51) | 55.37 µs |
+| RAW THRU | 3.22% | 23.99 µs | 1.85% | 30.92 µs |
+| LOOP | 8.53% | 38.31 µs | 6.40% | 47.06 µs |
+| GRAIN | 9.07% | 39.54 µs | 6.94% | 50.65 µs |
+| LOOP, 200 Hz retrig | 10.42% | 48.36 µs | 8.29% | 62.13 µs |
+| GRAIN, 200 Hz retrig | 11.48% | 49.38 µs | 9.35% | 64.17 µs |
+| GRAIN, Sync and live changes | 9.20% | 44.85 µs | 7.16% | 63.52 µs |
 
-Private state is 38,904 bytes (38.0 KiB), including 38,400 bytes of capture memory. Executable text is 7,360 bytes. The installable file is 15,780 bytes. MINIMAL selected DMA8 in the stress run. The same stress scenario passed DMA32/64/128. Minimum DMA8 deadline slack was 122.60 µs. Additional guitar, chord and bass DI passed LOOP and GRAIN at DMA8/16. The LOOP average exceeds the 1–3% goal. Measurements are from software, with physical pedal timing still unmeasured.
+Private state is 38,812 bytes including the two recording banks. Executable text is 5,976 bytes and the package is 11,260 bytes. MINIMAL selected DMA8. Separate guitar, bass and chord DI runs passed DMA8/16. Stress runs also passed DMA32/64/128. Physical pedal timing remains unmeasured.

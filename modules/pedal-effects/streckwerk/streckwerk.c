@@ -2,33 +2,26 @@
 #include "../dsp.h"
 
 enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
-       TRANSITION = 24, SLICE = 8, PITCH_HOP = 16, GRAIN = 1, IDLE = 0, WAITING, RECORDING, READY };
+       TRANSITION = 24, SLICE = 8, GRAIN = 1, IDLE = 0, RECORDING, READY };
 #define ENGINE(p) llfx_bits(p, 0, 1)
 #define CAPTURE(p) llfx_bits(p, 1, 8)
-#define STRETCH(p) llfx_bits(p, 9, 8)
-#define XFADE(p) llfx_bits(p, 17, 6)
-#define MIX(p) llfx_bits(p, 23, 7)
-#define SPREAD(p) llfx_bits(p, 30, 7)
-#define ATTACK_LVL(p) llfx_bits(p, 37, 7)
-#define AMP_ATTACK(p) llfx_bits(p, 44, 13)
-#define AMP_RELEASE(p) llfx_bits(p, 57, 14)
-#define GRAIN_SIZE(p) llfx_bits(p, 71, 8)
-#define JITTER(p) llfx_bits(p, 79, 7)
-#define ENV_ATT(p) llfx_bits(p, 86, 7)
-#define ATT_TIME(p) llfx_bits(p, 93, 13)
-#define ENV_REL(p) llfx_bits(p, 106, 7)
-#define REL_TIME(p) llfx_bits(p, 113, 13)
-#define LFO_DEPTH(p) llfx_bits(p, 126, 7)
-#define LFO_RATE(p) llfx_bits(p, 133, 7)
-#define HOLD_MODE(p) llfx_bits(p, 140, 1)
-#define RETRIG_RATE(p) llfx_bits(p, 141, 7)
-#define SYNC(p) llfx_bits(p, 148, 5)
-#define FOOT_MODE(p) llfx_bits(p, 153, 1)
-#define PEDAL_HOLD(p) llfx_bits(p, 154, 1)
-#define SENS(p) llfx_bits(p, 155, 7)
-#define CAP_OFFSET(p) llfx_bits(p, 162, 7)
-#define TRIG_GAP(p) llfx_bits(p, 169, 8)
-#define CHANGE_FADE(p) llfx_bits(p, 177, 7)
+#define CAP_RANDOM(p) llfx_bits(p, 9, 7)
+#define STRETCH(p) llfx_bits(p, 16, 8)
+#define XFADE(p) llfx_bits(p, 24, 6)
+#define MIX(p) llfx_bits(p, 30, 7)
+#define SPREAD(p) llfx_bits(p, 37, 7)
+#define INITIAL_ATK(p) llfx_bits(p, 44, 7)
+#define AMP_ATTACK(p) llfx_bits(p, 51, 13)
+#define AMP_RELEASE(p) llfx_bits(p, 64, 14)
+#define GRAIN_SIZE(p) llfx_bits(p, 78, 8)
+#define DETUNE(p) llfx_bits(p, 86, 7)
+#define HOLD_MODE(p) llfx_bits(p, 93, 1)
+#define RETRIG_RATE(p) llfx_bits(p, 94, 7)
+#define SYNC(p) llfx_bits(p, 101, 5)
+#define FOOT_MODE(p) llfx_bits(p, 106, 1)
+#define PEDAL_HOLD(p) llfx_bits(p, 107, 1)
+#define SENS(p) llfx_bits(p, 108, 7)
+#define CHANGE_FADE(p) llfx_bits(p, 115, 7)
 
 typedef struct {
     float value, target, step;
@@ -36,19 +29,18 @@ typedef struct {
 } Ramp;
 
 typedef struct {
-    Ramp amp, pitch;
-    float speed, speed_step;
+    Ramp amp;
     unsigned releasing, late_attack;
 } Envelope;
 
 typedef struct {
-    float pos, begin, end, pan;
+    float pos, speed, pan;
 } Head;
 
 typedef struct {
     Head head[2];
     float scan, blend, blend_step, loop_fade;
-    unsigned engine, bank, newest, overlap, hop;
+    unsigned engine, bank, length, newest, overlap, hop;
 } Player;
 
 typedef struct {
@@ -57,22 +49,24 @@ typedef struct {
     Player player[2];
     Ramp dry, wet, swap;
     uint32_t random;
-    uint8_t values[24];
+    uint8_t values[16];
     uint8_t press, cancel, latch, held;
     unsigned active, primary, latest, valid, size[2];
-    unsigned capture, writing, count, limit, wait;
+    unsigned capture, writing, count, limit;
     unsigned gap, quiet, armed, gate;
     int32_t input_peak;
-    unsigned amp_attack, amp_release, pitch_attack, pitch_release;
-    unsigned capture_frames, offset_frames, gap_frames, swap_frames, grain_frames;
+    unsigned amp_attack, amp_release;
+    unsigned capture_frames, swap_frames, grain_frames;
     unsigned engine, next_trig, foot_mode, foot_enabled, retrig_mode;
     float threshold, fast, slow, gate_peak;
-    float attack_gain, mix, loop_fade, scan_step, jitter, spread;
-    float env_att, env_rel, depth, lfo_step, lfo_phase, lfo_pitch;
+    float recent_crest, crest_window;
+    unsigned crest_slices;
+    float attack_gain, mix, loop_fade, scan_step, capture_random, spread;
+    float detune;
     float retrig_step, retrig_phase;
 } Streckwerk;
 
-_Static_assert(sizeof(Streckwerk) == 38904, "manifest state size");
+_Static_assert(sizeof(Streckwerk) == 38812, "manifest state size");
 
 INLINE unsigned max_u(unsigned a, unsigned b) { return a > b ? a : b; }
 INLINE unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }
@@ -101,24 +95,16 @@ static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
     s->foot_mode = FOOT_MODE(p);
     s->foot_enabled = PEDAL_HOLD(p);
     s->capture_frames = MS * max_u(20, min_u(200, CAPTURE(p)));
-    s->offset_frames = MS * CAP_OFFSET(p);
-    s->gap_frames = MS * TRIG_GAP(p);
     s->swap_frames = max_u(TRANSITION, MS * CHANGE_FADE(p));
     s->grain_frames = MS * GRAIN_SIZE(p);
     s->amp_attack = max_u(TRANSITION, MS * AMP_ATTACK(p));
     s->amp_release = max_u(TRANSITION, MS * AMP_RELEASE(p));
-    s->pitch_attack = MS * ATT_TIME(p);
-    s->pitch_release = max_u(PITCH_HOP, MS * REL_TIME(p));
-    s->env_att = ((int)ENV_ATT(p) - 48) * .25f;
-    s->env_rel = ((int)ENV_REL(p) - 48) * .25f;
-    s->attack_gain = ATTACK_LVL(p) * .01f;
+    s->attack_gain = INITIAL_ATK(p) * .01f;
     s->mix = MIX(p) * .01f;
     s->loop_fade = XFADE(p) * .01f;
-    s->depth = LFO_DEPTH(p) * .1f;
-    s->lfo_step = s->depth ? (.05f * PITCH_HOP / RATE) *
-        exp2_control(LFO_RATE(p) * (8.64385619f / 120)) : 0.f;
     s->scan_step = stretch == 129 ? 0.f : 1.f / max_u(1, stretch);
-    s->jitter = JITTER(p) * .01f;
+    s->capture_random = CAP_RANDOM(p) * .01f;
+    s->detune = DETUNE(p) * (1.f / 1200);
     s->spread = SPREAD(p) * .01f;
     // The full scale of SENS moves the absolute onset threshold by 40 dB.
     s->threshold = 330.f * exp2_control(SENS(p) * (-6.64385619f / 100));
@@ -149,20 +135,24 @@ INLINE void pan_head(Streckwerk *s, Head *h)
     h->pan = s->spread ? (2.f * random_unit(s) - 1.f) * s->spread : 0.f;
 }
 
-static __attribute__((noinline)) void loop_head(Streckwerk *s, Head *h, unsigned size)
+// Short notes may supply less than the normal 20 ms minimum.
+INLINE unsigned window_length(Streckwerk *s, unsigned available)
 {
-    float trim = size * (.35f * s->jitter);
-    h->begin = trim ? random_unit(s) * trim : 0.f;
-    h->end = trim ? size - random_unit(s) * trim : size;
-    h->pos = h->begin;
+    if (!s->capture_random || available <= 20 * MS) return available;
+    return available - (unsigned)((available - 20 * MS) * s->capture_random * random_unit(s));
+}
+
+INLINE void loop_head(Streckwerk *s, Head *h)
+{
+    h->pos = 0.f;
+    h->speed = 1.f;
     pan_head(s, h);
 }
 
 INLINE void grain_head(Streckwerk *s, Player *p, Head *h)
 {
-    float size = s->size[p->bank];
-    float offset = s->jitter ? (random_unit(s) - .5f) * s->jitter * size : 0.f;
-    h->pos = wrap_position(p->scan + offset, size);
+    h->pos = p->scan;
+    h->speed = s->detune ? exp2_control(random_unit(s) * s->detune) : 1.f;
     pan_head(s, h);
 }
 
@@ -170,23 +160,24 @@ INLINE unsigned grain_hop(Streckwerk *s, Player *p, float speed)
 {
     // One hop per half window. At the current pitch the effective window
     // spans at most one tour through the captured material.
-    unsigned span = (unsigned)(s->size[p->bank] / speed);
+    unsigned span = (unsigned)(p->length / speed);
     return max_u(1, min_u(s->grain_frames, span) >> 1);
 }
 
 static __attribute__((noinline)) void start_player(Streckwerk *s, Player *p,
-                                             unsigned bank, unsigned engine)
+                                             unsigned bank, unsigned engine, unsigned length)
 {
     p->bank = bank;
+    p->length = length;
     p->engine = engine;
     p->newest = 0;
     p->scan = p->blend = p->blend_step = p->loop_fade = 0.f;
     p->overlap = 0;
     if (engine == GRAIN) {
         grain_head(s, p, &p->head[0]);
-        p->hop = grain_hop(s, p, s->envelope[bank].speed);
+        p->hop = grain_hop(s, p, p->head[0].speed);
     } else {
-        loop_head(s, &p->head[0], s->size[bank]);
+        loop_head(s, &p->head[0]);
     }
 }
 
@@ -209,18 +200,18 @@ INLINE void mix_heads(Output *out, float a, float ap, float b, float bp, float b
 }
 
 static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
-                                                float speed, Output *out)
+                                                Output *out)
 {
-    unsigned size = s->size[p->bank];
+    unsigned size = p->length;
     const int16_t *pcm = s->pcm[p->bank];
     if (!p->hop) {
-        unsigned hop = grain_hop(s, p, speed);
+        p->newest ^= 1;
+        grain_head(s, p, &p->head[p->newest]);
+        unsigned hop = grain_hop(s, p, p->head[p->newest].speed);
         p->hop = hop;
         p->blend = 0.f;
         p->blend_step = 1.f / hop;
-        p->newest ^= 1;
         p->overlap = 1;
-        grain_head(s, p, &p->head[p->newest]);
     }
     Head *head = &p->head[p->newest];
     float sample = interpolate(pcm, head->pos, size, 1);
@@ -228,39 +219,32 @@ static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
         Head *old = &p->head[p->newest ^ 1];
         float previous = interpolate(pcm, old->pos, size, 1);
         mix_heads(out, previous, old->pan, sample, head->pan, p->blend);
-        old->pos = wrap_position(old->pos + speed, size);
+        old->pos = wrap_position(old->pos + old->speed, size);
         p->blend = min_f(1.f, p->blend + p->blend_step);
     } else {
         out->mid = sample;
         out->side = sample * head->pan;
     }
-    head->pos = wrap_position(head->pos + speed, size);
+    head->pos = wrap_position(head->pos + head->speed, size);
     p->scan = wrap_position(p->scan + s->scan_step, size);
     --p->hop;
 }
 
-INLINE float loop_xfade(const Streckwerk *s, const Head *head)
-{
-    return (head->end - head->begin) * s->loop_fade;
-}
-
 static __attribute__((noinline)) void loop_tick(Streckwerk *s, Player *p,
-                                               float speed, Output *out)
+                                               Output *out)
 {
-    unsigned size = s->size[p->bank];
+    unsigned size = p->length;
     const int16_t *pcm = s->pcm[p->bank];
     Head *head = &p->head[p->newest];
     if (!p->overlap) {
-        float remaining = head->end - head->pos;
+        float remaining = size - head->pos;
         if (remaining <= 0.f) {
-            loop_head(s, head, size);
-        } else if (s->loop_fade && remaining <= loop_xfade(s, head)) {
+            loop_head(s, head);
+        } else if (s->loop_fade && remaining <= size * s->loop_fade) {
             p->newest ^= 1;
-            loop_head(s, &p->head[p->newest], size);
+            loop_head(s, &p->head[p->newest]);
             p->blend = 0.f;
-            Head *incoming = &p->head[p->newest];
-            float span = min_f(remaining, .75f * (incoming->end - incoming->begin));
-            p->loop_fade = 1.f / max_f(span, speed);
+            p->loop_fade = 1.f / max_f(remaining, 1.f);
             p->overlap = 1;
             head = &p->head[p->newest];
         }
@@ -270,28 +254,24 @@ static __attribute__((noinline)) void loop_tick(Streckwerk *s, Player *p,
         Head *old = &p->head[p->newest ^ 1];
         float previous = interpolate(pcm, min_f(old->pos, size - 1.f), size, 0);
         mix_heads(out, previous, old->pan, sample, head->pan, p->blend);
-        old->pos = min_f(old->pos + speed, old->end);
-        p->blend += speed * p->loop_fade;
+        old->pos = min_f(old->pos + 1.f, size);
+        p->blend += p->loop_fade;
         if (p->blend >= 1.f) p->overlap = 0;
     } else {
         out->mid = sample;
         out->side = sample * head->pan;
     }
-    head->pos += speed;
+    head->pos += 1.f;
 }
 
 INLINE void start_envelope(Streckwerk *s, Envelope *e)
 {
     e->amp.value = e->amp.target = 0.f;
-    e->pitch.value = e->pitch.target = s->pitch_attack ? 0.f : s->env_att;
-    e->amp.left = e->pitch.left = 0;
+    e->amp.left = 0;
     e->releasing = 0;
-    e->speed = 1.f;
-    e->speed_step = 0.f;
     // A note that ended during capture still gets an audible start.
     e->late_attack = !s->gate && !s->next_trig && !s->held;
     ramp_to(&e->amp, 1.f, e->late_attack ? min_u(s->amp_attack, 20 * MS) : s->amp_attack);
-    if (s->pitch_attack) ramp_to(&e->pitch, s->env_att, s->pitch_attack);
 }
 
 static __attribute__((noinline)) void articulate(Streckwerk *s, Envelope *e)
@@ -299,11 +279,9 @@ static __attribute__((noinline)) void articulate(Streckwerk *s, Envelope *e)
     if (!e->releasing) {
         e->releasing = 1;
         ramp_to(&e->amp, 0.f, s->amp_release);
-        ramp_to(&e->pitch, e->pitch.value + s->env_rel, s->pitch_release);
     } else {
         e->releasing = 0;
         ramp_to(&e->amp, 1.f, s->amp_attack);
-        ramp_to(&e->pitch, s->env_att, max_u(PITCH_HOP, s->pitch_attack));
     }
 }
 
@@ -315,28 +293,11 @@ INLINE void envelope_gate(Streckwerk *s, Envelope *e)
         articulate(s, e);
 }
 
-INLINE void pitch_slice(Streckwerk *s, Envelope *e)
-{
-    Ramp *pitch = &e->pitch;
-    if (!s->depth && !pitch->value && !pitch->left && e->speed == 1.f) {
-        e->speed_step = 0.f;
-        return;
-    }
-    if (pitch->left) {
-        unsigned elapsed = min_u(pitch->left, SLICE);
-        pitch->left -= elapsed;
-        pitch->value = pitch->left ? pitch->value + elapsed * pitch->step : pitch->target;
-    }
-    float shift = pitch->value + s->lfo_pitch;
-    float target = shift ? exp2_control(max_f(-24.f, min_f(24.f, shift)) * (1.f / 12)) : 1.f;
-    e->speed_step = (target - e->speed) * (1.f / SLICE);
-}
-
 static __attribute__((noinline)) void select_player(Streckwerk *s, unsigned bank,
-                                                   unsigned fade)
+                                                   unsigned fade, unsigned length)
 {
     s->primary ^= 1;
-    start_player(s, &s->player[s->primary], bank, s->engine);
+    start_player(s, &s->player[s->primary], bank, s->engine, length);
     s->swap.value = s->swap.target = 1.f;
     s->swap.left = 0;
     if (s->active) {
@@ -355,17 +316,26 @@ INLINE void finish_capture(Streckwerk *s)
     s->latest = bank;
     s->valid = 1;
     start_envelope(s, &s->envelope[bank]);
-    select_player(s, bank, s->swap_frames);
+    select_player(s, bank, s->swap_frames, s->count);
     s->retrig_phase = 0.f;
 }
 
 INLINE unsigned detect(Streckwerk *s, float peak)
 {
-    // Peak followers with different falling times make attacks audible to
-    // the detector even during a sustaining note. The low gate uses a third,
-    // slower follower so a low bass cycle cannot close it.
-    s->fast = max_f(peak, s->fast * .97938829f);
-    s->slow += (peak - s->slow) * .00423214f;
+    // Compare crests with a longer-term crest reference. A reference based
+    // on rectified waveform mean mistakes beating strings for fresh picks.
+    unsigned previously_open = s->gate;
+    // Keep a crest from before the pick: comparing with the instantaneous
+    // peak would reject attacks that build over several detector slices.
+    if (!s->crest_slices) {
+        s->recent_crest = max_f(s->crest_window, .92f * s->recent_crest);
+        s->crest_window = 0.f;
+        s->crest_slices = 12 * MS / SLICE;
+    }
+    --s->crest_slices;
+    s->crest_window = max_f(peak, s->crest_window);
+    s->fast = max_f(peak, s->fast * .99308f);  // 24 ms peak release
+    s->slow += (s->fast - s->slow) * .00416f;  // 40 ms crest reference
     s->gate_peak = max_f(peak, s->gate_peak * .98925086f);
     float threshold = s->threshold;
     if (s->gate_peak >= threshold) {
@@ -378,11 +348,12 @@ INLINE unsigned detect(Streckwerk *s, float peak)
         s->quiet = 0;
     }
     s->gap -= min_u(SLICE, s->gap);
-    if (s->fast < threshold || s->fast < 1.35f * s->slow) s->armed = 1;
-    if (!s->armed || s->gap || s->fast < threshold || s->fast < 2.45f * s->slow ||
-        peak < .88f * s->fast) return 0;
+    if (!s->gate || s->fast < 1.15f * s->slow) s->armed = 1;
+    unsigned opening = !previously_open && s->gate;
+    if (!s->gate || s->gap || (!opening && (!s->armed ||
+        peak < max_f(threshold, 1.75f * s->slow) || peak < 1.16f * s->recent_crest))) return 0;
     s->armed = 0;
-    s->gap = s->gap_frames;
+    s->gap = 70 * MS;
     return 1;
 }
 
@@ -402,15 +373,15 @@ INLINE void foot_control(Streckwerk *s, const uint8_t *port, unsigned reset)
         s->capture = IDLE;
         if (!s->active && s->valid) {
             start_envelope(s, &s->envelope[s->latest]);
-            select_player(s, s->latest, TRANSITION);
+            select_player(s, s->latest, TRANSITION, s->size[s->latest]);
         }
     }
 }
 
-INLINE void render(Streckwerk *s, Player *p, Envelope *e, Output *out)
+INLINE void render(Streckwerk *s, Player *p, Output *out)
 {
-    if (p->engine == GRAIN) grain_tick(s, p, e->speed, out);
-    else loop_tick(s, p, e->speed, out);
+    if (p->engine == GRAIN) grain_tick(s, p, out);
+    else loop_tick(s, p, out);
 }
 
 INLINE void dry_target(Streckwerk *s)
@@ -420,9 +391,9 @@ INLINE void dry_target(Streckwerk *s)
 }
 
 // A span without a splice, wrap or gain change keeps the read positions
-// and gains local. Capture, modulation and crossfades use the sample path.
+// and gains local. Capture and bank crossfades use the sample path.
 static __attribute__((noinline)) void read_span(const int16_t *src, Head *head, Head *old,
-                                                Player *p, float speed, float volume,
+                                                Player *p, float volume,
                                                 float dry, int32_t *pcm, unsigned frames)
 {
     float l = volume * (1.f + head->pan), r = volume * (1.f - head->pan);
@@ -444,8 +415,8 @@ static __attribute__((noinline)) void read_span(const int16_t *src, Head *head, 
             }
             pcm[0] = llfx_audio_sample(left);
             pcm[1] = llfx_audio_sample(right);
-            pos += speed;
-            previous += speed;
+            pos += head->speed;
+            previous += old->speed;
             blend = min_f(1.f, blend + step);
         }
         p->blend = blend;
@@ -462,7 +433,7 @@ static __attribute__((noinline)) void read_span(const int16_t *src, Head *head, 
             }
             pcm[0] = llfx_audio_sample(left);
             pcm[1] = llfx_audio_sample(right);
-            pos += speed;
+            pos += head->speed;
         }
     }
     head->pos = pos;
@@ -472,7 +443,7 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
                             int32_t *pcm, unsigned frames)
 {
     Head *head = &p->head[p->newest], *old = 0;
-    float size = s->size[p->bank], distance = e->speed * frames;
+    float size = p->length, distance = head->speed * frames;
     // Leave a margin of one sample for the interpolator and accumulated
     // rounding error in the read positions and boundary comparisons.
     if (head->pos + distance >= size - 1.f) return 0;
@@ -480,23 +451,23 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
         if (p->hop < frames) return 0;
         if (p->overlap) {
             old = &p->head[p->newest ^ 1];
-            if (old->pos + distance >= size - 1.f) return 0;
+            if (old->pos + old->speed * frames >= size - 1.f) return 0;
         }
         p->hop -= frames;
         float scan = p->scan;
         for (unsigned j = 0; j < frames; ++j)
             scan = wrap_position(scan + s->scan_step, size);
         p->scan = scan;
-    } else if (p->overlap || head->pos + distance + .02f >= head->end - loop_xfade(s, head)) {
+    } else if (p->overlap || head->pos + distance + .02f >= size * (1.f - s->loop_fade)) {
         return 0;
     }
-    read_span(s->pcm[p->bank], head, old, p, e->speed, volume * e->amp.value,
+    read_span(s->pcm[p->bank], head, old, p, volume * e->amp.value,
               s->dry.value, pcm, frames);
     return 1;
 }
 
 static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
-                                                    unsigned frames, unsigned frame, float retrig)
+                                                    unsigned frames, float retrig)
 {
     // One timing quantum across all DMA sizes. Detect the preceding quantum,
     // so the dry path is causal and every capture starts at the same sample.
@@ -509,27 +480,17 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     s->input_peak = peak;
     if (onset && !s->held && !s->capture && !s->swap.left) {
         s->writing = s->valid ? s->latest ^ 1 : 0;
-        s->capture = WAITING;
-        s->wait = s->offset_frames;
-        s->limit = s->capture_frames;
+        s->capture = RECORDING;
+        s->limit = window_length(s, s->capture_frames);
         s->count = 0;
-    }
-    if (!(frame & (PITCH_HOP - 1)) && s->depth && s->active) {
-        float sine = lfo_sin(s->lfo_phase);
-        s->lfo_pitch = s->depth * (sine + .225f * (sine * __builtin_fabsf(sine) - sine));
-        s->lfo_phase = wrap1(s->lfo_phase + s->lfo_step);
-    } else if (!s->depth) {
-        s->lfo_pitch = 0.f;
     }
     Player *newest = &s->player[s->primary];
     Envelope *e = &s->envelope[newest->bank];
     Envelope *previous = &s->envelope[s->player[s->primary ^ 1].bank];
     if (s->active) {
         envelope_gate(s, e);
-        pitch_slice(s, e);
         if (s->swap.left && previous != e) {
             envelope_gate(s, previous);
-            pitch_slice(s, previous);
         }
     }
     dry_target(s);
@@ -537,15 +498,11 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     if (!s->capture && !s->dry.left && !s->wet.left) {
         if (!s->active && s->dry.value == 1.f) return;
         if (s->active && !s->swap.left && !retrig && newest->engine == s->engine &&
-            !e->amp.left && e->amp.value && !e->speed_step &&
+            !e->amp.left && e->amp.value &&
             render_span(s, newest, e, wet_settled, pcm, frames)) return;
     }
 
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
-        if (s->capture == WAITING) {
-            if (s->wait) --s->wait;
-            else s->capture = s->gate ? RECORDING : IDLE;
-        }
         if (s->capture == RECORDING) {
             s->pcm[s->writing][s->count++] = (int16_t)(llfx_mono(pcm) >> 11);
             if (s->count == s->limit || !s->gate) s->capture = READY;
@@ -570,22 +527,21 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
             }
             if (!s->swap.left && (restart || newest->engine != s->engine)) {
                 unsigned fade = newest->engine != s->engine ? 96 : 48;
-                select_player(s, newest->bank, fade);
+                unsigned length = restart ? window_length(s, s->size[newest->bank]) : newest->length;
+                select_player(s, newest->bank, fade, length);
                 newest = &s->player[s->primary];
                 previous = e;
             }
             float amp = ramp_tick(&e->amp);
-            e->speed += e->speed_step;
-            render(s, newest, e, &out);
+            render(s, newest, &out);
             if (s->swap.left) {
                 Player *old = &s->player[s->primary ^ 1];
                 float previous_amp = amp;
                 if (previous != e) {
-                    previous->speed += previous->speed_step;
                     previous_amp = ramp_tick(&previous->amp);
                 }
                 Output past;
-                render(s, old, previous, &past);
+                render(s, old, &past);
                 float blend = s->swap.value;
                 ramp_tick(&s->swap);
                 float a = blend * amp, b = (1.f - blend) * previous_amp;
@@ -628,15 +584,7 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
         changed |= a ^ b;
         __builtin_memcpy(s->values + i, &b, 4);
     }
-    if (changed) {
-        float prior_pitch = s->env_att;
-        configure(s, p);
-        if (s->active && prior_pitch != s->env_att) {
-            Envelope *e = &s->envelope[s->player[s->primary].bank];
-            if (!e->releasing)
-                ramp_to(&e->pitch, s->env_att, max_u(10 * MS, e->pitch.left));
-        }
-    }
+    if (changed) configure(s, p);
     if (first) {
         s->random = 0xc07d1e97u;
         s->armed = 1;
@@ -645,9 +593,8 @@ void llfx_process(void *state, const uint8_t *port, int32_t *pcm, unsigned frame
     }
     foot_control(s, port, first || old_foot != s->foot_mode + 2 * s->foot_enabled);
     float retrig = s->retrig_mode ? llfx_sync_hz(port, 0.f) * (1.f / RATE) : s->retrig_step;
-    unsigned frame = llfx_clock_word(port, LLFX_AUDIO_FRAME);
     ramp_to(&s->wet, s->mix, TRANSITION);
 
     for (unsigned i = 0; i < frames; i += SLICE)
-        process_slice(s, pcm + 2*i, min_u(SLICE, frames-i), frame+i, retrig);
+        process_slice(s, pcm + 2*i, min_u(SLICE, frames-i), retrig);
 }

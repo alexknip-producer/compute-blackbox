@@ -46,15 +46,14 @@ def main():
         config = {"dma": dma, "overclock": "off"}
         if mode != "raw":
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
-                     "ATTACK LVL": 0}
+                     "INITIAL ATK": 0}
             if mode == "dry":
-                knobs.update({"MIX": 0, "ATTACK LVL": 100})
+                knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
-                knobs.update({"CAPTURE": 20, "TRIG GAP": 25, "CHANGE FADE": 100,
-                              "JITTER": 100, "XFADE": 50, "GRAIN SIZE": 5,
+                knobs.update({"CAPTURE": 80, "CAP RANDOM": 100, "CHANGE FADE": 100,
+                              "XFADE": 50, "GRAIN SIZE": 5,
                               "RETRIG RATE": 122, "SPREAD": 100,
-                              "LFO DEPTH": 120, "LFO RATE": 120,
-                              "ENV ATT": 96, "ATT TIME": 10})
+                              "DETUNE": 100})
             if mode == "grain-learn":
                 # From PLAY, open the FX group and edit its first field.
                 # PARA + MOD learns the next CC for ENGINE on the pedal.
