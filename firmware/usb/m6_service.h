@@ -15,6 +15,7 @@ enum { STORE_REPLY_BYTES=8+33*4 };
 static uint8_t last_activation[17];
 static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 {
+    if (p[0]!=FX_ACTIVATE && p[0]!=FX_LIST) last_activation[0]=0;
     memcpy(reply, p, 7);
     unsigned n = 8;
 #if COMPUTE_M7
@@ -61,7 +62,7 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
-        reply[n++] = 3; // Event stream v1 and variable-length sequence UI.
+        reply[n++] = 3 | (COMPUTE_BLE ? 4 : 0); // Editor events, sequence UI and wireless library.
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && length == 7 && fx_u32(p+1)) {
@@ -113,6 +114,8 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
             reply[7] = store_activate(fx_u32(p+7), fx_u32(p+11), p[15], p[16]);
             if (!reply[7]) memcpy(last_activation, p, sizeof last_activation);
         }
+    } else if (p[0]==FX_BEGIN || p[0]==FX_WRITE || p[0]==FX_PERSIST || p[0]==IR_PERSIST) {
+        reply[7]=fx_request(p,length);
     } else return 0;
     return n;
 }
@@ -133,7 +136,6 @@ static int store_service(const uint8_t *p,unsigned decoded)
         return 1;
     }
 #endif
-    if (p[0] != FX_ACTIVATE && p[0] != FX_LIST) last_activation[0] = 0;
 #if COMPUTE_M7
 #if COMPUTE_BLE
     if (p[0]==58 && decoded==14 && fx_u32(p+1) && (fx_u16(p+5)<=13+2*EX_SLOTS+BT_SCALE_PAGE || fx_u16(p+5)==27 || fx_u16(p+5)==28))

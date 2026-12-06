@@ -1082,6 +1082,11 @@ int bt_editor_access(void)
     return !ed.subscribed || link.closing ? 0 : ed.decision==1 ? 2 : 1;
 }
 
+int bt_editor_owns(uint32_t generation)
+{
+    return generation==ed.generation && bt_editor_access()==2 && ble_ll_encrypted();
+}
+
 uint32_t bt_editor_prompt(void)
 {
     return ed.requested && !ed.decision && bt_editor_access() ? ed.generation : 0;

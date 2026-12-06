@@ -125,12 +125,12 @@ adaptive-test: kentaur mistress $(SYNC_FIXTURE)
 	build/host/adaptive build/modules/KENTAUR.llfx $(M6_MISTRESS) $(SYNC_FIXTURE)
 	python3 tests/latency_modules.py
 
-.PHONY: wet wet-delay wet-test
+.PHONY: wet wet-delay wet-host wet-test
 wet: wet-delay
 	sh tools/build.sh wet
 	python3 tests/package.py build/m6-usb-01
 
-wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
+wet-host: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	mkdir -p build/host
 	python3 tools/gains.py > build/host/gains.inc
 	python3 tools/usb_filter.py > build/host/usb_coeff.inc
@@ -140,9 +140,16 @@ wet-test: $(WET_FIXTURE) $(SYNC_FIXTURE) kentaur mistress ritmik-amp
 	$(CC) $(M6_MODEL) -Dllfx_process=ritmik_process -DLLFX_SAMPLE_RATE=48000 -c modules/pedal-effects/ritmik-amp/amp.c -o build/host/ritmik.o
 	$(CC) $(M6_MODEL) -DLLFX_SAMPLE_RATE=48000 -Dllfx_process=reverse_process -c modules/pedal-effects/reverse-delay.c -o build/host/reverse.o
 	$(CC) $(M6_MODEL) -DTEST_AMP_CHAIN -DTEST_REVERSE_TAILS build/host/reverse.o -DCOMPUTE_ADAPTIVE=1 -DCOMPUTE_WET=1 -DLLFX_SAMPLE_RATE=48000 build/host/ritmik.o $(M6_AUDIO) modules/kentaur/kentaur.c build/host/mistress.o build/host/sync-delay.o build/host/wet-delay.o tests/wet.c -lm -o build/host/wet
+
+wet-test: wet-host
 	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE)
 	build/host/wet build/modules/KENTAUR.llfx $(TEST_MISTRESS) $(WET_FIXTURE) build/modules/pedal-effects/ritmik-amp.llfx
 	python3 tests/wet_module.py
+
+.PHONY: wireless-library-test
+wireless-library-test: M6_MODEL += -DCOMPUTE_M7=1
+wireless-library-test: wet-host
+	build/host/wet --library-transfer build/modules/KENTAUR.llfx web/modules/pedal-effects-v1/NAM-DUAL.llfx web/modules/pedal-effects-v1/ir/1960A.llir
 
 M8_DIR = $(shell sh tools/build.sh m8-dir)
 

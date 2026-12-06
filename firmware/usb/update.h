@@ -353,8 +353,7 @@ static void update_service(void)
 #if COMPUTE_M7
     int transfer_busy=usb.ota_req || usb.uboot_req;
 #if COMPUTE_BLE
-    transfer_busy |= fx_upload.id && (!fx_upload.committed || fx_upload.committed==STORAGE_READ) &&
-                     usb.config && usb_ms-usb_transfer_at<20000;
+    transfer_busy |= transfer_active();
     editor_events_service(transfer_busy,bt.mode==BT_PERIPHERAL && bt_editor_trusted(),usb_ms);
 #else
     editor_events_service(transfer_busy,0,usb_ms);

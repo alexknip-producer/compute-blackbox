@@ -48,6 +48,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "m7.h"
 #include "m8_display.h"
 #include "storage_model.h"
+#include "library_transfer.h"
 #include "llfx_metadata.h"
 #include "raw_input.h"
 #include "aux_resources.h"
@@ -160,6 +161,7 @@ static void test_nam_lane(const char *file)
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--metadata")) return test_metadata_update(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--aux-audio")) return test_aux_resources(argv[2]);

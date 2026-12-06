@@ -2,7 +2,7 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=sequence-editor-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=ble-storage-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=sequence-editor-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -47,10 +47,10 @@ function needsUpdate(row,item) {
 function availableUpdates(catalog, installed) {
   return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
 }
-async function installOnline(link,row,device) {
+async function installOnline(link,row,device,send=upload) {
   const bytes=await downloadModule(row);
   checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI);
-  await upload(link,bytes,1,false,true);
+  await send(link,bytes,1,false,true);
 }
 export function pitchText(value) {
   const cents=(value-50)*48;
@@ -58,7 +58,7 @@ export function pitchText(value) {
   return (cents>0 ? "+" : "")+interval+" ST";
 }
 
-export async function updateInstalled(link,catalog,device,status) {
+export async function updateInstalled(link,catalog,device,status,send) {
   // Read under the MIDI lock: another editor may have updated the library since polling.
   const installed=await installedEffects(link);
   if (!installed.length) return "No modules installed on the pedal.";
@@ -66,7 +66,7 @@ export async function updateInstalled(link,catalog,device,status) {
   for (const [i,row] of updates.entries()) {
     status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
-      await installOnline(link,row,device);
+      await installOnline(link,row,device,send);
     } catch (error) {
       throw new Error(`Updated ${i}/${updates.length}. Stopped at ${row.name}: ${error.message}`);
     }
@@ -158,8 +158,35 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   }
   const status=msg=>{$("library-status").textContent=msg;};
   let packageControls=[], refreshing=false, libraryRevision=null;
+  const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
+  async function sendLibraryFile(link,send,report=status) {
+    const controller=new AbortController();
+    const cancel=$("library-cancel");
+    cancel.hidden=!link.wirelessLibrary;
+    cancel.onclick=()=>{controller.abort(new Error("Transfer cancelled.")); cancel.hidden=true;};
+    let message="Starting transfer…", lastUpdate=0;
+    report(message);
+    const slow=setInterval(()=>{
+      if (Date.now()-lastUpdate>=3000) report(message+" Waiting for the pedal…");
+    },1000);
+    lastUpdate=Date.now();
+    try {
+      return await send({signal:controller.signal,progress(done,total) {
+        if (done===total) {
+          cancel.hidden=true;
+          message="Verifying and saving on the pedal…";
+        } else message=`Transferring ${done} / ${total} bytes (${Math.floor(100*done/total)}%)`;
+        const now=Date.now();
+        if (!done || done===total || now-lastUpdate>=100) {report(message); lastUpdate=now;}
+      }});
+    } finally {clearInterval(slow); cancel.hidden=true; cancel.onclick=null;}
+  }
+  const sendModule=(link,bytes,slot,parallel,persistent,report=status)=>
+    sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,opts),report);
+  const sendImpulse=(link,bytes)=>sendLibraryFile(link,opts=>uploadImpulse(link,bytes,opts));
   function controls() {
     const wireless=selectedDevice?.transport==="Bluetooth";
+    const libraryWritable=canWriteLibrary(selectedDevice);
     const ready=!!selectedDevice && !!state && !locked && !working;
     $("live-controls").disabled=!ready;
     $("system-controls").disabled=!ready;
@@ -176,7 +203,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const saved=installed.find(item=>item.id===row.id);
       indicator.textContent=!libraryReady ? "" : saved ? (needsUpdate(row,saved) ? "Update available" : "Installed") : "Available";
       action.textContent=saved ? (saved.damaged ? "Repair" : needsUpdate(row,saved) ? "Update" : "Reinstall") : "Install";
-      action.disabled=uninstall.disabled=wireless || !libraryReady || locked || working;
+      action.disabled=uninstall.disabled=!libraryWritable || !libraryReady || locked || working;
       add.hidden=!saved;
       add.disabled=!ready || saved?.damaged || saved?.incompatible || state.ids.slice(0,state.parallel?2:16).every(Boolean);
       action.hidden=!row.file;
@@ -195,17 +222,17 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       section.hidden=![...section.querySelectorAll(".package-row")].some(element=>!element.hidden);
     const count=availableUpdates(online,installed).length;
     $("library-refresh").disabled=refreshing || working;
-    $("library-update-all").disabled=wireless || !selectedDevice || locked || working || refreshing;
+    $("library-update-all").disabled=!libraryWritable || locked || working || refreshing;
     $("library-update-all").textContent=count ? `Update all (${count})` : "Update all";
-    $("library-local").disabled=wireless || !ready;
+    $("library-local").disabled=!libraryWritable || !ready;
     $("ir-controls").hidden=!selectedDevice?.split;
-    $("ir-file").disabled=$("ir-source").disabled=$("ir-wav-slot").disabled=$("ir-length").disabled=wireless || !ready;
+    $("ir-file").disabled=$("ir-source").disabled=$("ir-wav-slot").disabled=$("ir-length").disabled=!libraryWritable || !ready;
     $("ir-remove").hidden=!selectedDevice?.irRemove;
-    $("ir-remove").disabled=wireless || !ready || !selectedDevice?.irRemove || !impulses.length;
+    $("ir-remove").disabled=!libraryWritable || !ready || !selectedDevice?.irRemove || !impulses.length;
     $("ir-installed").disabled=!ready || !impulses.length;
     $("ir-empty").hidden=!!impulses.length;
     paintIrSlots();
-    $("ir-install").disabled=wireless || !ready || !selectedDevice?.split;
+    $("ir-install").disabled=!libraryWritable || !ready || !selectedDevice?.split;
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
@@ -603,7 +630,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         $("ir-controls").scrollIntoView({behavior:"smooth",block:"start"});
       }}));
     }
-    if(((cab && selected.ir>=0) || nam) && selectedDevice?.transport!=="Bluetooth") {
+    if(((cab && selected.ir>=0) || nam) && canWriteLibrary(selectedDevice)) {
       const slot=cab ? params[selected.ir]?.value : i;
       const long=cab && !!params[selected.longIR]?.value;
       const device=selectedDevice;
@@ -627,12 +654,12 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
             if((await editorState(link)).rev!==s.rev) throw Error("Preset changed. Select the tone again.");
             let entry;
             if(cab) {
-              await uploadImpulse(link,bytes);
+              await sendImpulse(link,bytes);
               entry=(await installedEffects(link,true,12)).find(e=>e.id===slot);
             } else {
               if (!device.namDual) throw Error("NAM Layer Split requires compatible firmware.");
               const {id}=checkModule(bytes);
-              await upload(link,bytes,i+1,s.parallel,true);
+              await sendModule(link,bytes,1,false,true);
               entry=(await installedEffects(link)).find(e=>e.id===id);
               const current=await editorState(link);
               if(current.active!==s.active || current.scene!==s.scene || current.parallel!==s.parallel ||
@@ -1169,7 +1196,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     replacing=replace;
     $("add-heading").textContent=replace ? "Replace FX" : "Add FX";
     for (const opt of $("add-source").options)
-      opt.disabled=opt.value!=="installed" && (replace || selectedDevice.transport==="Bluetooth");
+      opt.disabled=opt.value!=="installed" && (replace || !canWriteLibrary(selectedDevice));
     const free=replace ? [["Slot "+(first+1),first]] : s.ids.flatMap((id,i)=>!id && i<(s.parallel?2:16) ? [["Slot "+(i+1),i]] : []);
     if (!free.length) {status("No free slots");return;}
     addState=s;
@@ -1200,7 +1227,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
         if (existing && !confirm("Replace the installed copy of "+existing.name+"?")) throw new Error("Installation cancelled");
-        await upload(link,bytes,1,false,true);
+        await sendModule(link,bytes,1,false,true);
         const current=await editorState(link);
         if (current.active!==s.active || current.bank!==s.bank || current.parallel!==s.parallel ||
             current.scene!==s.scene || current.ids.some((id,i)=>id!==s.ids[i])) throw new Error("Installed only. Chain changed.");
@@ -1229,7 +1256,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       report(add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
-        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device);
+        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device,(...args)=>sendModule(...args,report));
         if (!add && current) await removeEffect(link,current);
         const entries=await installedEffects(link);
         const saved=entries.find(item=>item.id===row.id);
@@ -1295,14 +1322,14 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const device=selectedDevice;
     return transact(async link=>{
       status("Checking GitHub and installed modules…");
-      return updateInstalled(link,await refresh(),device,status);
+      return updateInstalled(link,await refresh(),device,status,sendModule);
     });
   };
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
       const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI,!!selectedDevice.audioHeadroom,!!selectedDevice.sequenceUI);
-      await upload(link,bytes,1,false,true);
+      await sendModule(link,bytes,1,false,true);
     });
   };
   $("ir-remove").onclick=()=>{
@@ -1352,7 +1379,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const previous=impulses.find(item=>item.id===slot);
     if (previous && !confirm("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR."))
       return "IR installation cancelled.";
-    await uploadImpulse(link,bytes);
+    await sendImpulse(link,bytes);
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
   refreshCatalog();

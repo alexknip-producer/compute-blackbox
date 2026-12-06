@@ -3,9 +3,7 @@
 #include "m6_service.h"
 #endif
 #if COMPUTE_BLE
-// Foreground owns both transports and the existing shared Flash staging buffer.
-// Keep an interrupted USB transfer exclusive until its inactivity deadline.
-static uint32_t usb_transfer_at __attribute__((section(".ble.core")));
+#include "library_transfer.h"
 _Static_assert(BT_EDITOR_REPLY >= STORE_REPLY_BYTES && BT_EDITOR_REQUEST >= 13+sizeof(MicroRecord),
                "BLE editor envelope");
 static void wireless_editor_service(void)
@@ -33,20 +31,20 @@ static void wireless_editor_service(void)
         size=8;
         unsigned op=p[0];
         int edit=op==ED_EDIT || op==CP_ACTION || (op==ED_MICRO && n>=13 && p[11]>=MP_LOAD);
+        int upload=library_upload_op(op);
+        int library_edit=op==FX_REMOVE || op==IR_REMOVE || op==FX_ACTIVATE;
         int allowed=op==FX_LIST || op==IR_LIST || op==FX_SLOT_COUNT ||
-                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_EVENTS;
-        int uses_transfer=edit || op==ED_MICRO;
+                    (op>=ED_STATE && op<=CP_ACTION) || op==ED_MICRO || op==ED_EVENTS ||
+                    library_edit || upload;
         if (!allowed) reply[7]=19; // requires USB
-        else if ((edit || op==ED_EVENTS) && !authorized) reply[7]=18; // authorize on pedal
-        else if (uses_transfer && fx_upload.id && (!fx_upload.committed || fx_upload.committed==STORAGE_READ) &&
-                 usb.config && usb_ms-usb_transfer_at<20000) reply[7]=20;
+        else if (upload || library_edit) reply[7]=wireless_library_request(p,n,generation,authorized);
+        else if ((edit || op==ED_EVENTS) && !authorized) reply[7]=18;
+        else if ((edit || op==ED_MICRO) && transfer_active()) reply[7]=20;
         else if (op==ED_EVENTS) {
             unsigned bytes=editor_events_request(&ble_events,p,n,reply,usb_ms,generation);
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         } else {
-            if (uses_transfer && fx_upload.id && (!fx_upload.committed || fx_upload.committed==STORAGE_READ))
-                fx_upload.id=0;
             unsigned bytes=store_dispatch(p,n,reply);
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
@@ -62,8 +60,15 @@ static void fx_service(void)
     if (decoded >= 14 && ota_dec[2] == FX_COMMAND) {
 #if COMPUTE_M6
 #if COMPUTE_BLE
-        if (ota_dec[6]==FX_BEGIN || (fx_upload.id && fx_u32(ota_dec+7)==fx_upload.id) ||
-            ota_dec[6]==STORAGE_READ) usb_transfer_at=usb_ms;
+        const uint8_t *p=ota_dec+6;
+        unsigned status=usb_transfer_request(p);
+        if (status) {
+            uint8_t reply[8];
+            memcpy(reply,p,7);
+            reply[7]=status;
+            ota_send_msg(FX_REPLY,reply,sizeof reply);
+            return;
+        }
 #endif
         if (store_service(ota_dec+6, decoded)) return;
 #endif
