@@ -264,6 +264,11 @@ def incremental():
                 expect(page.locator("body")).to_have_class("inspecting")
                 if output:
                     page.screenshot(path=str(Path(output)/"sound-mobile-effect.png"))
+                actions=page.locator(".effect-actions-toggle")
+                expect(page.locator(".block-actions")).to_be_hidden()
+                actions.click()
+                expect(page.locator(".block-actions")).to_be_visible()
+                actions.click()
                 page.locator(".close-effect").click()
                 assert "inspecting" not in page.locator("body").get_attribute("class")
             page.locator("#tab-library").click()
