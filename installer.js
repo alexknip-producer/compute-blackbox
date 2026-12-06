@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, defaultVersion, latestM12Version } from "./catalog.js?v=m12-default";
+import { loadBuild, installerChoices, defaultVersion, latestM12Version } from "./catalog.js?v=llfx-colors-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-headroom-01";
