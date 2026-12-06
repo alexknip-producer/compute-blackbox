@@ -70,8 +70,6 @@ static void auto_talk(void)
     control_tick(&s,p);
     assert(s.rng==expected);
     assert(s.hz[0]==264.f+38.4f*(s.grid_a&31));
-    for (unsigned i=0; i<1010; ++i) control_tick(&s,p);
-    assert(s.rng==expected);
     unsigned b=s.grid_b;
     p[0]=4;
     control_tick(&s,p);
@@ -96,9 +94,41 @@ static void auto_talk(void)
     puts("PASS AUTO TALK endpoints, triangle, equal phonemes, Random, BPM and independent Shift at DMA8");
 }
 
+static void auto_random(unsigned a, unsigned b)
+{
+    Stimm s={0};
+    uint8_t p[LLFX_PROCESS_BYTES]={a,b,TALK_AUTO,50,12,68,0,2,50,100,0,24,118};
+    control_tick(&s,p);
+    unsigned changed_a=0, changed_b=0;
+    for (unsigned i=0; i<2000; ++i) {
+        float phase=s.auto_phase;
+        unsigned grid_a=s.grid_a, grid_b=s.grid_b;
+        uint32_t expected=s.rng;
+        float expected_hz=264.f+38.4f*blend(grid_a&31,grid_b&31,
+                                           1.f-2.f*fabsf(phase-.5f));
+        control_tick(&s,p);
+        int turn_at_a=s.auto_phase<phase;
+        int turn_at_b=phase<.5f && s.auto_phase>=.5f;
+        if ((turn_at_a && b==RANDOM_PHONE) || (turn_at_b && a==RANDOM_PHONE))
+            draw(&expected);
+        assert(s.rng==expected);
+        assert((turn_at_a && b==RANDOM_PHONE) || s.grid_b==grid_b);
+        assert((turn_at_b && a==RANDOM_PHONE) || s.grid_a==grid_a);
+        assert(fabsf(s.hz[0]-expected_hz)<.001f);
+        changed_a+=s.grid_a!=grid_a;
+        changed_b+=s.grid_b!=grid_b;
+    }
+    assert((a==RANDOM_PHONE) ? changed_a>10 : changed_a==0);
+    assert((b==RANDOM_PHONE) ? changed_b>10 : changed_b==0);
+}
+
 int main(void)
 {
     auto_talk();
+    auto_random(RANDOM_PHONE,0);
+    auto_random(2,RANDOM_PHONE);
+    auto_random(RANDOM_PHONE,RANDOM_PHONE);
+    puts("PASS AUTO TALK redraws only the upcoming random endpoint at each turn");
     Stimm s={0};
     uint8_t p[LLFX_PROCESS_BYTES]={2,0,27,50,12,68,0,2,50,0,0,24,68};
     int32_t peaks[16]={0}, pcm[32];

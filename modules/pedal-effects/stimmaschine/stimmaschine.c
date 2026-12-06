@@ -101,8 +101,15 @@ INLINE void targets(Stimm *s,const uint8_t *p)
     unsigned a=s->grid_a, b=s->grid_b;
     float t=p[2] ? s->progress : 0.f;
     if (p[2]==TALK_AUTO) {
-        t=1.f-2.f*__builtin_fabsf(s->auto_phase-.5f);
-        s->auto_phase=wrap1(s->auto_phase+rate_hz(p,p[12])*.001f);
+        float phase=s->auto_phase;
+        float next=phase+rate_hz(p,p[12])*.001f;
+        t=1.f-2.f*__builtin_fabsf(phase-.5f);
+        // Keep the turning phoneme and draw the next destination at zero weight.
+        if (next>=1.f && p[1]==RANDOM_PHONE)
+            select_phone(&s->b,&s->grid_b,p[1],&s->rng);
+        else if (phase<.5f && next>=.5f && p[0]==RANDOM_PHONE)
+            select_phone(&s->a,&s->grid_a,p[0],&s->rng);
+        s->auto_phase=wrap1(next);
     }
     s->hz[0]=(264.f+38.4f*blend(a&31,b&31,t))*scale;
     s->hz[1]=(650.f+112.f*blend((a>>5)&31,(b>>5)&31,t))*scale;
