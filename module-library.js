@@ -1,4 +1,4 @@
-import {decodeModuleUI} from "./module-ui.js";
+import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
 import {sha256hex} from "./pxpkg.js";
 
@@ -73,7 +73,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true,audioHeadroom=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true,audioHeadroom=true,sequenceUI=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -200,8 +200,21 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     const extra=(b[start+9]&16) ? v.getUint16(end-4,true) : 0;
     if (b[start+9]&16) {
       if (!moduleUI) throw Error("Module requires M12 declarative controls");
-      if (extra<24 || extra>size-2) throw Error("Invalid LLFX UI length");
-      decodeModuleUI(b.subarray(end-2-extra,end-4),b[32]);
+      if (extra<13 || extra>size-2) throw Error("Invalid LLFX UI length");
+      const ui=b.subarray(end-2-extra,end-4);
+      if ((ui[0]&128) && !sequenceUI) throw Error("This module requires firmware with the onboard sequence editor.");
+      const {sequence:seq}=decodeModuleUI(ui,b[32]);
+      if (!!(b[start+9]&1)!==!!(seq && seq.pattern>=0)) throw Error("Invalid sequence service");
+      if (ui[0]&128) {
+        if (seq.pattern>=0 && !sequencePort) throw Error("Missing factory pattern port");
+        if (seq.length>=0) {
+          const at=68+24*seq.length;
+          if (v.getUint16(at+12,true)<2 || v.getUint16(at+14,true)!==seq.steps.length || b[at+18]!==1)
+            throw Error("Invalid sequence length control");
+        }
+        if (ui[8] && (b[35] || b[33]===5 || !(v.getUint16(26,true) || v.getUint16(38,true))))
+          throw Error("Invalid sequence playhead port");
+      }
     }
     if (size<base+2 || v.getUint32(start)!==0x4c4d4431 || v.getUint16(end-2,true)!==size || b[start+9]>31 ||
         size!==base+extra+2+(wideSnapshot ? 1+b[32] : 0)+(b[start+9]&4 ? 7 : 0)+(b[start+9]&8 ? 7 : 0)+b[start+8]*(6+2*b[32])) throw new Error("Invalid LLFX metadata length");
