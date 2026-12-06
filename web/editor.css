@@ -84,6 +84,10 @@
 .package-row input {accent-color:var(--c)}
 .package-row small {color:var(--dim)}
 .package-row button {font-size:.8em}
+.package-row {flex-wrap:wrap}
+.package-name {flex:1 1 10rem; min-width:0}
+.package-row details {font-size:.8em}
+.package-row details[open] {flex-basis:100%}
 
 #save-as-dialog { background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:1.25rem; }
 #save-as-dialog::backdrop { background:rgb(0 0 0 / 65%); }
@@ -117,3 +121,65 @@
 .ir-group + .ir-group {border-top:1px solid var(--line)}
 #module-library .ir-manager label {max-width:100%; min-width:0}
 #module-library .ir-manager input[type="file"] {min-width:0; width:100%}
+
+/* A shared workspace adapts from a wide console to a touch-first column. */
+:root {--bg:#101820; --panel:#19232e; --ink:#e7edf1; --dim:#a6b5c2; --line:#40515e; --acc:#ffd045; --acc-ink:#17202a; --bar:#273541; --code:#101820}
+body {padding-block:12px max(24px,env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+.wrap {max-width:none; width:100%; gap:10px}
+.appbar {border-top:0; padding:4px 0; align-items:center}
+.appbar h1 {font:700 1.4rem/1 system-ui,sans-serif; letter-spacing:.04em}
+.tabs {gap:.25rem; flex-wrap:wrap; align-items:center}
+.tabs button,.tabs a {font:inherit; color:var(--ink); background:transparent; border:0; padding:.5rem .7rem; text-decoration:none; min-height:44px}
+.tabs button[aria-pressed=true] {border-bottom:2px solid var(--acc)}
+.device-bar {gap:.5rem; font-size:.875rem}
+.device-bar button.go {padding:.5rem .9rem}
+.device-bar .dev {margin:0}
+#live-editor #live-controls {grid-template-columns:minmax(200px,240px) minmax(0,1fr)}
+.presets,.sound {padding:12px}
+.presets input[type=search] {width:100%}
+#live-presets option:checked {color:#fff!important; background:#344b5c linear-gradient(#344b5c,#344b5c)!important}
+.performance-row {display:flex; align-items:center; gap:1rem; flex-wrap:wrap}
+.performance-row #live-scenes {margin:.3rem 0}
+.performance-row input {width:5rem}
+.chain-wrap {overflow:auto}
+.chain:not(.parallel) {display:flex; min-width:max-content; padding:3px}
+.chain:not(.parallel) .tile {width:115px; flex:none}
+.chain:not(.parallel) .tile:not(:last-child)::after {content:'›'; position:absolute; right:2px; top:0; opacity:.65}
+.params {grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); align-items:start}
+.params>fieldset,.params>.voice-columns,.params>.pitch-steps,.params>details {grid-column:1/-1}
+#add-dialog {width:min(42rem,94vw); max-height:90dvh; overflow:auto}
+#add-results {display:grid; gap:2px; max-height:45dvh; overflow:auto; margin-block:.5rem}
+.add-result {display:flex; justify-content:space-between; gap:1rem; text-align:left; background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:.5rem}
+.add-result[aria-pressed=true] {border-color:var(--acc); color:var(--acc)}
+.add-result small {color:var(--dim)}
+.library-filters input,.library-filters select {max-width:100%}
+#open-effect,.close-effect {display:none}
+.touch-move {display:none}
+#usb-note {font-size:.875rem;color:var(--dim);margin:.2rem 0}
+.ir-manager {padding:.6rem; margin:.2rem 0}
+.ir-manager summary {color:var(--ink)}
+@media(max-width:700px){
+  body {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
+  .appbar {gap:3px}
+  .appbar>nav:last-child {font-size:.8rem}
+  #live-editor #live-controls {grid-template-columns:minmax(0,1fr)}
+  .presets {padding:10px; border:0; border-bottom:1px solid var(--line)}
+  #live-presets {max-height:6rem}
+  .sound {padding:10px}
+  .chain-wrap {display:flex; flex-direction:column; align-items:stretch; overflow:visible}
+  .cap-io {display:block}
+  .chain:not(.parallel) {display:grid; grid-template-columns:minmax(0,1fr); min-width:0}
+  .chain:not(.parallel) .tile {width:auto}
+  .chain:not(.parallel) .tile:not(:last-child)::after {content:''}
+  .tile {grid-template-columns:minmax(0,1fr) auto; grid-template-rows:minmax(44px,auto); border-radius:3px}
+  .tile .pw {min-width:5rem; border-block-start:0; border-inline-start:1px solid var(--line-soft)}
+  #live-editor input[type=range] {touch-action:pan-x; min-height:44px}
+  #live-editor .tile button {min-height:44px}
+  .block {padding:12px}
+  #open-effect:not([hidden]),body.inspecting .close-effect {display:block}
+  #live-editor .touch-move {display:block; position:absolute; inset:0 auto 0 0; width:36px; min-height:44px; padding:0; touch-action:none; background:transparent; color:inherit; border:0}
+  .tile .tsel {padding-left:36px}
+  body.inspecting {overflow:hidden}
+  body.inspecting .block {position:fixed; z-index:20; inset:0; margin:0; overflow:auto; padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); background:var(--panel)}
+  .prm {grid-template-columns:minmax(5rem,1fr) minmax(4rem,2fr) 4.5rem}
+}
