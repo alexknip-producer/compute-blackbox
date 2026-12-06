@@ -22,7 +22,7 @@ def check(path):
     assert struct.unpack_from("<H", data, 26)[0] == spec["state_bytes"]
     assert struct.unpack_from("<H", data, 36)[0] == 0
     assert struct.unpack_from("<I", data, len(data) - 4)[0] == zlib.crc32(data[:-4])
-    assert [n for s in layout["sections"] for n in s["fields"]] == [p["name"] for p in params]
+    assert [n for s in layout["sections"] for n in s["fields"]] == spec["metadata"]["order"]
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
         lines = ["static const struct { unsigned bit,width,min,max,initial; } controls[] = {"]

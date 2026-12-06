@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x5354524b",
-  "version": 5,
+  "version": 6,
   "name": "STRECKWERK",
   "category": "SFX",
   "sample_rate": 48000,
@@ -9,7 +9,7 @@
   "snapshot_bytes": 32,
   "raw_input": true,
   "host_controls": true,
-  "state_bytes": 38972,
+  "state_bytes": 38984,
   "latency_frames": 0,
   "parameters": [
     {"name": "ENGINE", "min": 0, "max": 1, "default": 1, "step": 1, "choices": ["LOOP", "GRAIN"]},
@@ -31,12 +31,14 @@
     {"name": "PEDAL HOLD", "min": 0, "max": 1, "default": 0, "step": 1, "unit": "pedal_hold"},
     {"name": "SENS", "min": 0, "max": 100, "default": 55, "step": 1},
     {"name": "CHANGE FADE", "min": 0, "max": 100, "default": 20, "step": 1, "unit": "ms"},
-    {"name": "MAX POLY", "min": 0, "max": 1, "default": 0, "step": 1, "choices": ["1", "2"]}
+    {"name": "POLY", "min": 0, "max": 1, "default": 0, "step": 1, "choices": ["OFF", "ON"]},
+    {"name": "SIZE RAND", "min": 0, "max": 100, "default": 0, "step": 1}
   ],
   "metadata": {
-    "visible": {"CHANGE FADE": [["MAX POLY", 0]], "STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
-    "stable_schema": 3,
-    "stable_since": {"WINDOW RAND": 2, "DETUNE": 2, "MAX POLY": 3},
+    "order": ["ENGINE", "CAPTURE", "WINDOW RAND", "STRETCH", "XFADE", "MIX", "SPREAD", "INITIAL ATK", "AMP ATTACK", "AMP RELEASE", "GRAIN SIZE", "SIZE RAND", "DETUNE", "HOLD MODE", "RETRIG RATE", "SYNC", "FOOT MODE", "PEDAL HOLD", "SENS", "CHANGE FADE", "POLY"],
+    "visible": {"SIZE RAND": [["ENGINE", 1]], "CHANGE FADE": [["POLY", 0]], "STRETCH": [["ENGINE", 1]], "GRAIN SIZE": [["ENGINE", 1]], "XFADE": [["ENGINE", 0]], "SYNC": [["RETRIG RATE", 1]], "FOOT MODE": [["PEDAL HOLD", 1]]},
+    "stable_schema": 4,
+    "stable_since": {"WINDOW RAND": 2, "DETUNE": 2, "POLY": 3, "SIZE RAND": 4},
     "stable": {
       "ENGINE": [0, 1],
       "CAPTURE": [1, 8],
@@ -57,7 +59,8 @@
       "PEDAL HOLD": [154, 1],
       "SENS": [155, 7],
       "CHANGE FADE": [177, 7],
-      "MAX POLY": [198, 1]
+      "POLY": [198, 1],
+      "SIZE RAND": [199, 7]
     }
   }
 }

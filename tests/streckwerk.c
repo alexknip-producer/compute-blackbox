@@ -57,8 +57,9 @@ static void capture_and_hold(void)
     set(F_WINDOW_RAND, 100);
     set(F_PEDAL_HOLD, 1);
     tone(480, 82.4f, 1600000);
-    assert(state.capture == RECORDING && state.count < 480 && state.count > 400);
+    assert(state.capture == WAIT_CAPTURE && !state.count);
     tone(480, 82.4f, 1600000);
+    assert(state.capture == RECORDING && state.count <= 240 && state.count > 160);
     tone(240, 82.4f, 1600000);
     tone(4800, 0.f, 0);
     assert(state.valid && state.size[0] >= MIN_CAPTURE && state.size[0] < 9600);
@@ -104,7 +105,7 @@ static void playback(void)
     int32_t initial[16] = {220000, -120000};
     process(&state, initial, 8);
     for (unsigned j = 0; j < 16; ++j) assert(initial[j] == 0);
-    tone(3104, 110.f, 2100000);
+    tone(3104 + GRAIN_SETTLE, 110.f, 2100000);
     assert(state.valid && state.player[state.primary].scan == 0.f);
     Envelope *e = &state.envelope[state.latest];
     assert(e->amp.value > .4f && e->amp.value < .5f);
@@ -145,6 +146,7 @@ static void partition(unsigned engine, unsigned max_risk)
     set(F_SPREAD, max_risk ? 100 : 0);
     set(F_XFADE, max_risk ? 50 : 0);
     set(F_GRAIN_SIZE, max_risk ? 5 : 200);
+    set(F_SIZE_RAND, max_risk ? 100 : 0);
     set(F_DETUNE, max_risk ? 100 : 0);
     set(F_RETRIG_RATE, max_risk ? 122 : 1);
     float hz = 7.5f;
@@ -228,7 +230,7 @@ static void strummed_chords(void)
             }
             unsigned before=state.capture;
             process(&state,block,8);
-            captures+=before==IDLE && state.capture==RECORDING;
+            captures+=before==IDLE && state.capture!=IDLE;
         }
         assert(captures==1);
         tone(9600,0,0);
@@ -276,9 +278,10 @@ static void random_windows_and_grains(void)
 
 // A constant slot signal has no attacks. Trigger only from a separately
 // supplied physical right channel, with nonzero padding above its PCM24.
-static void raw_trigger_and_slot_capture(void)
+static void raw_trigger_and_slot_capture(unsigned engine)
 {
     reset();
+    set(F_ENGINE,engine);
     set(F_INITIAL_ATK,0);
     set(F_AMP_ATTACK,0);
     set(F_HOLD_MODE,1);
@@ -290,16 +293,20 @@ static void raw_trigger_and_slot_capture(void)
         for (unsigned i=0;i<8;++i) {
             input[2*i]=0x55000000;
             input[2*i+1]=0x55000000 | (j>=150 && j<410 ? 0xf00000 : 0);
-            slot[2*i]=slot[2*i+1]=level;
+            // The pick marker ends exactly 720 samples after the detected onset.
+            slot[2*i]=slot[2*i+1]=(j>=150 && j<241) ? 2*level : level;
         }
         memcpy(port+LLFX_SNAPSHOT32_RAW,&raw,sizeof raw);
         llfx_process(&state,port,slot,8);
         if (j<=150) assert(!state.valid && !state.capture);
-        if (j==151) assert(state.capture==RECORDING);
-        if (j>400) assert(slot[0]==level && slot[1]==level);
+        if (j==151) assert(state.capture==(engine==GRAIN ? WAIT_CAPTURE : RECORDING));
+        if (j==240 && engine==GRAIN) assert(!state.count);
+        if (j==241 && engine==GRAIN) assert(state.count==8);
+        if (j>400 && engine==GRAIN) assert(slot[0]==level && slot[1]==level);
     }
     assert(state.valid && state.size[state.latest]==20*MS && !state.gate);
-    for (unsigned i=0;i<20*MS;++i) assert(state.pcm[state.latest][i]==128);
+    for (unsigned i=0;i<20*MS;++i)
+        assert(state.pcm[state.latest][i]==(engine!=GRAIN && i<GRAIN_SETTLE ? 256 : 128));
 }
 
 static float loop_splice(unsigned control, unsigned cents, unsigned *max_voices)
@@ -430,6 +437,100 @@ static void sustained_grain(unsigned grain_ms, const float *notes, unsigned coun
     }
 }
 
+// Keep the gate open on one bass note. Inside a grain, away from its
+// entry crossfade, replay must preserve the curvature of that note. A splice
+// from the capture end back to its attack creates extra broadband edges.
+static void sustained_grain_body(void)
+{
+    reset();
+    set(F_CAPTURE, 82);
+    set(F_STRETCH, 16);
+    set(F_GRAIN_SIZE, 40);
+    set(F_AMP_ATTACK, 0);
+    set(F_AMP_RELEASE, 0);
+    set(F_CHANGE_FADE, 0);
+    const double amplitude = 2097152., omega = 104. * (6.28318530718 / RATE);
+    unsigned bad_blocks = 0, captures = 0, grains = 0;
+    for (unsigned i = 0; i < 4 * RATE; i += SLICE) {
+        int32_t pcm[2 * SLICE];
+        for (unsigned j = 0; j < SLICE; ++j)
+            pcm[2*j] = pcm[2*j+1] = (int32_t)(amplitude * sin(omega * (i+j)));
+        unsigned before = state.capture;
+        Player *p = &state.player[state.primary];
+        unsigned body = p->hop >= SLICE && !p->overlap;
+        unsigned head = p->newest;
+        process(&state, pcm, SLICE);
+        captures += !before && state.capture;
+        if (i <= RATE) continue;
+        assert(state.active && state.gate && !state.capture);
+        grains += p->newest != head;
+        if (!body) continue;
+        for (unsigned j = 2; j < SLICE; ++j) {
+            int curvature = pcm[2*j] - 2*pcm[2*j-2] + pcm[2*j-4];
+            // PCM16 packing can contribute up to two quantization steps.
+            if (abs(curvature) > amplitude * omega * omega + 4098.) {
+                ++bad_blocks;
+                break;
+            }
+        }
+    }
+    printf("82 ms / 16x / 40 ms: %u capture, %u grains, %u blocks with intra-grain edges\n",
+           captures, grains, bad_blocks);
+    fflush(stdout);
+    assert(captures == 1 && grains > 70 && !bad_blocks);
+}
+
+// The per-grain draw stays inside the capture, including very short
+// recordings. Changing the amount leaves the currently sounding grain alone.
+static void grain_size_variation(void)
+{
+    reset();
+    set(F_CAPTURE, 82);
+    set(F_GRAIN_SIZE, 40);
+    set(F_SIZE_RAND, 100);
+    tone(6000, 110.f, 1800000);
+    Player *p = &state.player[state.primary];
+    assert(state.active && p->length == 82*MS);
+    unsigned lo = 60*MS, hi = 20*MS;
+    for (unsigned i = 0; i < 80; ++i) {
+        p->hop = 0;
+        Output out;
+        grain_tick(&state, p, &out);
+        unsigned size = p->hop + 1 + p->release_frames;
+        assert(size >= 20*MS && size <= 60*MS);
+        lo = min_u(lo, size);
+        hi = max_u(hi, size);
+    }
+    assert(lo < 25*MS && hi > 55*MS);
+    unsigned hop = p->hop;
+    set(F_SIZE_RAND, 0);
+    tone(8, 110.f, 1800000);
+    assert(p->hop == hop-8);
+    p->hop = 0;
+    Output out;
+    grain_tick(&state, p, &out);
+    assert(p->hop + 1 + p->release_frames == 40*MS);
+
+    // At either size extreme, every randomized/detuned head fits in its bank.
+    set(F_SIZE_RAND, 100);
+    set(F_DETUNE, 100);
+    for (unsigned length = MIN_CAPTURE; length <= CAPACITY; length *= 2) {
+        for (unsigned size = 5; size <= 200; size += 195) {
+            set(F_GRAIN_SIZE, size);
+            configure(&state, llfx_parameter_data(port));
+            start_player(&state, p, 0, GRAIN, length);
+            for (unsigned j = 0; j < 32; ++j) {
+                unsigned duration = p->hop + p->release_frames;
+                Head *h = &p->head[p->newest];
+                assert(duration >= min_u(5*MS, (unsigned)(length/h->speed)));
+                assert(h->pos >= 0.f && h->pos + (duration-1)*h->speed < length);
+                p->scan += p->hop;
+                start_grain(&state, p);
+            }
+        }
+    }
+}
+
 static void loop_repeats(void)
 {
     unsigned voices=0;
@@ -453,7 +554,7 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
 {
     reset();
     set(F_ENGINE,engine);
-    set(F_MAX_POLY,1);
+    set(F_POLY,1);
     set(F_HOLD_MODE,hold);
     set(F_INITIAL_ATK,0);
     set(F_CAPTURE,20);
@@ -470,7 +571,7 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
             slot[j]=(mask & (1u<<note)) ? (note+1)*262144 : 0;
         }
         llfx_process(&state,port,slot,8);
-        if (note==1 && age>=1200 && age<6000) {
+        if (note==1 && age>=1200+(engine==GRAIN ? GRAIN_SETTLE : 0) && age<6000) {
             assert(state.tail && state.latest==1);
             Envelope *old=&state.envelope[0];
             assert(old->releasing && old->amp.value>0.f && old->amp.left);
@@ -478,7 +579,7 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
             else mix[age/8]-=slot[0];
             if (age==4000 && mask!=3) assert(slot[0]>30000);
         }
-        if (state.capture==WAIT_BANK) {
+        if (state.capture==WAIT_CAPTURE && state.tail) {
             assert(note==2 && !state.count && state.latest==1);
             ++steals;
         }
@@ -499,7 +600,7 @@ static void pad_notes(unsigned engine, unsigned hold, unsigned mask, int32_t *mi
     assert(state.player[state.primary].engine!=engine);
     assert(state.player[state.primary^1].engine==engine);
     // Retire one voice when returning to monophonic operation.
-    set(F_MAX_POLY,0);
+    set(F_POLY,0);
     tone(128,0,0);
     assert(!state.tail);
 }
@@ -519,10 +620,13 @@ static void polyphonic_sum(void)
 
 int main(void)
 {
+    grain_size_variation();
+    sustained_grain_body();
     polyphonic_sum();
     capture_and_hold();
     playback();
-    raw_trigger_and_slot_capture();
+    raw_trigger_and_slot_capture(GRAIN);
+    raw_trigger_and_slot_capture(0);
     loop_repeats();
     live_windows(0,154,177);
     live_windows(GRAIN,154,177);

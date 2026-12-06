@@ -2,7 +2,7 @@
 #include "../dsp.h"
 
 enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
-       TRANSITION = 24, SLICE = 8, GRAIN = 1, IDLE = 0, RECORDING, READY, WAIT_BANK };
+       GRAIN_SETTLE = 15 * MS, TRANSITION = 24, SLICE = 8, GRAIN = 1, IDLE = 0, RECORDING, READY, WAIT_CAPTURE };
 #define ENGINE(p) llfx_bits(p, 0, 1)
 #define CAPTURE(p) llfx_bits(p, 1, 8)
 #define WINDOW_RAND(p) llfx_bits(p, 9, 7)
@@ -21,7 +21,8 @@ enum { RATE = 48000, MS = 48, CAPACITY = 200 * MS, MIN_CAPTURE = 5 * MS,
 #define FOOT_MODE(p) llfx_bits(p, 106, 1)
 #define PEDAL_HOLD(p) llfx_bits(p, 107, 1)
 #define SENS(p) llfx_bits(p, 108, 7)
-#define MAX_POLY(p) llfx_bits(p, 122, 1)
+#define SIZE_RAND(p) llfx_bits(p, 123, 7)
+#define POLY(p) llfx_bits(p, 122, 1)
 #define CHANGE_FADE(p) llfx_bits(p, 115, 7)
 
 typedef struct {
@@ -57,10 +58,10 @@ typedef struct {
     Output anchor, last_primary;
     unsigned polyphonic, tail;
     uint32_t random;
-    uint8_t values[16];
+    uint8_t values[20];
     uint8_t press, cancel, latch, held;
     unsigned active, primary, latest, valid, size[2];
-    unsigned capture, writing, count, limit;
+    unsigned capture, capture_delay, writing, count, limit;
     unsigned gap, quiet, armed, gate;
     int32_t input_peak;
     unsigned amp_attack, amp_release;
@@ -70,11 +71,11 @@ typedef struct {
     float recent_crest, crest_window;
     unsigned crest_slices;
     float attack_gain, mix, loop_fade, scan_step, window_random, spread;
-    float detune;
+    float detune, grain_variation;
     float retrig_step, retrig_phase;
 } Streckwerk;
 
-_Static_assert(sizeof(Streckwerk) == 38972, "manifest state size");
+_Static_assert(sizeof(Streckwerk) == 38984, "manifest state size");
 
 INLINE unsigned max_u(unsigned a, unsigned b) { return a > b ? a : b; }
 INLINE unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }
@@ -99,13 +100,14 @@ static __attribute__((noinline)) void configure(Streckwerk *s, const uint8_t *p)
 {
     unsigned rate = RETRIG_RATE(p), stretch = STRETCH(p);
     s->engine = ENGINE(p);
-    s->polyphonic = MAX_POLY(p);
+    s->polyphonic = POLY(p);
     s->next_trig = HOLD_MODE(p);
     s->foot_mode = FOOT_MODE(p);
     s->foot_enabled = PEDAL_HOLD(p);
     s->capture_frames = MS * max_u(20, min_u(200, CAPTURE(p)));
     s->swap_frames = max_u(TRANSITION, MS * CHANGE_FADE(p));
     s->grain_frames = MS * GRAIN_SIZE(p);
+    s->grain_variation = SIZE_RAND(p) * .005f;
     s->amp_attack = max_u(TRANSITION, MS * AMP_ATTACK(p));
     s->amp_release = max_u(TRANSITION, MS * AMP_RELEASE(p));
     s->attack_gain = INITIAL_ATK(p) * .01f;
@@ -173,14 +175,27 @@ static __attribute__((noinline)) void loop_head(Streckwerk *s, Player *p)
     p->fade[p->newest].step = attack ? 1.f / attack : 0.f;
 }
 
-INLINE unsigned grain_hop(Streckwerk *s, Player *p, float speed)
+// Choose a complete, contiguous window. Wrap the scan cursor between
+// grains, where the outgoing head already supplies a crossfade.
+INLINE void start_grain(Streckwerk *s, Player *p)
 {
-    unsigned span = min_u(s->grain_frames, (unsigned)(p->length / speed));
+    Head *h = &p->head[p->newest];
+    start_head(s, h, 0.f);
+    unsigned limit = (unsigned)(p->length / h->speed);
+    unsigned span = min_u(s->grain_frames, limit);
+    if (s->grain_variation) {
+        unsigned delta = (unsigned)(span * s->grain_variation);
+        unsigned lo = max_u(span - delta, min_u(span, 5 * MS));
+        unsigned hi = min_u(span + delta, min_u(CAPACITY, limit));
+        span = lo + (unsigned)((hi - lo + 1) * random_unit(s));
+    }
     unsigned window = window_length(s, span);
-    // Opposite-phase heads must not cancel for half a grain. Play the body
-    // solo, then crossfade just the splice. No pitch estimation or gain servo.
+    float travel = p->length - window * h->speed;
+    if (travel < 1.f) p->scan = 0.f;
+    else if (p->scan >= travel) p->scan -= (unsigned)(p->scan / travel) * travel;
+    h->pos = max_f(0.f, p->scan);
     p->release_frames = min_u(2 * MS, window / 5);
-    return window - p->release_frames;
+    p->hop = window - p->release_frames;
 }
 
 static __attribute__((noinline)) void start_player(Streckwerk *s, Player *p,
@@ -193,8 +208,7 @@ static __attribute__((noinline)) void start_player(Streckwerk *s, Player *p,
     p->scan = p->blend = p->blend_step = 0.f;
     p->overlap = 0;
     if (engine == GRAIN) {
-        start_head(s, &p->head[0], p->scan);
-        p->hop = grain_hop(s, p, p->head[0].speed);
+        start_grain(s, p);
     } else {
         p->release_frames = 0;
         loop_head(s, p);
@@ -217,54 +231,35 @@ INLINE void mix_heads(Output *out, float a, float ap, float b, float bp, float b
     out->side = a * ap + b * bp;
 }
 
-// A grain can straddle the capture boundary. Overlap the last millisecond
-// with the start, then resume after those already-consumed leading samples.
-INLINE float grain_sample(const int16_t *pcm, float pos, unsigned size, unsigned seam)
-{
-    float sample = interpolate(pcm, pos, size);
-    float into = pos - (size - seam);
-    if (into >= 0.f) {
-        float first = interpolate(pcm, into, size);
-        sample += (first - sample) * (into / seam);
-    }
-    return sample;
-}
-
-INLINE float grain_advance(float pos, unsigned size, unsigned seam)
-{
-    return pos >= size ? pos - (size - seam) : pos;
-}
-
 static __attribute__((noinline)) void grain_tick(Streckwerk *s, Player *p,
                                                 Output *out)
 {
-    unsigned size = p->length, seam = MS;
+    unsigned size = p->length;
     const int16_t *pcm = s->pcm[p->bank];
     if (!p->hop) {
         p->newest ^= 1;
-        start_head(s, &p->head[p->newest], p->scan);
         unsigned fade = p->release_frames;
-        p->hop = grain_hop(s, p, p->head[p->newest].speed);
+        start_grain(s, p);
         fade = min_u(fade, p->hop);
         p->blend = 0.f;
         p->blend_step = 1.f / fade;
         p->overlap = fade;
     }
     Head *head = &p->head[p->newest];
-    float sample = grain_sample(pcm, head->pos, size, seam);
+    float sample = interpolate(pcm, min_f(head->pos, size - 1.f), size);
     if (p->overlap) {
         Head *old = &p->head[p->newest ^ 1];
-        float previous = grain_sample(pcm, old->pos, size, seam);
+        float previous = interpolate(pcm, min_f(old->pos, size - 1.f), size);
         mix_heads(out, previous, old->pan, sample, head->pan, p->blend);
         --p->overlap;
-        old->pos = grain_advance(old->pos + old->speed, size, seam);
+        old->pos += old->speed;
         p->blend = min_f(1.f, p->blend + p->blend_step);
     } else {
         out->mid = sample;
         out->side = sample * head->pan;
     }
-    head->pos = grain_advance(head->pos + head->speed, size, seam);
-    p->scan = grain_advance(p->scan + s->scan_step, size, seam);
+    head->pos += head->speed;
+    p->scan += s->scan_step;
     --p->hop;
 }
 
@@ -496,16 +491,16 @@ INLINE unsigned render_span(Streckwerk *s, Player *p, Envelope *e, float volume,
     // rounding error in the read positions and boundary comparisons.
     if (head->pos + distance >= size - 1.f) return 0;
     if (p->engine == GRAIN) {
-        if (p->hop < frames || head->pos + distance >= size - MS) return 0;
+        if (p->hop < frames) return 0;
         if (p->overlap) {
             old = &p->head[p->newest ^ 1];
-            if (p->overlap < frames || old->pos + old->speed * frames >= size - MS) return 0;
+            if (p->overlap < frames || old->pos + old->speed * frames >= size - 1.f) return 0;
             p->overlap -= frames;
         }
         p->hop -= frames;
         float scan = p->scan;
         for (unsigned j = 0; j < frames; ++j)
-            scan = grain_advance(scan + s->scan_step, p->length, MS);
+            scan += s->scan_step;
         p->scan = scan;
     } else {
         if (p->voices != 1 || p->hop < frames) return 0;
@@ -539,7 +534,8 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     if (onset && !s->held && !s->capture && (!s->swap.left ||
         (s->polyphonic && s->player[0].bank == s->player[1].bank))) {
         s->writing = s->valid ? s->latest ^ 1 : 0;
-        s->capture = s->tail ? WAIT_BANK : RECORDING;
+        s->capture_delay = s->engine == GRAIN ? GRAIN_SETTLE : 0;
+        s->capture = s->capture_delay || s->tail ? WAIT_CAPTURE : RECORDING;
         s->limit = s->capture_frames;
         s->count = 0;
     }
@@ -562,7 +558,11 @@ static __attribute__((noinline)) void process_slice(Streckwerk *s, int32_t *pcm,
     }
 
     for (unsigned i = 0; i < frames; ++i, pcm += 2) {
-        if (s->capture == WAIT_BANK && !s->tail) s->capture = RECORDING;
+        if (s->capture == WAIT_CAPTURE) {
+            if (!s->gate) s->capture = IDLE;
+            else if (s->capture_delay) --s->capture_delay;
+            else if (!s->tail) s->capture = RECORDING;
+        }
         if (s->capture == RECORDING) {
             s->pcm[s->writing][s->count++] = (int16_t)(llfx_mono(pcm) >> 11);
             if (s->count == s->limit || !s->gate) s->capture = READY;

@@ -37,28 +37,41 @@ def main():
     wave = out / "input.wav"
     signal = pcm.read(args.di) if args.di else probe()
     pcm.wav(wave, signal)
+    held_wave = out / "held.wav"
+    if not args.di:
+        held = []
+        for i in range(3 * 48000):
+            sample = int(2097152 * math.sin(math.tau * 104 * i / 48000))
+            held.extend((sample, sample))
+        pcm.wav(held_wave, held)
     module = args.module.resolve()
     name = module.name
 
     def run(case):
         mode, dma = case
+        sustained = mode.startswith("grain-body") and not args.di
         folder = out / f"{mode}-{dma}"
         config = {"dma": dma, "overclock": "off"}
         if mode != "raw":
             knobs = {"ENGINE": int(mode.startswith("grain")), "HOLD MODE": 1,
                      "INITIAL ATK": 0}
             if "-pad" in mode:
-                knobs.update({"MAX POLY": int("mono" not in mode), "CAPTURE": 40,
+                knobs.update({"POLY": int("mono" not in mode), "CAPTURE": 40,
                               "AMP RELEASE": 3000, "XFADE": 63})
             if mode == "dry":
                 knobs.update({"MIX": 0, "INITIAL ATK": 100})
             if mode.endswith("stress"):
                 knobs.update({"CAPTURE": 80, "WINDOW RAND": 100, "CHANGE FADE": 100,
-                              "XFADE": 63, "GRAIN SIZE": 5,
+                              "XFADE": 63, "GRAIN SIZE": 5, "SIZE RAND": 100,
                               "RETRIG RATE": 122, "SPREAD": 100,
                               "DETUNE": 100})
             if mode == "loop-overlap":
                 knobs.update({"XFADE": 63, "DETUNE": 100, "CAPTURE": 80, "SPREAD": 100, "WINDOW RAND": 100})
+            if mode.startswith("grain-body"):
+                knobs.update({"CAPTURE": 82, "GRAIN SIZE": 40, "STRETCH": 16,
+                              "AMP ATTACK": 0, "AMP RELEASE": 0, "INITIAL ATK": 100,
+                              "HOLD MODE": 0, "CHANGE FADE": 0,
+                              "SIZE RAND": 100 if mode.endswith("-rand") else 0})
             if mode == "grain-window":
                 knobs.update({"CAPTURE": 154, "GRAIN SIZE": 177, "STRETCH": 12, "DETUNE": 39, "WINDOW RAND": 100})
             if mode == "grain-learn":
@@ -100,7 +113,7 @@ def main():
         log = folder.with_suffix(".log")
         with log.open("w") as stream:
             result = subprocess.run([ROOT / "tools/compumulator.sh", "run", "--mode", "strict",
-                                     "--firmware", args.firmware, "--input", wave,
+                                     "--firmware", args.firmware, "--input", held_wave if sustained else wave,
                                      "--scenario", scenario, "--out", folder],
                                     stdout=stream, stderr=subprocess.STDOUT)
         assert not result.returncode, log.read_text()
@@ -114,27 +127,33 @@ def main():
             samples = pcm.read(folder / "output.wav")
             assert min(samples) > -8388608 and max(samples) < 8388607
             assert any(samples)
-            if mode != "dry":
+            if mode != "dry" and not mode.startswith("grain-body"):
                 assert not any(samples[:wanted_dma*4 + 960])
-            assert report["frames"] == len(signal) // 2
+            assert report["frames"] == (len(held) if sustained else len(signal)) // 2
+            if sustained:
+                powers = [sum(x*x for x in samples[i:i+9600:2]) / 4800
+                          for i in range(96000, len(samples)-9599, 9600)]
+                assert min(powers) > 0 and max(powers) < 1.26 * min(powers)
         print(f"{mode:12} {str(dma):7} CPU0 {report['cpu0_irq_percent']:5.2f}%  "
               f"IRQ {report['irq_peak_us']:6.2f} µs  slack {report['minimum_slack_us']:6.2f} µs",
               flush=True)
         return report["output_sha256"]
 
-    cases = [(mode, dma) for mode in ("raw", "loop", "loop-overlap", "grain", "grain-window", "loop-stress", "grain-stress")
+    cases = [(mode, dma) for mode in ("raw", "loop", "loop-overlap", "grain", "grain-window", "grain-body", "grain-body-rand", "loop-stress", "grain-stress")
              for dma in (8, 16)]
     cases += [(engine + suffix, dma) for engine in ("loop", "grain")
               for suffix in ("-pad-mono", "-pad", "-pad-stress")
               for dma in (8, 16)]
     if args.di:
-        cases = [(mode, dma) for mode in ("loop-pad", "grain-pad") for dma in (8, 16)]
+        cases = [(mode, dma) for mode in ("loop-pad", "grain-pad", "grain-body") for dma in (8, 16)]
     else:
         cases += [("dry", 8), ("grain-learn", 8), ("grain-edit", 8), ("grain-edit", 16), ("grain-stress", "minimal")]
         cases += [("grain-stress", dma) for dma in (32, 64, 128)]
     with ThreadPoolExecutor(args.jobs) as pool:
         hashes = dict(zip(cases, pool.map(run, cases)))
     if not args.di:
+        for dma in (8, 16):
+            assert hashes["grain-body", dma] != hashes["grain-body-rand", dma]
         for engine in ("loop", "grain"):
             for dma in (8, 16):
                 assert hashes[engine + "-pad", dma] != hashes[engine + "-pad-mono", dma]
