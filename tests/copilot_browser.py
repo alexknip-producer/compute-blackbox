@@ -124,6 +124,7 @@ def run():
         expect(cp("scene-2")).to_have_attribute("aria-pressed", "true")
         expect(cp("scene-2")).to_have_css("background-color", "rgb(140, 255, 0)")
         expect(cp("scene-0")).to_have_css("background-color", "rgb(48, 48, 48)")
+        assert page.locator(".cp-scene").all_inner_texts() == list("ABCD")
         assert model.scene == 2
         model.scene = 1
         expect(cp("scene-1")).to_have_attribute("aria-pressed", "true")

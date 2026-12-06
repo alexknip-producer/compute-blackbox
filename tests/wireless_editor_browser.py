@@ -2,6 +2,8 @@
 import shutil
 import struct
 
+import os
+from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 from copilot_browser import ORIGIN, Pedal, serve
 
@@ -122,7 +124,7 @@ def run():
         expect(page.locator("#live-thru")).to_be_checked()
         expect(page.locator("#live-export")).to_be_disabled()
         expect(page.locator("#ir-install")).to_be_disabled()
-        page.get_by_text("Manage presets", exact=True).tap()
+        page.locator("#tab-settings").tap()
         page.locator("#live-clock").select_option("2")
         expect(page.locator("#library-status")).to_contain_text("Editor writes")
         page.wait_for_timeout(1200)
@@ -161,7 +163,9 @@ def incremental():
         if op == 9:
             data = bytes([16, 255, 1, 255, 255, 31])
         elif op == 35:
-            if len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
+            if index == 6:
+                data = bytes(16)
+            elif len(body) == 7 or int.from_bytes(body[7:11], "little") != rev:
                 data = bytearray(132)
                 struct.pack_into("<III", data, 0, rev, 1, 1)
                 data[17] = scene
@@ -206,7 +210,8 @@ def incremental():
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(ORIGIN+"/**", serve)
-        page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
+        catalog=(Path(__file__).resolve().parents[1]/"web/modules/catalog.json").read_bytes()
+        page.route("https://raw.githubusercontent.com/**", lambda route: route.fulfill(body=catalog,content_type="application/json"))
         page.expose_function("modelRequest", request)
         page.add_init_script("window.modern=true;("+GATT+")()")
         page.goto(ORIGIN+"/editor.html")
@@ -227,6 +232,51 @@ def incremental():
         expect(page.locator("#state")).to_contain_text("Ready · Bluetooth")
         knob = page.get_by_role("spinbutton", name="Gain value")
         expect(knob).to_have_value("10")
+        expect(page.locator(".package-row").first).to_be_attached()
+        page.locator(".presets summary").first.click()
+        page.locator("#live-copy").click()
+        expect(page.locator("#save-as-target option")).to_have_count(39)
+        page.locator("#save-as-target").select_option("3")
+        expect(page.locator("#save-as-write")).to_have_text("Save")
+        page.locator("#save-as-cancel").click()
+        page.locator(".presets summary").first.click()
+        page.locator("#tab-library").click()
+        page.locator("#library-search").fill("KENTAUR")
+        expect(page.locator(".package-row:visible")).to_have_count(1)
+        page.locator("#library-search").fill("")
+        page.locator("#tab-sound").click()
+        page.get_by_text("+ ADD FX",exact=True).click()
+        page.wait_for_timeout(300)
+        assert page.locator("#add-dialog").evaluate("el=>el.open"), page.locator("#library-status").inner_text()
+        assert not errors, errors
+        expect(page.locator("#add-results .add-result")).to_have_count(2)
+        page.locator("#add-search").fill("Effect B")
+        expect(page.locator("#add-results .add-result")).to_have_count(1)
+        page.locator("#add-cancel").click()
+        output=os.environ.get("COMPUTE_SCREENSHOTS")
+        for width,height in [(1920,1080),(1366,768),(1024,768),(768,1024),(390,844),(360,800),(844,390)]:
+            page.set_viewport_size({"width":width,"height":height})
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), (width,height,"sound")
+            if output and width in (1920,390):
+                page.screenshot(path=str(Path(output)/f"sound-{width}.png"),full_page=True)
+            if width == 390:
+                page.locator(".tile.sel .tsel").click()
+                expect(page.locator("body")).to_have_class("inspecting")
+                if output:
+                    page.screenshot(path=str(Path(output)/"sound-mobile-effect.png"))
+                actions=page.locator(".effect-actions-toggle")
+                expect(page.locator(".block-actions")).to_be_hidden()
+                actions.click()
+                expect(page.locator(".block-actions")).to_be_visible()
+                actions.click()
+                page.locator(".close-effect").click()
+                assert "inspecting" not in page.locator("body").get_attribute("class")
+            page.locator("#tab-library").click()
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), (width,height,"library")
+            if output and width in (1920,390):
+                page.screenshot(path=str(Path(output)/f"library-{width}.png"),full_page=True)
+            page.locator("#tab-sound").click()
+        page.set_viewport_size({"width":1280,"height":720})
         assert all(i == 0 for op, i, mode in requests if op == 36)
         requests.clear()
         power = page.locator('[data-slot="0"] .pw')
@@ -240,6 +290,24 @@ def incremental():
         page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
         expect(knob).to_have_value("16")
         assert [v for op, v in writes if op == 1] == [16], writes
+        writes.clear()
+        page.evaluate("""async () => {
+          const slider=document.querySelector('#block input[type=range]');
+          window.testRange=slider;
+          slider.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
+          for(let n=20;n<=60;n++) {
+            slider.value=n; slider.dispatchEvent(new Event('input',{bubbles:true}));
+            await new Promise(resolve=>setTimeout(resolve,8));
+          }
+        }""")
+        before_release=[v for op,v in writes if op == 1]
+        assert len(before_release)>=2 and len(before_release)<41, before_release
+        assert page.evaluate("window.testRange===document.querySelector('#block input[type=range]')")
+        assert page.evaluate("window.testRange.value") == "60"
+        page.evaluate("window.testRange.dispatchEvent(new Event('change',{bubbles:true}))")
+        page.wait_for_function("document.querySelector('#block [aria-busy]')===null")
+        assert [v for op,v in writes if op == 1][-1] == 60, writes
+        print("Continuous mock edits before release:", len(before_release), "of 41 inputs; final value confirmed")
         rev += 1
         value = 24
         expect(knob).to_have_value("24")
@@ -250,7 +318,7 @@ def incremental():
         power.click()
         expect(page.locator("#library-status")).to_contain_text("timed out")
         expect(power).to_have_text("On")
-        assert sum(op == 2 for op, _ in writes) == 2
+        assert sum(op == 2 for op, _ in writes) == 1
         page.evaluate("window.dropEdit=false")
         page.evaluate("unplug()")
         expect(page.locator("#state")).to_have_text("Disconnected — Reconnect")
@@ -262,6 +330,16 @@ def incremental():
         expect(knob).to_have_value("24")
         assert page.evaluate("window.choosers") == selections
         assert not any(op in (5, 12, 37) or (op == 36 and mode == 4) for op, _, mode in requests)
+        page.get_by_role("link", name="Copilot", exact=True).click()
+        expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")
+        page.locator('#copilot a[href="#sound"]').click()
+        expect(page.locator("#connect")).to_have_text("Disconnect")
+        page.locator("#connect").click()
+        expect(page.locator("#connect")).to_have_text("Connect")
+        page.locator("#connect").click()
+        expect(page.locator("#state")).to_have_text("Confirm on pedal")
+        page.evaluate("decide(1)")
+        expect(page.locator("#state")).to_contain_text("Ready · Bluetooth")
         page.get_by_role("link", name="Copilot", exact=True).click()
         expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")
         page.evaluate("window.dropEdit=true")
