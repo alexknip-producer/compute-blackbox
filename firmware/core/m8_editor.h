@@ -167,7 +167,7 @@ static unsigned editor_active_slot(void)
     return llp_active==LLP_TEMP ? 254 : llp_active<0 ? 255 : llp_active;
 }
 
-static unsigned editor_slot_values(unsigned index,unsigned first,const uint8_t *known,
+static __attribute__((noinline)) unsigned editor_slot_values(unsigned index,unsigned first,const uint8_t *known,
                                    uint8_t *out,unsigned *size)
 {
     FxInstance *inst=fx_live.slot[index];

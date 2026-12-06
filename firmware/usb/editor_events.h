@@ -13,7 +13,7 @@ static EditorEvents usb_events;
 static EditorEvents ble_events;
 #endif
 
-static unsigned editor_events_request(EditorEvents *s,const uint8_t *p,unsigned n,
+static __attribute__((noinline)) unsigned editor_events_request(EditorEvents *s,const uint8_t *p,unsigned n,
                                       uint8_t *reply,uint32_t now,uint32_t generation)
 {
     unsigned index=fx_u16(p+5);
@@ -47,7 +47,7 @@ static int editor_events_active(EditorEvents *s,uint32_t now)
     return s->token!=0;
 }
 
-static void editor_events_emit(EditorEvents *s,uint32_t now,uint32_t revision,
+static __attribute__((noinline)) void editor_events_emit(EditorEvents *s,uint32_t now,uint32_t revision,
                                unsigned floor_ms,int wireless)
 {
     if (s->waiting && s->revision!=revision) ++s->coalesced;
