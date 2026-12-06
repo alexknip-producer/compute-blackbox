@@ -3,10 +3,10 @@
 :root {
   --compute-font:"VT323","Terminal",monospace;
   --control-font:system-ui,"Segoe UI",sans-serif;
-  --bg:#111a2b;
-  --panel:#1a2535;
-  --surface:#263345;
-  --steel:#334359;
+  --bg:#090f1b;
+  --panel:#111b29;
+  --surface:#1b2737;
+  --steel:#2b394c;
   --paper:#f1f3f5;
   --ink:var(--compute-yellow);
   --dim:#bcc9d8;
@@ -59,7 +59,7 @@ button,summary {cursor:pointer}
 #live-editor {padding:0}
 #live-controls {display:grid;grid-template-columns:clamp(185px,17vw,270px) minmax(0,1fr);padding:0;margin:0;border:0;min-width:0}
 .presets,.sound {padding:14px;min-width:0}
-.presets {background:#151e2b;border-right:1px solid var(--line)}
+.presets {background:#0e1621;border-right:1px solid var(--line)}
 .presets>label,.presets details label,.preset-files {display:block;margin:7px 0}
 .presets :is(input,select) {width:100%}
 #live-presets option {padding:3px}

@@ -48,7 +48,6 @@ export function startCopilot({connect,disconnect,openLink,onStage=()=>{}}) {
           button.style.setProperty("--on",luma>.18 ? "#000" : "#fff");
         } else button.removeAttribute("style");
         button.setAttribute("aria-pressed",String(!!active));
-        button.firstElementChild.textContent=active ? "Active" : "Scene";
       }
     } else {
       const active=state.mode==="tuner", pitched=active && state.note!==null;
