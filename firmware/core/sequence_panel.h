@@ -9,7 +9,7 @@ static struct {
     uint32_t epoch, crc;
     unsigned cursor, mode, action, resume, capacity, length, factory;
     SeqField fields[34]; // steps, then length and factory selector
-} seq __attribute__((section(".noinit")));
+} seq;
 
 static int seq_panel_visible(const FxInstance *inst,unsigned field)
 {
