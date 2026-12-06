@@ -146,8 +146,7 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-// Keep M8 selected until the M9 radio passes hardware acceptance.
-export const defaultVersion = "m9-budget-01";
+export const defaultVersion = "m9-editor-events-01";
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
