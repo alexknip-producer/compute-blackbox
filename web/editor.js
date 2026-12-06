@@ -475,7 +475,7 @@ export function startEditor(session,onStage=()=>{}) {
           const n=Number(pick.value);
           send(edit.param,[i,k,n&255,n>>8],s.rev);
         };
-        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
       }
       if (cab && (k===selected.ir || k===selected.longIR)) {
         const pick=h("select",{});
@@ -484,7 +484,7 @@ export function startEditor(session,onStage=()=>{}) {
         if (!rows.some(([,v])=>v===p.value)) rows.push(["Missing IR · "+p.value,p.value]);
         options(pick,rows,p.value);
         pick.onchange=()=>send(edit.param,[i,k,Number(pick.value),0],s.rev);
-        return h("label",{confirmValue:n=>{pick.value=n;}},p.name,pick);
+        return h("label",{className:"choice",confirmValue:n=>{pick.value=n;}},h("span",{textContent:p.name}),pick);
       }
       const value=h("input",{type:"number",min:p.min,max:p.max,step:p.step,value:p.value});
       const slider=h("input",{type:"range",min:p.min,max:p.max,step:p.step,value:p.value});
