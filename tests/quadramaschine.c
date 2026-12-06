@@ -138,6 +138,59 @@ static void check_volume_steps(void)
     }
 }
 
+static void check_drive(void)
+{
+    const unsigned knobs[]={0,25,50,75,100};
+    const int db[]={0,-1,-3,-6,-9};
+    for (unsigned i=0;i<5;++i) {
+        reset();
+        set(DRIVE,7,knobs[i]);
+        set(DRY,6,MIX_UNITY);
+        set(FIRST_VOICE+VOL,6,VOICE_UNITY-12);
+        set(FIRST_VOICE+PAN,4,0);
+        // Input is mono 0.125 FS. Right is dry-only. Clip the voice before VOL.
+        for (int sign=-1;sign<=1;sign+=2) {
+            int32_t x=sign*1048576, pcm[2]={x,x};
+            llfx_process(&state,port,pcm,1);
+            float gain=powf(10.f,db[i]/20.f);
+            float wet=fminf(.125f*exp2f(knobs[i]*.06f),1.f)*gain_db(45,VOICE_UNITY);
+            assert(abs(pcm[0]-(int32_t)(sign*(.125f+wet)*gain*8388608.f))<48);
+            assert(abs(pcm[1]-(int32_t)(x*gain))<16);
+        }
+    }
+
+    reset();
+    set(DRY,6,MIX_UNITY);
+    int32_t previous=1048576;
+    for (unsigned n=0;n<600;++n) {
+        if (n==8) set(DRIVE,7,100);
+        if (n==300) set(DRIVE,7,0);
+        int32_t pcm[2]={1048576,-1048576};
+        llfx_process(&state,port,pcm,1);
+        assert(abs(pcm[0]-previous)<3000 && pcm[0]==-pcm[1]);
+        previous=pcm[0];
+    }
+    assert(previous==1048576 && !state.ramp_left);
+
+    // Nonlinearity never enters either the delay line or the pitch return.
+    static Quad clean;
+    reset();
+    set(FIRST_VOICE+VOL,6,VOICE_UNITY);
+    set(FIRST_VOICE+TIME_MS,8,1);
+    set(FIRST_VOICE+FB,7,95);
+    for (unsigned n=0;n<8192;n+=8) {
+        int32_t a[16],b[16];
+        for (unsigned i=0;i<16;++i) a[i]=b[i]=(n%96 ? 200000 : 1000000);
+        set(DRIVE,7,0);
+        llfx_process(&clean,port,a,8);
+        set(DRIVE,7,100);
+        llfx_process(&state,port,b,8);
+        assert(clean.voice[0].previous==state.voice[0].previous);
+    }
+    assert(!memcmp(&clean.voice[0].delay,&state.voice[0].delay,sizeof clean.voice[0].delay));
+    puts("PASS per-voice DRIVE before volume, master compensation, live ramps and isolated feedback");
+}
+
 int main(void)
 {
     check_shift(0);
@@ -145,6 +198,7 @@ int main(void)
     check_alias_and_glide();
     check_unrelated_edit();
     check_volume_steps();
+    check_drive();
     int32_t pcm[32];
     reset();
     set(DRY,6,61);

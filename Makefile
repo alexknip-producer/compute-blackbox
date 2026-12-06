@@ -481,6 +481,7 @@ quadramaschine-test: build/modules/pedal-effects/quadramaschine.llfx
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Isdk/llfx tests/multirate_delay.c -lm -o build/host/multirate-delay
 	build/host/multirate-delay
 	node tests/delay_readouts.mjs
+	node tests/quadramaschine_tables.mjs
 
 .PHONY: stimmaschine-degrade-test
 stimmaschine-degrade-test: build/modules/pedal-effects/stimmaschine.llfx

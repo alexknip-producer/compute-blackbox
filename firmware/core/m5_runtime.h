@@ -578,7 +578,21 @@ static unsigned fx_validate(const uint8_t *p, unsigned n)
             bits+=width;
             if (offset) {
                 unsigned count=1+(c.max-c.min)/c.step;
-                if (count>255 || offset!=labels+1 || labels+(c.unit>=LLFX_UNIT_HZ_TABLE ? 2 : 12)*count>fx_u32(p+64)) return FX_FORMAT;
+                unsigned numeric=c.unit>=LLFX_UNIT_HZ_TABLE;
+                if (count>255) return FX_FORMAT;
+                if (offset!=labels+1) {
+                    // Only a whole, previously validated table may be reused.
+                    unsigned j=0;
+                    for (;j<i;++j) {
+                        if (fx_u16(fx_param(p,j)+22)!=offset) continue;
+                        FxControl prior=fx_control(p,j);
+                        if ((prior.unit>=LLFX_UNIT_HZ_TABLE)==numeric &&
+                            1u+(prior.max-prior.min)/prior.step==count) break;
+                    }
+                    if (j==i) return FX_FORMAT;
+                    continue;
+                }
+                if (labels+(numeric ? 2 : 12)*count>fx_u32(p+64)) return FX_FORMAT;
                 if (c.unit>=LLFX_UNIT_HZ_TABLE) labels+=2*count;
                 else for (unsigned j=0;j<count;++j,labels+=12)
                     if (!fx_label(fx_param(p,p[32])+labels,12)) return FX_FORMAT;

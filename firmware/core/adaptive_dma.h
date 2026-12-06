@@ -206,6 +206,29 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         if ((d.key.enabled&(1u<<slot)) && inst->budget_key==fx_budget_key(inst))
             measured_slots|=1u<<slot;
     }
+#if COMPUTE_WET && COMPUTE_M7
+    // A replacement on an established USB stream cannot trial another DMA.
+    // Charge the entire proven old callback (including the removed effect)
+    // plus the isolated costs of all new instances. This avoids charging
+    // the same USB/service reservations again on top of a measured peak.
+    unsigned added_slots=0;
+    int bounded_edit=fixed<0 && pinned==active_mode && active_mode>=0 && observing &&
+        graph!=&fx_live && !async && !wet.owner && !ringing && !nam && !spl.bound &&
+        (services&(LOAD_IN|LOAD_OUT)) && services==observing->key.services &&
+        !d.key.split && !observing->key.split && d.key.mhz==observing->key.mhz &&
+        observing->paired[active_mode]>=SHORT_PROVEN_BLOCKS &&
+        !((observing->faults|observing->budget)&(1u<<active_mode));
+    if (bounded_edit) {
+        GraphKey current=graph_key(&fx_live,services);
+        bounded_edit=!memcmp(&current,&observing->key,sizeof current);
+        for (unsigned i=0;i<FX_SLOTS && bounded_edit;++i) {
+            if (!(d.key.enabled&(1u<<i))) continue;
+            const FxInstance *inst=graph->slot[i];
+            if (split_effect(inst) || fx_resources(inst->image)) bounded_edit=0;
+            if (!(current.enabled&(1u<<i)) || inst!=fx_live.slot[i]) added_slots|=1u<<i;
+        }
+    }
+#endif
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
@@ -221,6 +244,9 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         if (!record || record->paired[i] < SHORT_PROVEN_BLOCKS)
             demand += usb_copy_cost(services, frames);
 #endif
+#if COMPUTE_WET && COMPUTE_M7
+        unsigned replacement_cost=0;
+#endif
         for (unsigned slot = 0; slot < FX_SLOTS; ++slot)
             if (d.key.enabled & (1u << slot)) {
                 const FxInstance *inst = graph->slot[slot];
@@ -231,6 +257,9 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
                 if (clock_domain==396) cost=(cost*10+10)/11;
 #endif
                 demand+=cost;
+#if COMPUTE_WET && COMPUTE_M7
+                if (added_slots&(1u<<slot)) replacement_cost+=cost+3*FM1_TICKS_PER_US*calls;
+#endif
             }
 #if COMPUTE_WET
         for (uint32_t bits=ringing;bits;bits&=bits-1) {
@@ -240,6 +269,13 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
 #endif
         unsigned window = modes[i].period_ticks;
 #if COMPUTE_WET
+#if COMPUTE_M7
+        if (bounded_edit && added_slots && observing->window[i]) {
+            unsigned measured=observing->demand[i]+replacement_cost;
+            if (measured<demand) demand=measured;
+            if (observing->window[i]<window) window=observing->window[i];
+        }
+#endif
         if (fixed < 0 && graph == &fx_live && !adaptive_busy && i == active_mode &&
             (services & (LOAD_IN | LOAD_OUT))) {
             unsigned peak = 0;

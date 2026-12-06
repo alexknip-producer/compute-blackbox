@@ -365,6 +365,12 @@ def build(module, source, output, defines, version):
     if rate not in (48000, 96000):
         raise ValueError("unsupported LLFX build rate")
     tc = Path(os.environ.get("JIELI_TOOLCHAIN", Path.home() / ".jieli/toolchain"))
+    shared_tables = spec.get("shared_tables", False)
+    if type(shared_tables) is not bool or (shared_tables and spec.get("abi_minor") != 4):
+        raise ValueError("shared_tables requires packed ABI 1.4")
+    optimize = spec.get("optimize", "size")
+    if optimize not in ("size", "speed"):
+        raise ValueError("optimize must be size or speed")
     snapshot = snapshot_size(spec)
     if snapshot != 16:
         defines = [*defines, f"LLFX_SNAPSHOT_BYTES={snapshot}"]
@@ -419,7 +425,7 @@ def build(module, source, output, defines, version):
         with tempfile.TemporaryDirectory() as tmp:
             obj = Path(tmp) / "module.o"
             subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
-                            "-Os", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
+                            ("-O3" if optimize == "speed" else "-Os"), "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
                             "-I", Path(__file__).parent, *["-D" + d for d in defines],
                             f"-DLLFX_SAMPLE_RATE={rate}", "-c", path, "-o", obj], check=True)
             return native_text(obj.read_bytes(), symbol)
@@ -456,6 +462,17 @@ def build(module, source, output, defines, version):
         raise ValueError("Tails must be the final on/off control on a tail-capable effect")
     params = bytearray()
     labels = bytearray()
+    table_offsets = {}
+
+    def table_offset(table, stride):
+        key = (stride, table)
+        if shared_tables and key in table_offsets:
+            return table_offsets[key]
+        offset = len(labels) + 1
+        table_offsets[key] = offset
+        labels.extend(table)
+        return offset
+
     bit = 0
     descriptor_size = 24 if minor == 4 else 16
     levels = [p for p in spec["parameters"] if p.get("unit") in ("dry_db", "wet_db")]
@@ -481,14 +498,11 @@ def build(module, source, output, defines, version):
             if choices is not None:
                 if not isinstance(choices, list) or len(choices) != 1 + (hi-lo)//step or len(choices)>255:
                     raise ValueError("choice count must match the control steps and fit one byte")
-                offset = len(labels) + 1
-                for choice in choices:
-                    labels.extend(label(choice, 12))
+                offset = table_offset(b"".join(label(choice, 12) for choice in choices), 12)
             unit = {"": 0, "ms": 1, "dry_db": 2, "wet_db": 3, "tails": 4, "pitch_st": 5, "sync": 6, "retrig": 7, "pedal_hold": 8}[param.get("unit", "")]
             if display:
                 unit, table = display_table(display, lo, hi, step)
-                offset = len(labels)+1
-                labels.extend(table)
+                offset = table_offset(bytes(table), 2)
             params.extend(label(param.get("lcd_name", param["name"]), 12) + struct.pack("<3H4BH", lo, hi, initial, step, unit, bit, width, offset))
             bit += width
         elif minor >= 2:

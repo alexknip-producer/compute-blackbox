@@ -18,6 +18,10 @@ Run `python3 sdk/llfx/categories.py` after editing the table to regenerate the f
 
 LLFX 1.4 supports named choices and packs variable-width parameters into a 16-byte snapshot by default and supports opt-in 32-byte snapshots. Set `abi_minor` to 4. RITMIK AMP v2 uses nine independent one-byte fields. [Format and SDK example](CONTROLS.md)
 
+Packed modules can opt into `"shared_tables": true` on M12-QM-OPT-01. The first descriptor emits its table as usual. Later descriptors can reference that entire table by its one-based offset if the encoded entries, count and stride match. The loader rejects forward references, partial overlaps and mismatched shapes before binding any code. The editor checks FX_SLOT_COUNT capability byte 6, bit 3. Omitting the option preserves the original sequential layout.
+
+Native builds default to `"optimize": "size"` (`-Os`). Use `"optimize": "speed"` (`-O3`) when profiling the target shows a worthwhile improvement within the image budget.
+
 ## Module micro presets
 
 Add an optional `micro_presets` array to module.json. For example, a two-control module can declare `[{"name":"Subtle","values":[25,100]}]`. Each row contains all descriptor values in declaration order. Names are unique printable ASCII, 1–15 characters. Values must be integers on their descriptor's min/max/step grid. The SDK emits container 1 when the array is absent or empty.

@@ -27,6 +27,7 @@ def prepare(
     ir=None,
     long_tap_mute=True,
     midi_bpm=False,
+    library_modules=(),
 ):
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
@@ -43,6 +44,8 @@ def prepare(
 
     def install(entry, data, ident, version, kind, name):
         nonlocal sector
+        if entry >= 78:
+            raise ValueError("library directory is full")
         struct.pack_into("<IIIIHBB20s", directory, 12 + 40 * entry, ident, version,
                          1, int.from_bytes(data[-4:], "little"), len(data), 0, kind, name)
         for off in range(0, len(data), PAYLOAD):
@@ -53,7 +56,7 @@ def prepare(
             directory[12 + 78 * 40 + sector] = entry + 1
             sector += 1
 
-    for slot, path in enumerate(paths):
+    for slot, path in enumerate([*paths, *library_modules]):
         data = Path(path).read_bytes()
         if not 68 <= len(data) <= 65534 or data[:4] != b"LLFX":
             raise ValueError(f"invalid LLFX file {path}")
@@ -61,13 +64,15 @@ def prepare(
         (checksum,) = struct.unpack_from("<I", data, len(data) - 4)
         if size != len(data) or checksum != crc32(data[:-4]):
             raise ValueError(f"invalid LLFX size or CRC in {path}")
-        slot_files.append(data)
         if ident in modules and data != modules[ident]:
             raise ValueError("two different modules have the same ID")
         if ident not in modules:
             entry = len(modules)
             modules[ident] = data
             install(entry, data, ident, version, 0, data[40:60])
+        if slot >= len(paths):
+            continue
+        slot_files.append(data)
         struct.pack_into("<I", preset, 32 + slot * 24, ident)
         if bindings is not None:
             preset[32 + slot * 24 + 23] = 128 | bindings[slot]

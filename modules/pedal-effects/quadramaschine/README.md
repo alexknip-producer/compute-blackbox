@@ -1,4 +1,4 @@
-# QUADRAMASCHINE V8
+# QUADRAMASCHINE V10
 
 Four independent pitch delays share the mono input at this effect's position
 in the chain. DRY passes the original stereo channels. Each voice returns
@@ -13,6 +13,7 @@ Voice A at −3 dB and +7 ST. B, C and D start at OFF.
 | MODE | CHROMATIC stores a semitone interval. DIATONIC stores a scale degree and exposes KEY and SCALE. Both use the INTERVAL control. |
 | DRY | Stereo input level, OFF or −60 through 0 dB. |
 | SYNC | Master BPM with straight, dotted and triplet divisions. A division longer than one second plays at 1000 ms and displays LIMIT in the live editor. |
+| DRIVE | 0–100%, default 0. Boosts each delayed voice independently by up to 64× into symmetric hard clipping before VOL and PAN. A 5 ms ramp follows live edits. |
 | VOL | Per voice, OFF or −56 through +6 dB in 1 dB steps. |
 | INTERVAL, DETUNE | Two octaves in either direction and an independent ±50 cent adjustment. Live pitch changes glide over 24 ms. |
 | TIME | Direct at zero. Up to 250 ms in 2 ms steps, then to 500 ms in 5 ms steps and to 1000 ms in 10 ms steps. |
@@ -32,11 +33,67 @@ writes and reads. Zero-time unison also suppresses the feedback return.
 
 The mixer reserves headroom for coherent voices while preserving boosts above
 0 dB. New input injection decreases above 50% feedback. A soft knee protects
-delay storage and final output peaks. V6 uses module ID 0x51554144 and a
-32-byte snapshot with 38 descriptor fields. The pedal and editor use the same
-visibility metadata. V6 has no preset migration.
+delay storage. DRIVE is outside the pitch feedback path. The output trim
+after the dry and wet sum follows 0, −1, −3, −6 and −9 dB at 0, 25, 50, 75
+and 100%. The dry channels retain their polarity and stereo separation.
+At zero DRIVE the original linear mixer runs at unity trim.
 
-## DMA8 measurements
+The ID remains `0x51554144`. The 39th descriptor occupies DSP bits 209–215
+of the 32-byte snapshot. Stable schema 6 assigns DRIVE to coordinate 12.
+V9 recalls all 38 previous values. Earlier schemas default DRIVE to zero.
+
+## V10 installation and admission
+
+Install M12-QM-OPT-01 before installing V10. The compatible loader validates
+one copy of each identical descriptor table. Four voices still have independent
+pitch feedback histories and full one-second delay lines. The mirror on the
+shared input ring covers the longest tracked window, an outgoing half bass
+period, the FIR offset and the cubic stencil. Dry has zero added latency.
+
+M12 has 68,864 bytes of executable SRAM for complete LLFX images. A staged
+replacement coexists with the audible graph until publication. With COMPUTRESSOR,
+bypassed STRECKWERK and STIMMASCHINE loaded, the largest available span was
+40,832 bytes. Replacing STRECKWERK with POLY OCTAVE left 36,736 contiguous
+bytes. V9 needed 42,186. V10 fits in either span without moving live code.
+Code and labels still travel together, so failed admission keeps the old graph
+intact.
+
+With POLY OCTAVE loaded at boot, the contiguous span was 50,464 bytes.
+On that layout V9 reached admission. An active duplex USB stream pinned to
+MINIMAL DMA8 returned a budget error. FIXED DMA8 ran the same replacement.
+M12-QM-OPT-01 can use the peak of an established healthy serial USB route plus
+the cost of each newly activated synchronous instance and its dispatch margin.
+The old effect is included in that measured peak. The original interval, limit,
+fault history and running DMA protection still apply.
+
+## V10 measurements
+
+Strict COMPUMULATOR, 360 MHz, DMA8. Each run rendered the same 148,800
+frames of guitar DI at 48 kHz. Mean is CPU0 audio IRQ time as a fraction of
+capture time. Peak is the longest individual IRQ. The four-voice runs use
+95% feedback, four intervals and delays of 0, 200, 375 and 1000 ms.
+
+| Configuration | V9 mean / peak | V10 mean / peak |
+| --- | ---: | ---: |
+| POLY, four voices | 59.81% / 136.87 µs | 58.29% / 130.43 µs |
+| MONO / DIATONIC, four voices | 59.21% / 126.36 µs | 57.85% / 121.42 µs |
+| COMPUTRESSOR → QUADRAMASCHINE → STIMMASCHINE, defaults | 28.25% / 71.18 µs | 27.67% / 81.76 µs |
+
+V9 used 42,186 bytes of the code pool, including 15,286 native bytes.
+V10 uses 23,342 bytes, including 14,442 native bytes. Private state falls
+from 161,452 to 160,908 bytes. Both versions use DMA8 on these routes.
+The default chain has a higher single peak in V10. Its peak remains within
+the 166.67 µs deadline. Host A/B tests at zero DRIVE produced identical
+samples in MONO, POLY and DIATONIC, including live pitch and feedback edits.
+
+With USB duplex running, the synchronous Flash read during a live library
+replacement still interrupts USB packets. In the compact MINIMAL scenario
+V9 lost 11 OUT packets and had 12 empty IN tokens. V10 counted 6 and 7.
+Continuous playback with the replacement already loaded had zero USB losses.
+These are emulator observations. Physical USB service and audio deadlines
+require a Black Box.
+
+## Earlier DMA8 measurements
 
 Strict COMPUMULATOR at 360 MHz, 48 kHz. The reported POLY CHROMATIC
 configuration has A at +7 ST and B/C/D at unison, with voice delays of
@@ -76,10 +133,11 @@ forced the RX/TX separation to half a block during recovery and verified
 that the next healthy epoch resumed without rebooting.
 
 Actual callback timing, analog muting and listening still require the pedal.
-Reproduce the packaged DSP and editor-protocol tests from the repository root
-with the pinned JieLi toolchain and a fresh output directory.
+Reproduce the current package with the pinned JieLi toolchain and a fresh output directory.
 
 ```sh
-make m8 quadramaschine-test m8-test
-python3 tests/quadramaschine_compumulator.py build/m8-dma-recover-01/*.fwsc /tmp/quad-v6
+sh tools/build.sh m12-qm-opt
+make quadramaschine-test m8-test
+python3 tests/quadramaschine_compumulator.py build/m12-qm-opt-01/*.fwsc /tmp/quad-v10
+python3 tests/quadramaschine_compumulator.py build/m12-qm-opt-01/*.fwsc /tmp/quad-sweep --sweep build/modules/pedal-effects/quadramaschine.llfx
 ```

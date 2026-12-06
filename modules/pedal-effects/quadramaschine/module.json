@@ -1,14 +1,16 @@
 {
   "audio_headroom": true,
   "id": "0x51554144",
-  "version": 9,
+  "version": 10,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
   "snapshot_bytes": 32,
+  "shared_tables": true,
+  "optimize": "speed",
   "host_controls": true,
   "raw_input": true,
-  "state_bytes": 161452,
+  "state_bytes": 160908,
   "latency_frames": 0,
   "parameters": [
     {
@@ -639,10 +641,19 @@
         "L100", "L86", "L71", "L57", "L43", "L29", "L14", "C", "R14", "R29", "R43", "R57", "R71",
         "R86", "R100"
       ]
+    },
+    {
+      "name": "DRIVE",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 7
     }
   ],
   "metadata": {
     "stable": {
+      "DRIVE": [12, 7],
       "ALGO": [
         0,
         1
@@ -913,6 +924,7 @@
       "SCALE",
       "DRY",
       "SYNC",
+      "DRIVE",
       "A VOL",
       "A PITCH",
       "A DEGREE",
@@ -946,8 +958,9 @@
       "D FDBK",
       "D PAN"
     ],
-    "stable_schema": 5,
+    "stable_schema": 6,
     "stable_since": {
+      "DRIVE": 6,
       "ALGO": 5,
       "MODE": 5,
       "KEY": 5,

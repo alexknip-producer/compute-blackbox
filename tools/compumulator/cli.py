@@ -63,6 +63,7 @@ def capture(args):
     modules = [p.resolve() for p in args.module] or [
         (base / path).resolve() for path in script.get("modules", [])
     ]
+    library_modules = [(base / path).resolve() for path in script.get("library_modules", [])]
     dma = args.dma or script.get("dma")
     if dma is not None and dma not in (*PROFILES, "minimal"):
         raise ValueError(f"expected minimal or DMA in {PROFILES}")
@@ -92,7 +93,7 @@ def capture(args):
             "firmware": str(args.firmware.resolve()),
             "frames": frames,
             "pcm": str(tmp / "input.pcm"),
-            "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys(modules)],
+            "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys([*modules, *library_modules])],
             "usb_capture": args.usb_capture,
             "usb_rate": args.usb_rate,
             "usb_playback": args.usb_playback or args.reamp,
@@ -101,7 +102,7 @@ def capture(args):
         if args.mhz and "overclock" in script:
             raise ValueError("choose either --mhz or scenario overclock")
         policy = script.get("overclock", "on" if args.mhz == 396 else "off")
-        if dma or modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
+        if dma or modules or library_modules or args.reamp or args.mhz or "overclock" in script or "ir" in script:
             bindings = script.get("bindings")
             if bindings is not None and (
                 len(bindings) != len(modules) or any(type(v) != int or not 0 <= v < 64 for v in bindings)
@@ -122,6 +123,7 @@ def capture(args):
                 base / script["ir"] if "ir" in script else None,
                 script.get("long_tap_mute", True),
                 script.get("midi_bpm", False),
+                library_modules,
             )
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")

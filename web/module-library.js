@@ -73,7 +73,7 @@ export async function moduleCatalog(url=catalogURL) {
   });
 }
 
-export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true,audioHeadroom=true,sequenceUI=true) {
+export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true,levelControls=true,tailControls=true,pitchUnits=true,nativeClock=true,attackRetrig=true,sequence=true,namDual=true,classicPitch=true,microPresets=true,metadata=true,rawInput=true,snapshot32=true,midiIO=true,managedVoice=true,auxAudio=true,rawSplit=true,moduleUI=true,audioHeadroom=true,sequenceUI=true,sharedTables=true) {
   const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
   if (b.length<68 || b.length>65534 || v.getUint32(0)!==0x4c4c4658 || v.getUint32(8,true)!==b.length)
     throw new Error("Invalid LLFX file");
@@ -135,6 +135,7 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
     return end>0 && field.subarray(0,end).every(x=>x>=32 && x<=126);
   }
   if (!v.getUint32(12,true) || !v.getUint32(16,true) || !label(40,20)) throw new Error("Invalid LLFX identity");
+  const tables=new Map();
   let bit=0, usedLabels=0, levels=0, native=0, tails=false;
   for (let i=0; i<b[32]; ++i) {
     const offset=start+stride*i, wide=b[6]>=2;
@@ -182,7 +183,14 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
       bit+=bits;
       if (names) {
         const count=1+(max-min)/step;
-        if (names!==1+usedLabels || count>255 || usedLabels+(numericTable ? 2 : 12)*count>labelBytes)
+        const shape=(numericTable ? -count : count);
+        if (names!==1+usedLabels) {
+          if (tables.get(names)!==shape) throw new Error("Invalid LLFX choice table reference");
+          if (!sharedTables) throw new Error("Shared LLFX tables require firmware m12-qm-opt-01 or later");
+          continue;
+        }
+        tables.set(names,shape);
+        if (count>255 || usedLabels+(numericTable ? 2 : 12)*count>labelBytes)
           throw new Error("Invalid LLFX choice table");
         if (numericTable) usedLabels+=2*count;
         else for (let j=0;j<count;j++,usedLabels+=12)

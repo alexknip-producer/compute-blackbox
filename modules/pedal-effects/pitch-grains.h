@@ -20,7 +20,10 @@ typedef struct {
 
 INLINE const float *correlation_end(const float *ring, unsigned capacity, unsigned at)
 {
-    at %= capacity;
+    // RING anchors can wrap unsigned. Other capacities use w + capacity
+    // as their anchor, so a bounded offset needs at most one subtraction.
+    if (capacity == RING) at &= MASK;
+    else if (at >= capacity) at -= capacity;
     return ring + (at < WINDOW ? capacity + at : at);
 }
 

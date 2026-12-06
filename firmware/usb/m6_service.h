@@ -59,10 +59,10 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
         reply[n++] = 255; // managed MIDI voice, long tap mute, micro presets, descriptor metadata, raw input, snapshot32, working preset, MIDI I/O
 #if COMPUTE_BLE
         reply[n++] = 255; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, MIDI clock source and thru, installed replacement, preset Scene CC
-        reply[n++] = 7; // Editor events, sequence UI and wireless library.
+        reply[n++] = 15; // Editor events, sequence UI, wireless library and shared LLFX tables.
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
-        reply[n++] = 3; // Editor events and sequence UI.
+        reply[n++] = 11; // Editor events, sequence UI and shared LLFX tables.
 #endif
 #endif
 #endif

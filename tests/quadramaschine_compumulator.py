@@ -24,16 +24,18 @@ def request(token, frame):
 
 def run(out, firmware, name, source, paths, params, events, replies=None, **settings):
     mask = (1 << len(paths)) - 1
-    scenario = dict(modules=list(map(str, paths)), dma=8, parameters={"0": params},
-                    require_execution=[p.name for p in paths],
-                    events=[dict(frame=64, expect={"fx_live.enabled": mask}), *events], **settings)
+    initial_mask=settings.get("scenes",[mask])[0]
+    dma=settings.pop("dma",8)
+    scenario = dict(modules=list(map(str, paths)), dma=dma, parameters={"0": params},
+                    require_execution=[p.name for i,p in enumerate(paths) if initial_mask&(1<<i)],
+                    events=[dict(frame=64, expect={"fx_live.enabled": initial_mask}), *events], **settings)
     script = out / (name + ".json")
     script.write_text(json.dumps(scenario, indent=2))
     dest = out / name
     subprocess.run([ROOT / "tools/compumulator.sh", "run", "--mode", "strict", "--mhz", "360",
                     "--firmware", firmware, "--input", source, "--scenario", script, "--out", dest], check=True)
     r = json.loads((dest / "report.json").read_text())
-    assert r["last_dma_frames"] == 8 and r["capture_clock_mhz"] == 360
+    assert r["last_dma_frames"] == (8 if dma=="minimal" else dma) and r["capture_clock_mhz"] == 360
     assert not (r["late_blocks"] or r["dma_gap_frames"] or r["diagnostics"])
     received = r["usb"]["midi_received"]
     if replies is not None:
@@ -71,6 +73,40 @@ def live_chain(out, firmware, source):
         replies=replies, transitions=transitions)
 
 
+def stress_sweep(out, firmware, source, module):
+    """Compare native packages on the same DI and hardware clock."""
+    drives=(0,100) if module.read_bytes()[32]>38 else (0,)
+    for dma in (8,16,32,64,128):
+        for algo in (0,1):
+            params={"ALGO":algo,"MODE":1-algo}
+            for i,delay in enumerate((0,100,150,225)):
+                base=6+8*i
+                params.update({f"#{base}":47, f"#{base+1}":30+4*i, f"#{base+2}":16+i,
+                               f"#{base+3}":50+i, f"#{base+4}":delay, f"#{base+6}":95})
+            for drive in drives:
+                if len(drives)>1:
+                    params["DRIVE"]=drive
+                run(out, firmware, f"stress-{algo}-{dma}-{drive}", source, [module], params, [],
+                    replies=[], dma=dma)
+
+
+def library_replacements(out, firmware, source):
+    library=ROOT / "web/modules/pedal-effects-v1"
+    compressor, stretch, formant, octave=[library/name for name in
+        ("computressor.llfx","STRECKWERK.llfx","stimmaschine.llfx","poly-octave.llfx")]
+    events, replies, transitions=[], [], []
+    for frame, effect in [(2000,MODULE),(12000,octave),(22000,MODULE)]:
+        header=[7,frame//100,2,3,4,0,0]
+        ident=struct.unpack_from("<I",effect.read_bytes(),12)[0]
+        events.append(dict(frame=frame,midi=service_frame(0x48,[*header,*struct.pack("<IIBB",ident,1,1,0)]).hex()))
+        replies.append(list(service_frame(0x49,[*header,0])))
+        transitions.append(dict(start=frame,end=frame+1800,allow=["masked"]))
+    for dma in (8,"minimal"):
+        run(out, firmware, f"replace-{dma}", source, [compressor,stretch,formant], {}, events,
+            replies=replies, scenes=[5]*4, dma=dma, transitions=transitions,
+            library_modules=[str(octave),str(MODULE)])
+
+
 def impulse(out, firmware):
     # The left channel provides the direct reference for ADC/DAC transport.
     pcm = bytearray(60000 * 4)
@@ -103,6 +139,7 @@ def main():
     parser.add_argument("firmware", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--input", type=Path, help="48 kHz DI, at least 3 s")
+    parser.add_argument("--sweep", type=Path, metavar="MODULE", help="run only the four-voice DMA and DRIVE sweep")
     args = parser.parse_args()
     out, firmware = args.out.resolve(), args.firmware.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -111,6 +148,9 @@ def main():
         source = out / "01-DI.wav"
         with zipfile.ZipFile(ROOT / "docs/bench-assets/quadramaschine-v3.zip") as archive:
             source.write_bytes(archive.read(source.name))
+    if args.sweep:
+        stress_sweep(out, firmware, source, args.sweep.resolve())
+        return
     p = {"ALGO": 1, "DRY": 0}
     for i, (pitch, delay) in enumerate(zip([31, 36, 43, 48], [100, 135, 200, 175])):
         base = 6 + 8*i
@@ -138,6 +178,7 @@ def main():
     assert changes == [[48,24,12,24], [24,12,76,12], [48,24,12,24]]
     impulse(out, firmware)
     live_chain(out, firmware, source)
+    library_replacements(out, firmware, source)
 
 
 if __name__ == "__main__":

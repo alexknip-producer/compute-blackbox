@@ -6,39 +6,42 @@
 #define YIN_CLASSIC_RANGE
 #include "../polyharm/yin.h"
 
-enum { VOICES=4, INPUT_RING=3264, FIR_RADIUS=12, PITCH_RING=2816, FIR_RING=32,
+enum { VOICES=4, INPUT_RING=3104, FIR_RADIUS=12, PITCH_RING=2816, FIR_RING=32,
        CONTROL_HOP=48, VOICE_BITS=48, FIRST_VOICE=17 };
-enum { ALGO=0, MODE=1, KEY=2, SCALE=6, DRY=10, SYNC=16 };
+enum { ALGO=0, MODE=1, KEY=2, SCALE=6, DRY=10, SYNC=16, DRIVE=209 };
 enum { VOL=0, PITCH=6, DEGREE=12, DETUNE=17, TIME_MS=24, TIME_DIV=32, FB=37, PAN=44 };
 
 enum { MIX_UNITY=61, VOICE_UNITY=57 };
 
 typedef struct {
-    LlfxMultirateDelay delay;
-    // Store the filtered slot signal plus this voice's return once, before
-    // either head reads it. Clean downward voices read the shared input.
-    float history[PITCH_RING+WINDOW], fir[FIR_RING*2];
-    float kernel[FIR_RADIUS+1];
     Grain heads;
     float gain, gain_target, left, right, pan_left, pan_right;
     float feedback, fb_target, previous, ratio, pitch_mix;
     float cutoff;
     int pitch, degree, detune;
     unsigned age, private_age, private_tail, glide_left, alignment_shared, delay_start;
-    float glide_step;
+    float glide_step, inc_width, inc_ratio, phase_inc;
+    // Store the filtered slot signal plus this voice's return once, before
+    // either head reads it. Clean downward voices read the shared input.
+    float fir[FIR_RING*2], kernel[FIR_RADIUS+1];
+    LlfxMultirateDelay delay;
+    float history[PITCH_RING+WINDOW];
 } Voice;
 
 typedef struct {
-    float input[INPUT_RING+WINDOW];
-    Voice voice[VOICES];
     unsigned limited;
-    Yin yin;
     uint8_t previous_values[32];
     unsigned write, local_write, initialized, tracking, poly, diatonic, bpm, tick;
     unsigned scale, key, note, pending;
     float period, width, width_target, dry, dry_target;
+    unsigned drive_knob, ramp_left, control_note;
+    float pre, master, clip_mix, pre_target, master_target, mix_target;
+    float pre_step, master_step, mix_step;
+    Yin yin;
+    float input[INPUT_RING+WINDOW];
+    Voice voice[VOICES];
 } Quad;
-_Static_assert(sizeof(Quad)==161452,"manifest state size");
+_Static_assert(sizeof(Quad)==160908,"manifest state size");
 
 INLINE float smooth(float a,float b,float step) { return a+(b-a)*step; }
 INLINE float gain_db(unsigned value,unsigned unity)
@@ -139,9 +142,29 @@ INLINE int controls_changed(Quad *s,const uint8_t *p)
     return changed!=0;
 }
 
-INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
+static __attribute__((noinline)) void configure_drive(Quad *s,unsigned value,int cold)
+{
+    if (!cold && value==s->drive_knob) return;
+    s->drive_knob=value;
+    s->pre_target=exp2_control(value*.06f);
+    float db=value<=25 ? value*.04f : value<=50 ? 1.f+(value-25)*.08f : 3.f+(value-50)*.12f;
+    s->master_target=exp2_control(-db*.166096405f);
+    // Cross the bypass boundary continuously even for inputs above 0 dBFS.
+    s->mix_target=value<5 ? value*.2f : 1.f;
+    if (cold) {
+        s->pre=s->pre_target; s->master=s->master_target; s->clip_mix=s->mix_target;
+    } else {
+        s->ramp_left=240;
+        s->pre_step=(s->pre_target-s->pre)/240.f;
+        s->master_step=(s->master_target-s->master)/240.f;
+        s->mix_step=(s->mix_target-s->clip_mix)/240.f;
+    }
+}
+
+static __attribute__((noinline)) void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
 {
     s->bpm=bpm;
+    configure_drive(s,llfx_bits(p,DRIVE,7),cold);
     unsigned poly=llfx_bits(p,ALGO,1);
     s->diatonic=llfx_bits(p,MODE,1);
     unsigned tracking=!poly || s->diatonic;
@@ -185,7 +208,7 @@ INLINE void controls(Quad *s,const uint8_t *p,unsigned bpm,int cold)
     if (cold) for (unsigned i=0;i<VOICES;++i) s->voice[i].gain=s->voice[i].gain_target;
 }
 
-INLINE void update_voice(Quad *s,Voice *v)
+static __attribute__((noinline)) void update_voice(Quad *s,Voice *v)
 {
     int pitch=s->diatonic ? (s->note ? degree_shift(s,v->degree) : 0) : v->pitch;
     float semi=pitch+v->detune*.01f;
@@ -201,7 +224,7 @@ INLINE void update_voice(Quad *s,Voice *v)
 // A normalized 25-tap Blackman-windowed sinc before upward resampling.
 // Generate only on a bandwidth change. sin(k*x) uses one trig pair and
 // the two-term recurrence. The window constants fold into the LLFX text.
-INLINE void set_cutoff(Voice *v,float ratio)
+static __attribute__((noinline)) void set_cutoff(Voice *v,float ratio)
 {
     if (ratio<=1.f) return;
     float cutoff=.46f/ratio;
@@ -241,7 +264,10 @@ INLINE float filtered_input(Voice *v,unsigned w,float x,int retune)
     v->fir[at]=v->fir[at+FIR_RING]=x;
     const float *center=v->fir+at+FIR_RING-FIR_RADIUS;
     if (v->ratio<=1.f) return center[0];
-    if (retune || !v->cutoff) set_cutoff(v,v->ratio);
+    // Reject unchanged bandwidth without a divide; set_cutoff applies the
+    // exact threshold within the guard band.
+    if (!v->cutoff || (retune && __builtin_fabsf(.46f-v->cutoff*v->ratio)>=.00024f*v->ratio)) set_cutoff(v,v->ratio);
+    if (v->private_age<2*FIR_RADIUS) return 0.f;
     float y=v->kernel[0]*center[0];
 #if defined(__clang__)
 #pragma clang loop unroll(full)
@@ -266,12 +292,24 @@ INLINE float injection(float feedback)
     return feedback>.5f ? 2.f*(1.f-feedback) : 1.f;
 }
 
-INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
+static __attribute__((noinline)) LlfxDelayTap voice_tap(LlfxMultirateDelay *d)
 {
-    v->gain=smooth(v->gain,v->gain_target,.0125f);
-    v->left=smooth(v->left,v->pan_left,.0125f);
-    v->right=smooth(v->right,v->pan_right,.0125f);
-    v->feedback=smooth(v->feedback,v->fb_target,.008f);
+    return llfx_delay_read(d);
+}
+
+static __attribute__((noinline)) void store_tap(LlfxMultirateDelay *d,float value)
+{
+    llfx_delay_write(d,soft_knee(value,1.8f,2.f));
+}
+
+INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune,unsigned moving)
+{
+    if (moving) {
+        v->gain=smooth(v->gain,v->gain_target,.0125f);
+        v->left=smooth(v->left,v->pan_left,.0125f);
+        v->right=smooth(v->right,v->pan_right,.0125f);
+        v->feedback=smooth(v->feedback,v->fb_target,.008f);
+    }
     if (v->glide_left) {
         if (--v->glide_left) v->ratio+=v->glide_step;
         else v->ratio=v->heads.inc;
@@ -281,7 +319,7 @@ INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
     LlfxMultirateDelay *delay=&v->delay;
     int use_delay=delay->request || delay->current || delay->fade ||
         (delay->reset_history && delay->age && delay->age<=MRD_FADE);
-    LlfxDelayTap tap=use_delay ? llfx_delay_read(delay) : (LlfxDelayTap){0,1};
+    LlfxDelayTap tap=use_delay ? voice_tap(delay) : (LlfxDelayTap){0,1};
     if (use_delay && v->delay_start) {
         float dry=v->delay_start--*(1.f/MRD_FADE);
         tap.past*=1.f-dry;
@@ -312,7 +350,12 @@ INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
         // Reserve correlation lookahead when returning from a bass window.
         float width=s->width;
         if (sola && width>POLY_PITCH_WIDTH+600.f) width=POLY_PITCH_WIDTH+600.f;
-        float inc=(1.f-v->ratio)/width;
+        if (v->ratio!=v->inc_ratio || width!=v->inc_width) {
+            v->inc_width=width;
+            v->inc_ratio=v->ratio;
+            v->phase_inc=(1.f-v->ratio)/width;
+        }
+        float inc=v->phase_inc;
         if (!sola) {
             g->step=g->pending=0;
             float next=wrap1(g->phase+inc);
@@ -345,7 +388,12 @@ INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
             if (wb>0.f && wb<1.f) b=smooth(b,read_head(source,pos,PITCH_RING,h.second),wb);
         } else {
             a=read_head(source,cursor,capacity,h.first+guard);
-            b=read_head(source,cursor,capacity,h.second+guard);
+            // The second mono head may still hold half a bass period after
+            // the common window changes. Fold into the retained private
+            // history before unsigned cursor arithmetic at the ring seam.
+            float second=h.second;
+            if (!shared && second>=PITCH_RING) second-=PITCH_RING;
+            b=read_head(source,cursor,capacity,second+guard);
         }
         signal=smooth(direct,smooth(b,a,h.gain),v->pitch_mix);
     } else {
@@ -354,21 +402,15 @@ INLINE float run_voice(Quad *s,Voice *v,unsigned w,float input,int retune)
         v->heads.step=v->heads.pending=0;
     }
     v->age=1;
-    if (use_delay) llfx_delay_write(delay,soft_knee(signal,1.8f,2.f));
+    if (use_delay) store_tap(delay,signal);
     else if (delay->age) llfx_delay_discard(delay);
     v->previous=signal;
-    return v->gain*(tap.past+tap.direct*signal);
-}
-
-// Voices are summed linearly. Feedback coloration stays inside its loop.
-INLINE int32_t mix_output(float dry,float wet)
-{
-    return pcm24((dry+wet)*8388608.f);
+    return tap.past+tap.direct*signal;
 }
 
 // A solicited, 7-bit-clean USB SysEx readout. Descriptor indices let the
 // editor attach each result to the currently visible TIME field.
-INLINE void report_rates(const Quad *s,const uint8_t *port,const uint8_t *p)
+static __attribute__((noinline)) void report_rates(const Quad *s,const uint8_t *port,const uint8_t *p)
 {
     LlfxMidiBlock *m=llfx_midi(port);
     if (!m || !m->count) return;
@@ -407,9 +449,11 @@ void llfx_process(void *state,const uint8_t *port,int32_t *pcm,unsigned frames)
         controls(s,p,bpm,cold);
         s->initialized=1;
     }
-    unsigned active=0;
+    unsigned active=0, moving=0;
     for (unsigned v=0;v<VOICES;++v) {
         Voice *voice=&s->voice[v];
+        if (voice->gain!=voice->gain_target || voice->left!=voice->pan_left ||
+            voice->right!=voice->pan_right || voice->feedback!=voice->fb_target) moving|=1u<<v;
         if (voice->gain_target>0.f || voice->gain>.00001f) active|=1u<<v;
         else {
             voice->gain=voice->feedback=voice->previous=voice->pitch_mix=0.f;
@@ -446,17 +490,37 @@ void llfx_process(void *state,const uint8_t *port,int32_t *pcm,unsigned frames)
         if (w<WINDOW) s->input[w+INPUT_RING]=input;
         s->width=smooth(s->width,s->width_target,.001f);
         int retune=!s->tick || (!i && (changed || cold));
+        int repitch=(!i && (changed || cold)) || (retune && s->control_note!=s->note);
+        if (retune) s->control_note=s->note;
+        unsigned driven=s->drive_knob || s->ramp_left;
+        if (s->ramp_left) {
+            if (--s->ramp_left) {
+                s->pre+=s->pre_step; s->master+=s->master_step; s->clip_mix+=s->mix_step;
+            } else {
+                s->pre=s->pre_target; s->master=s->master_target; s->clip_mix=s->mix_target;
+            }
+        }
         float left=0.f,right=0.f;
         for (unsigned mask=active; mask; mask&=mask-1) {
             Voice *v=&s->voice[__builtin_ctz(mask)];
-            if (retune) update_voice(s,v);
-            float wet=run_voice(s,v,w,input,retune);
+            if (repitch || !v->age) update_voice(s,v);
+            float wet=run_voice(s,v,w,input,retune,moving & (mask & -mask));
+            if (driven) {
+                float boosted=wet*s->pre;
+                float clipped=boosted>1.f ? 1.f : boosted< -1.f ? -1.f : boosted;
+                wet=s->clip_mix==1.f ? clipped : smooth(wet,clipped,s->clip_mix);
+            }
+            wet*=v->gain;
             left+=wet*v->left;
             right+=wet*v->right;
         }
         s->dry=smooth(s->dry,s->dry_target,.0125f);
-        pcm[0]=mix_output(pcm[0]*(s->dry/8388608.f),left);
-        pcm[1]=mix_output(pcm[1]*(s->dry/8388608.f),right);
+        float dry=s->dry/8388608.f;
+        left+=pcm[0]*dry;
+        right+=pcm[1]*dry;
+        if (driven) { left*=s->master; right*=s->master; }
+        pcm[0]=pcm24(left*8388608.f);
+        pcm[1]=pcm24(right*8388608.f);
         s->tick=s->tick+1==CONTROL_HOP ? 0 : s->tick+1;
         if (++s->local_write==PITCH_RING) s->local_write=0;
         if (++w==INPUT_RING) w=0;
