@@ -27,6 +27,10 @@ GATT = """() => {
     disconnect(){this.connected=false;pedal.dispatchEvent(new Event("gattserverdisconnected"));}
   };
   window.unplug=()=>pedal.gatt.disconnect();
+  window.pushEditorEvent=body=>{
+    io.value=new DataView(Uint8Array.from([0,0,0,0,0,body.length,...body]).buffer);
+    io.dispatchEvent(new Event("characteristicvaluechanged"));
+  };
   let body=[], decision=0, serial=0, cached=null;
   if (window.modern) {
     io.properties={read:true};
@@ -281,7 +285,7 @@ def incremental():
         requests.clear()
         power = page.locator('[data-slot="0"] .pw')
         power.click()
-        expect(power).to_have_text("Bypassed")
+        expect(power).to_have_text("BYPASS")
         expect(page.locator("#edit-timing")).to_contain_text("Total")
         print("Chromium MTU 23 bypass:", page.locator("#edit-timing").inner_text())
         page.wait_for_timeout(450)
@@ -317,7 +321,7 @@ def incremental():
         page.evaluate("window.dropEdit=true")
         power.click()
         expect(page.locator("#library-status")).to_contain_text("timed out")
-        expect(power).to_have_text("On")
+        expect(power).to_have_text("ON")
         assert sum(op == 2 for op, _ in writes) == 1
         page.evaluate("window.dropEdit=false")
         page.evaluate("unplug()")

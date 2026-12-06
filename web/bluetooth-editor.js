@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // COMPUTE Editor GATT. The value carries raw editor bodies, outside MIDI.
 import {identityFromText} from "./pxota.js?v=m9-ble-editor-01";
+import {decodeEditorEvent} from "./editor-events.js?v=events-1";
 
 const service="77cc0001-b177-4cb0-9e45-e681bd6a9c01";
 const characteristic="77cc0002-b177-4cb0-9e45-e681bd6a9c01";
 export const bluetoothHelp="Web Bluetooth requires HTTPS and Chrome or Edge on Windows, or Chrome on Android.";
 const message="Disconnected — Reconnect";
-const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50]);
+const allowed=new Set([5,9,12,35,36,37,38,39,40,41,42,50,59]);
 
 function within(promise,ms,reason) {
   let timer;
@@ -53,6 +54,7 @@ async function openEditor(pedal,disconnected,stage) {
   const owner={};
   shared.owner=owner;
   let io,serial=0,pending=null,closed=false,ready=false,chunk=14,modern=false,writing=null;
+  let eventListener;
   let cancelSetup;
   const setupLost=new Promise((_,reject)=>{cancelSetup=reject;});
   setupLost.catch(()=>{});
@@ -78,6 +80,12 @@ async function openEditor(pedal,disconnected,stage) {
     if (pedal.gatt.connected) pedal.gatt.disconnect();
   }
   function receive({target:{value}}) {
+    if (value.byteLength===17 && value.getUint32(0,true)===0 &&
+        value.getUint8(4)===0 && value.getUint8(5)===11) {
+      const event=decodeEditorEvent(new Uint8Array(value.buffer,value.byteOffset+6,11));
+      if (event) eventListener?.(event);
+      return;
+    }
     if (!pending || value.byteLength<=6 || value.getUint32(0,true)!==serial) return;
     const offset=value.getUint8(4), total=value.getUint8(5), end=offset+value.byteLength-6;
     if (!offset) pending.received=0;
@@ -191,7 +199,11 @@ async function openEditor(pedal,disconnected,stage) {
       }
     };
     ready=true;
-    return {pedal,device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect};
+    return {pedal,device:{id,name:pedal.name,transport:"Bluetooth",inputId:pedal.id,outputId:pedal.id},link,disconnect,
+      watchEvents(listener) {
+        eventListener=listener;
+        return ()=>{if (eventListener===listener) eventListener=null;};
+      }};
   } catch(error) {
     disconnect();
     const failure=describe(phase,error);

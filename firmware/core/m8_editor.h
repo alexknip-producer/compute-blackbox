@@ -162,7 +162,33 @@ static unsigned copilot_exchange(const uint8_t *p,unsigned n,unsigned index,uint
     return FX_OK;
 }
 
-static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
+static unsigned editor_active_slot(void)
+{
+    return llp_active==LLP_TEMP ? 254 : llp_active<0 ? 255 : llp_active;
+}
+
+static __attribute__((noinline)) unsigned editor_slot_values(unsigned index,unsigned first,const uint8_t *known,
+                                   uint8_t *out,unsigned *size)
+{
+    FxInstance *inst=fx_live.slot[index];
+    if (!inst || (first && first>=inst->image[32])) return FX_ORDER;
+    const uint8_t *image=inst->image;
+    uint32_t signature=editor_hash(inst->crc,inst->value+fx_parameter_offset(image),fx_snapshot_bytes(image));
+    if (known && !first && signature==fx_u32(known)) return FX_OK;
+    memcpy(out,&inst->crc,4); memcpy(out+4,&signature,4);
+    out[8]=image[32]; *size=9;
+    for (unsigned i=first;i<image[32] && i<first+24;++i) {
+        uint8_t *d=out+*size;
+        FxControl c=fx_view_control(inst,i);
+        unsigned value=fx_display_value(inst,i);
+        memcpy(d,&value,2); memcpy(d+2,&c.max,2);
+        d[4]=(!fx_field_visible(inst,i)) | ((!fx_writable(inst,i))<<1);
+        *size+=5;
+    }
+    return FX_OK;
+}
+
+static __attribute__((minsize)) unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
     static uint8_t last_edit[13+sizeof(MicroRecord)] __attribute__((section(".noinit")));
     static unsigned last_size;
@@ -176,6 +202,14 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
     }
     if (p[0]>=CP_STATE && p[0]<=CP_ACTION) return copilot_exchange(p,n,index,out,size);
     if (!quick && (p[0]==ED_EDIT || p[0]==ED_MICRO) && n==last_size && !memcmp(last_edit,p,n)) return FX_OK;
+    if (p[0]==ED_SLOT && (n==19 || n==23) && p[12]==3 && index<FX_SLOTS) {
+        // Knob motion can change the revision between ED_STATE and ED_SLOT.
+        // Reads may follow the current value only within the expected context.
+        FxInstance *inst=fx_live.slot[index];
+        if (!inst || fx_u32(inst->image+12)!=fx_u32(p+13) ||
+            editor_active_slot()!=p[17] || llp_edit.scene!=p[18]) return FX_ORDER;
+        return editor_slot_values(index,p[11],n==23 ? p+19 : NULL,out,size);
+    }
     uint32_t rev=editor_revision();
     if (p[0]==ED_STATE && (n==7 || n==12) && index<=5) {
         if (n==12 && fx_u32(p+7)==rev && p[11]==(active_mode<0 ? 0 : dma.mode->frames))
@@ -188,7 +222,7 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         if (store_ready)
             for (unsigned i=2; i<limit; ++i) if (!library.owner[i]) free_bytes+=STORE_PAYLOAD;
         memcpy(out+12,&free_bytes,4);
-        out[16]=llp_active==LLP_TEMP ? 254 : llp_active<0 ? 255 : llp_active;
+        out[16]=editor_active_slot();
         out[17]=llp_edit.scene;
         out[18]=fx_live.parallel;
         out[19]=llp_edit.latency;
@@ -223,25 +257,8 @@ static unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsi
         *size=FX_SLOTS;
         return FX_OK;
     }
-    if (p[0]==ED_SLOT && (n==13 || n==17) && p[12]==3 && index<FX_SLOTS) {
-        FxInstance *inst=fx_live.slot[index];
-        unsigned first=p[11];
-        if (!inst || (first && first>=inst->image[32])) return FX_ORDER;
-        const uint8_t *image=inst->image;
-        uint32_t signature=editor_hash(inst->crc,inst->value+fx_parameter_offset(image),fx_snapshot_bytes(image));
-        if (n==17 && !first && signature==fx_u32(p+13)) return FX_OK;
-        memcpy(out,&inst->crc,4); memcpy(out+4,&signature,4);
-        out[8]=image[32]; *size=9;
-        for (unsigned i=first;i<image[32] && i<first+24;++i) {
-            uint8_t *d=out+*size;
-            FxControl c=fx_view_control(inst,i);
-            unsigned value=fx_display_value(inst,i);
-            memcpy(d,&value,2); memcpy(d+2,&c.max,2);
-            d[4]=(!fx_field_visible(inst,i)) | ((!fx_writable(inst,i))<<1);
-            *size+=5;
-        }
-        return FX_OK;
-    }
+    if (p[0]==ED_SLOT && (n==13 || n==17) && p[12]==3 && index<FX_SLOTS)
+        return editor_slot_values(index,p[11],n==17 ? p+13 : NULL,out,size);
     if (p[0]==ED_MICRO && index<FX_SLOTS && n>=13 && n<=sizeof last_edit) {
         unsigned rc=micro_exchange(fx_live.slot[index],p+11,n-11,out,size);
         if (!rc && p[11]>=MP_LOAD) {

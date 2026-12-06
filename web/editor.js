@@ -2,9 +2,9 @@ import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber} from "./llfx.js?v=usb-safe-edit-1";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=events-1";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=m12-headroom-01";
-import {usePedal} from "./pedal-session.js?v=m9-ble-editor-01";
+import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
 import {localModule} from "./nam.js?v=nam-dual-01";
@@ -75,7 +75,7 @@ export async function updateInstalled(link,catalog,device,status) {
 }
 
 // The installer lends its selected MIDI pair exclusively for each transaction.
-export function startEditor(session,onStage=()=>{}) {
+export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   let state=null, names=[], installed=[], online=[], impulses=[], selectedDevice=null, locked=false;
   let pending=Promise.resolve(), working=false, pollBusy=false;
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
@@ -84,6 +84,68 @@ export function startEditor(session,onStage=()=>{}) {
   let draining=false, activeIntent=null;
   let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   const interrupted=Symbol("foreground command");
+  let eventStream=null, eventTimer=0;
+  const eventInterval=device=>device.transport==="Bluetooth" ? 64 : 32;
+  const newEventToken=()=>crypto.getRandomValues(new Uint32Array(1))[0] || 1;
+  function scheduleEvents(delay) {
+    if (eventTimer || !eventStream?.latest || document.hidden) return;
+    delay=Math.max(delay,(eventStream.nextRead || 0)-performance.now());
+    eventTimer=window.setTimeout(()=>{
+      eventTimer=0;
+      poll(true);
+    },delay);
+  }
+  function startEvents(device) {
+    eventStream?.stop?.();
+    clearTimeout(eventTimer);
+    eventTimer=0;
+    eventStream=null;
+    $("sync-timing").textContent=device ? "Sync · polling" : "";
+    if (!device?.editorEvents || !device.incremental) return;
+    const stream={token:newEventToken(),sequence:null,renewed:-Infinity,retry:0,
+      received:0,missed:0,latest:null,elapsed:0,stats:null,nextStats:0};
+    stream.stop=watchEvents(device,event=>{
+      if (eventStream!==stream || event.token!==stream.token) return;
+      const advance=stream.sequence===null ? event.sequence :
+        (event.sequence-stream.sequence)&65535;
+      if (!advance || advance>=32768) return;
+      stream.sequence=event.sequence;
+      stream.received++;
+      stream.missed+=advance-1;
+      stream.latest={revision:event.revision,at:performance.now()};
+      scheduleEvents(0);
+    });
+    if (stream.stop) eventStream=stream;
+  }
+  function showSync(stream) {
+    const active=performance.now()-stream.renewed<6000;
+    $("sync-timing").textContent="Sync · "+(active ? "events + polling" : "polling")+
+      " · Received "+stream.received+" · Missed "+stream.missed+
+      (stream.received ? " · Event to UI "+Math.round(stream.elapsed)+" ms" : "")+
+      (stream.stats ? " · Pedal sent "+stream.stats[0]+" / coalesced "+stream.stats[1]+" / throttled "+stream.stats[2] : "");
+  }
+  async function maintainEvents(link,stream) {
+    const now=performance.now();
+    if (now-stream.renewed>=2000 && now>=stream.retry) {
+      if (stream.retry && now-stream.renewed>=6000) {
+        stream.token=newEventToken();
+        stream.sequence=null;
+      }
+      stream.retry=now+2000;
+      try {
+        await subscribeEditorEvents(link,stream.token);
+        stream.renewed=now;
+      } catch(error) {
+        if (error===interrupted) throw error;
+      }
+    }
+    if (!$("settings").hidden && now-stream.renewed<6000 && now>=stream.nextStats) {
+      stream.nextStats=now+5000;
+      try {stream.stats=await editorEventStats(link);}
+      catch(error) {if (error===interrupted) throw error;}
+    }
+    if (eventStream===stream) showSync(stream);
+  }
   let bankColors=null, saveTarget=null;
   const colorNames=["Yellow","Orange","Cyan","Blue","Lime","Purple","Pink","Amber"];
   function colorOptions(select,selected) {
@@ -181,6 +243,7 @@ export function startEditor(session,onStage=()=>{}) {
       if (current) cacheOwner=current.inputId;
       selectedDevice=current;
       reset();
+      startEvents(current);
       if (current) window.setTimeout(poll,0);
     }
     controls();
@@ -227,7 +290,7 @@ export function startEditor(session,onStage=()=>{}) {
       const on=!!(s.masks[s.scene] & (1<<i));
       if (tile.classList.contains("on")===on) continue;
       tile.classList.toggle("on",on);
-      button.lastChild.textContent=on ? "On" : "Bypassed";
+      button.lastChild.textContent=on ? "ON" : "BYPASS";
       button.setAttribute("aria-label",rows.find(row=>row.i===i).name+(on?" bypass":" enable"));
     }
     for (const [i,button] of Array.from($("live-scenes").children).entries())
@@ -357,7 +420,7 @@ export function startEditor(session,onStage=()=>{}) {
         }
       };
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
-        missing?name.split(" LLFX")[0]:on?"On":"Bypassed");
+        missing?name.split(" LLFX")[0]:on?"ON":"BYPASS");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
       const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
       tile.dataset.slot=i;
@@ -421,22 +484,31 @@ export function startEditor(session,onStage=()=>{}) {
     block.style.setProperty("--c",categoryColor(category));
     const layout=selected.layout, sequence=layout?.sequence;
     const cab=!!(selected.features&2), nam=!!(selected.features&4);
-    const controlScene=s.scene;
     function bindSlider(slider,k,read,display) {
       const key=[edit.param,i,k].join("/");
-      const valid=()=>state===s && s.scene===controlScene && selectedDevice && !locked && !working;
-      const submit=()=>{const n=read(); send(edit.param,[i,k,n&255,n>>8],s.rev);};
+      let controlScene=null, lastSubmitted=null;
+      const valid=()=>state===s && (controlScene===null || s.scene===controlScene) && selectedDevice && !locked && !working;
+      const begin=()=>{controlScene=s.scene; gesture=key;};
+      const submit=()=>{
+        const n=read();
+        if (n===lastSubmitted) return;
+        lastSubmitted=n;
+        send(edit.param,[i,k,n&255,n>>8],s.rev);
+      };
       const finish=()=>{
+        controlScene=lastSubmitted=null;
         if (gesture===key) gesture=null;
         if (!draining && detailDue) window.setTimeout(poll,0);
       };
-      slider.onpointerdown=()=>{if (selectedDevice?.incremental && valid()) gesture=key;};
+      slider.onpointerdown=()=>{if (selectedDevice?.incremental && valid()) begin();};
       slider.oninput=()=>{
         display();
-        if (selectedDevice?.incremental && valid()) {gesture=key; submit();}
+        if (selectedDevice?.incremental && valid()) {if (controlScene===null) begin(); submit();}
       };
       slider.onchange=()=>{if (valid()) submit(); finish();};
       slider.onpointercancel=()=>{if (valid()) submit(); finish();};
+      // A click without a value change still ends the gesture.
+      slider.onpointerup=()=>window.setTimeout(finish,0);
       slider.onblur=finish;
       display();
     }
@@ -505,12 +577,22 @@ export function startEditor(session,onStage=()=>{}) {
       slider.setAttribute("aria-label",p.name);
       value.setAttribute("aria-label",p.name+" value");
       bindSlider(slider,k,()=>Number(slider.value),()=>{value.value=slider.value;});
+      let draftScene=null;
+      value.oninput=()=>{if (draftScene===null) draftScene=s.scene;};
       value.onchange=()=>{
-        if (!value.reportValidity() || value.value==="") {value.value=p.value;return;}
+        const scene=draftScene;
+        draftScene=null;
+        if ((scene!==null && scene!==s.scene) || !value.reportValidity() || value.value==="") {
+          value.value=slider.value;
+          return;
+        }
         const n=Number(value.value);
+        slider.value=n;
         send(edit.param,[i,k,n&255,n>>8],s.rev);
       };
-      return h("div",{className:"prm",confirmValue:n=>{value.value=slider.value=n;}},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
+      value.onblur=()=>{draftScene=null;value.value=slider.value;};
+      const confirmValue=n=>{slider.value=n;if (draftScene===null) value.value=n;};
+      return h("div",{className:"prm",confirmValue},h("span",{},p.name+(p.ms ? " (ms)" : "")),slider,value);
     });
     if (cab) {
       widgets.push(h("button",{type:"button",textContent:"Manage cabinet IRs",onclick:()=>{
@@ -775,10 +857,10 @@ export function startEditor(session,onStage=()=>{}) {
     const i=focusSlot, row=rows.find(r=>r.i===i);
     if (!row || row.missing) {detailDue=false;return;}
     const old=samples.get(i);
-    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null);
+    const context=device.editorEvents ? [...le32(s.ids[i]),s.active,s.scene] : [];
+    const sample=await editorValues(link,i,s.rev,old?.id===s.ids[i] ? old : null,context);
     if (selectedDevice!==device || i!==focusSlot || s!==state) return;
     sample.revision=s.rev;
-    if (sample===old && !row.loading) {detailDue=false;return;}
     let schema=definitions.get(sample.crc);
     if (!schema) {
       schema=await editorSlot(link,i,s.rev,true,true,true);
@@ -791,21 +873,23 @@ export function startEditor(session,onStage=()=>{}) {
     const params=schema.params.map((p,k)=>({...p,...sample.values[k],
       ...(p.choices ? {choices:p.choices.slice(0,1+(sample.values[k].max-p.min)/p.step)} : {})}));
     const shape=p=>JSON.stringify({...p,value:undefined});
-    const updateInPlace=old && !row.loading && !schema.layout?.sequence && row.params.length===params.length &&
-      row.params.every((p,k)=>shape(p)===shape(params[k]));
+    const previous=row.params;
+    const updateInPlace=old && !row.loading && !schema.layout?.sequence && previous.length===params.length &&
+      previous.every((p,k)=>shape(p)===shape(params[k]));
     Object.assign(row,schema,{loading:false,params});
     detailDue=false;
     if (updateInPlace) {
       for (const [k,p] of params.entries()) {
+        if (p.value===previous[k].value) continue;
         const widget=$("block").querySelector('[data-control-index="'+k+'"]');
-        if (widget && !widget.contains(document.activeElement)) widget.confirmValue?.(p.value);
+        widget?.confirmValue?.(p.value);
       }
       return;
     }
     paintChain(s,rows); markPending();
   }
-  async function sync(link,device) {
-    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi);
+  async function sync(link,device,fast=false) {
+    const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);
     if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
@@ -815,15 +899,16 @@ export function startEditor(session,onStage=()=>{}) {
       renderCatalog();
       controls();
     }
-    if (device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
+    if (!fast && device.transport!=="Bluetooth" && device.split && rows.some(row=>s.ids[row.i]===state?.ids[row.i] && (row.features&2))) {
       const [peak,over,miss,drop,long,bound,due,irq,faults]=await splitStats(link);
       if (selectedDevice!==device) return;
       $("ir-timing").textContent=(bound ? (long?"Long":"Short") : "IR missing")+" · IRQ peak "+irq+" µs · DMA faults "+faults+
         " · CPU1 CAB IR peak "+peak+" µs / phase budget "+due+" µs · overruns "+over+" · missed returns "+miss+" · dropped inputs "+drop;
-    } else $("ir-timing").textContent="";
+    } else if (!fast) $("ir-timing").textContent="";
     if (state && s.rev===state.rev && s.dma===state.dma) {
       if (device.incremental && detailDue) return loadDetail(link,device,state);
-      return updateReadouts(link,device,s);
+      if (!fast) return updateReadouts(link,device,s);
+      return;
     }
     // Physical switches and parameter changes normally leave the bank and chain intact.
     if (device.incremental && state && Object.keys(s).every(key=>{
@@ -894,11 +979,15 @@ export function startEditor(session,onStage=()=>{}) {
     })).catch(e=>{report(e.message);}).finally(()=>{working=false;controls();});
     return pending;
   }
-  function poll() {
-    if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) return;
+  function poll(fromEvent=false) {
+    if (dragSlot || gesture || draining || working || locked || pollBusy || !selectedDevice || document.hidden) {
+      if (fromEvent && selectedDevice) scheduleEvents(eventInterval(selectedDevice));
+      return;
+    }
     pollBusy=true;
-    const device=selectedDevice;
-    pending=withLink(device,link=>{
+    const device=selectedDevice, stream=eventStream;
+    let retryDelay=eventInterval(device);
+    pending=withLink(device,async link=>{
       const foregroundWaiting=()=>gesture || draining || working || device!==selectedDevice;
       const background=device.incremental && link.exchange ? {exchange:async (...args)=>{
         if (foregroundWaiting()) throw interrupted;
@@ -910,14 +999,31 @@ export function startEditor(session,onStage=()=>{}) {
         drain() {if (foregroundWaiting()) throw interrupted; return link.drain();},
         async read(timeout) {const result=await link.read(timeout); if (foregroundWaiting()) throw interrupted; return result;}
       } : link;
-      return sync(background,device);
+      const event=stream?.latest;
+      const started=performance.now();
+      // Revision values can wrap or collide. Only the authoritative read
+      // orders state; never apply notification values to the editor.
+      await sync(background,device,fromEvent);
+      if (event && stream===eventStream) {
+        const now=performance.now();
+        stream.elapsed=now-event.at;
+        stream.nextRead=started+Math.max(eventInterval(device),(now-started)*2);
+        if (event===stream.latest) stream.latest=null;
+        if (!$("settings").hidden) showSync(stream);
+      }
+      if (!fromEvent && stream===eventStream && stream) await maintainEvents(background,stream);
     },true).catch(e=>{
       if (e===interrupted || device!==selectedDevice) return;
-      if (!device.incremental || !state || e.pedalStatus===5) state=null;
+      if (device.incremental && e.pedalStatus===5) {
+        detailDue=true;
+        return;
+      }
+      retryDelay=1000;
+      if (!device.incremental) state=null;
       controls();
       if (!state) onStage(device,"Synchronizing");
       $("live-status").textContent=e.message;
-    }).finally(()=>{pollBusy=false;});
+    }).finally(()=>{pollBusy=false;scheduleEvents(retryDelay);});
   }
   const dest=()=>Number($("live-presets").value);
   if (typeof matchMedia==="function") {
@@ -1247,6 +1353,7 @@ export function startEditor(session,onStage=()=>{}) {
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
   refreshCatalog();
+  document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
   window.setInterval(poll,1000);
   controls();
   return {update,idle:()=>pending};

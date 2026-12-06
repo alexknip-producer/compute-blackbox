@@ -1,0 +1,31 @@
+# Editor event synchronization v1
+
+The pedal publishes a revision notification when the live state changes. The editor uses it to read the current state and the selected slot. Browser edits still use the existing revision-checked incremental commands. The protocol works over the existing USB SysEx and Bluetooth Editor GATT transports.
+
+## Wire format
+
+All multibyte fields are little-endian. Existing transaction headers, acknowledgements and errors apply.
+
+| Message | Payload |
+| --- | --- |
+| Capabilities, op 9 | Bit 0 of payload byte 6 advertises v1. A response without this byte uses polling. |
+| Subscribe, op 59 index 0 | Version `1:u8`, subscription token `u32`. Acknowledge with no payload. A nonzero token starts or renews a six-second lease. Zero releases the lease. A new token starts a new sequence. |
+| Counters, op 59 index 1 | Empty request. Reply contains three `u32` counters since boot for that transport: emitted, superseded while queued, deferred by transport backpressure. |
+| Notification | Version `1:u8`, token `u32`, sequence `u16`, revision `u32`. Sequence starts at 1 and wraps through 0. Revision is an opaque state fingerprint. |
+
+USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
+
+## Scheduling and consistency
+
+- The foreground service holds one pending revision per transport. It samples the existing editor revision at most every 32 ms while subscribed. The initial notification advertises the current revision. Later notifications are sent on changes. USB emits at most once per 32 ms and Bluetooth at most once per 64 ms, with adaptive backoff up to 160 ms under backpressure. Bluetooth preserves reply and ATT queue space. USB reserves room before enqueueing. Flash and OTA transfers take priority. There are no event sends in the audio callback.
+- The browser renews the lease during its ordinary background refresh, about every two seconds with an idle connection. Transport loss clears the local listener and the active subscription is invalidated on the device when detectable, otherwise it expires. Hidden pages and the inactive Editor view stop renewing. One editor lease per transport is supported. A later subscriber replaces the earlier lease on that transport; earlier clients retain polling.
+- The browser validates the token and sequence and retains only the newest wake-up. Duplicates and older sequences are discarded. A gap initiates the same authoritative read as an in-order event. The editor never applies the notification's fingerprint as state. Its regular one-second polling remains active for compatibility, dropped notifications and reconnection.
+- A wake-up triggers the existing conditional `ED_STATE` (op 35) and selected-slot `ED_SLOT` (op 36) read, using cached module definitions and value signatures. Most changes patch controls in place. Preset and chain changes can rebuild the corresponding view. A quieter transport or a slower round trip automatically spaces browser event reads farther apart. The firmware does not send a history of knob positions.
+- Capability v1 also permits a contextual `ED_SLOT` value read. Start with the existing request payload `revision:u32, first:u8, 3:u8`, add `moduleId:u32, activePreset:u8, scene:u8`, and optionally append the known `signature:u32` for the first page. The slot stays in the transaction index. The firmware reads current values only if the expected module, active preset and scene match. This lets a knob continue to move between the state and value requests. Legacy value reads and all writes retain their revision checks.
+- Local gestures and edits take precedence in the browser's transport queue. A concurrent change can make an outstanding write stale. The device rejects it and the browser reconciles to the current pedal state. Remote UI updates never submit writes or dispatch input events. Cached module schema and untouched controls are retained where their layout stays valid.
+
+## Preview validation
+
+Build the experimental Black Box package with `sh tools/build.sh m9-editor-events` using the pinned JieLi compiler. The GitHub Actions workflow builds the same M9 BLE profile and packages it after the layout check.
+
+Run `python tests/editor_events_browser.py` with Playwright and Chromium. It exercises the real browser USB and Bluetooth clients through mocked peers, including motion between reads, a lost notification, an old event and a different token, scene and preset changes, bypass, continued editing, stale writes and reconnect. It prints event frequency, UI delay and notification/reply bytes. The browser suite and firmware build do not establish radio performance, DMA deadlines, CPU1 stability or audible latency on a physical Black Box.

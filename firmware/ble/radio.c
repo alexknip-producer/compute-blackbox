@@ -1142,6 +1142,25 @@ void bt_editor_finish(uint32_t generation,const uint8_t *reply,unsigned n)
     if (!radio.run.fault) fm1_ble_irqs_hold(0);
 }
 
+int bt_editor_event(uint32_t generation,const uint8_t *body,unsigned n)
+{
+    int sent=0;
+    fm1_ble_irqs_hold(1);
+    if (generation==ed.generation && ed.subscribed && ed.decision==1 &&
+        !link.closing && ble_ll_encrypted() && !ed.pending && !ed.running &&
+        ed.sent>=ed.reply_size && n+9u<=batt.mtu &&
+        ble_ll_tx_room()>=9u+n+BLE_ATT_RESERVE) {
+        batt.buf[0]=0x1b;
+        ble_wr16(batt.buf+1,H_EDITOR_IO);
+        ble_zero(batt.buf+3,5); // Serial and offset zero identify an unsolicited event.
+        batt.buf[8]=n;
+        ble_cpy(batt.buf+9,body,n);
+        sent=ble_ll_send(L2CAP_CID_ATT,batt.buf,9+n);
+    }
+    if (!radio.run.fault) fm1_ble_irqs_hold(0);
+    return sent;
+}
+
 int bt_radio_ready(void) { return link.ready; }
 unsigned bt_radio_epoch(void) { return link.epoch; }
 uint32_t bt_radio_passkey(void) { return ble_central_passkey(); }

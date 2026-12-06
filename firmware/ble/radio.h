@@ -91,5 +91,6 @@ void bt_editor_status(uint8_t *out);
 unsigned bt_editor_value_size(void);
 unsigned bt_editor_take(uint8_t *request,uint32_t *generation,int *authorized);
 void bt_editor_finish(uint32_t generation,const uint8_t *reply,unsigned n);
+int bt_editor_event(uint32_t generation,const uint8_t *body,unsigned n);
 uint32_t bt_receipt_ms(void);
 uint32_t bt_receipt_frame(void);

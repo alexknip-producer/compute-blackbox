@@ -10,7 +10,12 @@ from playwright.sync_api import expect, sync_playwright
 WEB = Path(__file__).resolve().parents[1] / "web"
 ORIGIN = "https://compute.test"
 PORTS = """() => {
-  const input={id:"in",name:"COMPUTE",state:"connected",async open(){}};
+  const input=Object.assign(new EventTarget(),{id:"in",name:"COMPUTE",state:"connected",async open(){}});
+  window.pushEditorEvent=data=>{
+    const event=Object.assign(new Event("midimessage"),{data:Uint8Array.from(data)});
+    input.dispatchEvent(event);
+    input.onmidimessage?.(event);
+  };
   const output={id:"out",name:"COMPUTE",state:"connected",async open(){},
     send(frame){modelWire(Array.from(frame)).then(data=>input.onmidimessage?.({data}));}};
   const access={inputs:new Map([["in",input]]),outputs:new Map([["out",output]])};

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #if COMPUTE_M7
 #include "storage_management.h"
+#include "editor_events.h"
 #endif
 #if COMPUTE_BLE
 #if COMPUTE_SCALE_TRACE
@@ -12,7 +13,7 @@
 #endif
 enum { STORE_REPLY_BYTES=8+33*4 };
 static uint8_t last_activation[17];
-static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
+static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 {
     memcpy(reply, p, 7);
     unsigned n = 8;
@@ -60,6 +61,7 @@ static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 #else
         reply[n++] = 235; // headroom audio, module UI, SPL1 RAW INPUT, AUX resources, replace from installed library, preset Scene CC and dirty state in editor / Copilot
 #endif
+        reply[n++] = 1; // Editor event stream v1.
 #endif
 #endif
     } else if (p[0] == FX_CLEAR_SLOT && length == 7 && fx_u32(p+1)) {
@@ -118,6 +120,13 @@ static unsigned store_dispatch(const uint8_t *p,unsigned length,uint8_t *reply)
 static int store_service(const uint8_t *p,unsigned decoded)
 {
 #if COMPUTE_M7
+    if (p[0]==ED_EVENTS) {
+        uint8_t reply[20]; memcpy(reply,p,7);
+        unsigned n=editor_events_request(&usb_events,p,decoded-7,reply,usb_ms,0);
+        if (!n) {reply[7]=FX_FORMAT; n=8;}
+        ota_send_msg(FX_REPLY,reply,n);
+        return 1;
+    }
     if (p[0]==ED_EDIT && (p[6]&0x80)) {
         uint8_t reply[8]; memcpy(reply,p,7); reply[7]=FX_FORMAT;
         ota_send_msg(FX_REPLY,reply,sizeof reply);
