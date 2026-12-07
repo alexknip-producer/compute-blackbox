@@ -47,6 +47,7 @@ for (const file of await readdir(sources,{recursive:true})) {
   assert.equal(row?.name,spec.name,file+" missing from catalog");
   assert.equal(row.version,spec.version,file+" has a different published version");
 }
+const legacyModules=new Set(["CAB OPEN","CHURCH ORGAN","DIGITAL DELAY","REVERSE DELAY","SQUASH"]);
 for (const row of rows) {
   const bytes=await downloadModule(row);
   assert.deepEqual(moduleMemory(bytes),{
@@ -56,7 +57,9 @@ for (const row of rows) {
   assert.equal(current.modules.find(entry=>entry.id===row.id).panelButton,panelButton(tag),row.name);
   assert.equal(row.panelButton,({Amp:"AMP",Cab:"CAB",Delay:"DLY",Modulation:"MOD",Reverb:"REV"})[row.category] || "FX");
   assert.equal(row.category,categoryName(tag),row.name);
-  assert.equal(row.origin,row.file.startsWith("ettorebox/") ? "LEGACY" : "COMPUTE");
+  const legacy=row.file.startsWith("ettorebox/") || row.category==="EQ" ||
+    (row.category==="Reverb" && row.name!=="SCHWARZLOCH") || legacyModules.has(row.name);
+  assert.equal(row.origin,legacy ? "LEGACY" : "COMPUTE",row.name);
   assert.deepEqual(checkModule(bytes),{id:row.id,version:row.version});
   if (row.name==="USBMASCHINE") {
     assert.throws(()=>checkModule(bytes,...Array(18).fill(true),false),/resource declarations/);
