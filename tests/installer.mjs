@@ -84,7 +84,7 @@ await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
 assert.equal(picker.value, defaultBuild);
-assert.equal(el("select-latest").textContent, "Latest · " + latestBuild);
+assert.equal(elements.has("select-latest"), false);
 const sequenceBuild = "m12-sequence-editor-01";
 const sequenceOptions = [sequenceBuild];
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");
@@ -100,7 +100,8 @@ assert.deepEqual(picker.options.filter(option=>option.group==="firmware-m12").ma
 picker.value="m9-budget-01";
 await picker.onchange();
 assert.equal(el("pkgver").textContent, "COMPUTE 0.2.2 m9-budget-01");
-await el("select-latest").onclick();
+picker.value=latestBuild;
+await picker.onchange();
 assert.equal(picker.value, latestBuild);
 assert.equal(el("pkgver").textContent, latestM12.displayLabel);
 assert.equal(el("install").disabled, true);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, defaultVersion, latestM12Version } from "./catalog.js?v=dma-admission-02";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=dma-admission-02";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=dma-admission-01";
@@ -42,7 +42,6 @@ function render() {
   const blocked = id && NEW_LAYOUT(id);
   $("connect").disabled = writing || probing || !navigator.requestMIDIAccess;
   picker.disabled = writing;
-  $("select-latest").disabled = writing;
   $("basic-modules").disabled = writing || !build;
   for (const action of ["backup","restore","clear"])
     $(action).disabled=writing || probing || id?.text!=="BlackBox_972";
@@ -238,12 +237,6 @@ for (const { version, title, series } of choices)
   $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
 picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
 picker.onchange = loadManifest;
-$("select-latest").textContent = "Latest · " + latestM12Version;
-$("select-latest").onclick = () => {
-  if (writing || picker.value===latestM12Version) return;
-  picker.value = latestM12Version;
-  return loadManifest();
-};
 window.addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
 drawSteps();
 export const ready=loadManifest();
