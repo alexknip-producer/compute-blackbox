@@ -24,6 +24,7 @@ static void reset(void)
     memset(&state,0,sizeof state);
     memset(port,0,sizeof port);
     port[LLFX_BPM]=120;
+    set(WET,7,MIX_UNITY);
     const int32_t *input=raw;
     memcpy(port+LLFX_SNAPSHOT32_RAW,&input,sizeof input);
     for (unsigned v=0;v<VOICES;++v) {
@@ -138,10 +139,43 @@ static void check_volume_steps(void)
     }
 }
 
+static void check_wet(void)
+{
+    const unsigned levels[]={0,MIX_UNITY,MIX_UNITY+12};
+    int32_t previous=0;
+    for (unsigned j=0;j<sizeof levels/sizeof *levels;++j) {
+        reset();
+        set(DRY,6,MIX_UNITY);
+        set(WET,7,levels[j]);
+        for (unsigned i=0;i<VOICES;++i) {
+            unsigned base=FIRST_VOICE+i*VOICE_BITS;
+            set(base+VOL,6,VOICE_UNITY);
+            set(base+PAN,4,i<2 ? 0 : 14);
+        }
+        int32_t pcm[2]={120000,80000};
+        llfx_process(&state,port,pcm,1);
+        int32_t wet=j==0 ? 0 : j==1 ? 200000 : (int32_t)(200000*powf(10.f,.6f));
+        assert(abs(pcm[0]-(120000+wet))<=8 && abs(pcm[1]-(80000+wet))<=8);
+        previous=pcm[0];
+    }
+
+    // Muting WET fades both channels while the dry stereo signal stays live.
+    set(WET,7,0);
+    for (unsigned i=0;i<2048;++i) {
+        int32_t pcm[2]={120000,80000};
+        llfx_process(&state,port,pcm,1);
+        assert(abs(previous-pcm[0])<10000 && abs(pcm[0]-pcm[1]-40000)<=1);
+        previous=pcm[0];
+    }
+    assert(previous==120000);
+    puts("PASS common WET from mute to +12 dB, all four voices and independent DRY");
+}
+
 static void check_drive(void)
 {
     const unsigned knobs[]={0,25,50,75,100};
-    const int db[]={0,-1,-3,-6,-9};
+    const int db[]={0,-3,-9,-15,-20};
+    const float pre_octaves[]={0.f,.875f,2.5f,4.875f,8.f};
     for (unsigned i=0;i<5;++i) {
         reset();
         set(DRIVE,7,knobs[i]);
@@ -153,11 +187,24 @@ static void check_drive(void)
             int32_t x=sign*1048576, pcm[2]={x,x};
             llfx_process(&state,port,pcm,1);
             float gain=powf(10.f,db[i]/20.f);
-            float wet=fminf(.125f*exp2f(knobs[i]*.06f),1.f)*gain_db(45,VOICE_UNITY);
+            float wet=fminf(.125f*exp2f(pre_octaves[i]),1.f)*gain_db(45,VOICE_UNITY);
             assert(abs(pcm[0]-(int32_t)(sign*(.125f+wet)*gain*8388608.f))<48);
             assert(abs(pcm[1]-(int32_t)(x*gain))<16);
         }
     }
+
+    reset();
+    set(FIRST_VOICE+VOL,6,VOICE_UNITY);
+    set(FIRST_VOICE+PAN,4,0);
+    int32_t wave[2]={1048576,1048576};
+    llfx_process(&state,port,wave,1);
+    set(DRIVE,7,100);
+    for (unsigned i=0;i<DRIVE_RAMP_FRAMES;++i) {
+        wave[0]=wave[1]=1048576;
+        llfx_process(&state,port,wave,1);
+        assert(wave[0]<4000000 && !wave[1]);
+    }
+    assert(abs(wave[0]-838861)<8);
 
     reset();
     set(DRY,6,MIX_UNITY);
@@ -167,7 +214,7 @@ static void check_drive(void)
         if (n==300) set(DRIVE,7,0);
         int32_t pcm[2]={1048576,-1048576};
         llfx_process(&state,port,pcm,1);
-        assert(abs(pcm[0]-previous)<3000 && pcm[0]==-pcm[1]);
+        assert(abs(pcm[0]-previous)<10200 && pcm[0]==-pcm[1]);
         previous=pcm[0];
     }
     assert(previous==1048576 && !state.ramp_left);
@@ -198,6 +245,7 @@ int main(void)
     check_alias_and_glide();
     check_unrelated_edit();
     check_volume_steps();
+    check_wet();
     check_drive();
     int32_t pcm[32];
     reset();

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x51554144",
-  "version": 10,
+  "version": 11,
   "name": "QUADRAMASCHINE",
   "category": "PIT",
   "abi_minor": 4,
@@ -10,7 +10,7 @@
   "optimize": "speed",
   "host_controls": true,
   "raw_input": true,
-  "state_bytes": 160908,
+  "state_bytes": 160916,
   "latency_frames": 0,
   "parameters": [
     {
@@ -649,11 +649,31 @@
       "default": 0,
       "step": 1,
       "bits": 7
+    },
+    {
+      "name": "WET",
+      "min": 0,
+      "max": 73,
+      "default": 61,
+      "step": 1,
+      "bits": 7,
+      "choices": [
+        "OFF", "-60 dB", "-59 dB", "-58 dB", "-57 dB", "-56 dB", "-55 dB", "-54 dB", "-53 dB",
+        "-52 dB", "-51 dB", "-50 dB", "-49 dB", "-48 dB", "-47 dB", "-46 dB", "-45 dB", "-44 dB",
+        "-43 dB", "-42 dB", "-41 dB", "-40 dB", "-39 dB", "-38 dB", "-37 dB", "-36 dB", "-35 dB",
+        "-34 dB", "-33 dB", "-32 dB", "-31 dB", "-30 dB", "-29 dB", "-28 dB", "-27 dB", "-26 dB",
+        "-25 dB", "-24 dB", "-23 dB", "-22 dB", "-21 dB", "-20 dB", "-19 dB", "-18 dB", "-17 dB",
+        "-16 dB", "-15 dB", "-14 dB", "-13 dB", "-12 dB", "-11 dB", "-10 dB", "-9 dB", "-8 dB",
+        "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB",
+        "+2 dB", "+3 dB", "+4 dB", "+5 dB", "+6 dB", "+7 dB", "+8 dB", "+9 dB", "+10 dB",
+        "+11 dB", "+12 dB"
+      ]
     }
   ],
   "metadata": {
     "stable": {
       "DRIVE": [12, 7],
+      "WET": [28, 7],
       "ALGO": [
         0,
         1
@@ -922,9 +942,10 @@
       "MODE",
       "KEY",
       "SCALE",
-      "DRY",
       "SYNC",
       "DRIVE",
+      "WET",
+      "DRY",
       "A VOL",
       "A PITCH",
       "A DEGREE",
@@ -958,9 +979,10 @@
       "D FDBK",
       "D PAN"
     ],
-    "stable_schema": 6,
+    "stable_schema": 7,
     "stable_since": {
       "DRIVE": 6,
+      "WET": 7,
       "ALGO": 5,
       "MODE": 5,
       "KEY": 5,

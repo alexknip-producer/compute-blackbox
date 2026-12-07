@@ -7,9 +7,10 @@
         "MODE",
         "KEY",
         "SCALE",
-        "DRY",
         "SYNC",
-        "DRIVE"
+        "DRIVE",
+        "WET",
+        "DRY"
       ]
     },
     {

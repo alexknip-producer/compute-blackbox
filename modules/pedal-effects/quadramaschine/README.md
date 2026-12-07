@@ -1,4 +1,4 @@
-# QUADRAMASCHINE V10
+# QUADRAMASCHINE
 
 Four independent pitch delays share the mono input at this effect's position
 in the chain. DRY passes the original stereo channels. Each voice returns
@@ -11,9 +11,10 @@ Voice A at −3 dB and +7 ST. B, C and D start at OFF.
 | --- | --- |
 | ALGO | POLY uses the 31.746 ms POLY PITCH window and SOLA. MONO adapts the window and head spacing to the detected period. |
 | MODE | CHROMATIC stores a semitone interval. DIATONIC stores a scale degree and exposes KEY and SCALE. Both use the INTERVAL control. |
-| DRY | Stereo input level, OFF or −60 through 0 dB. |
 | SYNC | Master BPM with straight, dotted and triplet divisions. A division longer than one second plays at 1000 ms and displays LIMIT in the live editor. |
-| DRIVE | 0–100%, default 0. Boosts each delayed voice independently by up to 64× into symmetric hard clipping before VOL and PAN. A 5 ms ramp follows live edits. |
+| DRIVE | 0–100%, default 0. Boosts each delayed voice independently by up to 256× into symmetric hard clipping before VOL and PAN. Live edits slew in dB over 5 ms. |
+| WET | Sum of all four processed voices, OFF or −60 through +12 dB in 1 dB steps. Defaults to 0 dB. |
+| DRY | Stereo input level, OFF or −60 through 0 dB. |
 | VOL | Per voice, OFF or −56 through +6 dB in 1 dB steps. |
 | INTERVAL, DETUNE | Two octaves in either direction and an independent ±50 cent adjustment. Live pitch changes glide over 24 ms. |
 | TIME | Direct at zero. Up to 250 ms in 2 ms steps, then to 500 ms in 5 ms steps and to 1000 ms in 10 ms steps. |
@@ -34,17 +35,18 @@ writes and reads. Zero-time unison also suppresses the feedback return.
 The mixer reserves headroom for coherent voices while preserving boosts above
 0 dB. New input injection decreases above 50% feedback. A soft knee protects
 delay storage. DRIVE is outside the pitch feedback path. The output trim
-after the dry and wet sum follows 0, −1, −3, −6 and −9 dB at 0, 25, 50, 75
-and 100%. The dry channels retain their polarity and stereo separation.
-At zero DRIVE the original linear mixer runs at unity trim.
+after the dry and wet sum follows 0, −3, −9, −15 and −20 dB at 0, 25, 50, 75
+and 100%. WET scales the stereo voice sum after panning. DRY scales the
+original stereo input. Both controls precede the common DRIVE trim.
 
-The ID remains `0x51554144`. The 39th descriptor occupies DSP bits 209–215
-of the 32-byte snapshot. Stable schema 6 assigns DRIVE to coordinate 12.
-V9 recalls all 38 previous values. Earlier schemas default DRIVE to zero.
+The ID remains `0x51554144`. WET occupies DSP bits 216–222 in the
+32-byte snapshot. Stable schema 7 assigns it to coordinate 28. Existing
+presets default WET to 0 dB while retaining DRIVE, DRY and voice values
+according to their saved schema.
 
-## V10 installation and admission
+## Installation and admission
 
-Install M12-QM-OPT-01 before installing V10. The compatible loader validates
+Use M12-QM-OPT-01 or later for shared tables. The compatible loader validates
 one copy of each identical descriptor table. Four voices still have independent
 pitch feedback histories and full one-second delay lines. The mirror on the
 shared input ring covers the longest tracked window, an outgoing half bass

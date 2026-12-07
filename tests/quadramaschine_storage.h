@@ -3,9 +3,10 @@ static int test_quadramaschine_storage(const char *file)
 {
     static uint8_t bytes[65534];
     unsigned n=read_file(file,bytes,sizeof bytes);
-    assert(!fx_validate(bytes,n) && bytes[32]==39 && fx_snapshot_bytes(bytes)==32);
+    assert(!fx_validate(bytes,n) && bytes[32]==40 && fx_snapshot_bytes(bytes)==32);
     assert(fx_param(bytes,37)[20]+fx_param(bytes,37)[21]==209);
     assert(fx_param(bytes,38)[20]==209 && fx_param(bytes,38)[21]==7);
+    assert(fx_param(bytes,39)[20]==216 && fx_param(bytes,39)[21]==7);
     unsigned table=fx_u16(fx_param(bytes,6)+22);
     uint8_t *alias=bytes+68+24*14+22;
     assert(table && fx_u16(alias)==table);
@@ -26,14 +27,19 @@ static int test_quadramaschine_storage(const char *file)
     assert(!fx_install(bytes,n,0,0));
     FxInstance *inst=fx_live.slot[0];
     assert(fx_get(inst,0)==0 && fx_get(inst,1)==0 && fx_get(inst,6)==54 && fx_get(inst,7)==31);
-    assert(fx_get(inst,4)==61 && fx_meta_order(inst,4)==4 && fx_meta_order(inst,5)==5);
+    assert(fx_get(inst,4)==61 && fx_get(inst,39)==61);
+    assert(fx_meta_order(inst,4)==5 && fx_meta_order(inst,5)==38 &&
+        fx_meta_order(inst,6)==39 && fx_meta_order(inst,7)==4);
     uint8_t old_snapshot[32];
     memset(old_snapshot,0xff,sizeof old_snapshot);
     assert(fx_metadata_control(bytes,38)[0]==12);
     for (unsigned schema=1;schema<=5;++schema)
         assert(!fx_snapshot_value(inst,old_snapshot,38,1,NULL,schema));
     assert(fx_snapshot_value(inst,old_snapshot,38,1,NULL,6)==100);
-    assert(!fx_get(inst,38) && fx_meta_order(inst,6)==38);
+    assert(!fx_get(inst,38) && fx_metadata_control(bytes,39)[0]==28);
+    for (unsigned schema=1;schema<=6;++schema)
+        assert(fx_snapshot_value(inst,old_snapshot,39,1,NULL,schema)==61);
+    assert(fx_snapshot_value(inst,old_snapshot,39,1,NULL,7)==73);
     assert(fx_get(inst,14)==0 && fx_get(inst,15)==24);
     // A cold probe can exceed every size while the warmed current setting
     // fits DMA8. A changed parameter must invalidate that measured allowance.
@@ -88,10 +94,10 @@ static int test_quadramaschine_storage(const char *file)
     candidate.ticks8=modes[active_mode].period_ticks;
     assert(plan_graph(&replacement,duplex,-1,90).mode<0);
     observing=previous;
-    unsigned values[39];
-    for (unsigned i=0;i<39;++i) {
+    unsigned values[40];
+    for (unsigned i=0;i<40;++i) {
         FxControl c=fx_control(bytes,i);
-        values[i]=i==38 || i%2 || (i>=6 && (i-6)%8==0) ? c.max : c.min;
+        values[i]=i>=38 || i%2 || (i>=6 && (i-6)%8==0) ? c.max : c.min;
         fx_put(inst->image,inst->value,i,values[i]);
     }
     MicroRecord row;
@@ -102,10 +108,10 @@ static int test_quadramaschine_storage(const char *file)
     assert(mode!=-2 && !llp_mount() && !llp_cache(0));
     assert(store_resume_audio(mode) && !llp_apply(0));
     inst=fx_live.slot[0];
-    for (unsigned i=0;i<39;++i) assert(fx_get(inst,i)==values[i]);
-    for (unsigned i=0;i<39;++i) fx_put(inst->image,inst->value,i,fx_control(bytes,i).initial);
+    for (unsigned i=0;i<40;++i) assert(fx_get(inst,i)==values[i]);
+    for (unsigned i=0;i<40;++i) fx_put(inst->image,inst->value,i,fx_control(bytes,i).initial);
     assert(!micro_row(inst,MICRO_USER,&row) && !micro_apply(inst,&row));
-    for (unsigned i=0;i<39;++i) assert(fx_get(inst,i)==values[i]);
+    for (unsigned i=0;i<40;++i) assert(fx_get(inst,i)==values[i]);
     fx_put(inst->image,inst->value,0,1);
     fx_put(inst->image,inst->value,1,0);
     for (int mode=0;mode<2;++mode) {
@@ -124,6 +130,6 @@ static int test_quadramaschine_storage(const char *file)
     for (unsigned clock=0;clock<=24;++clock)
         tempo_clock_tick(2000+clock*20,2000+clock*20);
     assert(llfx_master_bpm(inst->value)==125);
-    puts("PASS QUADRAMASCHINE 39-field LLP and Micro Preset recall, Tap Tempo and MIDI Clock");
+    puts("PASS QUADRAMASCHINE 40-field LLP and Micro Preset recall, Tap Tempo and MIDI Clock");
     return 0;
 }

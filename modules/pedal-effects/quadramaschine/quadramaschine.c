@@ -8,10 +8,10 @@
 
 enum { VOICES=4, INPUT_RING=3104, FIR_RADIUS=12, PITCH_RING=2816, FIR_RING=32,
        CONTROL_HOP=48, VOICE_BITS=48, FIRST_VOICE=17 };
-enum { ALGO=0, MODE=1, KEY=2, SCALE=6, DRY=10, SYNC=16, DRIVE=209 };
+enum { ALGO=0, MODE=1, KEY=2, SCALE=6, DRY=10, SYNC=16, DRIVE=209, WET=216 };
 enum { VOL=0, PITCH=6, DEGREE=12, DETUNE=17, TIME_MS=24, TIME_DIV=32, FB=37, PAN=44 };
 
-enum { MIX_UNITY=61, VOICE_UNITY=57 };
+enum { MIX_UNITY=61, VOICE_UNITY=57, DRIVE_RAMP_FRAMES=240 };
 
 typedef struct {
     Grain heads;
@@ -36,12 +36,13 @@ typedef struct {
     float period, width, width_target, dry, dry_target;
     unsigned drive_knob, ramp_left, control_note;
     float pre, master, clip_mix, pre_target, master_target, mix_target;
-    float pre_step, master_step, mix_step;
+    float pre_ratio, master_ratio, mix_step;
+    float wet, wet_target;
     Yin yin;
     float input[INPUT_RING+WINDOW];
     Voice voice[VOICES];
 } Quad;
-_Static_assert(sizeof(Quad)==160908,"manifest state size");
+_Static_assert(sizeof(Quad)==160916,"manifest state size");
 
 INLINE float smooth(float a,float b,float step) { return a+(b-a)*step; }
 INLINE float gain_db(unsigned value,unsigned unity)
@@ -146,18 +147,23 @@ static __attribute__((noinline)) void configure_drive(Quad *s,unsigned value,int
 {
     if (!cold && value==s->drive_knob) return;
     s->drive_knob=value;
-    s->pre_target=exp2_control(value*.06f);
-    float db=value<=25 ? value*.04f : value<=50 ? 1.f+(value-25)*.08f : 3.f+(value-50)*.12f;
+    float drive=value*.01f;
+    // Gentle onset with 48 dB available at full DRIVE.
+    s->pre_target=exp2_control(drive*(2.f+6.f*drive));
+    float db=value<=25 ? value*.12f : value<=75 ? 3.f+(value-25)*.24f : 15.f+(value-75)*.20f;
     s->master_target=exp2_control(-db*.166096405f);
     // Cross the bypass boundary continuously even for inputs above 0 dBFS.
     s->mix_target=value<5 ? value*.2f : 1.f;
     if (cold) {
         s->pre=s->pre_target; s->master=s->master_target; s->clip_mix=s->mix_target;
     } else {
-        s->ramp_left=240;
-        s->pre_step=(s->pre_target-s->pre)/240.f;
-        s->master_step=(s->master_target-s->master)/240.f;
-        s->mix_step=(s->mix_target-s->clip_mix)/240.f;
+        // Slew gain and compensation in dB. A linear gain ramp hits the
+        // clipping ceiling early, before the output trim catches up.
+        const float log_step=1.44269504f/DRIVE_RAMP_FRAMES;
+        s->ramp_left=DRIVE_RAMP_FRAMES;
+        s->pre_ratio=exp2_control(eb_logf(s->pre_target/s->pre)*log_step);
+        s->master_ratio=exp2_control(eb_logf(s->master_target/s->master)*log_step);
+        s->mix_step=(s->mix_target-s->clip_mix)/DRIVE_RAMP_FRAMES;
     }
 }
 
@@ -182,8 +188,12 @@ static __attribute__((noinline)) void controls(Quad *s,const uint8_t *p,unsigned
     if (cold) s->width=s->width_target;
     float beat=2880000.f/bpm;
     s->dry_target=gain_db(llfx_bits(p,DRY,6),MIX_UNITY);
+    s->wet_target=gain_db(llfx_bits(p,WET,7),MIX_UNITY);
     s->limited=0;
-    if (cold) s->dry=s->dry_target;
+    if (cold) {
+        s->dry=s->dry_target;
+        s->wet=s->wet_target;
+    }
     for (unsigned i=0;i<VOICES;++i) {
         Voice *v=&s->voice[i];
         unsigned b=FIRST_VOICE+i*VOICE_BITS;
@@ -495,7 +505,7 @@ void llfx_process(void *state,const uint8_t *port,int32_t *pcm,unsigned frames)
         unsigned driven=s->drive_knob || s->ramp_left;
         if (s->ramp_left) {
             if (--s->ramp_left) {
-                s->pre+=s->pre_step; s->master+=s->master_step; s->clip_mix+=s->mix_step;
+                s->pre*=s->pre_ratio; s->master*=s->master_ratio; s->clip_mix+=s->mix_step;
             } else {
                 s->pre=s->pre_target; s->master=s->master_target; s->clip_mix=s->mix_target;
             }
@@ -516,8 +526,9 @@ void llfx_process(void *state,const uint8_t *port,int32_t *pcm,unsigned frames)
         }
         s->dry=smooth(s->dry,s->dry_target,.0125f);
         float dry=s->dry/8388608.f;
-        left+=pcm[0]*dry;
-        right+=pcm[1]*dry;
+        s->wet=smooth(s->wet,s->wet_target,.0125f);
+        left=left*s->wet+pcm[0]*dry;
+        right=right*s->wet+pcm[1]*dry;
         if (driven) { left*=s->master; right*=s->master; }
         pcm[0]=pcm24(left*8388608.f);
         pcm[1]=pcm24(right*8388608.f);
