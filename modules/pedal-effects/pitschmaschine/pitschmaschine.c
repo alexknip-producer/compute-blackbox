@@ -35,12 +35,9 @@ typedef struct {
     unsigned speed_key;
     float free_period, ratio, pitch;
     Ramp interval, gliss, gate, shifted;
-    float fast, slow;
-    unsigned cooldown;
-    uint8_t armed, attack_on;
     uint8_t presses, retrig, cancel;
 } Machine;
-_Static_assert(sizeof(Machine)<=33536, "state budget");
+_Static_assert(sizeof(Machine)<=33520, "state budget");
 
 INLINE void ramp_to(Ramp *r,float target,unsigned samples)
 {
@@ -101,12 +98,6 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     unsigned cancel=p[LLFX_HOLD_CANCEL], retrig=p[LLFX_RETRIG_SEQ];
     unsigned retrig_mode=llfx_bits(v,27,2);
     int attack_on=mode!=STATIC && retrig_mode==1;
-    if (attack_on && !s->attack_on) {
-        s->armed=1;
-        s->fast=s->slow=0;
-        s->cooldown=0;
-    }
-    s->attack_on=attack_on;
     int first=!s->started;
     // The host may deliver a press between admission and the first audio block.
     int pressed=presses!=s->presses && cancel==s->cancel && (uint8_t)(presses-s->presses)<128;
@@ -155,11 +146,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *audio,unsigned frames)
     }
     ramp_to(&s->gate,enabled,first ? 0 : 64);
     for (unsigned i=0;i<frames;++i) {
-        int attack=attack_on && llfx_input_attack(p,i,audio+2*i,&s->fast,&s->slow,&s->cooldown,&s->armed);
-        if (attack) {
-            s->armed=0;
-            s->cooldown=LLFX_ATTACK_COOLDOWN;
-        }
+        int attack=attack_on && llfx_input_attack(p,i);
         if ((i==0 && restart) || i==event || attack) advance(s,mode,dir,steps,1);
         else if (mode!=STATIC && s->remaining<=0.f) {
             s->remaining+=period;

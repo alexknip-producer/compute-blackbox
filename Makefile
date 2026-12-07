@@ -452,6 +452,12 @@ pedal-effects: build/modules/pedal-effects/stimmaschine.llfx
 build/modules/pedal-effects/stimmaschine.llfx: $(STIMM_SRC)/module.json $(STIMM_SRC)/stimmaschine.c $(STIMM_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py $(STIMM_SRC)/module.ui.json
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 
+.PHONY: stutter-attack-test
+stutter-attack-test:
+	mkdir -p build/host
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/stutter_attack.c -o build/host/stutter-attack
+	build/host/stutter-attack
+
 STUTTER_SRC := $(PEDAL_FX)/stutter
 pedal-effects: build/modules/pedal-effects/stutter.llfx
 build/modules/pedal-effects/stutter.llfx: $(STUTTER_SRC)/module.json $(STUTTER_SRC)/stutter.c sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/volume.h sdk/llfx/llfx.h sdk/llfx/build.py

@@ -24,9 +24,7 @@ enum { LLFX_ATTACK_COOLDOWN=1440 }; // 30 ms at 48 kHz
 
 // Profile 3/4 byte 23: one-based frame offset, 255 for no onset, zero
 // on older hosts that leave the reserved byte clear.
-static inline int llfx_input_attack(const uint8_t *p, unsigned frame, const int32_t *pcm,
-        float *fast,float *slow,unsigned *cooldown,uint8_t *armed)
+static inline int llfx_input_attack(const uint8_t *p, unsigned frame)
 {
-    if (p[LLFX_INPUT_ATTACK]) return p[LLFX_INPUT_ATTACK]==frame+1;
-    return llfx_attack(pcm,fast,slow,cooldown,armed);
+    return p[LLFX_INPUT_ATTACK]!=255 && p[LLFX_INPUT_ATTACK]==frame+1;
 }

@@ -118,6 +118,7 @@ static void attack_chord(unsigned size)
             pcm[2*i]=0;
             pcm[2*i+1]=(int)(1100000*cos(220*t)+900000*cos(330*t)+700000*cos(440*t));
         }
+        port[LLFX_INPUT_ATTACK]=at ? 255 : 1;
         run(dma);
         assert(machine.position==(at+dma-1)/3000);
     }

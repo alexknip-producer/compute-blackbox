@@ -471,15 +471,15 @@
     },
     {
       "id": 1347703629,
-      "version": 9,
+      "version": 10,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pedal-effects-v1/pitschmaschine.llfx",
-      "sha256": "6c01a610706c46ade35714efcb31b4242362a87761767ac4fa490c50592f3ae7",
+      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231",
       "origin": "COMPUTE",
-      "packageBytes": 10806,
-      "stateBytes": 33536,
+      "packageBytes": 10656,
+      "stateBytes": 33520,
       "splitStateBytes": 0
     },
     {
@@ -666,15 +666,15 @@
     },
     {
       "id": 1398035796,
-      "version": 3,
+      "version": 4,
       "name": "STUTTER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/stutter.llfx",
-      "sha256": "48422939c19af917313398ecea837c9fd5b8613ed6927dde9eff108ab9d796fc",
+      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf",
       "origin": "COMPUTE",
-      "packageBytes": 1204,
-      "stateBytes": 40,
+      "packageBytes": 1020,
+      "stateBytes": 28,
       "splitStateBytes": 0
     },
     {

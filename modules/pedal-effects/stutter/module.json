@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x53545554",
-  "version": 3,
+  "version": 4,
   "name": "STUTTER",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 40,
+  "state_bytes": 28,
   "latency_frames": 0,
   "parameters": [
     {
