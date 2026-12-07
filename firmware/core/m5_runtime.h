@@ -253,12 +253,15 @@ static void fx_bind_sidechain(FxInstance *inst)
         memcpy(inst->value+24,&peaks,sizeof peaks);
     }
 }
+static struct {
+    float fast, slow;
+    unsigned cooldown;
+    uint8_t armed;
+} attack_detector;
+
 // Inspect the published route before gate or in-place processing can touch RX.
 static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners)
 {
-    static float fast,slow;
-    static unsigned cooldown;
-    static uint8_t armed;
     int listen=0, capture=0;
     while (listeners) {
         unsigned i=__builtin_ctz(listeners);
@@ -280,21 +283,21 @@ static __attribute__((noinline)) void fx_input_attack(const int32_t *raw,unsigne
         return;
     }
     if (!input_onset) {
-        fast=slow=0;
-        armed=1;
-        cooldown=0;
+        attack_detector.fast=attack_detector.slow=0;
+        attack_detector.armed=1;
+        attack_detector.cooldown=0;
     }
     input_onset=255;
     for (unsigned i=0;i<frames;++i) {
         int32_t pcm[2]={pcm24(raw[2*i]),pcm24(raw[2*i+1])};
-        if (llfx_attack(pcm,&fast,&slow,&cooldown,&armed)) {
+        if (llfx_attack(pcm,&attack_detector.fast,&attack_detector.slow,&attack_detector.cooldown,&attack_detector.armed)) {
             if (listen) input_onset=i+1;
             if ((auto_tap.mode & AUTO_LISTEN)) {
                 auto_tap.onset_ms=(clock_frame+i-auto_tap.start_frame)/48u;
                 auto_tap.pending=1;
             }
-            armed=0;
-            cooldown=LLFX_ATTACK_COOLDOWN;
+            attack_detector.armed=0;
+            attack_detector.cooldown=LLFX_ATTACK_COOLDOWN;
         }
     }
 }
@@ -478,7 +481,7 @@ static void ps_unpack_factory(FxInstance *inst)
 }
 #endif
 
-static unsigned fx_validate(const uint8_t *p, unsigned n)
+static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned n)
 {
     if (n < FX_HEADER + 4 || n > FX_CAPACITY || memcmp(p, "LLFX", 4) ||
         fx_u32(p+8) != n) return FX_FORMAT;
@@ -812,7 +815,7 @@ static void fx_process_narrow(void *opaque,int32_t *pcm,unsigned frames)
     else fx_process(inst,pcm,frames);
 }
 #endif
-static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
+static unsigned fx_apply_route(const FxSetup *next, int transition)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
@@ -896,7 +899,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
         spl.buffers=(SplitBuffers *)room;
     }
 #endif
-    unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, hold_dma);
+    unsigned status = commit_latency(next, &route, fixed_mode, dsp_limit, transition);
     if (status) {
 #if COMPUTE_M7
         if (claim) spl.buffers=0;
@@ -905,7 +908,7 @@ static unsigned fx_apply_route(const FxSetup *next, int hold_dma)
     }
     fx_route_bank ^= 1;
 #else
-    (void)hold_dma;
+    (void)transition;
     fm1_irq_off();
     if (route.count && (next->enabled & ~fx_live.enabled ||
 #if COMPUTE_M6
@@ -965,6 +968,13 @@ static unsigned fx_publish(const FxSetup *next)
 {
     return fx_publish_route(next, 0);
 }
+
+#if COMPUTE_M7
+static unsigned fx_publish_topology(const FxSetup *next)
+{
+    return fx_publish_route(next,DMA_TOPOLOGY);
+}
+#endif
 
 // Deduplicate immutable images. The extra code bank and instance are never
 // referenced by the old route while a replacement is being prepared.
@@ -1054,6 +1064,9 @@ static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int 
     }
     return 0;
 }
+#if COMPUTE_M7
+#include "dma_admission.h"
+#endif
 static uint8_t *fx_room(const FxSetup *next, unsigned size, int state)
 {
     return fx_find_room(next,size,state,0);
@@ -1220,7 +1233,7 @@ static void fx_profile_sync(FxInstance *fresh)
 }
 #endif
 
-static unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
+static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *file, unsigned len, unsigned slot, unsigned parallel)
 {
     if (slot >= FX_SLOTS || parallel > 1) return FX_BOUNDS;
     unsigned status = fx_validate(file, len);
@@ -1470,7 +1483,11 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
 {
     FxSetup next = fx_live;
     unsigned rc = fx_stage(&next, file, len, slot, parallel);
+#if COMPUTE_M7
+    return rc ? rc : fx_publish_topology(&next);
+#else
     return rc ? rc : fx_publish(&next);
+#endif
 }
 
 #if COMPUTE_ADAPTIVE

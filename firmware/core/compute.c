@@ -174,7 +174,7 @@ static int foreground_due(uint32_t serviced_ms)
 #include "m8_screen.h"
 #endif
 
-static void run(void)
+static __attribute__((minsize)) void run(void)
 {
     gpio_direction_output(9, 0);
     lcd_init();

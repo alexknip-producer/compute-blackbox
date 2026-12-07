@@ -29,7 +29,7 @@ static uint32_t editor_revision(void)
     return editor_hash(hash,&llp_edit,sizeof llp_edit);
 }
 
-static unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
+static __attribute__((noinline,minsize)) unsigned editor_action(unsigned op, const uint8_t *v, unsigned n)
 {
 #if COMPUTE_BLE
     if (op==ED_MIDI_CONFIG && n==2 && v[0]<=MIDI_CLOCK_BLE && v[1]<=1)

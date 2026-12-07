@@ -60,7 +60,7 @@ static void paint_path(unsigned x,unsigned y,unsigned h,const UiCell *c)
     lcd_rect(x,bottom,w,MARK_GAP+MARK_HEIGHT,BLK);
     if (c->bar_color) lcd_rect(x+(w-36)/2,y+h-MARK_HEIGHT,36,MARK_HEIGHT,c->bar_color);
 }
-static void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
+static __attribute__((noinline,minsize)) void paint_cell(unsigned x,unsigned y,unsigned h,const UiCell *c,const UiCell *old)
 {
     if (c->shape==FX_TITLE) {
         unsigned font=c->font, w=c->width;
@@ -180,7 +180,7 @@ static void path_tile(unsigned column,unsigned position,int focused,int lane)
     if (focused) target[row][column].bar_color=effect ? bg : UI_DIM;
 }
 
-static void signal_path(unsigned focus,int editing)
+static __attribute__((noinline,minsize)) void signal_path(unsigned focus,int editing)
 {
     unsigned slots[FX_SLOTS],n=0,at=0;
     unsigned limit=fx_live.parallel ? 2 : FX_SLOTS;
@@ -221,7 +221,7 @@ static void signal_path(unsigned focus,int editing)
     }
 }
 
-static void preset_top(unsigned index,const char *name)
+static __attribute__((noinline,minsize)) void preset_top(unsigned index,const char *name)
 {
     char num[]="--";
     slot_number(num,index);
@@ -234,7 +234,7 @@ static void preset_top(unsigned index,const char *name)
 // a scene never flashes its background first and its label a second time.
 enum { LIVE_SCREEN=7, LIVE_TOP=74, LIVE_TILE_W=120, LIVE_TILE_H=69 };
 
-static void live_header(int index,const char *name)
+static __attribute__((noinline,minsize)) void live_header(int index,const char *name)
 {
     char num[]="--";
     slot_number(num,index);
@@ -288,7 +288,7 @@ static void scene_letter(unsigned x,unsigned y,unsigned w,unsigned scene,uint16_
     lcd_end();
 }
 
-static void live_tile(unsigned i,uint16_t color,int active)
+static __attribute__((noinline,minsize)) void live_tile(unsigned i,uint16_t color,int active)
 {
     unsigned x=(i%2)*LIVE_TILE_W,y=LIVE_TOP+(i/2)*LIVE_TILE_H;
     unsigned edge=active?3:1, margin=2, inset=margin+edge;
@@ -323,7 +323,7 @@ static const char *dma_fault_hint(void)
     return "DMA faults: see CPU";
 }
 
-static void live_view(unsigned faults)
+static __attribute__((noinline,minsize)) void live_view(unsigned faults)
 {
     static int preset;
     static unsigned header_color;
@@ -360,7 +360,7 @@ static void live_view(unsigned faults)
     }
 }
 
-static void play_view(unsigned volume,unsigned clip,unsigned faults)
+static __attribute__((noinline,minsize)) void play_view(unsigned volume,unsigned clip,unsigned faults)
 {
     char name[17],value[16],scene[]="SCENE A";
     preset_name(&llp_edit,name);
@@ -419,7 +419,7 @@ static const char *routing_hint(char text[32])
     return text;
 }
 
-static void chain_view(void)
+static __attribute__((noinline,minsize)) void chain_view(void)
 {
     unsigned slot=chain_level==CH_DEST ? chain_choice : chain_cursor;
     unsigned source=slot<FX_SLOTS ? path_source(slot) : FX_SLOTS;
@@ -464,7 +464,7 @@ static void chain_view(void)
     line(5,chain_message ? chain_message : missing ? "Install LLFX, reload preset" : receipt && chain_level==CH_BLOCKS ? receipt : chain_level==CH_ROUTING ? routing_hint(desc) : moving ? "Push: move   2xHOME back" : loaded && chain_level==CH_BLOCKS ? "Tap: bypass  Hold: menu" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
-static void direct_view(void)
+static __attribute__((noinline,minsize)) void direct_view(void)
 {
     int picker=direct_level==DIRECT_ADD || direct_level==DIRECT_REPLACE;
     const char *heading=direct_level==DIRECT_EMPTY ? "EMPTY" :
@@ -512,7 +512,7 @@ static void direct_view(void)
     if (direct_level!=DIRECT_MANAGE) line(5,picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
-static void control_text(char *val,const FxInstance *inst,unsigned field,unsigned value,unsigned unit)
+static __attribute__((noinline,minsize)) void control_text(char *val,const FxInstance *inst,unsigned field,unsigned value,unsigned unit)
 {
     if (!fx_signed_control(inst,field)) { panel_control_text(val,value,unit); return; }
     if (value!=24) *val++=value<24 ? '-' : '+';
@@ -521,7 +521,7 @@ static void control_text(char *val,const FxInstance *inst,unsigned field,unsigne
 
 #include "sequence_view.h"
 
-static void edit_view(void)
+static __attribute__((noinline,minsize)) void edit_view(void)
 {
     FxInstance *inst=fx_live.slot[fx_selected];
     unsigned total=inst->image[32];
@@ -601,7 +601,7 @@ static void edit_view(void)
     cell(5,1,75,val,SMALL,color,BLK,FLAT);
 }
 
-static void presets_view(void)
+static __attribute__((noinline,minsize)) void presets_view(void)
 {
     char buf[40];
     cell(0,0,169,llp_editing && llp_field==LLP_SAVE_AS ? "SAVE AS" : page==LIVE_BANK ? "LIVE BANK" : llp_editing && llp_field==LLP_LOAD ? "LOAD PRESET" : "PRESETS",NAME,BLK,YEL,FLAT);
@@ -677,7 +677,7 @@ static const char *bank_name(unsigned slot)
     return *name ? name : "Untitled";
 }
 
-static void confirmation_view(void)
+static __attribute__((noinline,minsize)) void confirmation_view(void)
 {
     static const char *const headings[]={"Load preset","Create empty","Save preset as","Remove FX","Remove FX","Replace FX","New preset"};
     line(0,headings[confirm_kind],NAME,WHT,BLK);
@@ -752,7 +752,7 @@ static const char *setting_summary(const SetupItem *item,char buf[32])
 #include "ble_view.h"
 #endif
 
-static void settings_view(void)
+static __attribute__((noinline,minsize)) void settings_view(void)
 {
 #if COMPUTE_BLE
     if (page==BT_VIEW) {bt_view(); return;}
@@ -849,7 +849,7 @@ static void xl_row(const char *text,unsigned y,unsigned scale,uint16_t fg)
     }
 }
 
-static void xl_strip(unsigned x,unsigned y,unsigned w,const char *label,int sharp,
+static __attribute__((noinline,minsize)) void xl_strip(unsigned x,unsigned y,unsigned w,const char *label,int sharp,
                      unsigned first,uint16_t fg)
 {
     unsigned width=2*ft_width(&FT_XL,label), accent=sharp ? ft_width(&FT_XL,"#") : 0;
@@ -881,7 +881,7 @@ static void tuner_draw_scale(unsigned left,unsigned right,int marker,uint16_t in
     lcd_end();
 }
 
-static void tuner_view(void)
+static __attribute__((noinline,minsize)) void tuner_view(void)
 {
     static struct {
         unsigned cleared, strip, scale_ready;
@@ -964,7 +964,7 @@ static void tuner_view(void)
 enum { TAP_SCREEN=11 };
 
 // Draw the XL digit glyphs at double size, one LCD strip per foreground pass.
-static void tap_view(void)
+static __attribute__((noinline,minsize)) void tap_view(void)
 {
     static struct { unsigned bpm, strip, cleared, auto_label; } paint __attribute__((section(".noinit")));
     if (ui_screen!=TAP_SCREEN) {
@@ -994,7 +994,7 @@ static void tap_view(void)
 }
 
 enum { ABOUT_SCREEN=12 };
-static void about_view(void)
+static __attribute__((noinline,minsize)) void about_view(void)
 {
     static const struct { const char *text; uint8_t y,face; uint16_t color; } lines[]={
         {"COMPUTE",24,NAME,YEL},{"v" COMPUTE_VERSION,56,SMALL,UI_DIM},
@@ -1031,7 +1031,7 @@ static void about_view(void)
 #include "cpu1_view.h"
 #endif
 
-static int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
+static __attribute__((noinline,minsize)) int ui_graphic(unsigned position,unsigned clipped,unsigned faults,uint32_t now)
 {
     static unsigned due;
     static uint32_t updated;

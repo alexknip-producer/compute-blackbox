@@ -66,7 +66,7 @@ static unsigned llp_work_export(const uint8_t *p,unsigned n,uint8_t *out,unsigne
     return FX_OK;
 }
 
-static unsigned llp_import(unsigned slot, unsigned base, const LlpPreset *preset)
+static __attribute__((noinline,minsize)) unsigned llp_import(unsigned slot, unsigned base, const LlpPreset *preset)
 {
     if (slot>=LLP_SLOTS) return FX_FORMAT;
     if (!store_supported) return FX_IO;
@@ -96,7 +96,7 @@ static unsigned llp_import(unsigned slot, unsigned base, const LlpPreset *preset
     return store_resume_audio(mode) ? rc : FX_MODE;
 }
 
-static unsigned llp_large_request(const uint8_t *p,unsigned n)
+static __attribute__((noinline,minsize)) unsigned llp_large_request(const uint8_t *p,unsigned n)
 {
     int put=p[0]==STORAGE_LLP_PUT;
     if (n!=(put ? 12 : 7) || fx_u16(p+5)!=LLP4_FILE_BYTES ||
@@ -108,7 +108,7 @@ static unsigned llp_large_request(const uint8_t *p,unsigned n)
 }
 
 // Reply payload always fits the existing 144-byte MIDI reply buffer.
-static unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
+static __attribute__((noinline,minsize)) unsigned llp_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
     if (n<7 || !fx_u32(p+1)) return FX_FORMAT;
     unsigned slot=fx_u16(p+5);

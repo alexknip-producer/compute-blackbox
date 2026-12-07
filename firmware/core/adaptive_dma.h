@@ -16,8 +16,11 @@ typedef struct {
 #if COMPUTE_WET
     uint8_t paired[MODE_COUNT];
 #endif
-    uint8_t clean[MODE_COUNT];
-    unsigned used, demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
+    uint8_t clean[MODE_COUNT], used;
+#if COMPUTE_M7
+    uint8_t qualified; // one-based DMA mode of a completed muted measurement
+#endif
+    unsigned demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
 
 static GraphTiming timings[12]
@@ -31,6 +34,7 @@ static GraphTiming *observing;
 static GraphTiming *usb_baseline;
 #endif
 static unsigned next_timing, strikes, clean_blocks;
+static uint32_t adaptive_reconsidered;
 static const FxSetup *staged_graph;
 static volatile unsigned adaptive_pending;
 static uint8_t retry_services, retry_shift; // mask + 1, zero when no failed attempt
@@ -114,7 +118,7 @@ static GraphTiming *timing_for(const GraphKey *key)
 
 typedef struct {
     GraphKey key;
-    int mode;
+    int mode, probe_mode;
     unsigned headroom, warning, hard_refusal;
     const char *reason;
 } DmaDecision;
@@ -146,9 +150,9 @@ static int usb_observed_budget(const GraphTiming *sample, const GraphKey *target
 }
 #endif
 
-static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
+static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
 {
-    DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
+    DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum", .probe_mode = -1};
 #if COMPUTE_M7
     FxInstance *nam=nam_requested(graph);
     if (nam) {
@@ -288,6 +292,25 @@ static DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int f
         }
 #endif
         if (record && fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
+#if COMPUTE_M7
+        if (fixed<0 && pinned<0) {
+            d.probe_mode=i; // sizes are visited in ascending order
+            if (record && record->qualified) {
+                unsigned tested=record->qualified-1;
+                if (modes[tested].frames>=frames && !((record->budget|record->faults)&(1u<<tested))) {
+                    // The engine renders in slices of up to 16. Charge a full
+                    // slice at DMA8 and leave an additional IRQ allowance for
+                    // smaller unmeasured blocks. Live protection still applies.
+                    unsigned projected=record->demand[tested];
+                    if ((unsigned)i!=tested) {
+                        unsigned slices=modes[tested].frames/EFFECT_FRAMES;
+                        projected=(projected*calls+slices-1)/slices+20*FM1_TICKS_PER_US;
+                    }
+                    if (projected<demand) demand=projected;
+                }
+            }
+        }
+#endif
         // In size order. Separate cold probes can peak at different times.
         // Repeated pressure from the complete route vetoes a trial above.
         if (trial_mode < 0 && pinned < 0 && !(services & (LOAD_IN | LOAD_OUT)) && trial_size(i) &&
@@ -424,11 +447,20 @@ static void adaptive_status(const DmaDecision *d)
     ++adaptive_revision;
 }
 
-enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES };
+enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES, DMA_TOPOLOGY };
+
+#if COMPUTE_M7
+enum { PROBE_IDLE, PROBE_NO_SCRATCH, PROBE_RESOURCES, PROBE_START,
+       PROBE_FAULT, PROBE_TIMEOUT, PROBE_OVER_BUDGET, PROBE_ACCEPTED };
+static volatile struct {
+    unsigned attempts, frames, peak, interval, faults, blocks, result;
+} dma_admission;
+static unsigned probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision);
+#endif
 
 // Route storage and all referenced instances are prepared before publication.
 
-static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition)
+static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, const EffectRoute *route, int fixed, unsigned limit, int transition)
 {
 
     unsigned services = requested_services();
@@ -461,6 +493,16 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
         d.reason = "Peak exceeds limit";
     }
 #endif
+    int probed=0;
+#if COMPUTE_M7
+    if (d.mode<0 && transition==DMA_TOPOLOGY && fixed<0 && !d.hard_refusal &&
+        d.probe_mode>=0 && active_mode>=0 && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
+        fm1_irq_on();
+        unsigned rc=probe_route(next,route,&d);
+        if (rc) return rc;
+        probed=1; // probe_route returns with IRQs excluded on success
+    }
+#endif
     if (d.mode < 0) {
         fm1_irq_on();
         adaptive_notice(d.reason);
@@ -468,10 +510,10 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     }
     const char *failure = "DMA switch failed";
     int previous = active_mode;
-    int restart = previous != d.mode;
+    int restart = probed || previous != d.mode;
     EffectRoute old_route = guitar_route;
     unsigned old_services = adaptive_services;
-    if (restart) {
+    if (restart && !probed) {
         store_audio_restarted = 0;
         staged_graph = next;
         adaptive_busy = 1;
@@ -482,7 +524,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
 
     guitar_route = *route;
     adaptive_services = services;
-    if (restart) {
+    if (restart && !probed) {
         // The first muted blocks also exercise the new DSP. If the driver
         // detects an ownership/deadline fault, exclude that size for this
         // graph and try the next eligible size. Other open failures roll back.
@@ -592,6 +634,7 @@ static unsigned commit_latency(const FxSetup *next, const EffectRoute *route, in
     strikes = clean_blocks = adaptive_pending = 0;
     retry_services = 0;
     if (restart) {
+        if (probed) adaptive_reconsidered=fm1_ticks();
         resume_mode = -1;
         store_audio_restarted = 1;
     }
@@ -631,8 +674,6 @@ static unsigned set_latency(int mode, unsigned limit)
 
 static void adaptive_service(void)
 {
-    static uint32_t reconsidered;
-
     if (resume_mode >= 0 && active_mode < 0) return;
 #if COMPUTE_M7
     if (nam_lane.failed && nam_lane.owner) {
@@ -651,8 +692,8 @@ static void adaptive_service(void)
         // admitted DMA epoch until the stream closes.
         uint32_t now=fm1_ticks();
         if ((COMPUTE_M7 && tuning) || fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
-            now-reconsidered<2000000u*FM1_TICKS_PER_US) return;
-        reconsidered=now;
+            now-adaptive_reconsidered<2000000u*FM1_TICKS_PER_US) return;
+        adaptive_reconsidered=now;
         DmaDecision candidate=plan_graph(&fx_live,services,fixed_mode,dsp_limit);
         int smaller=candidate.mode>=0 && modes[candidate.mode].frames<modes[active_mode].frames;
         int changed=observing && memcmp(&candidate.key,&observing->key,sizeof candidate.key);

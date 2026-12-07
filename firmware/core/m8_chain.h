@@ -20,7 +20,7 @@ static unsigned chain_remove(unsigned slot)
     FxSetup next=fx_live;
     next.slot[slot]=0;
     next.enabled &= ~(1u<<slot);
-    unsigned rc=fx_live.slot[slot] ? fx_publish(&next) : FX_OK;
+    unsigned rc=fx_live.slot[slot] ? fx_publish_topology(&next) : FX_OK;
     if (!rc) {
         llp_forget(slot);
         llp_bind_chain();

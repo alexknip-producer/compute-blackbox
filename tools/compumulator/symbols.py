@@ -12,6 +12,8 @@ auto_tap.mode auto_tap.attenuation tap_mode preset_bpm tuning tuner.note
 clock_actual_mhz clock_domain active_mode amp_state fm1_cpu1_on cpu0_percent llp_active llp_missing
 cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.status
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
+dma_admission.attempts dma_admission.frames dma_admission.peak dma_admission.interval
+dma_admission.faults dma_admission.blocks dma_admission.result
 adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected

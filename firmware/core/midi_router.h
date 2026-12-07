@@ -119,6 +119,11 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
     block->frame=frame;
     block->frames=frames;
     block->count=block->written=block->reset=0;
+    if (admission_frame) {
+        block->capacity=block->connected=0;
+        midi_port_set(parameters,block);
+        return;
+    }
     block->capacity=inst->midi_flags&MIDI_OUT ? LLFX_MIDI_BLOCK_EVENTS : 0;
     job->generation=midi_generation;
     job->reset_generation=midi_reset_generation;
@@ -172,6 +177,7 @@ static void midi_job_begin(MidiJob *job,FxInstance *inst,uint32_t frame,unsigned
 
 static void midi_job_end(const MidiJob *job,const FxInstance *inst)
 {
+    if (admission_frame) return;
     const LlfxMidiBlock *block=&job->block;
     if (!(inst->midi_flags&MIDI_OUT) || job->generation!=midi_generation ||
         job->reset_generation!=midi_reset_generation) return;
@@ -206,6 +212,7 @@ static void midi_job_end(const MidiJob *job,const FxInstance *inst)
 
 static void midi_job_lost(FxInstance *inst)
 {
+    if (admission_frame) return;
     inst->midi_reset=midi_reset_generation-2;
     if (inst->midi_flags&MIDI_OUT) midi_output_lost=1;
 }

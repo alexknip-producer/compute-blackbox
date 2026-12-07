@@ -20,7 +20,8 @@ static __attribute__((noinline)) unsigned dma_slice(Master *m,unsigned offset,un
         dma_history.data.window=window;
         dma_history.data.in_slice=offset+1;
     }
-    m3_slice(m,rx,tx,frames*SLOTS);
+    if (admission_frame) admission_slice(m,tx,frames);
+    else m3_slice(m,rx,tx,frames*SLOTS);
     return frames*SLOTS;
 }
 

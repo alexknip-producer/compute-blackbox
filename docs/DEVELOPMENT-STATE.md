@@ -12,6 +12,44 @@ Build with `make wet`. The `wet-test` register model exercises DMA8/16, both hos
 
 With USB Audio idle, MINIMAL tries DMA8 and then DMA16 when the sum of cold probe estimates fits within 120% of the nominal period, or the graph has demonstrated 32 clean blocks at that size. During playback, three strikes from faults or callback times above 98% of their own windows trigger reassessment. After 32 clean blocks the strike count resets. Larger sizes use the 90% budget. USB Audio holds the automatic size while streaming. FIXED applies the requested size even when the estimated peak exceeds DSP LIMIT or the graph previously incurred faults at that size. The LCD shows the warning, and edits to the graph use the same policy. The driver must still start successfully. An active or ringing 64-frame wet lane supports DMA8 through DMA64.
 
+M12-DMA-ADMISSION-01 adds a measured fallback for a chain add, remove or
+replace rejected by the estimated MINIMAL budget. It stages the exact
+route, backs up retained DSP histories, mutes the output and tries the
+largest compatible size that has no recorded fault or budget veto for the
+candidate. The trial runs 250 ms of warmup and at least 128 ms of measurement
+on a changing stereo test signal. There is one attempt per edit, with a
+500 ms measurement timeout. Acceptance requires a peak within 90% of the
+shortest measured block interval and no DMA or CPU1 errors. The test
+input is discarded from effect histories before starting audible playback.
+Two seconds later MINIMAL can reconsider smaller sizes using a conservative
+projection from the measured peak and the ordinary live deadline checks.
+
+USB Audio, FIXED, scene, bypass and parameter changes keep their existing
+admission paths. Trial memory uses free state or code arena space for
+rollback. When that space is insufficient, the previous graph remains
+active. An SPL1 trial can use the current short IR binding. Long CAB
+and changes requiring a new IR binding use normal admission.
+
+The pedal reports the last admission outcome under LATENCY. COMPUMULATOR
+reports `dma_admission.attempts`, `frames` (DMA size), `peak` and
+`interval` (24 MHz TIMER4 ticks), `faults`, `blocks`, and `result`.
+The refusal that triggers the trial is the calculated MINIMAL budget. The
+result codes are idle (0), rollback RAM (1), resource binding (2),
+startup (3), DMA or CPU1 fault (4), timeout (5), over budget (6), and
+accepted (7).
+
+Against M12-QM-OPT-01, initialized image content increased by 104 bytes and
+static RAM by 40 bytes. The LLFX code and state pools and installer package
+size stayed the same. In strict COMPUMULATOR at 360 MHz on DMA8, average
+CPU0 audio IRQ time went from 3.34% to 3.37% with an empty chain and from
+27.18% to 27.64% with COMPUTRESSOR, QUADRAMASCHINE and STIMMASCHINE.
+
+```sh
+sh tools/build.sh m12-dma-admission
+python3 tests/dma_admission_compumulator.py build/m12-dma-admission-01/*.fwsc /tmp/m12-dma-check
+```
+
+
 ## Experimental CPU1 wet lane · m6-wet-01
 
 Build with `make wet` and run `make wet-test`. The Digital Delay v2 receives stereo sends in 64-frame jobs. CPU0 renders dry immediately and consumes only the wet result due for that sample window, 128 frames later (2.667 ms at 48 kHz). The audible tap advances 64 half-rate ticks. Feedback keeps its original tap. An unavailable or late job cannot block dry. A dropped send marks the next job for a history reset.

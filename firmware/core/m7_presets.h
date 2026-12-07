@@ -648,7 +648,7 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
 
 // ALNK is muted and the shared worker is idle. Reused instances keep their
 // histories. Restore their control bytes too if the new route cannot start.
-static unsigned llp_recall(int slot,const LlpPreset *preset,int old_mode,int remember,int create_empty)
+static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *preset,int old_mode,int remember,int create_empty)
 {
     LlpPreset p=*preset;
     unsigned target_scene=remember ? llp_last_scene(slot) : 0;

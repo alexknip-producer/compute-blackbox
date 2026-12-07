@@ -49,6 +49,9 @@ static const int32_t *raw_input_slice;
 static int32_t tuner_output_last[2];
 static uint8_t input_onset;
 static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listeners);
+// Nonzero only during the muted admission trial. The trial uses varied
+// input even when the instrument is silent and leaves no synthetic tail.
+static volatile unsigned admission_frame;
 enum { CLOCK_BEAT = 60 * 48000 };
 static unsigned master_bpm=LLFX_DEFAULT_BPM;
 static volatile uint32_t clock_frame, clock_phase;
@@ -370,6 +373,25 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #endif
 }
 
+#if COMPUTE_M7
+static __attribute__((noinline)) void admission_slice(Master *m,int32_t *tx,unsigned frames)
+{
+    int32_t pcm[2*EFFECT_FRAMES];
+    unsigned first=admission_frame;
+    for (unsigned i=0;i<frames;++i) {
+        unsigned t=first+i;
+        unsigned note=t>>11;
+        int a=(int)((t*(7+(note&3)))&2047)-1024;
+        int b=(int)((t*(13+(note&7)))&2047)-1024;
+        int envelope=(int)((t&2047)>>7);
+        pcm[2*i]=(2*a+b)*(16-envelope)*96;
+        pcm[2*i+1]=(2*a-b)*(16-envelope)*96;
+    }
+    admission_frame=first+frames;
+    m3_slice(m,pcm,tx,frames*2);
+}
+#endif
+
 #if COMPUTE_BLE
 #include "dma_slices.h"
 #else
@@ -381,6 +403,10 @@ void m3_transfer(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
         if (!frames || !room) return;
         if (frames > EFFECT_FRAMES) frames = EFFECT_FRAMES;
         if (frames > room) frames = room;
+#if COMPUTE_M7
+        if (admission_frame) admission_slice(m,tx,frames);
+        else
+#endif
         m3_slice(m, rx, tx, frames*2);
         rx += frames*2;
         tx += frames*2;

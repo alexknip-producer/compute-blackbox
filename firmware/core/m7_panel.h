@@ -1119,7 +1119,7 @@ static void direct_back(void)
     } else panel_home();
 }
 
-static void direct_execute(void)
+static __attribute__((noinline,minsize)) void direct_execute(void)
 {
     if (direct_level==DIRECT_MICRO_NAME) {
         if (!name_draft[name_at] || name_at==14) micro_panel_save();
@@ -1241,7 +1241,7 @@ static void confirm_open(unsigned kind,unsigned slot)
     confirm_origin=page;
     confirm_kind=kind;
     confirm_slot=slot;
-    confirm_choice=kind==ASK_REPLACE;
+    confirm_choice=0;
     confirm_foot=0;
     confirm_save=(kind<=ASK_CREATE || kind==ASK_NEW) && sound_changed();
     confirm_revision=confirmation_revision();
@@ -1311,7 +1311,7 @@ static unsigned request_preset(unsigned kind,unsigned slot)
     return perform_preset(kind,slot,page);
 }
 
-static unsigned confirm_push(void)
+static __attribute__((noinline,minsize)) unsigned confirm_push(void)
 {
     if (confirm_choice==(unsigned)(confirm_kind==ASK_REPLACE)) {chain_panel_back(); return FX_OK;}
     if (confirm_revision!=confirmation_revision()) {
