@@ -75,12 +75,12 @@
     },
     {
       "id": 1347703629,
-      "version": 8,
+      "version": 10,
       "name": "PITSCHMASCHINE",
       "category": "Pitch",
       "panelButton": "FX",
       "file": "pitschmaschine.llfx",
-      "sha256": "d23a1bd2e803787809ca157966f97d76b94f990b43dabba64380181d03469e4c"
+      "sha256": "be3731c49ab8fec824f1bce524ab52f9c9a03964faae9e26cf7b499d06046231"
     },
     {
       "id": 1196181844,
@@ -112,12 +112,12 @@
     },
     {
       "id": 1398035796,
-      "version": 3,
+      "version": 4,
       "name": "STUTTER",
       "category": "Modulation",
       "panelButton": "MOD",
       "file": "stutter.llfx",
-      "sha256": "48422939c19af917313398ecea837c9fd5b8613ed6927dde9eff108ab9d796fc"
+      "sha256": "8e9e164aa8d0c8240dfd6ebcc93b5d381d3dbbd4d704f2289df0a33113c009bf"
     },
     {
       "id": 1447641669,
