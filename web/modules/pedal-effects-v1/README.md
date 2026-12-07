@@ -1,6 +1,6 @@
 # COMPUTE LLFX library
 
-LLFX is the native installable effects format for COMPUTE. Open the [editor library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library), connect a supported pedal, and check a compatible module to install/update it. Uncheck an installed module to uninstall. Add installed modules to the chain from the editor or pedal.
+LLFX is the native installable effects format for COMPUTE. Open the [editor library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library), connect a supported pedal, and check a compatible module to install/update it. Uncheck an installed module to uninstall. Add installed modules to the chain from the editor or pedal.
 
 The repository-wide catalog contains 93 packages at this snapshot; both the COMPUTE and adapted EttoreBox collections are listed below. The [machine-readable catalog](../catalog.json) is authoritative for versions, filenames and SHA-256 digests. The [basic kit](../../basic/manifest.json) is a curated set of 18 modules, not the entire library.
 
@@ -27,6 +27,6 @@ The repository-wide catalog contains 93 packages at this snapshot; both the COMP
 - Current delays/reverbs support separate dry/wet and tails where declared. CPU1 modules compete for worker time, memory and admission; not every combination fits.
 - Micro presets require compatible firmware and module data. Loading an effect's micro preset modifies that instance; saving the LLP stores the complete sound.
 
-[Source and effect guides](https://github.com/alexknip-producer/compute-blackbox/tree/main/modules) · [LLFX SDK](https://github.com/alexknip-producer/compute-blackbox/tree/main/sdk/llfx) · [Firmware installer](https://alexknip-producer.github.io/compute-blackbox/) · [Credits and licenses](https://github.com/alexknip-producer/compute-blackbox/blob/main/NOTICE.md)
+[Source and effect guides](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/modules) · [LLFX SDK](https://github.com/alexknip-volgastimme/compute-blackbox/tree/main/sdk/llfx) · [Firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) · [Credits and licenses](https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/NOTICE.md)
 
 To verify the files in this directory locally, run `sha256sum -c SHA256SUMS`. Preserve the applicable module licenses, including [KENTAUR's license](KENTAUR-LICENSE.txt).
