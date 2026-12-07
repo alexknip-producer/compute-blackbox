@@ -2,13 +2,13 @@
 #include "raw.h"
 #include "tuner.h"
 
-// Experimental 48 kHz / DMA16. Average four RAW INPUT samples for one
+// Average four 48 kHz RAW INPUT samples for one
 // 12 kHz analysis sample. Select the stronger stereo slot before decimation.
 void tuner_tap(Tuner *t, const int32_t *rx, unsigned frames)
 {
     unsigned n = t->count;
-    if (n == TUNE_WINDOW) return;
-    for (unsigned i = 0; i + 4 <= frames && n < TUNE_WINDOW; i += 4) {
+    if (n == TUNE_BASS_WINDOW) return;
+    for (unsigned i = 0; i + 4 <= frames && n < TUNE_BASS_WINDOW; i += 4) {
         int32_t l = 0, r = 0;
         for (unsigned j = i; j < i + 4; ++j) {
             l += pcm24(rx[2*j]);
@@ -42,10 +42,17 @@ static float interpolate(float left, float mid, float right)
     return curve > 0.f ? .5f * (left - right) / curve : 0.f;
 }
 
+int tuner_ready(const Tuner *t)
+{
+    return t->count >= (t->lag < TUNE_LAGS ? TUNE_WINDOW : TUNE_BASS_WINDOW);
+}
+
 // One YIN difference lag per foreground call keeps the panel and updater responsive.
 int tuner_service(Tuner *t)
 {
-    if (t->count != TUNE_WINDOW) return 0;
+    if (!tuner_ready(t)) return 0;
+    // The producer only appends beyond the published prefix on CPU0.
+    __asm__ volatile("" ::: "memory");
     unsigned lag = ++t->lag;
     float difference = 0;
     for (unsigned i = 0; i < TUNE_COMPARE; ++i) {
@@ -55,40 +62,63 @@ int tuner_service(Tuner *t)
     t->sum += difference;
     float value = t->sum > 0.f ? difference * lag / t->sum : 1.f;
     unsigned minimum = t->before >= t->previous && difference >= t->previous;
-    if (!t->multiple && lag > 8 && minimum && t->previous_score < .15f &&
-        t->sum > lag * TUNE_COMPARE * 16.f) {
-        float offset = interpolate(t->before, t->previous, difference);
-        t->period = lag - 1.f + offset;
-        // Measure across several cycles to reduce fractional-lag bias on the
-        // high strings. Each additional lag still takes one foreground slice.
-        t->multiple = (unsigned)((TUNE_LAGS-2) / t->period);
-        if (t->multiple > 4) t->multiple = 4;
-        if (t->multiple >= 2) {
-            t->center = (unsigned)(t->multiple * t->period + .5f);
-            t->lag = t->center - 2;
-            return 0;
+    if (!t->multiple) {
+        if (lag > 8 && minimum && t->previous_score < .15f &&
+            t->sum > lag * TUNE_COMPARE * 16.f) {
+            float offset = interpolate(t->before, t->previous, difference);
+            float position = lag - 1.f;
+            float period = position + offset;
+            // Estimate the fractional minimum's normalized residual.
+            float score = (t->previous + .25f * offset * (difference - t->before)) *
+                          position / (t->sum - difference);
+            if (!t->period) {
+                t->period = period;
+                t->candidate_score = lag < 25 ? 0.f : score;
+            } else if (score < .45f * t->candidate_score) {
+                float ratio = period / t->period;
+                if (ratio > 1.94f && (ratio < 2.06f || ratio > 2.91f)) {
+                    // A much deeper minimum at a multiple resolves harmonic lock.
+                    t->period = period;
+                    goto refine;
+                }
+            }
         }
-        set_pitch(t, 12000.f / t->period);
-    } else if (t->multiple && lag == t->center+1) {
+        if (t->period && (t->candidate_score < .003f ||
+                          lag > 3.09f*t->period ||
+                          lag == TUNE_BASS_LAGS)) {
+refine:
+            t->multiple = (unsigned)(((lag <= TUNE_LAGS ? TUNE_LAGS : TUNE_BASS_LAGS)-2) / t->period);
+            // Measure across several cycles to reduce fractional-lag bias.
+            if (t->multiple >= 2) {
+                if (t->period < 20.f) t->multiple = 12;
+                else if (t->multiple > 4) t->multiple = 4;
+                t->center = (unsigned)(t->multiple * t->period + .5f);
+                t->lag = t->center - (t->multiple > 4 ? 5 : 2);
+                return 0;
+            }
+        } else if (lag < TUNE_BASS_LAGS) goto next;
+    } else if (t->multiple > 4 ? (lag >= t->center-2 && minimum) || lag == t->center+4
+                                : lag == t->center+1) {
         if (minimum) {
             float offset = interpolate(t->before, t->previous, difference);
-            t->period = (t->center + offset) / t->multiple;
+            t->period = (lag - 1.f + offset) / t->multiple;
         }
-        set_pitch(t, 12000.f / t->period);
-    } else if (lag == TUNE_LAGS) {
+    } else goto next;
+    if (t->period) set_pitch(t, 12000.f / t->period);
+    else {
         t->note = -1;
         t->cents = 0;
-    } else {
-        t->before = t->previous;
-        t->previous = difference;
-        t->previous_score = value;
-        return 0;
     }
     t->multiple = 0;
-    t->sum = 0;
+    t->sum = t->period = 0.f;
     t->lag = 0;
-    t->before = t->previous = 1.f;
     __asm__ volatile("" ::: "memory");
     t->count = 0;
     return 1;
+
+next:
+    t->before = t->previous;
+    t->previous = difference;
+    t->previous_score = value;
+    return 0;
 }

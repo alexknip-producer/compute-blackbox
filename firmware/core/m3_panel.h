@@ -250,7 +250,7 @@ static void panel_open_tuner(void)
     tuning = 0;
     if (admitted) {
         tuner.count = tuner.lag = tuner.multiple = 0;
-        tuner.sum = tuner.previous = tuner.before = 0.f;
+        tuner.sum = tuner.period = tuner.previous = tuner.before = 0.f;
         tuner.note = -1;
         tuner.cents = 0;
 #if COMPUTE_M7

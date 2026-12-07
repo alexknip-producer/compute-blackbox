@@ -164,7 +164,7 @@ static unsigned knob_position(int sample, unsigned previous)
 static int foreground_due(uint32_t serviced_ms)
 {
     return usb_ms != serviced_ms || sx_ready || usb.ota_req || usb.uboot_req ||
-           (tuning && tuner.count == TUNE_WINDOW);
+           (tuning && tuner_ready(&tuner));
 }
 #endif
 
@@ -352,7 +352,7 @@ static __attribute__((minsize)) void run(void)
         }
 #endif
 #if COMPUTE_M3
-        if (tuning && tuner.count == TUNE_WINDOW) {
+        if (tuning && tuner_ready(&tuner)) {
             static volatile unsigned tuner_lag_max_ticks;
             unsigned begin = fm1_ticks();
             int ready = tuner_service(&tuner);
