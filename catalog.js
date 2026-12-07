@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-dma-admission-01";
+export const latestM12Version = "m12-tuner-bass-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · DMA Admission Fallback", digest: "89e1a414ae5448c7959c683828e167f9eefac09bb57b535a74177a5ba53f64f9" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Adaptive Bass Tuner", digest: "c911737dc958d57f0294f01efae6bba84b00f3598802a96a2ac2b378f50c51ea" },
+  { version: "m12-dma-admission-01", series: "M12", title: "Experimental M12 · DMA Admission Fallback", digest: "89e1a414ae5448c7959c683828e167f9eefac09bb57b535a74177a5ba53f64f9" },
   { version: "m12-qm-opt-01", series: "M12", title: "M12 · Compact LLFX tables", digest: "694672f8312e8891dec8d4ad42516bf2e40225ee57bded8493d138fe220594cb" },
   { version: "m12-para-edit-01", series: "M12", title: "Experimental M12 · Hold PARA to edit", digest: "e9ae388e298d19255d3fb17f24c5a1b67a5aed32fba9d870dc1f2d60fd828dad" },
   { version: "m12-sequence-live-01", series: "M12", title: "Experimental M12 · Live sequence editing", digest: "a561593c5500b37b375a284da686d7312a399cc081e544255a522df1d375b667" },
@@ -153,7 +154,7 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-export const defaultVersion = latestM12Version;
+export const defaultVersion = "m12-dma-admission-01";
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
