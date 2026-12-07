@@ -649,10 +649,12 @@ static uint32_t fx_budget_key(const FxInstance *inst)
     }
     for (;i<bytes;++i) key=(key^values[i])*16777619u;
 #if COMPUTE_M7
-    key=(key^inst->value[LLFX_BPM])*16777619u;
+    key=(key^master_bpm)*16777619u;
 #endif
     return key;
 }
+
+static volatile uint8_t budget_changed;
 
 static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,uint32_t key)
 {
@@ -660,16 +662,14 @@ static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,ui
     if (clock_domain==396) ticks=(ticks*11+9)/10;
 #endif
     if (key!=inst->budget_key || !inst->budget_block) {
+        if (inst->budget_block && key!=inst->budget_key) budget_changed=1;
         inst->budget_key=key;
         inst->budget_block=frames;
         inst->budget_frames=inst->budget_peak=inst->budget_previous=0;
     }
-    if (frames!=inst->budget_block) {
-        unsigned calls=(frames+inst->budget_block-1)/inst->budget_block;
-        inst->budget_peak*=calls;
-        inst->budget_previous*=calls;
-        inst->budget_block=frames;
-    }
+    // Retain a warmed upper bound across an epoch change. Express new
+    // samples in the original call size. Never rescale the stored peak.
+    if (frames<inst->budget_block) ticks*=inst->budget_block/frames;
     if (ticks>inst->budget_peak) inst->budget_peak=ticks;
     inst->budget_frames+=frames;
     if (inst->budget_frames>=96000) {
@@ -801,7 +801,7 @@ static unsigned fx_publish(const FxSetup *next);
 #endif
 
 #if COMPUTE_M7
-static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
+static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high);
 #endif
 
 #if COMPUTE_M7
@@ -815,7 +815,7 @@ static void fx_process_narrow(void *opaque,int32_t *pcm,unsigned frames)
     else fx_process(inst,pcm,frames);
 }
 #endif
-static unsigned fx_apply_route(const FxSetup *next, int transition)
+static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *next, int transition)
 {
 #if COMPUTE_WET
 #if COMPUTE_M7
@@ -969,12 +969,7 @@ static unsigned fx_publish(const FxSetup *next)
     return fx_publish_route(next, 0);
 }
 
-#if COMPUTE_M7
-static unsigned fx_publish_topology(const FxSetup *next)
-{
-    return fx_publish_route(next,DMA_TOPOLOGY);
-}
-#endif
+
 
 // Deduplicate immutable images. The extra code bank and instance are never
 // referenced by the old route while a replacement is being prepared.
@@ -1017,7 +1012,7 @@ static int fx_overlap(uintptr_t pos, unsigned size, const void *ptr, unsigned le
     return length && pos<at+length && at<pos+size;
 }
 
-static uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
+static __attribute__((noinline,minsize)) uint8_t *fx_find_room(const FxSetup *next, unsigned size, int state, int high)
 {
     uintptr_t base=(uintptr_t)(state ? fx_state_pool : _llfx_banks);
     uintptr_t end=base+(state ? sizeof fx_state_pool : FX_POOL_BYTES);
@@ -1100,7 +1095,7 @@ static unsigned fx_time_call(FxInstance *inst, uint8_t *params, int32_t *signal,
     return span > irq ? span - irq : 0;
 }
 
-static int fx_profile_pitch(FxInstance *inst)
+static __attribute__((noinline,minsize)) int fx_profile_pitch(FxInstance *inst)
 {
     enum { PITCH, HARMONIZER, OCTAVE };
     unsigned id = fx_u32(inst->image + 12);
@@ -1184,7 +1179,7 @@ static int fx_profile_pitch(FxInstance *inst)
     return 1;
 }
 
-static void fx_profile_sync(FxInstance *fresh)
+static __attribute__((noinline,minsize)) void fx_profile_sync(FxInstance *fresh)
 {
 #if COMPUTE_M7
     if (nam_effect(fresh)) {
@@ -1207,22 +1202,23 @@ static void fx_profile_sync(FxInstance *fresh)
 #endif
     if (fx_profile_pitch(fresh)) return;
     const uint8_t *image = fresh->image;
-    unsigned known = fx_u32(image+12) == 0x4b4c4f4e && fx_u32(image+16) == 4;
     for (unsigned frames = 8; frames <= EFFECT_FRAMES; frames *= 2) {
         // This prepared instance is unpublished until admission succeeds.
         memset(fresh->state, 0, fx_state_bytes(image));
         uint8_t params[sizeof fresh->value];
         memcpy(params, fresh->value, sizeof params);
-        unsigned peak = (known ? 40u : 60u) * FM1_TICKS_PER_US * frames / 16;
-        for (unsigned pass = 0; pass < 3; ++pass) {
+        unsigned peak = 40u * FM1_TICKS_PER_US * frames / 16;
+        // Use the saved controls and a continuous, pitched input. Exercise
+        // delayed analysis windows without charging unrelated parameter extremes.
+        for (unsigned at=0;at<8192;at+=frames) {
             int32_t signal[EFFECT_FRAMES * SLOTS];
-            for (unsigned i = 0; i < frames*SLOTS; ++i)
-                signal[i] = ((int)i - (int)frames) * 450000;
-            if (pass == 1)
-                for (unsigned i = 0; i < image[32]; ++i) {
-                    FxControl c = fx_control(image, i);
-                    fx_put(image, params, i, fx_get(fresh,i) == c.max ? c.min : c.max);
-                }
+            for (unsigned i=0;i<frames;++i) {
+                int sample=(int)(((at+i)*273u)&65535)-32768;
+                signal[2*i]=signal[2*i+1]=sample*64;
+            }
+#ifdef FX_PROFILE_FEED
+            if (!(at%1024)) FX_PROFILE_FEED();
+#endif
             unsigned ticks = fx_time_call(fresh, params, signal, frames);
             if (ticks > modes[DMA48_128].period_ticks) ticks = modes[DMA48_128].period_ticks;
             if (ticks > peak) peak = ticks;
@@ -1441,8 +1437,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     }
 #endif
 #if COMPUTE_ADAPTIVE
-    // Time the actual entry at each call size, first with cold state and
-    // again while all controls slew. The published instance stays pristine.
+    // Profile the unpublished instance. Preserve the pristine initial history.
 #if COMPUTE_M7
     ps_unpack_factory(fresh);
 #endif
@@ -1483,11 +1478,7 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
 {
     FxSetup next = fx_live;
     unsigned rc = fx_stage(&next, file, len, slot, parallel);
-#if COMPUTE_M7
-    return rc ? rc : fx_publish_topology(&next);
-#else
     return rc ? rc : fx_publish(&next);
-#endif
 }
 
 #if COMPUTE_ADAPTIVE

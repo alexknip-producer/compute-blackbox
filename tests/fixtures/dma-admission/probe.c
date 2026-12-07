@@ -5,10 +5,11 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
     unsigned *age=state;
     *age+=frames;
-    // The isolated profiler also tries maximum controls. In the passing
-    // case this is much more expensive than the saved setting.
-    unsigned spins=p[0] ? 140000 : 48;
-    if (LLFX_TEST_OVERLOAD && *age>12500) spins=20500;
+    // Model an expensive path triggered by the isolated profiling ramp.
+    // The complete route has a different signal and must be tried for real.
+    unsigned spins=p[0] || (pcm[0]==pcm[1] && pcm[2]-pcm[0]==273*64 && *age<=frames) ? 140000 : 48;
+    if (LLFX_TEST_OVERLOAD==1 && *age>12500) spins=20500;
+    if (LLFX_TEST_OVERLOAD==2 && frames==8 && *age>12500) spins=9600;
     for (unsigned i=0;i<spins;++i) __asm__ volatile("nop" ::: "memory");
     // Make it possible to spot a trial state leak after publication.
     pcm[0]+=(int32_t)(*age&31);

@@ -2,6 +2,57 @@
 
 This is a build-specific historical engineering log, not the current feature list or a hardware support matrix. For the present M8 platform, start with the [project overview](../README.md), [roadmap](ROADMAP.md) and [handoff](HANDOFF.md). Preserve earlier findings with their original firmware IDs; passing a software or emulator test does not qualify the physical pedal.
 
+## Measured DMA admission · m12-dma-admission-02
+
+MINIMAL uses the same foreground publisher for module edits, bypass and latency changes.
+Scene changes first try to keep the current epoch. Ordinary rendering and USB Audio
+admission continue to use the fast path. New synchronous instances are timed with
+pitched input at their prepared settings. The existing specialized pitch stress
+profile remains an estimate. A warmed instance peak and a qualified callback peak
+are separate evidence. Whole-graph measurements apply only to the same controls,
+tempo, clock, routing, tails, services and measured DMA size.
+
+On estimated refusal, one muted transaction tests compatible sizes in descending
+order. Each size gets 12,000 warmup frames and 6,144 additional frames. The peak
+includes warmup. The limit is 90% of the shortest observed callback interval.
+A complete five-size sweep takes approximately 1.9 seconds plus driver transitions.
+The firmware restores affected histories before resuming the smallest passing size.
+An explicit edit can retry recorded failures. Repeated failed measurements of the
+same graph have a one-second cooldown. Background reconsideration never starts a sweep.
+
+Active USB Audio pins DMA. A stream edit that cannot fit its measured or estimated
+budget returns a USB-specific refusal. Worker restrictions and insufficient space
+to restore touched DSP histories can prevent a muted trial. Trailing zero bytes in
+those histories require no scratch storage. COMPUMULATOR exposes the initial estimate
+in TIMER4 ticks at the largest candidate, the last attempted size, peak, interval,
+fault count and the selected size. A zero selected size denotes a rejected trial.
+
+Strict COMPUMULATOR at 360 MHz, QUADRAMASCHINE v10 from commit 0737b71, nominal DMA8
+deadline 166.67 µs. Each pair compares the published -01 and -02 firmware with the
+same inputs and gestures. IRQ peak and minimum slack are extrema across the run.
+
+| Configuration | Bypass enable, before / after | DMA | Peak IRQ µs | Minimum slack µs | DMA faults |
+| --- | --- | --- | --- | --- | --- |
+| COMPUTRESSOR + QM | All / all | 8 / 8 | 66.06 / 70.58 | 94.80 / 92.89 | 0 / 0 |
+| COMPUTRESSOR + QM + GLITSCHMASCHINE, then remove GLITSCHMASCHINE | All / all | 8 / 8 | 81.61 / 77.64 | 77.95 / 88.26 | 0 / 0 |
+| COMPUTRESSOR + QM, USB duplex | One repeat refused / all | 8 / 8 | 73.36 / 78.84 | 88.49 / 67.39 | 0 / 0 |
+
+The no-USB hardware refusal did not reproduce on the old image in the emulator.
+The new package passed the FIXED32 → enable → MINIMAL → bypass → enable case,
+MIDI/scene/parameter/preset changes, and module replacement. The duplex test
+exchanged 1,200 packets each way. A stress fixture forced a real sweep on
+bypass release. A second fixture faulted at DMA8 and resumed at DMA16. Faults
+at the initial DMA128 rejected an overloaded replacement and restored the old graph.
+The register model also exercised unavailable rollback RAM and retry of a prior veto.
+
+```sh
+sh tools/build.sh m12-dma-admission
+python3 tests/dma_admission_compumulator.py build/m12-dma-admission-02/*.fwsc /tmp/compute-sweep
+python3 tests/dma_bypass_compumulator.py build/m12-dma-admission-02/*.fwsc /tmp/compute-bypass
+```
+
+Pass `--quad path/to/quadramaschine.llfx` to test a specific module revision.
+
 ## USB Audio on adaptive DMA · m6-usb-01
 
 The I2S interrupt packs the selected capture tap and takes converted playback frames from an independent queue. The 44.1/48 kHz endpoints retain their SOF clock estimator and 12-tap stereo ASRC. TIMER5 batches up to 49 frames per direction for the shared CPU1 worker. While a wet lane (including a tail) or parallel route owns DSP priority, or the worker is busy/offline, TIMER5 runs the same filter directly from the input ring. At DMA8/16 the converted queues prime at 64 frames and target 96. Larger playback bursts at DMA64/128 use a deeper USB return queue. This buffering applies to USB capture and return. Stream restarts invalidate outstanding results per direction. MINIMAL accounts for the I2S copy cost initially and uses the measured peak for the streaming graph after 32 paired callbacks. An open stream pins the automatic DMA size.

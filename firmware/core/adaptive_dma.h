@@ -18,7 +18,8 @@ typedef struct {
 #endif
     uint8_t clean[MODE_COUNT], used;
 #if COMPUTE_M7
-    uint8_t qualified; // one-based DMA mode of a completed muted measurement
+    uint32_t retry; // throttle repeat user requests after a failed measurement
+    uint8_t qualified; // mask of sizes qualified on this exact graph
 #endif
     unsigned demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
 } GraphTiming;
@@ -73,7 +74,7 @@ static unsigned requested_services(void)
     return (load & (LOAD_GATE | LOAD_TUNER | LOAD_REAMP)) | adaptive_usb_request;
 }
 
-static GraphKey graph_key(const FxSetup *graph, unsigned services)
+static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph, unsigned services)
 {
     GraphKey key = {.services = services};
 #if COMPUTE_M7
@@ -88,6 +89,14 @@ static GraphKey graph_key(const FxSetup *graph, unsigned services)
             key.parameters=(key.parameters^fx_budget_key(inst))*16777619u;
         }
     }
+#if COMPUTE_WET
+    for (uint32_t bits=sync_tail_plan(graph);bits;bits&=bits-1) {
+        const FxInstance *tail=fx_instances+__builtin_ctz(bits);
+        key.parameters=(key.parameters^tail->crc^fx_budget_key(tail))*16777619u;
+    }
+    if (wet.owner && !wet_requested(graph))
+        key.parameters=(key.parameters^wet.owner->crc^fx_budget_key(wet.owner))*16777619u;
+#endif
     key.split = key.enabled && graph->parallel && graph->slot[0] && graph->slot[1];
     return key;
 }
@@ -118,7 +127,8 @@ static GraphTiming *timing_for(const GraphKey *key)
 
 typedef struct {
     GraphKey key;
-    int mode, probe_mode;
+    int mode;
+    unsigned probe_modes, estimate;
     unsigned headroom, warning, hard_refusal;
     const char *reason;
 } DmaDecision;
@@ -152,7 +162,7 @@ static int usb_observed_budget(const GraphTiming *sample, const GraphKey *target
 
 static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
 {
-    DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum", .probe_mode = -1};
+    DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
 #if COMPUTE_M7
     FxInstance *nam=nam_requested(graph);
     if (nam) {
@@ -180,7 +190,6 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         }
     }
 #endif
-    GraphTiming *record = find_timing(&d.key);
     // Engineering allowances in TIMER4 ticks. The M5 DMA16 empty peak was
     // 70 us. Reserve 20 us once per IRQ and 50 us per internal slice.
     unsigned service_ticks = 50 * FM1_TICKS_PER_US;
@@ -233,6 +242,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         }
     }
 #endif
+    GraphTiming *record = find_timing(&d.key);
     Workload work = {0};
     int trial_mode = -1, larger_trial = -1;
     for (unsigned j = 1; j < sizeof latency_modes / sizeof latency_modes[0]; ++j) {
@@ -291,25 +301,14 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             if (live || prior || peak > demand) demand = peak;
         }
 #endif
+        d.probe_modes |= 1u<<i;
+        d.estimate=demand;
         if (record && fixed < 0 && ((record->faults | record->budget) & (1u << i))) continue;
 #if COMPUTE_M7
-        if (fixed<0 && pinned<0) {
-            d.probe_mode=i; // sizes are visited in ascending order
-            if (record && record->qualified) {
-                unsigned tested=record->qualified-1;
-                if (modes[tested].frames>=frames && !((record->budget|record->faults)&(1u<<tested))) {
-                    // The engine renders in slices of up to 16. Charge a full
-                    // slice at DMA8 and leave an additional IRQ allowance for
-                    // smaller unmeasured blocks. Live protection still applies.
-                    unsigned projected=record->demand[tested];
-                    if ((unsigned)i!=tested) {
-                        unsigned slices=modes[tested].frames/EFFECT_FRAMES;
-                        projected=(projected*calls+slices-1)/slices+20*FM1_TICKS_PER_US;
-                    }
-                    if (projected<demand) demand=projected;
-                }
-            }
-        }
+        // Only a measurement at this exact DMA supersedes the isolated estimate.
+        if (record && (record->qualified&(1u<<i) ||
+            (record->paired[i]>=SHORT_PROVEN_BLOCKS && record->window[i])))
+            demand=record->demand[i];
 #endif
         // In size order. Separate cold probes can peak at different times.
         // Repeated pressure from the complete route vetoes a trial above.
@@ -355,7 +354,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
             d.mode = larger_trial;
             d.reason = "DMA load trial";
             d.warning = 1;
-        } else if (d.mode < 0) d.reason = "No DMA budget";
+        } else if (d.mode < 0) d.reason = d.probe_modes ? "Estimated DSP budget" : "No compatible DMA";
         else if (d.mode != DMA48_8)
             d.reason = record && record->faults ? "Smaller DMA faults" : "Smaller DMA budget";
     }
@@ -384,6 +383,10 @@ static int adaptive_admit(unsigned load)
 static void adaptive_observe(unsigned ticks, int paired, int fault)
 {
     if (!observing || adaptive_busy || (!paired && !fault)) return;
+    if (budget_changed) {
+        if (fault) budget_changed=2; // assign the fault to the new parameter epoch
+        return;
+    }
 #if COMPUTE_M7
     // Exclude the tuner overlay from musical workload estimates. Actual
     // driver faults still go through the ordinary recovery path.
@@ -447,13 +450,13 @@ static void adaptive_status(const DmaDecision *d)
     ++adaptive_revision;
 }
 
-enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES, DMA_TOPOLOGY };
+enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK };
 
 #if COMPUTE_M7
 enum { PROBE_IDLE, PROBE_NO_SCRATCH, PROBE_RESOURCES, PROBE_START,
        PROBE_FAULT, PROBE_TIMEOUT, PROBE_OVER_BUDGET, PROBE_ACCEPTED };
 static volatile struct {
-    unsigned attempts, frames, peak, interval, faults, blocks, result;
+    unsigned attempts, frames, peak, interval, faults, blocks, result, estimate, selected;
 } dma_admission;
 static unsigned probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision);
 #endif
@@ -472,6 +475,15 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     int pressure_from = transition == DMA_PRESSURE ? active_mode : -1;
     DmaDecision d = plan_graph_for(next, services, hold_dma ? active_mode : fixed,
                                    hold_dma && fixed < 0 ? MINIMAL_DSP_LIMIT : limit, pressure_from);
+#if COMPUTE_M7
+    if (hold_dma && fixed<0) {
+        GraphTiming *prior=find_timing(&d.key);
+        if (d.warning || d.mode<0 || (prior && ((prior->faults|prior->budget)&(1u<<active_mode)))) {
+            d=plan_graph(next,services,fixed,limit);
+            hold_dma=d.mode==active_mode;
+        }
+    }
+#endif
     // Foreground owns topology and parameters. Planning may be preempted by
     // audio; only route publication needs global exclusion.
     fm1_irq_off();
@@ -495,9 +507,8 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
 #endif
     int probed=0;
 #if COMPUTE_M7
-    if (d.mode<0 && transition==DMA_TOPOLOGY && fixed<0 && !d.hard_refusal &&
-        d.probe_mode>=0 && active_mode>=0 && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
-        fm1_irq_on();
+    if (d.mode<0 && (transition==DMA_EDIT || transition==DMA_HOLD) && fixed<0 && !d.hard_refusal &&
+        d.probe_modes && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
         unsigned rc=probe_route(next,route,&d);
         if (rc) return rc;
         probed=1; // probe_route returns with IRQs excluded on success
@@ -602,6 +613,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     if (record != observing)
         dma_meter = (DmaMeter){.fault_base = dma.stats->faults};
     observing = record;
+    budget_changed=0;
 #if COMPUTE_WET
     sync_tail_commit(next);
     wet_commit(next);
@@ -672,7 +684,7 @@ static unsigned set_latency(int mode, unsigned limit)
     return commit_latency(&fx_live, &guitar_route, mode, limit, DMA_EDIT);
 }
 
-static void adaptive_service(void)
+static __attribute__((noinline,minsize)) void adaptive_service(void)
 {
     if (resume_mode >= 0 && active_mode < 0) return;
 #if COMPUTE_M7
@@ -686,6 +698,16 @@ static void adaptive_service(void)
     }
 #endif
     unsigned services = requested_services();
+    if (budget_changed && !adaptive_busy) {
+        GraphKey current=graph_key(&fx_live,adaptive_services);
+        fm1_irq_off();
+        observing=timing_for(&current);
+        strikes=clean_blocks=0;
+        adaptive_pending=budget_changed==2 && active_mode>=0;
+        if (adaptive_pending) observing->faults |= 1u<<active_mode;
+        budget_changed=0;
+        fm1_irq_on();
+    }
     if (!adaptive_pending && services == adaptive_services) {
         retry_services = 0;
         // Revisit a reduced workload in the foreground. USB keeps its
@@ -698,7 +720,7 @@ static void adaptive_service(void)
         int smaller=candidate.mode>=0 && modes[candidate.mode].frames<modes[active_mode].frames;
         int changed=observing && memcmp(&candidate.key,&observing->key,sizeof candidate.key);
         if (!smaller && !changed) return;
-        commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_EDIT);
+        commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK);
         return;
     }
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;

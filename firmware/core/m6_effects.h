@@ -122,11 +122,7 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
             rc=fx_stage(&next,fx_transfer,e->size,slot,parallel);
             if (!rc) {
                 if (!enabled) next.enabled &= ~(1u<<slot);
-#if COMPUTE_M7
-                rc=fx_publish_topology(&next);
-#else
                 rc=fx_publish(&next);
-#endif
             }
         }
         if (!rc) panel_effect_open(slot);

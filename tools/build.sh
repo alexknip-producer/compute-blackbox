@@ -47,7 +47,7 @@ case "${1:-default}" in
             if [ "$1" = m12-sequence-live ]; then id=m12-sequence-live-01; fi
             if [ "$1" = m12-para-edit ]; then id=m12-para-edit-01; fi
             if [ "$1" = m12-qm-opt ]; then id=m12-qm-opt-01; fi
-            if [ "$1" = m12-dma-admission ]; then id=m12-dma-admission-01; fi
+            if [ "$1" = m12-dma-admission ]; then id=m12-dma-admission-02; fi
             if [ "$1" = m12-tuner-bass ]; then id=m12-tuner-bass-01; fi
             b=build/$id
         fi

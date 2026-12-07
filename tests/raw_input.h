@@ -9,6 +9,7 @@ static FxInstance *probe_instances[2];
 
 static void raw_probe_observe(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
 {
+    if (!probe_rx) { raw_probe_process(state,p,pcm,frames); return; }
     unsigned slot=p==probe_instances[0]->value ? 0 : 1;
     assert(p==probe_instances[slot]->value);
     unsigned offset=raw_probe_frames[slot];
@@ -33,7 +34,12 @@ static void probe_block(unsigned frames,unsigned mask,int inspect_gate,int passt
     probe_in_gate=inspect_gate;
     scene_arm=scene_left=0;
     Master unity={.position=50,.target=GAIN_ONE,.gain=GAIN_ONE};
+    // This call models an IRQ. Timer reads inside LLFX must not inject a
+    // second modeled ALNK callback into the explicitly supplied RX block.
+    fm1_irq_off();
     m3_transfer(&unity,rx,tx,2*frames);
+    probe_rx=NULL;
+    fm1_irq_on();
     assert(!raw_input_slice);
     for (unsigned i=0;i<2;++i) {
         assert(raw_probe_frames[i]==((mask&(1u<<i)) ? frames : 0));

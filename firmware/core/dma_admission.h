@@ -1,28 +1,71 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground transaction. Backups occupy free LLFX pool space only while the
 // edit runs. RNG, delay lines and envelopes resume from real audio history.
+static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
+{
+    enum { WARM_FRAMES=12000, TEST_FRAMES=6144, TIMEOUT_US=500000 };
+    unsigned misses=wet.misses, faults=stats[mode].faults;
+    dma_admission.frames=modes[mode].frames;
+    dma_admission.blocks=dma_admission.peak=dma_admission.interval=0;
+    dma_admission.result=PROBE_START;
+    scene_arm=scene_left=0;
+    admission_frame=1;
+    if (start_audio(mode)) {
+        uint32_t start=fm1_ticks();
+        dma_admission.result=PROBE_TIMEOUT;
+        while (fm1_ticks()-start<TIMEOUT_US*FM1_TICKS_PER_US) {
+            if (faults!=stats[mode].faults || misses!=wet.misses) break;
+            if (admission_frame<WARM_FRAMES+TEST_FRAMES+1) continue;
+            dma_admission.result=PROBE_OVER_BUDGET;
+            break;
+        }
+        fm1_irq_off();
+        dma_admission.peak=dma_meter.peak;
+        dma_admission.interval=dma_meter.shortest_window;
+        unsigned frames=admission_frame-1;
+        if (frames>=WARM_FRAMES)
+            dma_admission.blocks=(frames-WARM_FRAMES)/modes[mode].frames;
+        fm1_irq_on();
+        if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval &&
+            dma_admission.peak<=dma_admission.interval*MINIMAL_DSP_LIMIT/100)
+            dma_admission.result=PROBE_ACCEPTED;
+        stop_audio();
+    }
+    unsigned failed=worker_busy() && fm1_cpu1_wait();
+    admission_frame=0;
+    dma_admission.faults=stats[mode].faults-faults;
+    if (failed || wet.misses!=misses) dma_admission.result=PROBE_RESOURCES;
+    if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
+#ifdef FX_PROFILE_FEED
+    FX_PROFILE_FEED();
+#endif
+}
+
 static unsigned __attribute__((noinline,minsize))
 probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision)
 {
-    enum { WARM_FRAMES=12000, TEST_FRAMES=6144, TIMEOUT_US=500000 };
-    unsigned mode=decision->probe_mode, services=decision->key.services;
+    unsigned mode, services=decision->key.services;
     int previous=active_mode;
+    GraphTiming *history=timing_for(&decision->key);
+    fm1_irq_on();
+    if (history->retry && fm1_ticks()-history->retry<1000000u*FM1_TICKS_PER_US) {
+        adaptive_notice("DMA trial: retry shortly");
+        return FX_MODE;
+    }
+    history->retry=0;
     dma_admission.attempts++;
-    dma_admission.frames=modes[mode].frames;
+    dma_admission.frames=dma_admission.selected=0;
+    dma_admission.estimate=decision->estimate;
     dma_admission.peak=dma_admission.interval=dma_admission.faults=dma_admission.blocks=0;
     dma_admission.result=PROBE_RESOURCES;
     // A different SPL1 binding requires the normal foreground IR loader.
-    if (spl.long_on || spl.running) {
-        adaptive_notice("DMA trial: resource bound");
-        return FX_MODE;
+    if (nam_requested(next) || nam_lane.owner || spl.long_on || spl.running) goto resources;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        FxInstance *inst=next->slot[i];
+        if ((next->enabled&(1u<<i)) && split_effect(inst) &&
+            (inst!=spl.owner || !spl.bound || fx_get(inst,split_desc(inst)[12])!=spl.ir_slot))
+            goto resources;
     }
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if ((next->enabled&(1u<<i)) && split_effect(next->slot[i]) &&
-            (next->slot[i]!=spl.owner || !spl.bound ||
-             fx_get(next->slot[i],split_desc(next->slot[i])[12])!=spl.ir_slot)) {
-            adaptive_notice("DMA trial: resource bound");
-            return FX_MODE;
-        }
 
     uint32_t old=0, touched=sync_tail_plan(next);
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -32,17 +75,6 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     old|=sync_tails.ringing;
     if (wet.owner) old|=1u<<(wet.owner-fx_instances);
     if (wet.owner && !wet_requested(next)) touched|=1u<<(wet.owner-fx_instances);
-    unsigned bytes=0;
-    for (uint32_t mask=old&touched;mask;mask&=mask-1)
-        bytes+=fx_state_bytes(fx_instances[__builtin_ctz(mask)].image);
-    uint8_t *backup=bytes ? fx_find_room(next,bytes,1,1) : NULL;
-    if (bytes && !backup) backup=fx_find_room(next,bytes,0,1);
-    if (bytes && !backup) {
-        dma_admission.result=PROBE_NO_SCRATCH;
-        adaptive_notice("DMA trial: no rollback RAM");
-        return FX_MODE;
-    }
-
     EffectRoute previous_route=guitar_route;
     unsigned previous_services=adaptive_services;
     fm1_irq_off();
@@ -60,13 +92,29 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     if (services!=requested_services()) goto resume;
     if (worker_busy() && fm1_cpu1_wait()) goto resume;
 
+    // Existing histories are opaque. Preserve only touched instances and
+    // elide their trailing zero bytes (notably newly loaded bypassed LLFX).
+    unsigned lengths[FX_BANKS],bytes=0;
+    for (uint32_t mask=old&touched;mask;mask&=mask-1) {
+        unsigned i=__builtin_ctz(mask);
+        FxInstance *inst=fx_instances+i;
+        unsigned n=fx_state_bytes(inst->image);
+        while (n && !inst->state[n-1]) --n;
+        lengths[i]=n;
+        bytes+=n;
+    }
+    uint8_t *backup=bytes ? fx_find_room(next,bytes,1,1) : NULL;
+    if (bytes && !backup) backup=fx_find_room(next,bytes,0,1);
+    if (bytes && !backup) {
+        dma_admission.result=PROBE_NO_SCRATCH;
+        goto resume;
+    }
     FxInstance saved[FX_BANKS];
     memcpy(saved,fx_instances,sizeof saved);
     __typeof__(sync_tails) saved_tails=sync_tails;
     unsigned saved_quiet[FX_BANKS];
     memcpy(saved_quiet,sync_quiet,sizeof saved_quiet);
     SplitLane saved_split=spl;
-    __typeof__(nam_lane) saved_nam=nam_lane;
     __typeof__(wet) saved_wet=wet;
     WetBank saved_wet_banks[WET_BANKS];
     int test_wet=wet.owner || wet_requested(next);
@@ -84,7 +132,7 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     uint8_t *buffer=backup;
     for (uint32_t mask=old&touched;mask;mask&=mask-1) {
         FxInstance *inst=fx_instances+__builtin_ctz(mask);
-        unsigned size=fx_state_bytes(inst->image);
+        unsigned size=lengths[__builtin_ctz(mask)];
         if (size) { memcpy(buffer,inst->state,size); buffer+=size; }
     }
 
@@ -92,45 +140,24 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     adaptive_services=services;
     sync_tail_commit(next);
     wet_commit(next);
-    unsigned wet_misses=wet.misses, nam_misses=nam_lane.misses;
-    scene_arm=scene_left=0;
-    admission_frame=1;
-    AudioStats *stats_at_mode=stats+mode;
-    unsigned faults=stats_at_mode->faults;
-    dma_admission.result=PROBE_START;
-    if (start_audio(mode)) {
-        uint32_t start=fm1_ticks();
-        unsigned measured=0, peak=0, window=0, warm_peak=0;
-        dma_admission.result=PROBE_TIMEOUT;
-        while (fm1_ticks()-start<TIMEOUT_US*FM1_TICKS_PER_US) {
-            fm1_irq_off();
-            unsigned frames=admission_frame-1;
-            unsigned now_blocks=stats_at_mode->transfers;
-            unsigned service=dma_meter.last_service, period=dma_meter.block_window;
-            unsigned prior=dma_meter.previous_service;
-            if (dma_meter.peak>warm_peak) warm_peak=dma_meter.peak;
-            fm1_irq_on();
-            if (stats_at_mode->faults!=faults || nam_lane.misses!=nam_misses || wet.misses!=wet_misses) break;
-            if (frames<WARM_FRAMES || !period || now_blocks==measured) continue;
-            measured=now_blocks;
-            if (service>peak) peak=service;
-            if (prior>peak) peak=prior;
-            if (!window || period<window) window=period;
-            dma_admission.peak=peak>warm_peak ? peak : warm_peak;
-            dma_admission.interval=window;
-            dma_admission.blocks++;
-            if (dma_admission.blocks*modes[mode].frames<TEST_FRAMES) continue;
-            dma_admission.result=dma_admission.peak<=window*MINIMAL_DSP_LIMIT/100 ?
-                PROBE_ACCEPTED : PROBE_OVER_BUDGET;
+    unsigned passed=0;
+    for (unsigned j=sizeof latency_modes/sizeof *latency_modes-1;j;--j) {
+        mode=latency_modes[j];
+        unsigned bit=1u<<mode;
+        if (!(decision->probe_modes&bit)) continue;
+        measure_route(mode);
+        if (dma_admission.result==PROBE_ACCEPTED) {
+            passed|=bit;
+            history->demand[mode]=dma_admission.peak;
+            history->window[mode]=dma_admission.interval;
+            history->faults &= ~bit;
+            history->budget &= ~bit;
+        } else {
+            if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
+            if (dma_admission.result==PROBE_OVER_BUDGET) history->budget|=bit;
             break;
         }
-        stop_audio();
     }
-    int worker_fault=worker_busy() && fm1_cpu1_wait();
-    admission_frame=0;
-    dma_admission.faults=stats_at_mode->faults-faults+
-        (nam_lane.misses-nam_misses)+(wet.misses-wet_misses)+worker_fault;
-    if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
 
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
@@ -138,7 +165,6 @@ restore:
     memcpy(fx_instances,saved,sizeof saved);
     sync_tails=saved_tails;
     spl=saved_split;
-    nam_lane=saved_nam;
     wet=saved_wet;
     if (test_wet) memcpy(wet_banks,saved_wet_banks,sizeof saved_wet_banks);
     memcpy(sync_quiet,saved_quiet,sizeof saved_quiet);
@@ -158,45 +184,47 @@ restore:
         FxInstance *inst=fx_instances+i;
         unsigned size=fx_state_bytes(inst->image);
         if (!size) continue;
-        if (old&(1u<<i)) { memcpy(inst->state,buffer,size); buffer+=size; }
-        else memset(inst->state,0,size);
+        unsigned n=(old&(1u<<i)) ? lengths[i] : 0;
+        if (n) { memcpy(inst->state,buffer,n); buffer+=n; }
+        memset(inst->state+n,0,size-n);
     }
-    if (dma_admission.result==PROBE_ACCEPTED) {
-        // Resume at the qualified size. Run a fresh muted hardware startup
-        // against real input before publishing the edit and re-enabling sound.
+    if (passed && (!test_wet || worker_online())) {
+        for (unsigned j=1;j<sizeof latency_modes/sizeof *latency_modes;++j) {
+            mode=latency_modes[j];
+            if (passed&(1u<<mode)) break;
+        }
+        passed &= ~(1u<<mode);
+        unsigned faults=stats[mode].faults;
         if (start_audio(mode)) {
             fm1_irq_off();
-            GraphTiming *record=timing_for(&decision->key);
-            record->qualified=mode+1;
-            if (record->demand[mode]<dma_admission.peak) record->demand[mode]=dma_admission.peak;
-            if (!record->window[mode] || record->window[mode]>dma_admission.interval)
-                record->window[mode]=dma_admission.interval;
+            history->qualified|=passed|(1u<<mode);
             decision->mode=mode;
-            decision->headroom=100-100*dma_admission.peak/dma_admission.interval;
+            decision->headroom=100-100*history->demand[mode]/history->window[mode];
             decision->reason="DMA trial passed";
+            dma_admission.selected=modes[mode].frames;
             return FX_OK;
         }
-        dma_admission.faults=stats_at_mode->faults-faults;
-        if (worker_busy() && fm1_cpu1_wait()) ++dma_admission.faults;
+        if (worker_busy()) fm1_cpu1_wait();
+        dma_admission.faults=stats[mode].faults-faults;
         dma_admission.result=dma_admission.faults ? PROBE_FAULT : PROBE_START;
+        if (dma_admission.faults) history->faults |= 1u<<mode;
         goto restore;
-    }
-    if (dma_admission.result==PROBE_FAULT || dma_admission.result==PROBE_OVER_BUDGET) {
-        fm1_irq_off();
-        GraphTiming *record=timing_for(&decision->key);
-        if (dma_admission.faults) record->faults|=1u<<mode;
-        else record->budget|=1u<<mode;
-        fm1_irq_on();
     }
 
 resume:
+    history->retry=fm1_ticks();
     guitar_route=previous_route;
     adaptive_services=previous_services;
     staged_graph=NULL;
     int resumed=store_resume_audio(previous);
     adaptive_busy=0;
-    adaptive_notice(!resumed ? audio_stop_reason : dma_admission.result==PROBE_FAULT ?
+    adaptive_notice(!resumed ? audio_stop_reason : dma_admission.result==PROBE_NO_SCRATCH ?
+        "DMA trial: no rollback RAM" : dma_admission.result==PROBE_FAULT ?
         "DMA trial fault" : dma_admission.result==PROBE_OVER_BUDGET ? "DMA trial over budget" :
         "DMA trial failed");
+    return FX_MODE;
+
+resources:
+    adaptive_notice("DMA trial: resource bound");
     return FX_MODE;
 }

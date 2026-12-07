@@ -457,15 +457,16 @@ static int test_presets(unsigned k)
         run_job();
     }
     assert(heard);
-    // Switch at MINIMAL/DMA8 even when the planner predicts a larger size.
+    // Scene edits use the same compatible-size decision as other enables.
     gate.enabled=0;
     assert(!set_latency(-1,77) && active_mode==DMA48_8);
     unsigned old_ticks=delay->ticks8;
     delay->ticks8=modes[DMA48_8].period_ticks;
     assert(plan_graph(&(FxSetup){.slot={[2]=delay},.enabled=4},requested_services(),-1,77).mode!=DMA48_8);
-    opened=opens; closed=closes; waited=foreground_waits; written=mutations;
-    assert(!llp_scene(3) && active_mode==DMA48_8 && fixed_mode==-1 && adaptive_warning);
+    assert(!llp_scene(3) && active_mode!=DMA48_8 && fixed_mode==-1);
     delay->ticks8=old_ticks;
+    assert(!set_latency(-1,77) && active_mode==DMA48_8);
+    opened=opens; closed=closes; waited=foreground_waits; written=mutations;
     assert(!llp_scene(2));
     assert(llp_edit.scene==2 && llp_last_scene(0)==3);
     // With no new echo, every dry sample across a switch must pass at unity.
