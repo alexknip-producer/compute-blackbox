@@ -61,7 +61,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/squash.llfx",
       "sha256": "5bb41fc7152a2385a693d7f31bd098dd61a97bdd727a89f345d85131b59650fe",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 504,
       "stateBytes": 16,
       "splitStateBytes": 0
@@ -360,7 +360,7 @@
       "panelButton": "CAB",
       "file": "pedal-effects-v1/CAB-OPEN.llfx",
       "sha256": "7784d6ac684f815581684229f516ccc9e748227395be6123bddb08f0b9d85391",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 11936,
       "stateBytes": 672,
       "splitStateBytes": 0
@@ -386,7 +386,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-10.llfx",
       "sha256": "1c2b8cf7135a85001ea462058f383da989409e1473badf76c7d812b6526c02fa",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 5748,
       "stateBytes": 824,
       "splitStateBytes": 0
@@ -399,7 +399,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/graphic-5.llfx",
       "sha256": "1d0f32f197d242d530afa46862303d663115f1e437154919a7ce2f473215287a",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 4108,
       "stateBytes": 428,
       "splitStateBytes": 0
@@ -412,7 +412,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/parametric-eq.llfx",
       "sha256": "e3dcdb6eacf99070d5ced05742287b2b3faa6d5f9d6478ed76aa89cb9402382d",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 4574,
       "stateBytes": 196,
       "splitStateBytes": 0
@@ -425,7 +425,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/studio-eq.llfx",
       "sha256": "4f65ed5dcfd49df2a3e7c4fd8de092b056eb74e008c9047da163b5f8b738123b",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 5580,
       "stateBytes": 416,
       "splitStateBytes": 0
@@ -725,7 +725,7 @@
       "file": "pedal-effects-v1/DIGITAL-DELAY-TEMPO.llfx",
       "sha256": "80e2526a324d7377a074a47198e05d3c152976ce2a4fd02bf9928b6191b33ea6",
       "variant": "CPU1 wet · tempo sync",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 2090,
       "stateBytes": 97164,
       "splitStateBytes": 0
@@ -777,7 +777,7 @@
       "panelButton": "DLY",
       "file": "pedal-effects-v1/reverse-delay.llfx",
       "sha256": "33ca7ca7a086d4690fad6cd8571efc8b88bdc44c79c883facee2d92794107d3a",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 1546,
       "stateBytes": 97180,
       "splitStateBytes": 0
@@ -816,7 +816,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/ambient.llfx",
       "sha256": "af29ab9fd35bfc0edd3f5597c6392be4f2ea438ad62834a77cb530b2fa842e28",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 3820,
       "stateBytes": 34980,
       "splitStateBytes": 0
@@ -829,7 +829,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/cathedral.llfx",
       "sha256": "fc08032a57ea3609b3a858d30780bab99c056336d7f8140b16749beb4aaee620",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 4066,
       "stateBytes": 34980,
       "splitStateBytes": 0
@@ -842,7 +842,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/gated.llfx",
       "sha256": "6a7f0cb9bb1794c6c6001aebc90573a81ee62057d7474ae2ae78cb22f9891519",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 4398,
       "stateBytes": 18608,
       "splitStateBytes": 0
@@ -855,7 +855,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/hall.llfx",
       "sha256": "c7c25611442de0bf2c0cbd1eba5b66fa0812083da51c1d88d4ff3e6f479d31e1",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 3960,
       "stateBytes": 34980,
       "splitStateBytes": 0
@@ -868,7 +868,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/plate.llfx",
       "sha256": "fe1037dc16e8757df2b829148bfd87602da12f7686bdbfaa2d8ee78c3c3f595f",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 3466,
       "stateBytes": 34912,
       "splitStateBytes": 0
@@ -881,7 +881,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/room.llfx",
       "sha256": "eeedde9749f8c3bbe85b2a22d6077d6fc66b7991ae1447e8386ad8544c3e5363",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 3958,
       "stateBytes": 10404,
       "splitStateBytes": 0
@@ -908,7 +908,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/shimmer.llfx",
       "sha256": "3150d7818f157fa3f4c76e9531a0b47d6503cce549e98f59a94d715971008262",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 4844,
       "stateBytes": 43244,
       "splitStateBytes": 0
@@ -921,7 +921,7 @@
       "panelButton": "REV",
       "file": "pedal-effects-v1/spring.llfx",
       "sha256": "d4e5a7e27226dc9163bce30f109ff0d403b546f22db7ecda73af40d375c5b4a0",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 3842,
       "stateBytes": 10428,
       "splitStateBytes": 0
@@ -999,7 +999,7 @@
       "panelButton": "FX",
       "file": "pedal-effects-v1/church-organ.llfx",
       "sha256": "8d38c5f05b25ffd86066a97fce8153ea96c0dd4e99ac5dbb24b02cbcb57dbcb2",
-      "origin": "COMPUTE",
+      "origin": "LEGACY",
       "packageBytes": 1740,
       "stateBytes": 10432,
       "splitStateBytes": 0
