@@ -84,6 +84,7 @@ await (await import(new URL(entry, root))).ready;
 assert.deepEqual([...el("steps").innerHTML.matchAll(/>([^<]+)<\/span>/g)].map(([, label]) => label),
   ["Start", "Verify", "Loader", "Write", "Restart", "Done"]);
 assert.equal(picker.value, defaultBuild);
+assert.equal(el("select-latest").textContent, "Latest · " + latestBuild);
 const sequenceBuild = "m12-sequence-editor-01";
 const sequenceOptions = [sequenceBuild];
 assert.equal((await loadBuild(sequenceBuild)).product,"BlackBox_972");

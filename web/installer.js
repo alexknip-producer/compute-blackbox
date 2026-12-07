@@ -238,6 +238,7 @@ for (const { version, title, series } of choices)
   $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
 picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
 picker.onchange = loadManifest;
+$("select-latest").textContent = "Latest · " + latestM12Version;
 $("select-latest").onclick = () => {
   if (writing || picker.value===latestM12Version) return;
   picker.value = latestM12Version;
