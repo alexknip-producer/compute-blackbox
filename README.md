@@ -166,3 +166,7 @@ Open `http://localhost:8080`. For the CLI installer, use `npm ci --prefix tools`
 COMPUTE is distributed under [GNU GPL v3](LICENSE). It builds on documented work from Pitschmaschine, EttoreBox, OpenPocket and other upstream projects; third-party components retain their applicable licenses and attributions. See [NOTICE](NOTICE.md) and [LICENSES](LICENSES/) for the full provenance, including vendor inputs.
 
 Independent community firmware. Not an official M-VAVE product.
+
+## Support VOLGASTIMME
+
+Independent development can be supported through [Tribute](https://web.tribute.tg/e/20G) or [Boosty](https://boosty.to/volgastimme/donate).
