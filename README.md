@@ -169,4 +169,4 @@ Independent community firmware. Not an official M-VAVE product.
 
 ## Support VOLGASTIMME
 
-**Support VOLGASTIMME** · [Tribute](https://t.me/tribute/app?startapp=dVJH) · [Boosty](https://boosty.to/volgastimme/donate)
+**Support VOLGASTIMME** · <a href="https://t.me/tribute/app?startapp=dVJH">Tribute <img src="https://raw.githubusercontent.com/alexknip-volgastimme/alexknip-volgastimme.github.io/main/assets/telegram.svg" width="16" height="16" alt=""></a> · <a href="https://boosty.to/volgastimme/donate">Boosty <img src="https://raw.githubusercontent.com/alexknip-volgastimme/alexknip-volgastimme.github.io/main/assets/web.svg" width="16" height="16" alt=""></a>
