@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-dma-admission-02";
+export const latestM12Version = "m12-llfx-release-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Adaptive DMA Admission", digest: "0e5fce4738ae834b3a7cde5754569c5e6113a5083d6196422f9a6382ad0fa3fe" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · LLFX resource release", digest: "c5eaf8c47b5c7cf38df0c4f1521fe48098b5d9baaa4d7fcb042e08300dcdf769" },
+  { version: "m12-dma-admission-02", series: "M12", title: "Experimental M12 · Adaptive DMA Admission", digest: "0e5fce4738ae834b3a7cde5754569c5e6113a5083d6196422f9a6382ad0fa3fe" },
   { version: "m12-tuner-bass-01", series: "M12", title: "Experimental M12 · Adaptive Bass Tuner", digest: "c911737dc958d57f0294f01efae6bba84b00f3598802a96a2ac2b378f50c51ea" },
   { version: "m12-dma-admission-01", series: "M12", title: "Experimental M12 · DMA Admission Fallback", digest: "89e1a414ae5448c7959c683828e167f9eefac09bb57b535a74177a5ba53f64f9" },
   { version: "m12-qm-opt-01", series: "M12", title: "M12 · Compact LLFX tables", digest: "694672f8312e8891dec8d4ad42516bf2e40225ee57bded8493d138fe220594cb" },
