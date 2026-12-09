@@ -251,7 +251,24 @@ static int test_presets(unsigned k)
     memset(nor,0xff,sizeof nor);
     store_supported=1;
     assert(!llp_boot() && !llp_bank.used);
-    prefs_load(); assert(logo_enabled);
+    prefs_load(); assert(logo_enabled && master_range==MASTER_RANGE_UNITY);
+    // A tagged word from older firmware has no range bits.
+    assert(!prefs_save(0,1));
+    master_range=4;
+    prefs_load(); assert(master_range==MASTER_RANGE_UNITY && !logo_enabled && default_live);
+    setup_group=GLOBAL_GROUP;
+    for (setup_cursor=0;strcmp(setup_item(setup_cursor)->name,"MASTER RANGE");++setup_cursor)
+        assert(setup_cursor+1<setup_count());
+    for (unsigned range=0;range<MASTER_RANGE_COUNT;++range) {
+        setup_open_item();
+        setup_pick_turn((int)range-(int)llp_value,0);
+        setup_pick_apply();
+        assert(page==SETTINGS_GROUP && master_range==range);
+        master_range=MASTER_RANGE_UNITY;
+        prefs_load();
+        assert(master_range==range && !logo_enabled && default_live);
+    }
+    assert(!prefs_save_config(1,0,preset_change,keep_last_state,midi_clock_source,midi_thru,MASTER_RANGE_UNITY));
     assert(!prefs_save(0,1)); logo_enabled=1; prefs_load(); assert(!logo_enabled && default_live && live_mode);
     assert(!prefs_save(1,0)); logo_enabled=0; prefs_load(); assert(logo_enabled);
     uint8_t kentaur[8192];

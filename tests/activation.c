@@ -233,7 +233,7 @@ int main(void)
         assert(!restore_output(start+29, start, master.position) && !master.remaining);
         assert(restore_output(start+30, start, master.position) && master.remaining==RAMP_FRAMES);
         for (unsigned j = 0; j < 12 * period / 40; ++j) fm1_ticks();
-        assert(master.gain > GAIN_ONE && jl_heap[0] > 200000 && jl_heap[modes[id].words] > 200000);
+        assert(master.gain < GAIN_ONE && jl_heap[0] > 100000 && jl_heap[modes[id].words] > 100000);
         dma.pending[RX] = dma.base[RX];
     }
     assert(!activate_audio(MODE_COUNT) && active_mode == 5);

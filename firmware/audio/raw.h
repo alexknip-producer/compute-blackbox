@@ -21,6 +21,9 @@ typedef struct {
     unsigned remaining, clipped;
 } Master;
 
+enum { MASTER_RANGE_UNITY=2, MASTER_RANGE_COUNT=5 };
+extern unsigned master_range;
+
 // Single writer domain: CPU0 audio IRQ, or foreground with IRQs excluded.
 void master_set(Master *m, unsigned position);
 void master_ramp(Master *m, unsigned position);

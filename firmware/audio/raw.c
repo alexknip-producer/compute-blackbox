@@ -7,6 +7,8 @@
 extern int32_t scale_traced(int32_t word, Master *m);
 #endif
 
+unsigned master_range=MASTER_RANGE_UNITY;
+
 void master_set(Master *m, unsigned position)
 {
     if (position > 100 || m->position == position) return;
@@ -18,14 +20,15 @@ void master_set(Master *m, unsigned position)
 // Temporary silence during reconfiguration preserves the logical Master and CLIP.
 void master_ramp(Master *m, unsigned position)
 {
-    m->target = gain_table[position];
+    // Q40 per squared position, rounded to the existing Q24 ramp target.
+    m->target = ((uint64_t)range_factor[master_range]*(position*position) + (1u<<15)) >> 16;
     m->increment = (m->target - m->gain) / RAMP_FRAMES;
     m->remaining = RAMP_FRAMES;
 }
 
 int master_db_tenths(unsigned position)
 {
-    return db_table[position <= 100 ? position : 100];
+    return db_table[position <= 100 ? position : 100] + ((int)master_range-MASTER_RANGE_UNITY)*60;
 }
 
 static int32_t scale(int32_t word, Master *m)

@@ -114,7 +114,8 @@ static const SetupItem global_items[]={
     {LOGO_SERVICE,0,"Startup Logo"},{DEFAULT_PAGE_SERVICE,0,"Default Page"},
     {CPU_SERVICE,0,"CPU usage"},{TUNER_SERVICE,0,"Tuner"},
     {GLOBAL_PICK,0,"PRESET CHANGE"},{GLOBAL_PICK,1,"KEEP LAST STATE"},
-    {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"}
+    {GLOBAL_PICK,2,"MIDI CLOCK SOURCE"},{GLOBAL_PICK,3,"MIDI THRU"},
+    {GLOBAL_PICK,4,"MASTER RANGE"}
 };
 static unsigned setup_group;
 static const char *const group_names[]={"PRESET SETTINGS","GLOBAL SETTINGS",

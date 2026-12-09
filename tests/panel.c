@@ -329,7 +329,7 @@ static void test_route_size(unsigned first, unsigned second)
 // and a Master change during silent tuning. The tap still receives raw input.
 static void mute_transition(unsigned post_gate)
 {
-    Master m = {.position = 50, .gain = GAIN_ONE, .target = GAIN_ONE};
+    Master m = {.position = 100, .gain = GAIN_ONE, .target = GAIN_ONE};
     int32_t in[32], out[32];
     for (unsigned i = 0; i < 32; i += 2) { in[i] = 8388607; in[i+1] = -8388608; }
     gate = (SmartGate){.enabled = post_gate, .gain = 1};
@@ -358,9 +358,9 @@ static void mute_transition(unsigned post_gate)
     assert(level == RAMP_FRAMES && !memcmp(in, out, sizeof in));
     panel_open_tuner();
     for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
-    master_set(&m, 25);
+    master_set(&m, 50);
     for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
-    assert(out[0] == 0 && out[1] == 0 && m.position == 25 && !m.clipped);
+    assert(out[0] == 0 && out[1] == 0 && m.position == 50 && !m.clipped);
     panel_home();
     for (unsigned i = 0; i < RAMP_FRAMES; i += 16) m3_transfer(&m, in, out, 32);
     assert(out[30] == in[30]/4 && out[31] == in[31]/4);

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-bypass-01";
+export const latestM12Version = "m12-master-range-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Soft bypass", digest: "63cecf622c0e9795c3a46868cb28ef76d67f0cf9e82b5ba51312da346bb0fa66" },
+  { version: latestM12Version, series: "M12", title: "M12 · Master Range", digest: "d3381df33fc698362cef405792646a54fc22133cd82c4d5af87cc9235177b46d" },
+  { version: "m12-bypass-01", series: "M12", title: "Experimental M12 · Soft bypass", digest: "63cecf622c0e9795c3a46868cb28ef76d67f0cf9e82b5ba51312da346bb0fa66" },
   { version: "m12-llfx-release-01", series: "M12", title: "Experimental M12 · LLFX resource release", digest: "c5eaf8c47b5c7cf38df0c4f1521fe48098b5d9baaa4d7fcb042e08300dcdf769" },
   { version: "m12-dma-admission-02", series: "M12", title: "Experimental M12 · Adaptive DMA Admission", digest: "0e5fce4738ae834b3a7cde5754569c5e6113a5083d6196422f9a6382ad0fa3fe" },
   { version: "m12-tuner-bass-01", series: "M12", title: "Experimental M12 · Adaptive Bass Tuner", digest: "c911737dc958d57f0294f01efae6bba84b00f3598802a96a2ac2b378f50c51ea" },
@@ -157,7 +158,7 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-export const defaultVersion = "m12-dma-admission-02";
+export const defaultVersion = "m12-master-range-01";
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });

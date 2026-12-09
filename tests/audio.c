@@ -21,18 +21,33 @@ static void test_curve(void)
 {
     Master m = {0};
     for (unsigned i = 0; i < mode->words; ++i) input[i] = 1000000;
-    int32_t last = -1;
-    for (unsigned p = 0; p <= 100; ++p) {
-        double expected = p <= 50 ? pow(p / 50.0, 2) : pow(10, (p - 50) * 0.012);
-        settle(&m, p);
-        assert(fabs(m.gain / (double)GAIN_ONE - expected) <= 0.50001 / GAIN_ONE);
-        assert(m.gain > last);
-        last = m.gain;
-        assert(abs((int)(expected * 1000000) - output[mode->words - 1]) <= 1);
-        if (p) assert(fabs(master_db_tenths(p) - 200 * log10(expected)) < 0.51);
+    for (unsigned range=0;range<MASTER_RANGE_COUNT;++range) {
+        master_range=range;
+        int32_t last=-1;
+        double maximum=pow(10, ((int)range-MASTER_RANGE_UNITY)*0.3);
+        for (unsigned p=0;p<=100;++p) {
+            double expected=pow(p / 100.0,2)*maximum;
+            settle(&m,p);
+            assert(fabs(m.gain/(double)GAIN_ONE-expected) < 0.58 / GAIN_ONE);
+            assert(m.gain>last);
+            last=m.gain;
+            assert(abs((int)(expected*1000000)-output[mode->words-1])<=1);
+            if (p) assert(fabs(master_db_tenths(p)-200*log10(expected))<0.51);
+        }
     }
-    assert(master_db_tenths(25) == -120 && master_db_tenths(50) == 0);
-    assert(master_db_tenths(75) == 60 && master_db_tenths(100) == 120);
+
+    // A changed range at the same knob position starts a shared stereo ramp.
+    int32_t previous=m.gain;
+    master_range=MASTER_RANGE_UNITY;
+    master_ramp(&m,m.position);
+    assert(m.gain==previous && m.target==GAIN_ONE && m.remaining==RAMP_FRAMES);
+    for (unsigned i=0;i<RAMP_FRAMES;++i) {
+        raw_transfer(&m,input,output,2);
+        assert(output[0]==output[1] && m.gain<previous);
+        assert(previous-m.gain<(4*GAIN_ONE)/RAMP_FRAMES);
+        previous=m.gain;
+    }
+    assert(m.gain==GAIN_ONE);
 
     // Both channels share each gain step. The second change interrupts a ramp.
     master_set(&m, 0);
@@ -68,13 +83,15 @@ static void test_clip(void)
 {
     Master m = {0};
     memset(input, 0, sizeof input);
-    settle(&m, 50);
+    settle(&m, 100);
     input[0] = 8388607;
     input[1] = 0x00800000; // Packed signed minimum with no sign extension.
     input[2] = (int32_t)0xff7fffffu;
     raw_transfer(&m, input, output, mode->words);
     assert(output[0] == 8388607 && output[1] == -8388608 && output[2] == 8388607 && !m.clipped);
     memset(input, 0, sizeof input);
+    master_range=4;
+    master_ramp(&m,100);
     settle(&m, 100);
     for (int x = -2100000; x <= 2100000; x += 1000) {
         input[1] = x;
@@ -108,6 +125,7 @@ static void test_clip(void)
     input[0] = -8388608;
     raw_transfer(&m, input, output, mode->words);
     assert(output[0] == -8388608 && m.clipped);
+    master_range=MASTER_RANGE_UNITY;
 }
 
 #if COMPUTE_BLE
@@ -133,7 +151,7 @@ static void test_dma(void)
     DmaPair empty = {.mode = mode, .stats = &stats, .base = {rx[0], tx[0]}};
     DmaPair q = empty;
     Master m = {0};
-    settle(&m, 50);
+    settle(&m, 100);
     uint32_t clock = UINT32_MAX - mode->period_ticks;
     unsigned bytes = mode->half_bytes;
     for (unsigned block = 0; block < 100000; ++block, clock += mode->period_ticks) {
@@ -185,7 +203,7 @@ static void test_dma(void)
     assert(!m.clipped && stats.transfers == 100001);
     // Independent RX and TX bank phase (free RX1, free TX0).
     q = empty;
-    settle(&m, 50);
+    settle(&m, 100);
     rx[1][0] = -1;
     dma_callback(&q, &m, RX, rx[1], bytes, clock, 2);
     dma_callback(&q, &m, TX, tx[0], bytes, clock + 1, 2);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=m12-headroom-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=master-range-01";
 import {downloadModule,checkModule} from "./module-library.js?v=account-move-01";
 import {sha256hex} from "./pxpkg.js";
 
@@ -103,7 +103,7 @@ export async function parseBackup(file) {
     throw Error("Incompatible or damaged COMPUTE backup.");
   const prefs=b.prefs;
   if (!Number.isInteger(prefs) || prefs<0 || prefs>0xffffffff ||
-      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>14)!==(0x43540000>>>14) || ((prefs>>>8)&3)===3 || ((prefs>>>11)&3)===3 || ((prefs&255)>>2)>51)))
+      (![0xffffffff,0x46464f4c,0x4c495601,0x4c495600].includes(prefs) && ((prefs>>>17)!==(0x43540000>>>17) || ((prefs>>>14)&7)>4 || ((prefs>>>8)&3)===3 || ((prefs>>>11)&3)===3 || ((prefs&255)>>2)>51)))
     throw Error("Unsupported panel settings.");
   const keys=new Set();
   for (const f of b.files) {
@@ -146,9 +146,11 @@ async function preflight(link,files,available,status,instances=new Map()) {
 }
 export async function prepareRestore(link,b,status) {
   const d=await info(link);
-  if ((b.prefs>>>14)===(0x43540000>>>14) && (b.prefs&0x3800) &&
+  if ((b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x1c000) &&
+      !(await effectCapabilities(link)).masterRange) throw Error("Firmware requires Master Range support.");
+  if ((b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x3800) &&
       !(await effectCapabilities(link)).midiIO) throw Error("Firmware requires MIDI routing support.");
-  if ((b.files.some(f=>f.kind==="working") || (b.prefs!==0xffffffff && (b.prefs>>>14)===(0x43540000>>>14) && (b.prefs&0x700))) &&
+  if ((b.files.some(f=>f.kind==="working") || (b.prefs!==0xffffffff && (b.prefs>>>17)===(0x43540000>>>17) && (b.prefs&0x700))) &&
       !(await effectCapabilities(link)).workingPreset) throw Error("Firmware requires working preset support.");
   const instances=new Map();
   for (const f of b.files.filter(f=>f.kind==="preset" || f.kind==="working")) {

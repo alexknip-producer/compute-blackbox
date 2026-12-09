@@ -43,7 +43,7 @@ static int battery_percent(void)
 
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
-    static unsigned last_volume=101;
+    static unsigned last_volume=UINT32_MAX;
     static uint32_t volume_at, checked;
     static const char *last_title;
     static char last_middle[12], last_right[16];
@@ -60,9 +60,10 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
         ui_unsaved=sound_changed();
         checked=now;
     }
-    if (volume!=last_volume) {
-        if (last_volume!=101) volume_at=now;
-        last_volume=volume;
+    unsigned volume_key=volume+101*master_range;
+    if (volume_key!=last_volume) {
+        if (last_volume!=UINT32_MAX) volume_at=now;
+        last_volume=volume_key;
     }
     const char *title=page==PLAY ? (llp_active==LLP_TEMP ? "UNSAVED" : live_mode?"LIVE":"MAIN") :
         page==CHAIN_VIEW?"CHAIN":page==FX_EDIT?"EDIT FX":page==FX_VIEW?"FX":
@@ -91,7 +92,15 @@ static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32
     }
     char right[16]="B --";
     if (volume_at && now-volume_at<1000) {
-        memcpy(right,"V ",2); end=number(right+2,volume); memcpy(end,"%",2);
+        if (!volume) memcpy(right,"MUTE",5);
+        else {
+            int db=master_db_tenths(volume);
+            end=right;
+            if (db<=-5) *end++='-';
+            else if (db>=5) *end++='+';
+            end=number(end,((db<0 ? -db : db)+5)/10);
+            memcpy(end,"dB",3);
+        }
     } else if (battery>=0) {end=number(right+2,battery); memcpy(end,"%",2);}
     if (memcmp(right,last_right,sizeof right)) {
         ft_box(184,4,54,right,&FT_SM,UI_DIM,BLK,2);

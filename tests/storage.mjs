@@ -181,7 +181,7 @@ try {
   assert.deepEqual(signature(await snapshot()),signature(extended));
   assert.deepEqual(await values(),edited);
   // The working state is backed up even before the next deferred Flash write.
-  await storageRequest(link,49,0,le32(0x43540000 | (25<<2) | 0x501));
+  await storageRequest(link,49,0,le32(0x43540000 | (2<<14) | (25<<2) | 0x501));
   await apply(edit.bpm,[149]);
   await apply(edit.scene,[2]);
   const dirtyBank=await snapshot(), dirty=dirtyBank.files.find(f=>f.kind==="working");

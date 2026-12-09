@@ -132,7 +132,7 @@ static void render_master(unsigned position, int redraw)
     if (redraw) percent[0] = decibels[0] = 0;
     lcd_update_text(8, 67, line, percent, WHT, BLK, 2);
     if (!position) {
-        lcd_update_text(8, 109, "Mute", decibels, WHT, BLK, 1);
+        lcd_update_text(8, 109, "MUTE", decibels, WHT, BLK, 1);
         return;
     }
     int db = master_db_tenths(position);
