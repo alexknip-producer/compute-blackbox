@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x544f4e4d",
-  "version": 5,
+  "version": 6,
   "name": "TNMSCHN ALPHA",
   "category": "FX",
   "origin": "COMPUTE",
   "abi_minor": 4,
-  "state_bytes": 1500,
+  "state_bytes": 1288,
   "latency_frames": 1,
   "optimize": "speed",
   "parameters": [
@@ -197,5 +197,12 @@
         "20"
       ]
     }
-  ]
+  ],
+  "metadata": {
+    "hidden": [
+      "SPREAD",
+      "ORDER",
+      "SHIFT"
+    ]
+  }
 }

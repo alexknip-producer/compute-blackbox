@@ -8,7 +8,7 @@
 #define NB 24
 typedef struct { float b0,a1,a2; } Coeff;
 typedef struct { float z1,z2,env,inv,prev,ff,lift; } Band;
-typedef struct { float gain,shift_gain; unsigned age,rank; } Articulation;
+typedef struct { float gain; unsigned age; } Articulation;
 // Constant-peak band-pass, adjustable Q (default 7), 80*2^(band/6) Hz at 24 kHz.
 typedef struct {
     Band b[NB];
@@ -19,13 +19,12 @@ typedef struct {
     float color, sub, up, tone, flatten, band_peak;
     unsigned phase, tick, initialized;
     Articulation art[NB];
-    float attack_inv,sweep_mix;
-    unsigned attack_ticks,spread_ticks,order,random,shift_relax;
-    int shift;
+    float attack_inv,attack_mix;
+    unsigned attack_ticks;
     float q_factor,q_target,q_w;
     unsigned q_code,q_index,q_pass;
 } State;
-_Static_assert(sizeof(State)==1500, "manifest state size");
+_Static_assert(sizeof(State)==1288, "manifest state size");
 
 static inline __attribute__((always_inline)) float shape(float x) {
     if (x>1.5f) x=1.5f;
@@ -35,52 +34,20 @@ static inline __attribute__((always_inline)) float shape(float x) {
 
 // All band articulation work shares the existing staggered 3 kHz
 // control ticks (three bands per 24 kHz sample).
-static inline __attribute__((always_inline)) void attack_tick(State *s,Band *b,Articulation *a,unsigned j) {
+static inline __attribute__((always_inline)) void attack_tick(State *s,Band *b,Articulation *a) {
     if(a->age && (b->env<.00008f || b->env<.005f*s->band_peak)) {
         a->age=0; a->gain=0.f;
     }
     if(!a->age) {
         if(b->env<.00015f || b->env<.01f*s->band_peak) return;
         a->age=1;
-        unsigned r=s->random;
-        r^=r<<13; r^=r>>17; r^=r<<5;
-        s->random=r;
-        a->rank=r>>24;
     }
-    unsigned rank=(j*256u+11u)/23u;
-    if(s->order==1) rank=256u-rank;
-    else if(s->order==2) rank=a->rank;
-    else if(s->order>=3) {
-        unsigned dist=j<12?22u-2u*j:2u*j-24u;
-        rank=(dist*256u+11u)/22u;
-        if(s->order==4) rank=256u-rank;
-    }
-    unsigned delay=(s->spread_ticks*rank+128u)>>8;
+    // A band opens immediately at its onset; all use the same ramp time.
     unsigned elapsed=a->age-1;
-    float target=elapsed>delay?(elapsed-delay)*s->attack_inv:0.f;
+    float target=elapsed*s->attack_inv;
     if(target>1.f) target=1.f;
     a->gain=target;
-    if(a->age<12001u) a->age++;
-}
-
-// Move only the analysis envelope, never the carrier frequency. With
-// two semitones per band, odd shifts interpolate adjacent envelopes.
-// Reuse the destination's normalization reciprocal; no new division.
-static inline __attribute__((always_inline)) float shift_target(State *s,Band *b,unsigned j) {
-    if(!s->shift) return 1.f;
-    int pos=2*(int)j-s->shift;
-    float env=0.f;
-    if(pos>=0 && pos<=46) {
-        unsigned k=(unsigned)pos>>1;
-        env=s->b[k].env;
-        if(pos&1) env=.5f*(env+s->b[k+1].env);
-    } else if(pos==-1) env=.5f*s->b[0].env;
-    else if(pos==47) env=.5f*s->b[NB-1].env;
-    // The input itself supplies the carriers; do not amplify silence
-    // or a vanishing filter skirt to synthesize a missing carrier.
-    if(b->env<.0001f || b->env<.005f*s->band_peak || b->inv==0.f) return 0.f;
-    float ratio=1.6f*b->inv*env;
-    return ratio>8.f?8.f:ratio;
+    if(a->age<6001u) a->age++;
 }
 
 // Same constant-peak RBJ filter as v4. Factor is 1/(2Q).
@@ -117,19 +84,16 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
     q_tick(s);
     float sum=0.f, peak=0.f;
     const float flatten=s->flatten;
-    unsigned sweep_on=s->attack_ticks||s->spread_ticks;
-    if(sweep_on) s->sweep_mix+=.02f*(1.f-s->sweep_mix);
-    else if(s->sweep_mix>0.f) {
-        s->sweep_mix*=.98f;
-        if(s->sweep_mix<1.e-5f) {
-            s->sweep_mix=0.f;
+    unsigned attack_on=s->attack_ticks!=0u;
+    if(attack_on) s->attack_mix+=.02f*(1.f-s->attack_mix);
+    else if(s->attack_mix>0.f) {
+        s->attack_mix*=.98f;
+        if(s->attack_mix<1.e-5f) {
+            s->attack_mix=0.f;
             for(unsigned j=0;j<NB;j++) { s->art[j].age=0; s->art[j].gain=0.f; }
         }
     }
-    const float sweep=s->sweep_mix;
-    unsigned shifted=s->shift||s->shift_relax;
-    if(s->shift) s->shift_relax=1600;
-    else if(s->shift_relax) s->shift_relax--;
+    const float attack_mix=s->attack_mix;
     float ph=s->pwm_phase+0.65f/24000.f;
     if(ph>=1.f) ph-=1.f;
     s->pwm_phase=ph;
@@ -171,8 +135,7 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
             } else {
                 b->lift+=.12f*(0.f-b->lift);
             }
-            if(sweep_on) attack_tick(s,b,art,j);
-            if(shifted) art->shift_gain+=.12f*(shift_target(s,b,j)-art->shift_gain);
+            if(attack_on) attack_tick(s,b,art);
         }
         if(y>=0.f && b->prev<0.f) b->ff=b->ff>0.f?-1.f:1.f;
         b->prev=y;
@@ -184,8 +147,7 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
         if(s->up>0.f) o+=s->up*(2.f*a*b->inv-.9f);
         float amplitude=b->env;
         if(flatten>0.f) amplitude*=1.f+flatten*b->lift;
-        if(sweep>0.f) amplitude*=1.f+sweep*(art->gain-1.f);
-        if(shifted) amplitude*=art->shift_gain;
+        if(attack_mix>0.f) amplitude*=1.f+attack_mix*(art->gain-1.f);
         sum+=o*amplitude;
     }
     s->band_peak=peak;
@@ -201,13 +163,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     const float tone=.065f+.535f*p[4]*.01f;
     const float flatten=p[7]*.01f;
     unsigned attack=3u*(p[8]+((unsigned)p[9]<<8));
-    unsigned spread=3u*(p[10]+((unsigned)p[11]<<8));
     if(attack>6000u) attack=6000u;
-    if(spread>6000u) spread=6000u;
-    s->spread_ticks=spread; s->order=p[12];
-    s->shift=(int)p[13]-12;
-    if(s->shift<-12) s->shift=-12;
-    if(s->shift>12) s->shift=12;
     if(!s->initialized || s->attack_ticks!=attack) {
         s->attack_ticks=attack;
         s->attack_inv=1.f/(attack<6u?6u:attack);
@@ -224,9 +180,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     llfx_levels_set(&s->levels,p[5],p[6]);
     if(!s->initialized) {
         s->color=color; s->sub=sub; s->up=up; s->tone=tone; s->flatten=flatten;
-        s->sweep_mix=(attack||spread)?1.f:0.f;
-        s->random=0x9e3779b9u;
-        for(unsigned j=0;j<NB;j++) s->art[j].shift_gain=1.f;
+        s->attack_mix=attack?1.f:0.f;
         // No static data/relocations in native LLFX. Calculate the same RBJ
         // coefficients once. All w are below 0.30 radians, so the Taylor
         // approximations are accurate to float precision in this range.

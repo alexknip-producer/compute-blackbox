@@ -79,51 +79,40 @@ if __name__=="__main__":
             p=D.copy(); p[7]=(k//32)%101
             assert render(fn,s,p,chord[k:k+32],8)==render(fn,t,p,chord[k:k+32],16)
         assert bytes(s)==bytes(t)
-        # Control-rate articulation, with all five orders and no dependence
-        # on the DMA slice length. State layout is checked by the C assert.
+        # A single common attack ramp, no delayed starts.
         class Art(C.Structure):
-            _fields_=[("gain",C.c_float),("shift_gain",C.c_float),
-                      ("age",C.c_uint),("rank",C.c_uint)]
+            _fields_=[("gain",C.c_float),("age",C.c_uint)]
         def arts(state):
             return (Art*24).from_buffer(state,1060)
         def set_ms(p,offset,value):
             p[offset]=value&255; p[offset+1]=value>>8
         sustained=[v for i in range(48000) for v in [int(.08*FS*(math.sin(2*math.pi*113.137*i/48000)+math.sin(2*math.pi*640*i/48000)))]*2]
-        for order in range(5):
-            p=D.copy(); set_ms(p,8,100); set_ms(p,10,300); p[12]=order
-            s,t=S(),S()
-            a=render(fn,s,p,sustained[:9600],8)
-            assert a==render(fn,t,p,sustained[:9600],16) and bytes(s)==bytes(t)
-            lo,hi=arts(s)[3],arts(s)[18]
-            if order==0: assert lo.gain>hi.gain+.15,(lo.gain,hi.gain)
-            if order==1: assert hi.gain>lo.gain+.15,(lo.gain,hi.gain)
-            if order==2: assert len({a.rank for a in arts(s) if a.age})>2
-            render(fn,s,p,sustained[9600:],16)
-            assert arts(s)[3].gain>.99 and arts(s)[18].gain>.99
-            assert amp(render(fn,s,p,[0]*96000,16)[-960:])<50
-            assert all(a.age==0 for a in arts(s))
-        # Verify delayed attacks on actual wet output, not just state.
-        p=D.copy(); set_ms(p,8,200); set_ms(p,10,0)
-        onset=render(fn,S(),p,sustained[:9600],8)
+        p=D.copy(); set_ms(p,8,200)
+        s,t=S(),S()
+        onset=render(fn,s,p,sustained[:9600],8)
+        assert onset==render(fn,t,p,sustained[:9600],16) and bytes(s)==bytes(t)
         original=render(fn,S(),D,sustained[:9600],8)
         assert amp(onset)<.6*amp(original)
-        # +12 maps band 6's analysis envelope to band 12's carrier;
-        # -12 does the inverse. A semitone uses adjacent-band interpolation.
-        uneven=[v for i in range(24000) for v in [int(FS*(.16*math.sin(2*math.pi*160*i/48000)+.025*math.sin(2*math.pi*320*i/48000)))]*2]
-        for shift in (-12,-1,1,12):
-            p=D.copy(); p[13]=shift+12
-            s,t=S(),S()
-            a=render(fn,s,p,uneven,8)
-            assert a==render(fn,t,p,uneven,16) and bytes(s)==bytes(t)
-            if shift==12: assert arts(s)[12].shift_gain>1.5,arts(s)[12].shift_gain
-            if shift==-12: assert arts(s)[6].shift_gain<.7,arts(s)[6].shift_gain
-            assert all(0<=a.shift_gain<=8.001 for a in arts(s))
-            assert amp(render(fn,s,p,[0]*96000,16)[-960:])<50
-        p=D.copy(); p[7]=100; set_ms(p,8,100); set_ms(p,10,300); p[12]=2; p[13]=24
+        for j in (3,18):
+            a=arts(s)[j]
+            assert a.age>0 and abs(a.gain-(a.age-2)/600)<.003,(a.age,a.gain)
+        render(fn,s,p,sustained[9600:],16)
+        assert arts(s)[3].gain>.99 and arts(s)[18].gain>.99
+        assert amp(render(fn,s,p,[0]*96000,16)[-960:])<50
+        assert all(a.age==0 for a in arts(s))
+        p[7]=100
         assert render(fn,S(),p,[0]*2048,8)==[0]*2048
+        # Hidden legacy fields are retained only for old preset byte layout.
+        # All values in those fields must have zero effect on audio or state.
+        assert set(SPEC["metadata"]["hidden"])=={"SPREAD","ORDER","SHIFT"}
+        for k in range(5):
+            retired=p.copy(); set_ms(retired,10,2000); retired[12]=k
+            retired[13]=k*6
+            s,t=S(),S()
+            assert render(fn,s,p,chord[:9600],8)==render(fn,t,retired,chord[:9600],16)
+            assert bytes(s)==bytes(t)
         s,t=S(),S()
         for k in range(0,3200,32):
-            p[13]=(k//32)%25; p[12]=(k//32)%5
             set_ms(p,8,(k//32)*5)
             assert render(fn,s,p,chord[k:k+32],8)==render(fn,t,p,chord[k:k+32],16)
         assert bytes(s)==bytes(t)
@@ -156,7 +145,7 @@ if __name__=="__main__":
         assert render(fn,S(),p,[0]*1024,8)==[0]*1024
         print("Q=2/7/20 off-center envelope ratios:",ratios)
         if len(sys.argv)>1:
-            old=Path(tmp)/"v4.so"
+            old=Path(tmp)/"v5.so"
             subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off","-shared","-fPIC",
                             "-DLLFX_HEADROOM=1","-I"+str(ROOT/"sdk/llfx"),sys.argv[1],"-o",str(old)],check=True)
             ref=C.CDLL(str(old)).llfx_process
@@ -165,10 +154,11 @@ if __name__=="__main__":
                 p=D.copy(); p[0]=mode; p[2]=65; p[3]=45
                 for flatten_value in (0,50,100):
                     p[7]=flatten_value
-                    for active in (False,True):
-                        p[13]=24 if active else 12; p[12]=2
-                        set_ms(p,8,50 if active else 0); set_ms(p,10,50 if active else 0)
-                        assert render(fn,S(),p,x,8)==render(ref,C.create_string_buffer(1476),p,x,8)
-            print("Q=7: exact host parity with v4, including active articulation and shift")
+                    for attack in (0,50,200):
+                        set_ms(p,8,attack)
+                        for q in (4,14,40):
+                            p[14]=q
+                            assert render(fn,S(),p,x,8)==render(ref,C.create_string_buffer(1500),p,x,8)
+            print("Exact host parity with v5 with the retired controls neutral")
         print("TNMSCHN: FLATTEN contrast",round(raw_ratio,3),"->",round(leveled,3),
               "; noise knee, decay, DMA8/16 and dry unity OK")

@@ -16,11 +16,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Host regressions and v4 parity
+      - name: Host regressions and v5 parity
         run: |
-          git fetch --depth=1 origin ff2f4a8571492350d682bb9440440014ab9afb50
-          git show FETCH_HEAD:modules/pedal-effects/tonmaschine.c > "$RUNNER_TEMP/tnmschn-v4.c"
-          python3 tests/tonmaschine.py "$RUNNER_TEMP/tnmschn-v4.c"
+          git fetch --depth=1 origin 9f07e51a7490e1de18806e0d5f24b05780b06fd3
+          git show FETCH_HEAD:modules/pedal-effects/tonmaschine.c > "$RUNNER_TEMP/tnmschn-v5.c"
+          python3 tests/tonmaschine.py "$RUNNER_TEMP/tnmschn-v5.c"
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/tonmaschine.llfx
@@ -41,7 +41,7 @@ jobs:
           const file = 'pedal-effects-v1/tonmaschine.llfx';
           const bytes = readFileSync('web/modules/' + file);
           const { id, version } = checkModule(bytes);
-          if (id !== 0x544f4e4d || version < 5) throw Error('Unexpected package identity');
+          if (id !== 0x544f4e4d || version < 6) throw Error('Unexpected package identity');
           const catalog = JSON.parse(readFileSync(path, 'utf8'));
           const existing = catalog.modules.find(m => m.id === id);
           if (existing && !['TNMSCHN ALPHA','TONMASCHINE'].includes(existing.name)) throw Error('Module ID collision');
