@@ -1278,6 +1278,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1398035028,
+      "version": 1,
+      "name": "STEREOTOOL",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/stereotool.llfx",
+      "sha256": "482ba3712f990cde5cbe42d509be4f096d572d2fa7a3961abff06bc394cc0c1e",
+      "packageBytes": 2882,
+      "stateBytes": 56,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1515341389,
       "version": 2,
       "name": "ZERFALLMASCHINE",
