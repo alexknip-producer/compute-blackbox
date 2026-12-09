@@ -8,7 +8,7 @@
   "abi_minor": 4,
   "state_bytes": 7676,
   "latency_frames": 0,
-  "optimize": "speed",
+  "optimize": "size",
   "parameters": [
     {
       "name": "DECAY",

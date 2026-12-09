@@ -46,7 +46,7 @@ INLINE float rh_sal(const float *q,unsigned m) {
     return a;
 }
 INLINE unsigned harmonic(unsigned h) {
-    return h==0?0:h==1?12:h==2?19:h==3?24:h==4?28:31;
+    return (0x3fcc4d80u>>(5u*h))&31u;
 }
 // Same suppression as upstream, updating sqrt(D) by the square root
 // of the constant instead of re-running sqrt for five adjacent bins.
@@ -131,12 +131,14 @@ INLINE void scan_step(px_engine *e) {
 // A bounded piece of rh_look per output sample. No 65-element stack
 // arrays, no six-pass harmonic scan in an IRQ, no FFT.
 INLINE void look_step(px_engine *e) {
-    if(e->job==JOB_BEFORE) {
+    // Prevent compiler jump tables in the relocation-free LLFX image.
+    volatile unsigned job=e->job;
+    if(job==JOB_BEFORE) {
         unsigned m=e->pos++;
         float v=eb_expf(e->hist[e->before_slot][m]*.6931472f)-e->before_floor;
         e->before[m]=v>0.f?v:0.f;
         if(e->pos==NB) e->job=JOB_IDLE;
-    } else if(e->job==JOB_PREP) {
+    } else if(job==JOB_PREP) {
         unsigned m=e->pos++;
         e->q[m]=eb_sqrtf(e->D[m]);
         if(e->pos==NB) {
@@ -144,7 +146,7 @@ INLINE void look_step(px_engine *e) {
             if(e->late&&e->ng1) { e->job=JOB_OLD; e->pos=0; }
             else begin_scan(e);
         }
-    } else if(e->job==JOB_OLD) {
+    } else if(job==JOB_OLD) {
         // First pass: retain old notes and their unmasked score.
         if(e->pos<e->ng1) {
             int m=e->got1[e->pos++];
@@ -159,9 +161,9 @@ INLINE void look_step(px_engine *e) {
             if(e->ng==6) {e->job=JOB_STRIKE;e->pos=e->old;}
             else begin_scan(e);
         }
-    } else if(e->job==JOB_MASK) mask_step(e);
-    else if(e->job==JOB_SCAN) scan_step(e);
-    else if(e->job==JOB_STRIKE) {
+    } else if(job==JOB_MASK) mask_step(e);
+    else if(job==JOB_SCAN) scan_step(e);
+    else if(job==JOB_STRIKE) {
         if(e->pos<e->ng) strike(e,(unsigned)e->got[e->pos++]);
         else if(e->late) e->job=JOB_IDLE;
         else {
@@ -169,7 +171,7 @@ INLINE void look_step(px_engine *e) {
             for(unsigned j=0;j<e->ng;j++) e->got1[j]=e->got[j];
             e->job=JOB_RELEASE; e->pos=0;
         }
-    } else if(e->job==JOB_RELEASE) {
+    } else if(job==JOB_RELEASE) {
         unsigned m=e->pos++;
         if(e->vo[m]>=0) {
             unsigned in=0;

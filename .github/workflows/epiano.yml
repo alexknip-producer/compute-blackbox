@@ -22,7 +22,13 @@ jobs:
           /tmp/epiano-test
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
-      - run: make build/modules/ettorebox/epiano.llfx
+      - name: Native build
+        run: |
+          if ! make build/modules/ettorebox/epiano.llfx; then
+            "$JIELI_TOOLCHAIN/pi32v2/bin/clang" -target pi32v2 -mcpu=r3 -mfprev1 -Os -ffreestanding -fno-builtin -Wall -Werror -I sdk/llfx -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -c modules/ettorebox/epiano.c -o /tmp/epiano.o
+            readelf -S -r -s /tmp/epiano.o
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: EPIANO-LLFX
