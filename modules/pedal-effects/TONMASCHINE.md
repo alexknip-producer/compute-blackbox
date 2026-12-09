@@ -4,7 +4,7 @@ Polyphonic filter-bank waveshaper, based on Pocket Synth's POLY mode by the
 Pocket Synth contributors, GPL-3.0-only:
 https://github.com/isod89/pocket-synth/blob/e5934968ec6c397958a5b099883f250e8934672f/firmware/apps/synth/sy_engine.c
 
-24 constant-peak bandpasses, Q=7, 80 Hz to 1140 Hz, at 24 kHz.
+24 constant-peak bandpasses, adjustable Q (default 7), 80 Hz to 1140 Hz, at 24 kHz.
 Each band follows its own envelope, is normalized and waveshaped, and
 optionally produces a divided suboctave and rectified octave. No pitch
 tracker or note allocation. Dense chords can produce intermodulation and
@@ -37,6 +37,13 @@ redistribution, not a pitch shifter or a synthesized-carrier vocoder.
 Destination gains are capped at +18 dB and very weak carriers are excluded.
 The additional work shares the staggered 3 kHz control ticks; no extra
 per-band divide, FFT, or audio buffer. Neutral controls retain v3 sound.
+
+Q (2–20, step 0.5, default 7) controls the bandwidth of all bands. Lower Q
+increases overlap; higher Q separates bands more selectively but increases
+ringing and response time, especially at low frequencies. Peak gain is kept
+constant. A settled Q adds no filter-coefficient arithmetic; changes update
+one band per eight half-rate samples, with four sweeps (~32 ms). No audio
+buffers or added declared latency. Default Q retains exact v4 host output.
 
 Build:
 ```sh

@@ -9,7 +9,7 @@
 typedef struct { float b0,a1,a2; } Coeff;
 typedef struct { float z1,z2,env,inv,prev,ff,lift; } Band;
 typedef struct { float gain,shift_gain; unsigned age,rank; } Articulation;
-// Constant-peak band-pass, Q=7, 80*2^(band/6) Hz at 24 kHz.
+// Constant-peak band-pass, adjustable Q (default 7), 80*2^(band/6) Hz at 24 kHz.
 typedef struct {
     Band b[NB];
     Coeff bank[NB];
@@ -22,8 +22,10 @@ typedef struct {
     float attack_inv,sweep_mix;
     unsigned attack_ticks,spread_ticks,order,random,shift_relax;
     int shift;
+    float q_factor,q_target,q_w;
+    unsigned q_code,q_index,q_pass;
 } State;
-_Static_assert(sizeof(State)==1476, "manifest state size");
+_Static_assert(sizeof(State)==1500, "manifest state size");
 
 static inline __attribute__((always_inline)) float shape(float x) {
     if (x>1.5f) x=1.5f;
@@ -81,7 +83,38 @@ static inline __attribute__((always_inline)) float shift_target(State *s,Band *b
     return ratio>8.f?8.f:ratio;
 }
 
+// Same constant-peak RBJ filter as v4. Factor is 1/(2Q).
+static inline __attribute__((always_inline)) void band_coeff(Coeff *c,float w,float factor) {
+    float w2=w*w;
+    float sn=w*(1.f+w2*(-1.f/6.f+w2*(1.f/120.f-w2/5040.f)));
+    float cs=1.f+w2*(-.5f+w2*(1.f/24.f-w2/720.f));
+    float alpha=sn*factor;
+    float inv=1.f/(1.f+alpha);
+    c->b0=alpha*inv;
+    c->a1=-2.f*cs*inv;
+    c->a2=(1.f-alpha)*inv;
+}
+
+// No work at a settled Q apart from a single condition per half-rate
+// sample. During movement update one band every 8 samples; four sweeps
+// interpolate the bandwidth over 32 ms, without a block of 24 divisions.
+static inline __attribute__((always_inline)) void q_tick(State *s) {
+    if(!s->q_pass || (s->tick&7u)) return;
+    if(!s->q_index) {
+        s->q_factor=s->q_pass==1u?s->q_target:
+            s->q_factor+(s->q_target-s->q_factor)*(1.f/s->q_pass);
+        s->q_w=0.0209439510239f;
+    }
+    band_coeff(&s->bank[s->q_index],s->q_w,s->q_factor);
+    s->q_w*=1.12246204830937f;
+    if(++s->q_index==NB) {
+        s->q_index=0;
+        s->q_pass--;
+    }
+}
+
 static inline __attribute__((always_inline)) float half_rate(State *s,float x,unsigned wave) {
+    q_tick(s);
     float sum=0.f, peak=0.f;
     const float flatten=s->flatten;
     unsigned sweep_on=s->attack_ticks||s->spread_ticks;
@@ -179,6 +212,15 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         s->attack_ticks=attack;
         s->attack_inv=1.f/(attack<6u?6u:attack);
     }
+    unsigned q=p[14];
+    if(q<4u) q=4u;
+    if(q>40u) q=40u;
+    if(!s->initialized || s->q_code!=q) {
+        s->q_code=q;
+        s->q_target=q==14u?1.f/14.f:1.f/q;
+        if(!s->initialized) s->q_factor=s->q_target;
+        else s->q_pass=4u;
+    }
     llfx_levels_set(&s->levels,p[5],p[6]);
     if(!s->initialized) {
         s->color=color; s->sub=sub; s->up=up; s->tone=tone; s->flatten=flatten;
@@ -190,14 +232,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
         // approximations are accurate to float precision in this range.
         float w=0.0209439510239f;
         for(unsigned j=0;j<NB;j++) {
-            float w2=w*w;
-            float sn=w*(1.f+w2*(-1.f/6.f+w2*(1.f/120.f-w2/5040.f)));
-            float cs=1.f+w2*(-.5f+w2*(1.f/24.f-w2/720.f));
-            float alpha=sn*(1.f/14.f);
-            float inv=1.f/(1.f+alpha);
-            s->bank[j].b0=alpha*inv;
-            s->bank[j].a1=-2.f*cs*inv;
-            s->bank[j].a2=(1.f-alpha)*inv;
+            band_coeff(&s->bank[j],w,s->q_factor);
             w*=1.12246204830937f;
         }
         s->initialized=1;

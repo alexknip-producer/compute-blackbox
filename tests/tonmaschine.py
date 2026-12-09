@@ -11,7 +11,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"modules/pedal-effects/tonmaschine.c"
 SPEC=json.loads(SRC.with_suffix(".json").read_text())
-D=[0,30,0,0,65,0,49,0,0,0,0,0,0,12,0,0]
+D=[0,30,0,0,65,0,49,0,0,0,0,0,0,12,14,0]
 S=C.c_uint8*SPEC["state_bytes"]
 P=C.c_uint8*16
 FS=1<<23
@@ -127,8 +127,36 @@ if __name__=="__main__":
             set_ms(p,8,(k//32)*5)
             assert render(fn,s,p,chord[k:k+32],8)==render(fn,t,p,chord[k:k+32],16)
         assert bytes(s)==bytes(t)
+        # A wider Q=2 band admits more off-center energy than Q=20.
+        probe=[v for i in range(24000) for v in [int(.08*FS*math.sin(2*math.pi*400*i/48000))]*2]
+        ratios=[]
+        for q in (4,14,40):
+            p=D.copy(); p[14]=q
+            s,t=S(),S()
+            a=render(fn,s,p,probe,8)
+            assert a==render(fn,t,p,probe,16) and bytes(s)==bytes(t)
+            bands=(Band*24).from_buffer(s)
+            ratios.append(bands[12].env/bands[14].env)
+            assert amp(a)>1000
+            assert amp(render(fn,s,p,[0]*192000,16)[-960:])<50
+        assert ratios[0]>ratios[1]>ratios[2],ratios
+        # Coefficients converge back to the exact default, even with live
+        # changes while another 32 ms coefficient sweep is in flight.
+        s,t=S(),S(); p=D.copy()
+        render(fn,s,p,probe[:32],8); render(fn,t,p,probe[:32],16)
+        coeff=bytes(s)[672:960]
+        for k in range(0,3200,32):
+            p[14]=4+(k//32)%37
+            a=render(fn,s,p,probe[k:k+32],8)
+            assert a==render(fn,t,p,probe[k:k+32],16)
+            assert all(-8*FS<=v<8*FS for v in a)
+        p[14]=14
+        assert render(fn,s,p,probe[:9600],8)==render(fn,t,p,probe[:9600],16)
+        assert bytes(s)==bytes(t) and bytes(s)[672:960]==coeff
+        assert render(fn,S(),p,[0]*1024,8)==[0]*1024
+        print("Q=2/7/20 off-center envelope ratios:",ratios)
         if len(sys.argv)>1:
-            old=Path(tmp)/"v3.so"
+            old=Path(tmp)/"v4.so"
             subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off","-shared","-fPIC",
                             "-DLLFX_HEADROOM=1","-I"+str(ROOT/"sdk/llfx"),sys.argv[1],"-o",str(old)],check=True)
             ref=C.CDLL(str(old)).llfx_process
@@ -137,7 +165,10 @@ if __name__=="__main__":
                 p=D.copy(); p[0]=mode; p[2]=65; p[3]=45
                 for flatten_value in (0,50,100):
                     p[7]=flatten_value
-                    assert render(fn,S(),p,x,8)==render(ref,C.create_string_buffer(1060),p,x,8)
-            print("ATTACK/SPREAD/SHIFT neutral: exact host parity with v3")
+                    for active in (False,True):
+                        p[13]=24 if active else 12; p[12]=2
+                        set_ms(p,8,50 if active else 0); set_ms(p,10,50 if active else 0)
+                        assert render(fn,S(),p,x,8)==render(ref,C.create_string_buffer(1476),p,x,8)
+            print("Q=7: exact host parity with v4, including active articulation and shift")
         print("TNMSCHN: FLATTEN contrast",round(raw_ratio,3),"->",round(leveled,3),
               "; noise knee, decay, DMA8/16 and dry unity OK")
