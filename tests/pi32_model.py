@@ -43,9 +43,20 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
             return f'((int16_t*)mem)[{addr}/2]'
         return f'((uint8_t*)mem)[{addr}]' if byte else f'mem[{addr}/4]'
     def statement(ins):
-        if ins == '[--sp] = {rets, r15-r4}':
-            return 'sp -= 52;'  # Caller-saved context is outside the test ABI.
-        if ins in ('rts', '{pc, r15-r4} = [sp++]'):
+        # Clang chooses the saved register range per entry. The register
+        # context of the caller is outside this model, but the stack frame
+        # must include every saved register plus the return address.
+        push = re.fullmatch(r'\[--sp\] = \{rets, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\}', ins)
+        if push:
+            high = int(push[1])
+            low = int(push[2] or push[1])
+            if high < low:
+                raise ValueError(ins)
+            return f'sp -= {4 * (high - low + 2)};'
+        pop = re.fullmatch(r'\{pc, r(1[0-5]|[4-9])(?:-r(1[0-5]|[4-9]))?\} = \[sp\+\+\]', ins)
+        if pop and int(pop[1]) < int(pop[2] or pop[1]):
+            raise ValueError(ins)
+        if ins == 'rts' or pop:
             return save
         part = re.fullmatch(r'(r\d+) = (r\d+)\.(b0|l) \(([su])\)', ins)
         if part:

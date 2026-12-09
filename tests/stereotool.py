@@ -107,6 +107,7 @@ if __name__ == "__main__":
             state = State()
             peak = 0
             for p in (D,(48,200,25,1,1,0),(0,0,75,0,0,1),D):
+                process.instructions.value = 0
                 call(process,state,p,[10000,-20000]*8)
                 peak = max(peak,process.instructions.value)
             print("Model peak instructions per tested 8-frame call:",peak)

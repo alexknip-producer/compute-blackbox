@@ -7,6 +7,7 @@ on:
       - '.github/workflows/stereotool.yml'
       - 'modules/pedal-effects/stereotool/**'
       - 'tests/stereotool.py'
+      - 'tests/pi32_model.py'
 permissions:
   contents: write
 jobs:
