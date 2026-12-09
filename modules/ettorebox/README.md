@@ -1,6 +1,6 @@
 # EttoreBox LLFX
 
-52 independently installable effects at 48 kHz. Each manifest and C entry builds one package with the COMPUTE LLFX SDK. Run `make ettorebox` and `make ettorebox-test` with the JieLi toolchain configured.
+53 independently installable effects at 48 kHz. Each manifest and C entry builds one package with the COMPUTE LLFX SDK. Run `make ettorebox` and `make ettorebox-test` with the JieLi toolchain configured.
 
 ## Source and catalogue
 
@@ -11,7 +11,7 @@ The ports use `engine/px_dsp.c` with `PX_OWN_FX=1`, the parameters in `px_dsp.h`
 | Dynamics | STUDIO, OPTO LA-2, SLOW SWELL |
 | Pitch | OCTAVER, DETUNE, LOW OCTAVE |
 | SFX | ENVELOPE WAH, AUTO WAH, RING MOD, BITCRUSHER, SLICER, LO-FI RADIO, SQUARE SYNTH, WAH |
-| Synth | ORGAN, STRINGS, CHOIR, MONO SYNTH, PWM SYNTH, BASS SYNTH, 12-STRING, ACOUSTIC, SITAR, BARITONE, PAD, TAPE FLUTE |
+| Synth | ORGAN, STRINGS, CHOIR, MONO SYNTH, PWM SYNTH, BASS SYNTH, 12-STRING, ACOUSTIC, SITAR, BARITONE, PAD, TAPE FLUTE, EPIANO |
 | Modulation | FLANGER, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY, VIBRATO |
 | Delay | ANALOG BBD, MEMORY MAN, TAPE EP-3, SPACE ECHO, LO-FI, DUAL TAP |
 | Drive | TS9, M77 OD, SWEDE HM-2, TREBLE BOOST |
@@ -29,3 +29,5 @@ COMPUTE already covers Squash, Poly Octave, Whammy (Poly Pitch), Harmony (POLYHA
 * Grain correlation and the MONO SYNTH / TAPE FLUTE YIN estimator run incrementally across DMA calls. An estimate uses a fixed input window and is delivered within 116 samples (2.42 ms) of its boundary. This scheduling can change oscillator phase and the alignment selected on transients.
 * In PAD, the UP press captures or replaces the held chord and DOWN releases it. Capture normalization runs incrementally while the slice is available to play.
 * LOW OCTAVE mixes its sub voice at the module's position in the chain. EttoreBox's GTR+BASS output and its separate post-chain bass bus are firmware routing features. WAH position and AUTO WAH center use the module controls.
+
+EPIANO ports the later EttoreBox RHODES model. [Algorithm and source revision](EPIANO.md).

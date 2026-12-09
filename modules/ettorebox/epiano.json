@@ -1,0 +1,54 @@
+{
+  "audio_headroom": true,
+  "id": "0x45420b0d",
+  "version": 1,
+  "name": "EPIANO",
+  "category": "SYN",
+  "origin": "LEGACY",
+  "abi_minor": 4,
+  "state_bytes": 7676,
+  "latency_frames": 0,
+  "optimize": "speed",
+  "parameters": [
+    {
+      "name": "DECAY",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "BARK",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "BELL",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TREMOLO",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+name: Build and verify EPIANO LLFX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/epiano.yml'
+      - 'modules/ettorebox/epiano.c'
+      - 'modules/ettorebox/epiano.json'
+      - 'tests/epiano.c'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host note, chord and DMA tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off -DLLFX_SAMPLE_RATE=48000 -DLLFX_HEADROOM=1 -Isdk/llfx tests/epiano.c -lm -o /tmp/epiano-test
+          /tmp/epiano-test
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/ettorebox/epiano.llfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EPIANO-LLFX
+          path: build/modules/ettorebox/epiano.llfx
+          if-no-files-found: error
+      - name: Publish verified module to Synth
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/ettorebox/epiano.llfx web/modules/ettorebox/epiano.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='ettorebox/epiano.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          if(id!==0x45420b0d) throw Error('Unexpected EPIANO ID');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.find(m=>m.id===id);
+          if(existing&&(existing.name!=='EPIANO'||existing.version>version))throw Error('Module collision');
+          const row={id,version,name:'EPIANO',category:'Synth',origin:'LEGACY',panelButton:panelButton('SYN'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Synth');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          JS
+          git add web/modules/catalog.json web/modules/ettorebox/epiano.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish EPIANO LLFX'
+            git push origin HEAD:main
+          fi
