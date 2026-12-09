@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x43505253",
-  "version": 1,
+  "version": 2,
   "name": "COMPUTRESSOR",
   "category": "CMP",
   "origin": "COMPUTE",
@@ -87,7 +87,7 @@
       "name": "VOLUME",
       "min": 0,
       "max": 66,
-      "default": 60,
+      "default": 54,
       "step": 1,
       "bits": 8,
       "choices": [
