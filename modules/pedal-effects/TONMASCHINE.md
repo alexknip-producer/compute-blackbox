@@ -16,6 +16,13 @@ reciprocal scheduling, independent dry/wet gain and output tone/DC filtering.
 The wet signal is mono; the dry path retains stereo. No core changes.
 Default WET is -12 dB to leave headroom for the original summation.
 
+FLATTEN (0–100, default 0) reduces the contrast between active filter bands
+without fixing the overall input amplitude. Each band's output envelope can
+be lifted toward the strongest band by up to 12 dB. The relative and absolute
+noise knees avoid lifting very weak filter leakage or silence; gain is smoothed
+and updated with the existing staggered reciprocal. This can increase the wet
+sum; trim WET if needed. No extra block buffering.
+
 Build:
 ```sh
 python3 tests/tonmaschine.py

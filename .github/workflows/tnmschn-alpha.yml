@@ -16,7 +16,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tests/tonmaschine.py
+      - name: Host regressions and v2 parity
+        run: |
+          git fetch --depth=1 origin 731eef38a7361c744d7be0d37bccb061eefae4bf
+          git show FETCH_HEAD:modules/pedal-effects/tonmaschine.c > "$RUNNER_TEMP/tnmschn-v2.c"
+          python3 tests/tonmaschine.py "$RUNNER_TEMP/tnmschn-v2.c"
       - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/tonmaschine.llfx
@@ -37,7 +41,7 @@ jobs:
           const file = 'pedal-effects-v1/tonmaschine.llfx';
           const bytes = readFileSync('web/modules/' + file);
           const { id, version } = checkModule(bytes);
-          if (id !== 0x544f4e4d || version !== 2) throw Error('Unexpected package identity');
+          if (id !== 0x544f4e4d || version < 3) throw Error('Unexpected package identity');
           const catalog = JSON.parse(readFileSync(path, 'utf8'));
           const existing = catalog.modules.find(m => m.id === id);
           if (existing && !['TNMSCHN ALPHA','TONMASCHINE'].includes(existing.name)) throw Error('Module ID collision');
@@ -52,6 +56,6 @@ jobs:
           JS
           git add web/modules/catalog.json web/modules/pedal-effects-v1/tonmaschine.llfx
           if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish TNMSCHN ALPHA v2 to Other'
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish updated TNMSCHN ALPHA to Other'
             git push origin HEAD:main
           fi

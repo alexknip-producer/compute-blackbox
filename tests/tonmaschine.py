@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -50,4 +51,43 @@ if __name__=="__main__":
             assert amp(tail[-960:])<50
         p=D.copy(); p[5]=61; p[6]=0
         assert render(fn,S(),p,x,8)==x
-        print("TONMASCHINE: silence, four wave modes, chord output, exact DMA8/16, dry unity, decay OK")
+        flat=D.copy(); flat[7]=100
+        assert render(fn,S(),flat,[0]*1024,8)==[0]*1024
+        # A chord with two deliberately uneven components separated by
+        # several bands; inspect the per-band amplitude control directly.
+        chord=[v for i in range(24000) for v in [int(FS*(.16*math.sin(2*math.pi*113.137*i/48000)+.055*math.sin(2*math.pi*640*i/48000)))]*2]
+        s,t=S(),S()
+        wet=render(fn,s,flat,chord,8)
+        assert wet==render(fn,t,flat,chord,16) and bytes(s)==bytes(t)
+        class Band(C.Structure):
+            _fields_=[(k,C.c_float) for k in ("z1","z2","env","inv","prev","ff","lift")]
+        bands=(Band*24).from_buffer(s)
+        a,b=bands[3],bands[18]
+        raw_ratio=min(a.env,b.env)/max(a.env,b.env)
+        ea,eb=a.env*(1+a.lift),b.env*(1+b.lift)
+        leveled=min(ea,eb)/max(ea,eb)
+        assert leveled>raw_ratio+.15, (raw_ratio,leveled)
+        assert all(0<=band.lift<=3.001 for band in bands)
+        quiet=[int(v*.0001) for v in chord]
+        assert render(fn,S(),flat,quiet,8)==render(fn,S(),D,quiet,8)
+        tail=render(fn,s,flat,[0]*96000,16)
+        assert amp(tail[-960:])<50
+        # Parameter motion must remain block-size independent and silence
+        # must not be excited when a knob moves.
+        s,t=S(),S()
+        for k in range(0,3200,32):
+            p=D.copy(); p[7]=(k//32)%101
+            assert render(fn,s,p,chord[k:k+32],8)==render(fn,t,p,chord[k:k+32],16)
+        assert bytes(s)==bytes(t)
+        if len(sys.argv)>1:
+            old=Path(tmp)/"v2.so"
+            subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-ffp-contract=off","-shared","-fPIC",
+                            "-DLLFX_HEADROOM=1","-I"+str(ROOT/"sdk/llfx"),sys.argv[1],"-o",str(old)],check=True)
+            ref=C.CDLL(str(old)).llfx_process
+            ref.argtypes=fn.argtypes; ref.restype=None
+            for mode in range(4):
+                p=D.copy(); p[0]=mode; p[2]=65; p[3]=45
+                assert render(fn,S(),p,x,8)==render(ref,C.create_string_buffer(956),p,x,8)
+            print("FLATTEN 0: exact host parity with v2")
+        print("TNMSCHN: FLATTEN contrast",round(raw_ratio,3),"->",round(leveled,3),
+              "; noise knee, decay, DMA8/16 and dry unity OK")

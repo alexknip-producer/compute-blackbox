@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x544f4e4d",
-  "version": 2,
+  "version": 3,
   "name": "TNMSCHN ALPHA",
   "category": "FX",
   "origin": "COMPUTE",
   "abi_minor": 4,
-  "state_bytes": 956,
+  "state_bytes": 1060,
   "latency_frames": 1,
   "optimize": "speed",
   "parameters": [
@@ -73,6 +73,14 @@
       "step": 1,
       "bits": 8,
       "unit": "wet_db"
+    },
+    {
+      "name": "FLATTEN",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
     }
   ]
 }
