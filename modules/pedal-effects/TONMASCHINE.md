@@ -23,6 +23,21 @@ noise knees avoid lifting very weak filter leakage or silence; gain is smoothed
 and updated with the existing staggered reciprocal. This can increase the wet
 sum; trim WET if needed. No extra block buffering.
 
+ATTACK and SPREAD (0–2000 ms) add a per-band gain ramp and relative start delay.
+ORDER selects low to high, high to low, random, center to edges or edges to center.
+Each band triggers on its own envelope onset, with hysteresis; RANDOM chooses a
+new delay rank per onset. A 2 ms minimum fade avoids a hard step when only
+SPREAD is used. Both controls at zero bypass articulation. There is no
+audio delay line, sustained notes may decay before their delayed band opens.
+
+SHIFT (-12 to +12 semitones) moves the analysis envelope across the same
+filter bank (2 semitones per band; interpolate at odd offsets). Existing
+wave-shaped carriers retain their frequencies. It is spectral-envelope
+redistribution, not a pitch shifter or a synthesized-carrier vocoder.
+Destination gains are capped at +18 dB and very weak carriers are excluded.
+The additional work shares the staggered 3 kHz control ticks; no extra
+per-band divide, FFT, or audio buffer. Neutral controls retain v3 sound.
+
 Build:
 ```sh
 python3 tests/tonmaschine.py

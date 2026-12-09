@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x544f4e4d",
-  "version": 3,
+  "version": 4,
   "name": "TNMSCHN ALPHA",
   "category": "FX",
   "origin": "COMPUTE",
   "abi_minor": 4,
-  "state_bytes": 1060,
+  "state_bytes": 1476,
   "latency_frames": 1,
   "optimize": "speed",
   "parameters": [
@@ -81,6 +81,74 @@
       "default": 0,
       "step": 1,
       "bits": 8
+    },
+    {
+      "name": "ATTACK",
+      "min": 0,
+      "max": 2000,
+      "default": 0,
+      "step": 5,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "SPREAD",
+      "min": 0,
+      "max": 2000,
+      "default": 0,
+      "step": 5,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "ORDER",
+      "min": 0,
+      "max": 4,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "UP",
+        "DOWN",
+        "RANDOM",
+        "CENTER",
+        "EDGES"
+      ]
+    },
+    {
+      "name": "SHIFT",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-12 st",
+        "-11 st",
+        "-10 st",
+        "-9 st",
+        "-8 st",
+        "-7 st",
+        "-6 st",
+        "-5 st",
+        "-4 st",
+        "-3 st",
+        "-2 st",
+        "-1 st",
+        "0 st",
+        "+1 st",
+        "+2 st",
+        "+3 st",
+        "+4 st",
+        "+5 st",
+        "+6 st",
+        "+7 st",
+        "+8 st",
+        "+9 st",
+        "+10 st",
+        "+11 st",
+        "+12 st"
+      ]
     }
   ]
 }
