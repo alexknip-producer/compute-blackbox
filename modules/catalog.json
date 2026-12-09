@@ -3,13 +3,13 @@
   "modules": [
     {
       "id": 1129337427,
-      "version": 1,
+      "version": 2,
       "name": "COMPUTRESSOR",
       "category": "Comp",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/computressor.llfx",
-      "sha256": "2cec8bf3592c6382211a86d2afb83758d5e6b02ec55b85ad661cd5e540e0db94",
+      "sha256": "576e40100c1f2f5253b7251ab774c42dfb709c086b97625147f0becbaa7c9014",
       "packageBytes": 2344,
       "stateBytes": 40,
       "splitStateBytes": 0
