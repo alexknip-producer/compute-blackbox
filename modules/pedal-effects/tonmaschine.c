@@ -9,49 +9,24 @@
 typedef struct { float b0,a1,a2; } Coeff;
 typedef struct { float z1,z2,env,inv,prev,ff; } Band;
 // Constant-peak band-pass, Q=7, 80*2^(band/6) Hz at 24 kHz.
-static const Coeff bank[NB] = {
-    {0.001493652799f, -1.996574717f, 0.9970126944f},
-    {0.001676230165f, -1.996095828f, 0.9966475397f},
-    {0.001881073645f, -1.995542891f, 0.9962378527f},
-    {0.002110883955f, -1.994902850f, 0.9957782321f},
-    {0.002368684976f, -1.994160023f, 0.9952626300f},
-    {0.002657861036f, -1.993295516f, 0.9946842779f},
-    {0.002982198017f, -1.992286496f, 0.9940356040f},
-    {0.003345928534f, -1.991105293f, 0.9933081429f},
-    {0.003753781329f, -1.989718288f, 0.9924924373f},
-    {0.004211034962f, -1.988084536f, 0.9915779301f},
-    {0.004723575727f, -1.986154048f, 0.9905528485f},
-    {0.005297959467f, -1.983865669f, 0.9894040811f},
-    {0.005941476670f, -1.981144440f, 0.9881170467f},
-    {0.006662219703f, -1.977898331f, 0.9866755606f},
-    {0.007469150388f, -1.974014183f, 0.9850616992f},
-    {0.008372165114f, -1.969352691f, 0.9832556698f},
-    {0.009382153332f, -1.963742200f, 0.9812356933f},
-    {0.01051104335f, -1.956971044f, 0.9789779133f},
-    {0.01177182671f, -1.948778125f, 0.9764563466f},
-    {0.01317854879f, -1.938841348f, 0.9736429024f},
-    {0.01474624826f, -1.926763499f, 0.9705075035f},
-    {0.01649082129f, -1.912055079f, 0.9670183574f},
-    {0.01842877727f, -1.894113596f, 0.9631424455f},
-    {0.02057684058f, -1.872198790f, 0.9588463188f},
-};
 typedef struct {
     Band b[NB];
+    Coeff bank[NB];
     LlfxLevels levels;
     float input_z, input_pair, wet_prev, wet_now;
     float dc_x, dc_y, tone_z, pwm_phase;
     float color, sub, up, tone;
     unsigned phase, tick, initialized;
 } State;
-_Static_assert(sizeof(State)==668, "manifest state size");
+_Static_assert(sizeof(State)==956, "manifest state size");
 
-static inline float shape(float x) {
+static inline __attribute__((always_inline)) float shape(float x) {
     if (x>1.5f) x=1.5f;
     if (x<-1.5f) x=-1.5f;
     return x-0.148148148f*x*x*x;
 }
 
-static float half_rate(State *s,float x,unsigned wave) {
+static inline __attribute__((always_inline)) float half_rate(State *s,float x,unsigned wave) {
     float sum=0.f;
     float ph=s->pwm_phase+0.65f/24000.f;
     if(ph>=1.f) ph-=1.f;
@@ -60,7 +35,7 @@ static float half_rate(State *s,float x,unsigned wave) {
     float ofs=wave==3 ? .5f*tri*s->color : wave==0 ? .6f*s->color : 0.f;
     for(unsigned j=0;j<NB;j++) {
         Band *b=&s->b[j];
-        const Coeff *c=&bank[j];
+        const Coeff *c=&s->bank[j];
         float v=c->b0*x;
         float y=v+b->z1;
         b->z1=b->z2-c->a1*y;
@@ -94,6 +69,21 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
     llfx_levels_set(&s->levels,p[5],p[6]);
     if(!s->initialized) {
         s->color=color; s->sub=sub; s->up=up; s->tone=tone;
+        // No static data/relocations in native LLFX. Calculate the same RBJ
+        // coefficients once. All w are below 0.30 radians, so the Taylor
+        // approximations are accurate to float precision in this range.
+        float w=0.0209439510239f;
+        for(unsigned j=0;j<NB;j++) {
+            float w2=w*w;
+            float sn=w*(1.f+w2*(-1.f/6.f+w2*(1.f/120.f-w2/5040.f)));
+            float cs=1.f+w2*(-.5f+w2*(1.f/24.f-w2/720.f));
+            float alpha=sn*(1.f/14.f);
+            float inv=1.f/(1.f+alpha);
+            s->bank[j].b0=alpha*inv;
+            s->bank[j].a1=-2.f*cs*inv;
+            s->bank[j].a2=(1.f-alpha)*inv;
+            w*=1.12246204830937f;
+        }
         s->initialized=1;
     }
     for(unsigned i=0;i<frames;i++,pcm+=2) {
