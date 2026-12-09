@@ -1,0 +1,81 @@
+{
+  "audio_headroom": true,
+  "id": "0x544e4550",
+  "version": 1,
+  "name": "TNMSCHN EP",
+  "category": "FX",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "state_bytes": 2044,
+  "latency_frames": 4,
+  "optimize": "speed",
+  "parameters": [
+    {
+      "name": "DECAY",
+      "min": 100,
+      "max": 2000,
+      "default": 400,
+      "step": 10,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "BARK",
+      "min": 0,
+      "max": 100,
+      "default": 45,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "BELL",
+      "min": 0,
+      "max": 100,
+      "default": 35,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "RING",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TONE",
+      "min": 0,
+      "max": 100,
+      "default": 55,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TREMOLO",
+      "min": 0,
+      "max": 100,
+      "default": 15,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
+    },
+    {
+      "name": "WET",
+      "min": 0,
+      "max": 67,
+      "default": 55,
+      "step": 1,
+      "bits": 8,
+      "unit": "wet_db"
+    }
+  ]
+}
