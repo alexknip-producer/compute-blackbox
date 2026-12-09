@@ -1,0 +1,78 @@
+{
+  "audio_headroom": true,
+  "id": "0x544f4e4d",
+  "version": 2,
+  "name": "TNMSCHN ALPHA",
+  "category": "FX",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "state_bytes": 956,
+  "latency_frames": 1,
+  "optimize": "speed",
+  "parameters": [
+    {
+      "name": "WAVE",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "SQUARE",
+        "SAW",
+        "SOFT",
+        "PWM"
+      ]
+    },
+    {
+      "name": "COLOR",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SUB",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "OCT UP",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TONE",
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
+    },
+    {
+      "name": "WET",
+      "min": 0,
+      "max": 67,
+      "default": 49,
+      "step": 1,
+      "bits": 8,
+      "unit": "wet_db"
+    }
+  ]
+}
