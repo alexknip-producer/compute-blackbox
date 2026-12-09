@@ -291,3 +291,5 @@ assert.deepEqual(written,[pitch.id,harmony.id,pitch.id]);
 directory.length=0;
 assert.match(await batch(),/No modules installed/);
 console.log("PASS Update all over USB-MIDI model, partial failure and retry");
+
+await import("./dev-preset.mjs");

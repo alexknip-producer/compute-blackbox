@@ -1,0 +1,5 @@
+# Dev Preset (alpha)
+
+Voice or text request to ChatGPT → replace [dev-preset.json](https://github.com/alexknip-volgastimme/compute-blackbox/blob/dev-preset/dev-preset.json) → click **Dev Preset (alpha)** at the bottom of the Editor. No confirmation, no saved bank slot, no firmware build for each preset. Existing STORAGE_WORK_PUT and STORAGE_WORK_LOAD import into the normal working-state recovery journal and recall it as a dirty temporary preset. This deliberately reuses Flash working-state storage (not a user preset slot); it is not a RAM-only transaction. If a valid upload is followed by a failed recall, the working journal can contain the attempted preset. The firmware's ordinary recall rollback protects the audible chain where supported. USB only in alpha; install/update the requested LLFX first. Requires working preset and LLP4-capable firmware. Editor validates exact published module descriptors, never silently downgrades or installs effects. The dev-preset branch is public and the previous JSON is replaced each time, with normal Git history retained.
+
+Agent instructions: [compute-dev-preset SKILL.md](../.agents/skills/compute-dev-preset/SKILL.md).
