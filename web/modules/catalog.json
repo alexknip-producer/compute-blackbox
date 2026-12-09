@@ -1292,15 +1292,15 @@
     },
     {
       "id": 1414483533,
-      "version": 2,
+      "version": 3,
       "name": "TNMSCHN ALPHA",
       "category": "Other",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/tonmaschine.llfx",
-      "sha256": "f637281c7c1982cb3bfae368c008b4fefce7d5edf6a0cc949299f62faf9ec069",
-      "packageBytes": 1808,
-      "stateBytes": 956,
+      "sha256": "b163bfead024dc14ff6a5cac0204166f2211c4e3d4ffae70c5c17b470dbd1faf",
+      "packageBytes": 2156,
+      "stateBytes": 1060,
       "splitStateBytes": 0
     },
     {
