@@ -1135,6 +1135,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1396912178,
+      "version": 1,
+      "name": "SC-02MASCHINE",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/sc-02maschine.llfx",
+      "sha256": "2aa0fdfe6a67bfdf1ba3e1959885a15b80c32f2025a1701b495c100c716c88af",
+      "packageBytes": 13794,
+      "stateBytes": 300,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161954049,
       "version": 2,
       "name": "AUTO WAH",
