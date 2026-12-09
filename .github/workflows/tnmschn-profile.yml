@@ -1,0 +1,45 @@
+name: TNMSCHN v4 DMA8 profile
+on:
+  push:
+    branches: [tnmschn-v4-profile]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare identical input and scenarios
+        run: |
+          mkdir -p build/tnmschn-v3 build/tnmschn-v4
+          git fetch --depth=1 origin 7fd4b0a0b3c4c19757f2f94e3fb1c92064bbc878
+          git show FETCH_HEAD:web/modules/pedal-effects-v1/tonmaschine.llfx > build/tnmschn-v3/tonmaschine.llfx
+          cp web/modules/pedal-effects-v1/tonmaschine.llfx build/tnmschn-v4/tonmaschine.llfx
+          python3 - <<'PY'
+          import math,struct,wave,json
+          from pathlib import Path
+          with wave.open('build/tnmschn-input.wav','wb') as w:
+              w.setparams((1,2,48000,0,'NONE','not compressed'))
+              x=[]
+              for i in range(24000):
+                  s=sum((0.022+0.013*(j%3))*math.sin(2*math.pi*80*2**(j/6)*i/48000+j*.7) for j in range(24))
+                  x.append(round(32767*max(-.98,min(.98,s))))
+              w.writeframes(struct.pack('<'+'h'*len(x),*x))
+          for v in (3,4):
+              p={'WAVE':1,'SUB':100,'OCT UP':100,'FLATTEN':100}
+              if v==4:p.update({'ATTACK':110,'SPREAD':425,'ORDER':2,'SHIFT':24})
+              Path(f'build/tnmschn-v{v}/scenario.json').write_text(json.dumps({'dma':8,'overclock':'off','parameters':{'0':p},'require_execution':['tonmaschine.llfx'],'tail_frames':0}))
+          PY
+      - name: Strict DMA8 comparison at 360 MHz
+        run: |
+          fw=web/firmware/m12-master-range-01/COMPUTE-0.2.2-m12-master-range-01-BlackBox.fwsc
+          for v in 3 4; do
+            tools/compumulator.sh run --mode strict --firmware "$fw" --module "build/tnmschn-v$v/tonmaschine.llfx" --scenario "build/tnmschn-v$v/scenario.json" --input build/tnmschn-input.wav --dma 8 --out "build/tnmschn-report-v$v"
+          done
+          tools/compumulator.sh compare build/tnmschn-report-v3/report.json build/tnmschn-report-v4/report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: TNMSCHN-DMA8-reports
+          path: build/tnmschn-report-v*/report.json
