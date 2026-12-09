@@ -38,7 +38,7 @@ for (const ext of ["json", "fwsc"]) {
 globalThis.fetch = original;
 
 const html = await readFile(new URL("index.html", root), "utf8");
-const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {replaceChildren(...items) {this.options=items;}}]));
+const pageElements=source=>new Map([...source.matchAll(/ id="([^"]+)"/g)].map(([,id]) => [id, {style:{},replaceChildren(...items) {this.options=items;}}]));
 let elements=pageElements(html);
 const el = id => { assert.ok(elements.has(id), id); return elements.get(id); };
 globalThis.document = { getElementById: el, addEventListener() {} };
@@ -134,6 +134,43 @@ assert.equal(el("storage-status").textContent,"Cancelled.");
 globalThis.confirm = () => false;
 await el("install").onclick();
 assert.equal(installs, 0);
+const telemetry=[];
+globalThis.localStorage={getItem:()=>null};
+globalThis.fetch=async (path,options)=>{
+  if (String(path).endsWith("workers.dev/event")) {
+    telemetry.push(JSON.parse(options.body));
+    return new Response(null,{status:204});
+  }
+  return original(path);
+};
+const rebooted=identified;
+const originalFind=Updater.prototype.find;
+Updater.prototype.find=async()=>({id:identified.id,link:{input,output,close(){}}});
+globalThis.confirm=()=>true;
+Updater.prototype.installOn=async()=>{throw Error("write failed");};
+await el("install").onclick();
+await new Promise(resolve=>setTimeout(resolve,10));
+assert.deepEqual(telemetry,[]);
+Updater.prototype.installOn=async()=>{
+  installs++;
+  identified={...rebooted,id:{...rebooted.id,text:"BlackBox_971"}};
+};
+el("basic-modules").checked=true;
+await el("install").onclick();
+await new Promise(resolve=>setTimeout(resolve,10));
+assert.match(el("msg").textContent,/Firmware installed. Basic module replacement stopped/);
+assert.equal(telemetry.length,1);
+assert.deepEqual({...telemetry[0],id:null},{id:null,type:"firmware_install",version:defaultBuild,module:null});
+el("basic-modules").checked=false;
+identified={...rebooted,id:{text:"ota-OpenPocket_902",model:"ota-OpenPocket"}};
+await el("connect").onclick();
+Updater.prototype.resume=async()=>true;
+await el("resume").onclick();
+await new Promise(resolve=>setTimeout(resolve,10));
+assert.equal(telemetry.length,2);
+assert.notEqual(telemetry[0].id,telemetry[1].id);
+assert.equal(telemetry[1].version,defaultBuild);
+Updater.prototype.find=originalFind;
 access.onstatechange({port:{state:"disconnected"}});
 assert.equal(el("install").disabled, true);
 for (const name of ["ota-OpenPocket_900", "ota-OpenPocket_901", "ota-OpenPocket_902", "ota-foreign_999"]) {

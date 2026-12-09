@@ -1,8 +1,9 @@
+import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-01";
 import { orderedModules } from "./module-library.js?v=account-move-01";
-import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=llfx-release-01";
+import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=installation-statistics-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=llfx-release-01";
+import { startEditor } from "./editor.js?v=installation-statistics-01";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
@@ -174,7 +175,7 @@ async function effectAction(action) {
           if (!file) throw Error("Select a local LLFX file.");
           const limit=selected.id.text==="BlackBox_972" ? 65534 : 4096;
           if (file.size<68 || file.size>limit) throw Error("This pedal accepts LLFX files from 68 to "+limit+" bytes.");
-          await upload(link,new Uint8Array(await file.arrayBuffer()),slot,parallel,true);
+          await upload(link,new Uint8Array(await file.arrayBuffer()),slot,parallel,true,{installed:catalog ?? []});
           status.textContent=file.name+" installed on the pedal.";
         } else {
           if (!entry) throw Error("Select an installed effect.");
@@ -257,6 +258,7 @@ for (const selector of [$("transport"),$("cp-transport")]) selector.onchange=()=
 $("connect").onclick = connect;
 $("effect-slot").onchange = render;
 $("effect-file").onchange = render;
+bindTelemetryPreference($("installation-statistics"));
 $("persist-effect").onclick = () => effectAction("install");
 $("activate-effect").onclick = () => effectAction("activate");
 $("remove-effect").onclick = () => effectAction("remove");

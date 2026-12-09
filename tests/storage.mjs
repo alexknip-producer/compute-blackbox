@@ -84,7 +84,19 @@ try {
   await prepareRestore(link,{...original,files:original.files.map(f=>
     f===presetFile ? {...f,bytes:incompatible} : f)},status);
   assert.deepEqual(signature(await snapshot()),signature(original));
+  const kitEvents=[];
+  globalThis.localStorage={getItem:()=>null};
+  globalThis.fetch=async (url,options)=>{
+    assert.match(url,/workers.dev\/event$/);
+    kitEvents.push(JSON.parse(options.body));
+    return new Response(null,{status:204});
+  };
   await replaceBasic(link,kit,status,"storage-model");
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual(kitEvents.map(e=>[e.type,Number(e.module),Number(e.version)]),
+    kit.map(e=>["llfx_install",e.id,e.version]));
+  assert.equal(new Set(kitEvents.map(e=>e.id)).size,kit.length);
+  delete globalThis.localStorage;
   const afterKit=await snapshot();
   assert.equal(afterKit.files.length,kit.length+3);
   for (const f of original.files) assert(afterKit.files.some(e=>e.sha256===f.sha256));

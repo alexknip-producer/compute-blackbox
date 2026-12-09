@@ -78,6 +78,16 @@ def run(browser, supported):
     page = browser.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route(ORIGIN+"/**", serve)
+    events = []
+    def telemetry(route):
+        if route.request.method == "POST":
+            events.append(route.request.post_data_json)
+        route.fulfill(status=204, headers={
+            "Access-Control-Allow-Origin": ORIGIN,
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+        })
+    page.route("https://compute-telemetry.kraftknip-dde.workers.dev/**", telemetry)
     catalog = (WEB/"modules/catalog.json").read_bytes()
     kentaur = next(row for row in json.loads(catalog)["modules"] if row["name"]=="KENTAUR")
     def github(route):
@@ -139,6 +149,9 @@ def run(browser, supported):
     page.locator("#ir-remove").click()
     expect(page.locator("#ir-empty")).to_be_visible()
     assert not pedal.ir and not errors, errors
+    assert [event["type"] for event in events] == ["llfx_install", "llfx_install", "llfx_update"]
+    assert {(e["module"], e["version"]) for e in events[1:]} == {(f"0x{key:08x}", str(version))}
+    assert len({e["id"] for e in events}) == 3
     for size, seconds in pedal.completed:
         print(f"MTU 23 mock: {size} bytes, {seconds:.2f} s, {size/seconds/1024:.1f} KiB/s")
     page.close()

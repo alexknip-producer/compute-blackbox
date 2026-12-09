@@ -1,3 +1,4 @@
+import {moduleInstalled} from "./telemetry.js?v=installation-statistics-01";
 import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=copilot-01";
@@ -101,8 +102,10 @@ async function transfer(link, file, slot, parallel, commit, snapshots=[], payloa
 
 }
 
-export function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
-  return transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
+export async function upload(link, file, slot = 1, parallel = false, persistent = false, options) {
+  const result = await transfer(link, file, slot, parallel, persistent ? 4 : 3, [], [], options);
+  if (persistent) moduleInstalled(file, options?.installed);
+  return result;
 }
 
 // Operation 11 installs a library resource at the stable slot in its LIR1
