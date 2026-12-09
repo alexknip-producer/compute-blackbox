@@ -540,3 +540,9 @@ $(STEREOTOOL_LLFX): $(STEREOTOOL_SRC)/module.json $(STEREOTOOL_SRC)/stereotool.c
 	python3 sdk/llfx/build.py $< $(word 2,$^) $@
 stereotool-test: stereotool
 	python3 tests/stereotool.py $(STEREOTOOL_LLFX)
+
+# SC-02MASCHINE: independent alpha effect; same state layout as STIMMASCHINE.
+SC02_SRC := $(PEDAL_FX)/sc-02maschine
+pedal-effects: build/modules/pedal-effects/sc-02maschine.llfx
+build/modules/pedal-effects/sc-02maschine.llfx: $(SC02_SRC)/module.json $(SC02_SRC)/sc-02maschine.c $(SC02_SRC)/phones.h sdk/llfx/attack.h $(PEDAL_FX)/dsp.h sdk/llfx/llfx.h sdk/llfx/build.py $(SC02_SRC)/module.ui.json
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@

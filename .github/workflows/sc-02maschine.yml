@@ -1,0 +1,53 @@
+name: Build and publish SC-02MASCHINE
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sc-02maschine.yml'
+      - 'modules/pedal-effects/sc-02maschine/**'
+      - 'tests/sc-02maschine.c'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host regressions
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -DLLFX_SAMPLE_RATE=48000 -Isdk/llfx tests/sc-02maschine.c -lm -o /tmp/sc02-test
+          /tmp/sc02-test
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/pedal-effects/sc-02maschine.llfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SC-02MASCHINE
+          path: build/modules/pedal-effects/sc-02maschine.llfx
+          if-no-files-found: error
+      - name: Publish verified module to Synth
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/pedal-effects/sc-02maschine.llfx web/modules/pedal-effects-v1/sc-02maschine.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='pedal-effects-v1/sc-02maschine.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          if(id!==0x53433032 || version!==1) throw Error('Unexpected package identity');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.find(m=>m.id===id);
+          if(existing&&(existing.name!=='SC-02MASCHINE'||existing.version>version))throw Error('Module collision');
+          const row={id,version,name:'SC-02MASCHINE',category:'Synth',origin:'COMPUTE',panelButton:panelButton('FX'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Synth');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          JS
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/sc-02maschine.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish SC-02MASCHINE LLFX'
+            git push origin HEAD:main
+          fi
