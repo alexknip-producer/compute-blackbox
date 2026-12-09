@@ -1,8 +1,9 @@
 import {delayReadouts} from "./delay-readouts.js?v=m9-voice-02";
+import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=qm-opt-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=qm-opt-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=account-move-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -195,6 +196,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
 
     $("live-export").disabled=!used || wireless;
     $("live-import").disabled=$("live-file").disabled=wireless;
+    $("dev-preset").disabled=!ready || wireless || !selectedDevice?.workingPreset || !selectedDevice?.snapshot32;
+    $("dev-preset").title=wireless ? "USB required for alpha" : !selectedDevice?.workingPreset ? "Working preset firmware required" : "Replace the unsaved working preset";
     $("live-save").disabled=!state || state.active===255;
     $("live-copy").disabled=!selectedDevice?.presetColors || !state;
     $("preset-color").disabled=!selectedDevice?.presetColors;
@@ -1115,6 +1118,16 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     if (![448,456,584,712].includes(file?.size)) {status("Select an LLP preset file.");return;}
     if (names[slot]!==null && !confirm("Replace saved preset "+presetNumber(slot)+"?")) return;
     transact(async link=>writePreset(link,slot+1,gen,new Uint8Array(await file.arrayBuffer())));
+  };
+  $("dev-preset").onclick=()=>{
+    const report=message=>{$("dev-preset-status").textContent=message;};
+    report("Loading…");
+    transact(async link=>{
+      const {name,file}=await fetchDevPreset(await installedEffects(link));
+      await writeWorkingPreset(link,file,40,1);
+      await storageRequest(link,57);
+      return "Loaded · "+name;
+    },report);
   };
   $("live-rename").onclick=()=>{
     const name=$("live-name").value;
