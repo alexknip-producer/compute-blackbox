@@ -1122,6 +1122,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1161956109,
+      "version": 1,
+      "name": "EPIANO",
+      "category": "Synth",
+      "origin": "LEGACY",
+      "panelButton": "FX",
+      "file": "ettorebox/epiano.llfx",
+      "sha256": "4455902add3bfeb88e2f6743a7d5a64ce5891edc4023ff56c8422857963154da",
+      "packageBytes": 6686,
+      "stateBytes": 7676,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161954049,
       "version": 2,
       "name": "AUTO WAH",
