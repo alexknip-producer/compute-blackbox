@@ -1,10 +1,11 @@
+import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=master-range-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=master-range-01";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=installation-statistics-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -99,6 +100,7 @@ async function connect() {
 async function install(resume) {
   if (writing || probing || !device || !build) return;
   const selected = device;
+  const version = picker.value;
   const legacy = hasStore(device.id) && device.id.text > build.product;
   if (!confirm((legacy ? "This rollback erases installed effects. " : "") + (resume ? "Resume writing " : "Write ") + build.displayLabel + " to " + selected.id.text + "?")) return;
   const withBasic=$("basic-modules").checked;
@@ -124,6 +126,7 @@ async function install(resume) {
         await updater.installOn(dev, build.image, build.product, progress);
       }
       flashed=true;
+      firmwareInstalled(version);
       if (modules) {
         const back=await updater.identify();
         if (back?.id.text!==build.product ||
@@ -229,6 +232,7 @@ $("backup-file").onchange=event=>{
 };
 $("nomidi").hidden = !!navigator.requestMIDIAccess;
 $("connect").onclick = connect;
+bindTelemetryPreference($("installation-statistics"));
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");

@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=llfx-release-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=installation-statistics-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=account-move-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -48,10 +48,10 @@ function needsUpdate(row,item) {
 function availableUpdates(catalog, installed) {
   return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
 }
-async function installOnline(link,row,device,send=upload) {
+async function installOnline(link,row,device,send=upload,installed=[]) {
   const bytes=await downloadModule(row);
   checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables);
-  await send(link,bytes,1,false,true);
+  await send(link,bytes,1,false,true,{installed});
 }
 export function pitchText(value) {
   const cents=(value-50)*48;
@@ -67,7 +67,7 @@ export async function updateInstalled(link,catalog,device,status,send) {
   for (const [i,row] of updates.entries()) {
     status(`Updating ${i+1}/${updates.length} · ${row.name} v${row.version}`);
     try {
-      await installOnline(link,row,device,send);
+      await installOnline(link,row,device,send,installed);
     } catch (error) {
       throw new Error(`Updated ${i}/${updates.length}. Stopped at ${row.name}: ${error.message}`);
     }
@@ -182,8 +182,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }});
     } finally {clearInterval(slow); cancel.hidden=true; cancel.onclick=null;}
   }
-  const sendModule=(link,bytes,slot,parallel,persistent,report=status)=>
-    sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,opts),report);
+  const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>
+    sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
   const sendImpulse=(link,bytes)=>sendLibraryFile(link,opts=>uploadImpulse(link,bytes,opts));
   function controls() {
     const wireless=selectedDevice?.transport==="Bluetooth";
@@ -1269,7 +1269,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       report(add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
-        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device,(...args)=>sendModule(...args,report));
+        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device,(...args)=>sendModule(...args,report),current ? [current] : []);
         if (!add && current) await removeEffect(link,current);
         const entries=await installedEffects(link);
         const saved=entries.find(item=>item.id===row.id);
