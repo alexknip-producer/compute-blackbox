@@ -9,7 +9,7 @@
 extern LlfxProcess mistress_process, digital_delay_process;
 static uint8_t delay_file[8192];
 static unsigned delay_size;
-static unsigned calls8, calls16, simulated_ticks;
+static unsigned calls8, calls16, simulated_ticks, model_dsp_preemption;
 static uint8_t mistress_file[16384];
 static unsigned mistress_size;
 static const uint8_t *fx_payload(const uint8_t *image);
@@ -29,6 +29,9 @@ static void counted_kentaur(void *state, const uint8_t *values, int32_t *pcm, un
         spike_on_dma8 = 0;
     }
 #endif
+    // The host timer delivers pending ALNK only when sampled with IRQs on.
+    // Long foreground profiles must let the running stream preempt the DSP.
+    if (model_dsp_preemption && irqs) fm1_ticks();
     clock_ticks += simulated_ticks;
     llfx_process(state, values, pcm, n);
 }

@@ -637,7 +637,7 @@ static unsigned llp_module_update(uint8_t *file,unsigned size)
     if (!rc) rc=store_change(fx_u32(file+12),file,size,0);
     if (!store_resume_audio(mode)) return FX_MODE;
     if (rc || !affected) return rc;
-    rc=fx_publish(&next);
+    rc=fx_publish_edit(&next);
     if (rc) return FX_UPDATE_PENDING;
     llp_missing &= ~affected;
     llp_capture(&llp_edit);

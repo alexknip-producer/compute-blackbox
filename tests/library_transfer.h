@@ -52,7 +52,7 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     uint8_t file[FX_CAPACITY];
     unsigned size=read_file(effect,file,sizeof file);
     const uint8_t begin[2]={0};
-    usb.config=store_supported=require_drained=1;
+    usb.config=store_supported=require_drained=model_dsp_preemption=1;
     memset(nor,0xff,sizeof nor);
     assert(!llp_boot() && !store_mount());
     assert(library_cmd(FX_BEGIN,1,size,begin,2,-1)==18 && !fx_upload.id);
@@ -85,6 +85,23 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     assert(!set_latency(DMA48_8,80));
     assert(!library_cmd(FX_ACTIVATE,18,0,activate,10,1));
     mode_is(8);
+    // Alternate confirmed pedal removal with authorized BLE and USB loads.
+    // Reusing the same descriptor and both SRAM ranges must be safe every time.
+    FxInstance *original=fx_live.slot[0];
+    const uint8_t *image=original->image, *state=original->state;
+    for (unsigned i=0;i<12;++i) {
+        chain_panel_open();
+        confirm_open(ASK_CHAIN_REMOVE,0);
+        confirm_choice=1;
+        timings[0].retry_ram=1;
+        timings[0].retry=1;
+        assert(!confirm_push() && !fx_live.slot[0] && !timings[0].retry);
+        assert(fx_room(&fx_live,size,0)==image);
+        assert(fx_room(&fx_live,fx_state_bytes(file),1)==state);
+        assert(!library_cmd(FX_ACTIVATE,100+i,0,activate,10,i%2));
+        assert(fx_live.slot[0]==original && original->image==image && original->state==state);
+        mode_is(8);
+    }
     ota_wr32(file+16,version+1);
     library_stage(5,file,size,1);
     assert(library_cmd(FX_PERSIST,5,size,NULL,0,1)==FX_CRC);

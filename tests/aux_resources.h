@@ -94,8 +94,8 @@ static int test_aux_resources(const char *file)
     assert(fx_install(bytes,n,1,1)==FX_AUX_BUSY);
     assert(!fx_toggle(0) && !fx_install(bytes,n,1,1));
     assert(fx_toggle(0)==FX_AUX_BUSY);
-    FxSetup empty={0};
-    assert(!fx_publish(&empty) && !fx_aux_routes());
+    assert(!chain_remove(1) && !fx_aux_routes());
+    assert(!chain_remove(0));
     assert(!fx_install(bytes,n,1,0));
     puts("PASS AUX graph ownership, mode selection, bypass, parallel, instance version and rollback");
     return 0;

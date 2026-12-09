@@ -118,8 +118,8 @@ static const char *module_result(unsigned rc)
     case FX_FULL: return "Flash storage full";
     case FX_IO: return "Flash I/O error";
     case FX_DAMAGED: return "Damaged module";
-    case FX_STATE_RAM: return "Insufficient state RAM";
-    case FX_CODE_RAM: return "Insufficient code RAM";
+    case FX_STATE_RAM: return "No contiguous state RAM";
+    case FX_CODE_RAM: return "No contiguous code RAM";
     case FX_INSTANCES: return "No free FX instances";
     case FX_SLOT_USED: return "Slot already occupied";
     case FX_PARALLEL: return "Parallel: slots 1-2";
@@ -485,7 +485,7 @@ static unsigned folded_name(unsigned c)
     return c>='a' && c<='z' ? c-'a'+'A' : c;
 }
 
-static int library_name_before(const StoreEntry *a,const StoreEntry *b)
+static __attribute__((noinline,minsize)) int library_name_before(const StoreEntry *a,const StoreEntry *b)
 {
     for (unsigned i=0;i<sizeof a->name;++i) {
         unsigned x=folded_name(a->name[i]), y=folded_name(b->name[i]);
@@ -495,7 +495,7 @@ static int library_name_before(const StoreEntry *a,const StoreEntry *b)
     return a->id<b->id;
 }
 
-static unsigned add_menu_open(uint32_t exclude)
+static __attribute__((noinline,minsize)) unsigned add_menu_open(uint32_t exclude)
 {
     uint8_t groups[STORE_SLOTS];
     unsigned count=0;
@@ -606,7 +606,7 @@ static void chain_panel_turn(int step)
     }
 }
 
-static void chain_panel_push(void)
+static __attribute__((noinline,minsize)) void chain_panel_push(void)
 {
     unsigned rc=FX_ORDER;
     chain_message=0;

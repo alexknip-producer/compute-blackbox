@@ -3,25 +3,34 @@ import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 import { pack7, unpack7 } from "./pxota.js?v=copilot-01";
 
 const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
-  "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "mode or load limit",
+  "resource or entry bounds", "file CRC mismatch", "unexpected transaction or offset", "Audio configuration rejected",
   "effect storage is full", "effect storage I/O error", "damaged installed effect",
-  "insufficient effect state RAM", "insufficient executable RAM", "no free effect instances",
+  "No contiguous effect state RAM", "No contiguous executable RAM", "no free effect instances",
   "slot already occupied", "parallel routing uses slots 1 and 2", "module missing or replaced",
   "could not stop audio for loading", "Module installed. Active route rejected it. Reinstall to retry, or load a compatible preset.",
   "On the pedal, open Bluetooth → Settings → Editor writes and press to allow.",
   "This operation requires USB.", "Another library transfer is in progress. Try again when it finishes.",
   "Module instance limit reached.", "AUX audio port occupied."];
 
+async function pedalError(link, header, code) {
+  let message=errors[code] || "Unknown pedal error";
+  if (code===6 && header[0]!==35) {
+    try {
+      const detail=await exchange(link,[35,...header.slice(1,5),7,0],[],1);
+      if (detail.length) message=new TextDecoder().decode(detail);
+    } catch { /* Older firmware returns only the status code. */ }
+  }
+  const error=new Error(message);
+  error.pedalStatus=code;
+  return error;
+}
+
 async function exchange(link, header, data, attempts=3) {
   if (link.exchange) {
     const reply=await link.exchange(header,data,[4,6,7,11,14,38,42,50].includes(header[0]) ? 20000 : 2500);
     if (reply[0]===7 && [4,11].includes(header[0]))
       throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
-    if (reply[0]) {
-      const error=new Error(errors[reply[0]] || "Unknown pedal error");
-      error.pedalStatus=reply[0];
-      throw error;
-    }
+    if (reply[0]) throw await pedalError(link,header,reply[0]);
     return reply.slice(1);
   }
   const body = [...header, ...data];
@@ -39,11 +48,7 @@ async function exchange(link, header, data, attempts=3) {
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
-      if (d[13]) {
-        const error=new Error(errors[d[13]] || "unknown pedal error");
-        error.pedalStatus=d[13];
-        throw error;
-      }
+      if (d[13]) throw await pedalError(link,header,d[13]);
       return Uint8Array.from(d.slice(14, -1));
     }
   }

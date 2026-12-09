@@ -14,13 +14,13 @@ static unsigned rename_preset(const uint8_t *name, unsigned n)
     return FX_OK;
 }
 
-static unsigned chain_remove(unsigned slot)
+static __attribute__((noinline,minsize)) unsigned chain_remove(unsigned slot)
 {
     if (slot>=FX_SLOTS) return FX_BOUNDS;
     FxSetup next=fx_live;
     next.slot[slot]=0;
     next.enabled &= ~(1u<<slot);
-    unsigned rc=fx_live.slot[slot] ? fx_publish(&next) : FX_OK;
+    unsigned rc=fx_live.slot[slot] ? fx_publish_edit(&next) : FX_OK;
     if (!rc) {
         llp_forget(slot);
         llp_bind_chain();
@@ -48,7 +48,7 @@ static unsigned moved_mask(unsigned mask, unsigned from, unsigned to)
 
 static void panel_slots_moved(unsigned from,unsigned to);
 
-static unsigned chain_move(unsigned from, unsigned to)
+static __attribute__((noinline,minsize)) unsigned chain_move(unsigned from, unsigned to)
 {
     if (from>=FX_SLOTS || to>=FX_SLOTS) return FX_BOUNDS;
     if (fx_live.parallel && (from>=2 || to>=2)) return FX_PARALLEL;

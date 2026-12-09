@@ -100,6 +100,17 @@ static void split_reap(void)
         midi_job_lost(spl.job_owner);
     spl.pending=0; spl.job_owner=0;
 }
+// Foreground, IRQs excluded. Submitted jobs pin both buffers through completion.
+static void split_collect(void)
+{
+    split_reap();
+    if (!spl.resident && !spl.running) spl.buffers=0;
+    if (!spl.long_on && !spl.running) {
+        spl.state=0;
+        spl.state_size=0;
+    }
+}
+
 static int split_offer(unsigned quantum, int with_wet)
 {
     split_reap();

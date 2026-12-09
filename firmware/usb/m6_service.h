@@ -121,7 +121,35 @@ static __attribute__((minsize)) unsigned store_dispatch(const uint8_t *p,unsigne
     return n;
 }
 
-static int store_service(const uint8_t *p,unsigned decoded)
+#if COMPUTE_M7
+// Keep existing ACKs byte-compatible. A client can read the failure of its
+// own transaction even if foreground diagnostics have since changed.
+static __attribute__((noinline,minsize)) unsigned store_result(const uint8_t *p,unsigned length,uint8_t *reply)
+{
+    static const char *reason;
+    static uint32_t token;
+    if (length==7 && p[0]==ED_STATE && fx_u16(p+5)==7) {
+        memcpy(reply,p,7);
+        reply[7]=FX_ORDER;
+        if (!reason || token!=fx_u32(p+1)) return 8;
+        unsigned n=0;
+        while (n<STORE_REPLY_BYTES-8 && reason[n]) ++n;
+        memcpy(reply+8,reason,n);
+        reply[7]=FX_OK;
+        return 8+n;
+    }
+    unsigned n=store_dispatch(p,length,reply);
+    if (n && reply[7]==FX_MODE) {
+        token=fx_u32(p+1);
+        reason=module_result(FX_MODE);
+    }
+    return n;
+}
+#else
+#define store_result store_dispatch
+#endif
+
+static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsigned decoded)
 {
 #if COMPUTE_M7
     if (p[0]==ED_EVENTS) {
@@ -150,7 +178,7 @@ static int store_service(const uint8_t *p,unsigned decoded)
     }
 #endif
     uint8_t reply[STORE_REPLY_BYTES];
-    unsigned n=store_dispatch(p,decoded-7,reply);
+    unsigned n=store_result(p,decoded-7,reply);
     if (n) ota_send_msg(FX_REPLY,reply,n);
     return n!=0;
 }

@@ -129,6 +129,18 @@ const {pack7,unpack7}=await import("../web/pxota.js");
   await assert.rejects(quickEdit(link,1,edit.param,[0,0,42,0]),/invalid LLFX format/);
   assert.equal(sends,2);
 }
+// Read the reason with the failing transaction token, including on legacy ACKs.
+for (const legacy of [false,true]) {
+  const {activateEffect}=await import("../web/llfx.js");
+  let failed;
+  const link={async exchange(header) {
+    if (header[0]===7) {failed=header.slice(1,5); return Uint8Array.of(6);}
+    assert.deepEqual(header,[35,...failed,7,0]);
+    return legacy ? Uint8Array.of(1) : Uint8Array.of(0,...new TextEncoder().encode("Wet lane occupied"));
+  }};
+  await assert.rejects(activateEffect(link,{id:5,generation:1},1,false),
+    e=>e.pedalStatus===6 && e.message===(legacy ? "Audio configuration rejected" : "Wet lane occupied"));
+}
 let image=await readFile(new URL(rows.find(row=>row.name==="RITMIK AMP").file,root));
 assert.throws(()=>checkModule(image,true,true,false),/profile/);
 let spec=JSON.parse(await readFile(new URL("pedal-effects/ritmik-amp/module.json",sources)));

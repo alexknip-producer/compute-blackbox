@@ -19,6 +19,7 @@ typedef struct {
     uint8_t clean[MODE_COUNT], used;
 #if COMPUTE_M7
     uint32_t retry; // throttle repeat user requests after a failed measurement
+    uint8_t retry_ram; // lack of scratch depends on resident, even bypassed, instances
     uint8_t qualified; // mask of sizes qualified on this exact graph
 #endif
     unsigned demand[MODE_COUNT], window[MODE_COUNT], faults, budget;
@@ -94,8 +95,9 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
         const FxInstance *tail=fx_instances+__builtin_ctz(bits);
         key.parameters=(key.parameters^tail->crc^fx_budget_key(tail))*16777619u;
     }
-    if (wet.owner && !wet_requested(graph))
-        key.parameters=(key.parameters^wet.owner->crc^fx_budget_key(wet.owner))*16777619u;
+    FxInstance *tail=wet_retained(graph);
+    if (tail && !wet_requested(graph))
+        key.parameters=(key.parameters^tail->crc^fx_budget_key(tail))*16777619u;
 #endif
     key.split = key.enabled && graph->parallel && graph->slot[0] && graph->slot[1];
     return key;
@@ -180,7 +182,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         else if (count>1) reason="Second NAM active";
         else if (long_cab || spl.long_on || spl.running) reason="CPU1: Long CAB";
         else if (wet_requested(graph)) reason="CPU1: wet effect";
-        else if (wet.owner) reason="CPU1: wet tail";
+        else if (wet_retained(graph) || wet.inflight) reason="CPU1: wet tail";
         else if (services & (LOAD_IN|LOAD_OUT)) reason="CPU1: USB audio";
         if (reason) {
             d.mode=-1;
@@ -196,7 +198,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 #if COMPUTE_WET
     uint32_t ringing=sync_tail_plan(graph);
     FxInstance *async = wet_requested(graph);
-    unsigned wet_frames = async ? async->image[60] : wet.owner ? wet.frames : 0;
+    unsigned wet_frames = async ? async->image[60] : wet_retained(graph) ? wet.frames : 0;
     if (wet_frames && (!async || (services & LOAD_REAMP))) service_ticks += 10 * FM1_TICKS_PER_US;
 #endif
     if (d.key.split) service_ticks += 5 * FM1_TICKS_PER_US;
@@ -470,6 +472,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     int hold_dma = transition == DMA_HOLD;
     if (hold_dma && active_mode < 0) {
         fm1_irq_on();
+        adaptive_notice("Audio stopped");
         return FX_MODE;
     }
     int pressure_from = transition == DMA_PRESSURE ? active_mode : -1;
@@ -489,6 +492,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     fm1_irq_off();
     if (services!=requested_services()) {
         fm1_irq_on();
+        adaptive_notice("USB routing changed");
         return FX_MODE;
     }
     if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
@@ -640,6 +644,9 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         if (next->slot[i] && !(next->enabled & (1u<<i))) next->slot[i]->value[LLFX_FOOT_HELD]=0;
 #endif
     fx_live = *next;
+#if COMPUTE_WET
+    fx_live.retire=0;
+#endif
     fixed_mode = fixed;
     dsp_limit = limit;
     last_stream_mode = d.mode;

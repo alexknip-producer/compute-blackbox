@@ -15,6 +15,10 @@ All multibyte fields are little-endian. Existing transaction headers, acknowledg
 
 USB uses message type `0x4a` with the standard COMPUTE seven-bit SysEx packing and checksum. The complete MIDI message is 23 bytes (eight USB-MIDI packets). Bluetooth uses a notification on the Editor IO characteristic with serial 0, offset 0, total 11, and the 11-byte payload. The characteristic value is 17 bytes and fits at ATT MTU 23. Bluetooth requires the existing encrypted and authorized editor session.
 
+## Admission errors
+
+After a chain operation returns status 6, send an empty `ED_STATE` request (op 35, index 7) with the failing transaction token. The pedal returns its ASCII reason as the payload. Status 5 means the token no longer matches the most recent failure. Older firmware may reject the query, so clients should retain the original status as a fallback. This read works over USB and the Bluetooth editor transport.
+
 ## Scheduling and consistency
 
 - The foreground service holds one pending revision per transport. It samples the existing editor revision at most every 32 ms while subscribed. The initial notification advertises the current revision. Later notifications are sent on changes. USB emits at most once per 32 ms and Bluetooth at most once per 64 ms, with adaptive backoff up to 160 ms under backpressure. Bluetooth preserves reply and ATT queue space. USB reserves room before enqueueing. Flash and OTA transfers take priority. There are no event sends in the audio callback.

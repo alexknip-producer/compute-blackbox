@@ -188,7 +188,7 @@ static __attribute__((noinline)) unsigned editor_slot_values(unsigned index,unsi
     return FX_OK;
 }
 
-static __attribute__((minsize)) unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
+static __attribute__((noinline,minsize)) unsigned editor_exchange(const uint8_t *p, unsigned n, uint8_t *out, unsigned *size)
 {
     static uint8_t last_edit[13+sizeof(MicroRecord)] __attribute__((section(".noinit")));
     static unsigned last_size;

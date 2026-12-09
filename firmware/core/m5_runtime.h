@@ -62,6 +62,10 @@ typedef struct {
 typedef struct {
     FxInstance *slot[FX_SLOTS];
     unsigned enabled, parallel;
+#if COMPUTE_WET
+    // Transaction-local. Only explicit removal/replacement cancels spillover.
+    uint32_t retire;
+#endif
 } FxSetup;
 static FxSetup fx_live;
 #if COMPUTE_M7
@@ -849,7 +853,8 @@ static __attribute__((noinline,minsize)) unsigned fx_apply_route(const FxSetup *
     FxInstance *requested = wet_requested(next);
     for (unsigned i = 0; i < FX_SLOTS; ++i)
         count += !!((next->enabled & (1u << i)) && wet_enabled(next->slot[i]));
-    if (requested && (!worker_online() || count > 1 || (wet.owner && wet.owner != requested && !wet.cut && fx_tails_on(wet.owner)))) {
+    FxInstance *tail=wet_retained(next);
+    if (requested && (!worker_online() || count > 1 || (tail && tail!=requested && fx_tails_on(tail)))) {
         adaptive_notice(worker_online() ? "Wet lane occupied" : "CPU1 offline");
         return FX_MODE;
     }
@@ -970,6 +975,28 @@ static unsigned fx_publish(const FxSetup *next)
 }
 
 
+
+// A library edit can retire one or several instances. Preserve all instances
+// still present anywhere in the new graph, including bypassed or moved ones.
+static __attribute__((noinline,minsize)) unsigned fx_publish_edit(FxSetup *next)
+{
+#if COMPUTE_WET
+    uint32_t previous=0, retained=0;
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        if (fx_live.slot[i]) previous |= 1u<<(fx_live.slot[i]-fx_instances);
+        if (next->slot[i]) retained |= 1u<<(next->slot[i]-fx_instances);
+    }
+    next->retire=previous & ~retained;
+#endif
+    unsigned rc=fx_publish(next);
+#if COMPUTE_M7
+    if (!rc && next->retire) {
+        for (unsigned i=0;i<sizeof timings/sizeof *timings;++i)
+            if (timings[i].retry_ram) timings[i].retry=0;
+    }
+#endif
+    return rc;
+}
 
 // Deduplicate immutable images. The extra code bank and instance are never
 // referenced by the old route while a replacement is being prepared.
@@ -1240,6 +1267,16 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
         return status;
     }
 #if COMPUTE_ADAPTIVE
+#if COMPUTE_WET
+    // A rapid foreground edit can arrive before another audio block. Reap
+    // completed retired jobs without waiting or submitting any new worker job.
+    fm1_irq_off();
+    if (wet.cut && wet.inflight && wet_banks[wet.work].done) wet_boundary();
+#if COMPUTE_M7
+    split_collect();
+#endif
+    fm1_irq_on();
+#endif
     // Reordering an existing delay can keep its history even when a second
     // delay line would not fit. Never bind one mutable instance twice.
     uint32_t ringing=0;
@@ -1249,7 +1286,9 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     for (unsigned offset=0;offset<FX_SLOTS+COMPUTE_WET || ringing;++offset) {
         FxInstance *current;
         if (offset<FX_SLOTS) current=fx_live.slot[(slot+offset)%FX_SLOTS];
-        else if (offset==FX_SLOTS) current=fx_reserved(next,2*FX_SLOTS);
+#if COMPUTE_WET
+        else if (offset==FX_SLOTS) current=wet_retained(next);
+#endif
         else {
             current=fx_instances+__builtin_ctz(ringing);
             ringing &= ringing-1;
@@ -1478,7 +1517,7 @@ static unsigned fx_install(const uint8_t *file, unsigned len, unsigned slot, uns
 {
     FxSetup next = fx_live;
     unsigned rc = fx_stage(&next, file, len, slot, parallel);
-    return rc ? rc : fx_publish(&next);
+    return rc ? rc : fx_publish_edit(&next);
 }
 
 #if COMPUTE_ADAPTIVE
@@ -1496,7 +1535,7 @@ static unsigned fx_serial(const uint8_t *data, unsigned size)
         data += len;
         size -= len;
     }
-    return slot ? fx_publish(&next) : FX_FORMAT;
+    return slot ? fx_publish_edit(&next) : FX_FORMAT;
 }
 #endif
 

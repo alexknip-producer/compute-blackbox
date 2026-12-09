@@ -509,7 +509,7 @@ static __attribute__((noinline,minsize)) void direct_view(void)
         uint16_t bg=direct_level==DIRECT_EMPTY ? shortcut_color(direct_key) : YEL;
         line(3,label,NAME,BLK,bg);
     }
-    if (direct_level!=DIRECT_MANAGE) line(5,picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_message ? direct_message : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
+    if (direct_message || direct_level!=DIRECT_MANAGE) line(5,direct_message ? direct_message : picker && !add_candidate(direct_choice) ? "Install LLFX in editor" : direct_level==DIRECT_MISSING ? "Install in editor / manage" : "PARA select   2xHOME back",SMALL,UI_DIM,BLK);
 }
 
 static __attribute__((noinline,minsize)) void control_text(char *val,const FxInstance *inst,unsigned field,unsigned value,unsigned unit)

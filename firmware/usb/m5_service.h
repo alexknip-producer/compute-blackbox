@@ -6,7 +6,7 @@
 #include "library_transfer.h"
 _Static_assert(BT_EDITOR_REPLY >= STORE_REPLY_BYTES && BT_EDITOR_REQUEST >= 13+sizeof(MicroRecord),
                "BLE editor envelope");
-static void wireless_editor_service(void)
+static __attribute__((noinline,minsize)) void wireless_editor_service(void)
 {
     uint8_t p[BT_EDITOR_REQUEST],reply[BT_EDITOR_REPLY];
     uint32_t generation;
@@ -45,7 +45,7 @@ static void wireless_editor_service(void)
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         } else {
-            unsigned bytes=store_dispatch(p,n,reply);
+            unsigned bytes=store_result(p,n,reply);
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         }

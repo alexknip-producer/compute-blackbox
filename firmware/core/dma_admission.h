@@ -59,7 +59,11 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     dma_admission.peak=dma_admission.interval=dma_admission.faults=dma_admission.blocks=0;
     dma_admission.result=PROBE_RESOURCES;
     // A different SPL1 binding requires the normal foreground IR loader.
-    if (nam_requested(next) || nam_lane.owner || spl.long_on || spl.running) goto resources;
+    const char *blocked="DMA trial: NAM active";
+    if (nam_requested(next) || nam_lane.owner) goto resources;
+    blocked="DMA trial: CAB worker";
+    if (spl.long_on || spl.running) goto resources;
+    blocked="DMA trial: CAB IR unbound";
     for (unsigned i=0;i<FX_SLOTS;++i) {
         FxInstance *inst=next->slot[i];
         if ((next->enabled&(1u<<i)) && split_effect(inst) &&
@@ -73,13 +77,17 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
         if (next->enabled&(1u<<i)) touched|=1u<<(next->slot[i]-fx_instances);
     }
     old|=sync_tails.ringing;
-    if (wet.owner) old|=1u<<(wet.owner-fx_instances);
-    if (wet.owner && !wet_requested(next)) touched|=1u<<(wet.owner-fx_instances);
+    FxInstance *tail=wet_retained(next);
+    if (tail) {
+        old|=1u<<(tail-fx_instances);
+        if (!wet_requested(next)) touched|=1u<<(tail-fx_instances);
+    }
     EffectRoute previous_route=guitar_route;
     unsigned previous_services=adaptive_services;
     fm1_irq_off();
     if (services!=requested_services()) {
         fm1_irq_on();
+        adaptive_notice("USB routing changed");
         return FX_MODE;
     }
     staged_graph=next;
@@ -213,6 +221,7 @@ restore:
 
 resume:
     history->retry=fm1_ticks();
+    history->retry_ram=dma_admission.result==PROBE_NO_SCRATCH;
     guitar_route=previous_route;
     adaptive_services=previous_services;
     staged_graph=NULL;
@@ -221,10 +230,11 @@ resume:
     adaptive_notice(!resumed ? audio_stop_reason : dma_admission.result==PROBE_NO_SCRATCH ?
         "DMA trial: no rollback RAM" : dma_admission.result==PROBE_FAULT ?
         "DMA trial fault" : dma_admission.result==PROBE_OVER_BUDGET ? "DMA trial over budget" :
-        "DMA trial failed");
+        dma_admission.result==PROBE_TIMEOUT ? "DMA trial timeout" :
+        dma_admission.result==PROBE_START ? "DMA trial start failed" : "DMA trial: worker busy");
     return FX_MODE;
 
 resources:
-    adaptive_notice("DMA trial: resource bound");
+    adaptive_notice(blocked);
     return FX_MODE;
 }

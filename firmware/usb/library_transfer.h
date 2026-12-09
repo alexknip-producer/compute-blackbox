@@ -24,14 +24,14 @@ static int library_upload_op(unsigned op)
     return op==FX_BEGIN || op==FX_WRITE || op==FX_PERSIST || op==IR_PERSIST || op==LIBRARY_ABORT;
 }
 
-static unsigned wireless_library_request(const uint8_t *p,unsigned n,unsigned generation,int authorized)
+static __attribute__((noinline,minsize)) unsigned wireless_library_request(const uint8_t *p,unsigned n,unsigned generation,int authorized)
 {
     if (!authorized || !bt_editor_owns(generation)) return 18;
     unsigned op=p[0], id=fx_u32(p+1);
-    uint8_t reply[8];
+    uint8_t reply[STORE_REPLY_BYTES];
     if (!library_upload_op(op)) {
         if (transfer_active()) return 20;
-        return store_dispatch(p,n,reply) ? reply[7] : FX_FORMAT;
+        return store_result(p,n,reply) ? reply[7] : FX_FORMAT;
     }
     int busy=transfer_active();
     if (busy && transfer_lease.owner!=TRANSFER_BLE) return 20;

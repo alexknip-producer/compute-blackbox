@@ -35,12 +35,7 @@ static void split_service(void)
     if (!inst && !spl.state && !spl.job_owner && (spl.resident || !spl.buffers)) { target=0; return; }
 
     fm1_irq_off();
-    split_reap();
-    if (!spl.resident && !spl.running) spl.buffers=0;
-    if (!spl.long_on && !spl.running) {
-        spl.state=0;
-        spl.state_size=0;
-    }
+    split_collect();
     fm1_irq_on();
     if (!inst) { target=0; return; }
 

@@ -61,7 +61,7 @@ static unsigned store_edit_ir(unsigned slot, const uint8_t *file, unsigned size,
 }
 #endif
 
-static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
+static __attribute__((noinline,minsize)) unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t generation)
 {
     if (!store_supported) return FX_IO;
 #if COMPUTE_M7
@@ -95,12 +95,12 @@ static unsigned store_edit(uint32_t id, uint8_t *file, unsigned size, uint32_t g
             next.enabled &= ~(1u << i);
         }
     }
-    rc=fx_publish(&next);
+    rc=fx_publish_edit(&next);
     if (!rc) panel_select_remaining();
     return rc;
 }
 
-static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel, unsigned enabled)
+static __attribute__((noinline,minsize)) unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel, unsigned enabled)
 {
     if (!store_ready) return FX_IO;
     for (unsigned i = 0; i < STORE_SLOTS; ++i) {
@@ -116,13 +116,18 @@ static unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigne
         if (mode == -2) return FX_AUDIO_BUSY;
         unsigned rc = store_file(i, fx_transfer, NULL);
         if (rc == FX_DAMAGED) store_damaged[i] = 1;
-        if (!store_resume_audio(mode)) return FX_MODE;
+        if (!store_resume_audio(mode)) {
+#if COMPUTE_ADAPTIVE
+            adaptive_notice(audio_stop_reason ? audio_stop_reason : "Audio restart failed");
+#endif
+            return FX_MODE;
+        }
         if (!rc) {
             FxSetup next=fx_live;
             rc=fx_stage(&next,fx_transfer,e->size,slot,parallel);
             if (!rc) {
                 if (!enabled) next.enabled &= ~(1u<<slot);
-                rc=fx_publish(&next);
+                rc=fx_publish_edit(&next);
             }
         }
         if (!rc) panel_effect_open(slot);

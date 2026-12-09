@@ -65,10 +65,19 @@ static void wet_cut(void)
     if (!wet.inflight) wet.owner=0;
 }
 
+// Do not budget a discarded return. Its in-flight bank remains separately
+// reserved by fx_reserved until the worker has acknowledged completion.
+static FxInstance *wet_retained(const FxSetup *g)
+{
+    FxInstance *owner=wet.owner;
+    if (!owner || wet.cut || (g->retire && (g->retire & (1u<<(owner-fx_instances))))) return NULL;
+    return owner;
+}
+
 static void wet_commit(const FxSetup *g)
 {
     FxInstance *inst = wet_requested(g);
-    if (wet.owner && !wet.cut && wet.owner!=inst && !fx_tails_on(wet.owner)) wet_cut();
+    if (wet.owner && !wet.cut && wet.owner!=inst && (!wet_retained(g) || !fx_tails_on(wet.owner))) wet_cut();
     if (!inst) {
         if (wet.active) memcpy(wet.tail_params, wet.owner->value, fx_worker_port_bytes(wet.owner->image));
         wet.tail_params[LLFX_FOOT_HELD]=0;

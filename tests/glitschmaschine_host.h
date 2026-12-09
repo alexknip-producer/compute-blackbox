@@ -123,7 +123,7 @@ static int test_glitschmaschine_host(char **paths)
     while (library.entries[add_modules[chain_choice]].id!=fx_u32(inst->image+12))
         chain_choice=add_step(chain_choice,1);
     chain_panel_push();
-    assert(!fx_live.slot[slot] && !strcmp(chain_message,"Insufficient state RAM"));
+    assert(!fx_live.slot[slot] && !strcmp(chain_message,"No contiguous state RAM"));
     assert(fx_live.slot[0]==inst && fx_live.slot[2]==cabinet);
     puts("PASS GLITSCHMASCHINE + RITMIK AMP + long CAB, DMA8 and panel RAM rejection");
     puts("PASS GLITSCHMASCHINE in the M8 model: Flash install, DMA8, editor, preset recall, BPM and scenes");

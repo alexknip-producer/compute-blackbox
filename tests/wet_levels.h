@@ -127,4 +127,23 @@ static void test_tail_cut(const char *path)
     graph.enabled=0; wet_commit(&graph);
     run_job(); wet_boundary();
     assert(!wet.owner && !wet.inflight && !worker_busy());
+
+    // A bypassed tail can still have a live worker job when its slot is
+    // removed. Keep that specific job pinned; discard its final return.
+    FxInstance *retired=fx_instances+3;
+    *retired=inst[0];
+    fx_put(retired->image,retired->value,tails,1);
+    graph=(FxSetup){.slot={retired},.enabled=1};
+    wet_commit(&graph);
+    wet_boundary();
+    graph.enabled=0;
+    wet_commit(&graph);
+    assert(!wet.cut && wet.inflight && wet_retained(&graph)==retired);
+    graph=(FxSetup){.retire=1u<<3};
+    wet_commit(&graph);
+    assert(wet.cut && wet.discard && !wet_retained(&graph));
+    assert(fx_reserved(&graph,2*FX_SLOTS+1)==retired);
+    run_job();
+    wet_boundary();
+    assert(!wet.inflight && !wet.owner && !wet.playable && !worker_busy());
 }

@@ -35,7 +35,7 @@ static uint32_t sync_tail_plan(const FxSetup *next)
         unsigned i=__builtin_ctz(bits);
         if (fx_tails_on(fx_instances+i)) mask |= 1u<<i;
     }
-    return mask;
+    return mask & ~next->retire;
 }
 
 static void sync_tail_commit(const FxSetup *next)
