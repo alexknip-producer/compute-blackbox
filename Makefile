@@ -529,3 +529,14 @@ $(STRECKWERK_LLFX): $(STRECKWERK_SRC)/module.json $(STRECKWERK_SRC)/streckwerk.c
 
 streckwerk-test: streckwerk
 	python3 tests/streckwerk.py $(STRECKWERK_LLFX)
+
+# STEREOTOOL: synchronous, zero-latency stereo utility.
+STEREOTOOL_SRC := $(PEDAL_FX)/stereotool
+STEREOTOOL_LLFX := build/modules/pedal-effects/stereotool.llfx
+.PHONY: stereotool stereotool-test
+pedal-effects: stereotool
+stereotool: $(STEREOTOOL_LLFX)
+$(STEREOTOOL_LLFX): $(STEREOTOOL_SRC)/module.json $(STEREOTOOL_SRC)/stereotool.c sdk/llfx/build.py sdk/llfx/llfx.h
+	python3 sdk/llfx/build.py $< $(word 2,$^) $@
+stereotool-test: stereotool
+	python3 tests/stereotool.py $(STEREOTOOL_LLFX)

@@ -41,6 +41,10 @@ KENTAUR, RITMIK AMP, both Muffs, MISTRESS, SQUASH, the three pitch modules, Chur
 
 Each reverb runs a 24 kHz tank on CPU1 with the SDK's smallest worker job (32 full-rate frames). CPU0 applies Dry immediately and adds the stereo return at the Wet level two jobs later. The port subtracts those 64 frames from available pre-delay. Spring and Plate use the full 1.33 ms transport on their wet signal. CPU1 wet work is subject to the firmware's worker-admission limits; active or ringing effects compete with other CPU1 clients. See the build-specific scheduler evidence. A dropped job invalidates histories without clearing the audio rings in the callback.
 
+## Stereo utility
+
+[STEREOTOOL](stereotool/README.md) provides input gain, width, cosine balance, orthonormal M/S and independent output polarity.
+
 ## Equalizers
 
 The four EQ modules use 48 kHz stereo and report zero frames of added latency. Gain and Volume run from −12 to +12 dB in 1 dB steps. Adjustable frequencies span 20 Hz–20 kHz in 10 Hz steps, and peak Q spans 0.4–6.0 in steps of 0.1. Both graphics use fixed Q 1.4. The panel shows the signed gain and Q values. The web editor presents each gain as a slider.
