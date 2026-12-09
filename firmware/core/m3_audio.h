@@ -142,35 +142,40 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned frame
 #endif
 
 #if COMPUTE_M7
-// Dezipper changes to synchronous scene effects in the processed-minus-input
+// Dezipper bypass and scene changes in the processed-minus-input
 // signal. The dry input continues sample-for-sample and DSP runs only once.
-enum { SCENE_RAMP_FRAMES=32 };
+enum { SCENE_RAMP_SHIFT=7, SCENE_RAMP_FRAMES=1<<SCENE_RAMP_SHIFT };
 static int scene_arm, scene_left;
 static int32_t scene_last[2], scene_delta[2];
 
-static const int32_t *scene_transition(const int32_t *input, const int32_t *mix, int32_t *out, unsigned frames)
+static __attribute__((noinline,minsize)) void scene_correct(const int32_t *input, const int32_t *mix,
+                                                               int32_t *out, unsigned frames)
 {
-    if (!frames) return mix;
-    if (mix == input && !scene_arm && !scene_left) {
-        scene_last[0] = scene_last[1] = 0;
-        return mix;
-    }
     if (scene_arm) {
         for (unsigned ch=0; ch<2; ++ch)
             scene_delta[ch]=scene_last[ch]-(mix==input ? 0 : mix[ch]-pcm24(input[ch]));
         scene_arm=0;
         scene_left=SCENE_RAMP_FRAMES;
     }
-    if (scene_left) {
-        for (unsigned i=0; i<frames; ++i) {
-            for (unsigned ch=0; ch<2; ++ch) {
-                unsigned j=i*2+ch;
-                int x=(mix==input ? pcm24(mix[j]) : mix[j])
-                    +(int)((int64_t)scene_delta[ch]*scene_left/SCENE_RAMP_FRAMES);
-                out[j]=x>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : x < -LLFX_BUS_FS ? -LLFX_BUS_FS : x;
-            }
-            if (scene_left) --scene_left;
+    for (unsigned i=0; i<frames; ++i) {
+        for (unsigned ch=0; ch<2; ++ch) {
+            unsigned j=i*2+ch;
+            int delta=scene_delta[ch];
+            // Split the signed product into whole and fractional parts so
+            // headroom samples can ramp without 64-bit multiplication.
+            int correction=(delta>>SCENE_RAMP_SHIFT)*scene_left +
+                           ((delta&(SCENE_RAMP_FRAMES-1))*scene_left>>SCENE_RAMP_SHIFT);
+            int x=(mix==input ? pcm24(mix[j]) : mix[j])+correction;
+            out[j]=x>=LLFX_BUS_FS ? LLFX_BUS_FS-1 : x < -LLFX_BUS_FS ? -LLFX_BUS_FS : x;
         }
+        if (scene_left) --scene_left;
+    }
+}
+
+static const int32_t *scene_transition(const int32_t *input, const int32_t *mix, int32_t *out, unsigned frames)
+{
+    if (scene_arm || scene_left) {
+        scene_correct(input,mix,out,frames);
         mix=out;
     }
     for (unsigned ch=0; ch<2; ++ch) {

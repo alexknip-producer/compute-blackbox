@@ -118,7 +118,7 @@ static unsigned llp_category_button(const FxInstance *inst)
 }
 
 // Reserve saved assignments first, including references to missing modules.
-static void llp_bind_defaults(LlpPreset *p)
+static __attribute__((noinline,minsize)) void llp_bind_defaults(LlpPreset *p)
 {
     unsigned used=0;
     for (unsigned i=0;i<FX_SLOTS;++i)
@@ -602,7 +602,7 @@ static void llp_restore_controls(FxInstance *inst,const LlpPreset *p,unsigned i)
 
 // Stage every copy as a unit. The old graph and its controls survive a
 // rejected candidate, including when old and new need SRAM simultaneously.
-static unsigned llp_stage_update(FxSetup *next,const uint8_t *file,unsigned size,unsigned *affected)
+static __attribute__((noinline,minsize)) unsigned llp_stage_update(FxSetup *next,const uint8_t *file,unsigned size,unsigned *affected)
 {
     unsigned id=fx_u32(file+12);
     for (unsigned i=0;i<FX_SLOTS;++i) {
@@ -752,7 +752,7 @@ static unsigned llp_new(void)
     return llp_recall(LLP_TEMP,&preset,mode,0,0);
 }
 
-static void llp_capture_work(LlpWorking *work)
+static __attribute__((noinline,minsize)) void llp_capture_work(LlpWorking *work)
 {
     *work=(LlpWorking){.origin=llp_active<0 ? LLP_SLOTS : llp_active,.bank=llp_generation,.preset=llp_edit};
     llp_capture(&work->preset);

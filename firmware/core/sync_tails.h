@@ -14,17 +14,49 @@ static int fx_tails_on(const FxInstance *inst)
     return !n || fx_control(inst->image,n-1).unit!=LLFX_UNIT_TAILS || fx_get(inst,n-1);
 }
 
-static int sync_has_tail(const FxInstance *inst)
+enum { SYNC_RESET = 1, SYNC_SCRUB = 2 };
+
+#if COMPUTE_M7
+// Called with IRQs excluded, before exposing a candidate to ALNK. A retiring
+// tail can set SYNC_SCRUB while another inactive instance is being cleared.
+static __attribute__((noinline,minsize)) void sync_prepare(const FxSetup *g)
 {
-    return inst && !inst->image[35] && fx_u16(inst->image+62);
+    for (;;) {
+        FxInstance *inst=NULL;
+        for (unsigned i=0;i<FX_SLOTS;++i) {
+            FxInstance *candidate=g->slot[i];
+            if (!(g->enabled & (1u<<i)) || !candidate) continue;
+            uint32_t bit=1u<<(candidate-fx_instances);
+            if ((sync_tails.ringing&bit) && !fx_tails_on(candidate)) {
+                sync_tails.ringing &= ~bit;
+                candidate->value[LLFX_RESET]=SYNC_SCRUB;
+            }
+            if (candidate->value[LLFX_RESET]==SYNC_SCRUB) {
+                inst=candidate;
+                break;
+            }
+        }
+        if (!inst) return;
+        // Only detached synchronous history is tagged for a foreground scrub.
+        fm1_irq_on();
+        memset(inst->state,0,fx_state_bytes(inst->image));
+        fm1_irq_off();
+        inst->value[LLFX_RESET]=SYNC_RESET;
+    }
 }
+#endif
 
 static uint32_t sync_active(const FxSetup *g)
 {
     uint32_t mask=0;
-    for (unsigned i=0;i<FX_SLOTS;++i)
-        if ((g->enabled & (1u<<i)) && sync_has_tail(g->slot[i]))
-            mask |= 1u<<(g->slot[i]-fx_instances);
+    for (unsigned i=0;i<FX_SLOTS;++i) {
+        const FxInstance *inst=g->slot[i];
+        if (!(g->enabled & (1u<<i)) || !inst || inst->image[35]) continue;
+#if COMPUTE_M7
+        if (nam_effect(inst)) continue;
+#endif
+        mask |= 1u<<(inst-fx_instances);
+    }
     return mask;
 }
 
@@ -33,7 +65,7 @@ static uint32_t sync_tail_plan(const FxSetup *next)
     uint32_t active=sync_active(next), mask=sync_tails.ringing & ~active;
     for (uint32_t bits=sync_active(&fx_live) & ~active;bits;bits&=bits-1) {
         unsigned i=__builtin_ctz(bits);
-        if (fx_tails_on(fx_instances+i)) mask |= 1u<<i;
+        if (fx_u16(fx_instances[i].image+62) && fx_tails_on(fx_instances+i)) mask |= 1u<<i;
     }
     return mask & ~next->retire;
 }
@@ -43,7 +75,10 @@ static void sync_tail_commit(const FxSetup *next)
     uint32_t active=sync_active(next), mask=sync_tail_plan(next);
     for (uint32_t bits=sync_active(&fx_live) & ~active;bits;bits&=bits-1) {
         unsigned i=__builtin_ctz(bits), bit=1u<<i;
-        if (!(mask & bit)) fx_instances[i].value[FX_CONTROL_BYTES]=1;
+        if (!(mask & bit)) {
+            fx_instances[i].value[LLFX_RESET]=SYNC_SCRUB;
+            continue;
+        }
         sync_quiet[i]=0;
         if (fx_live.parallel && fx_live.slot[0] && fx_live.slot[1]) sync_tails.half_gain |= bit;
         else sync_tails.half_gain &= ~bit;
@@ -78,7 +113,12 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
             sync_quiet[i]=loud ? 0 : sync_quiet[i]+n;
             if (sync_quiet[i]<48u*fx_u16(inst->image+62)) continue;
         }
-        inst->value[FX_CONTROL_BYTES]=1;
+#if COMPUTE_M7
+        // A muted restart can already reference the tail from its candidate
+        // route. Keep the history owned until that transaction commits.
+        if (adaptive_busy) continue;
+#endif
+        inst->value[LLFX_RESET]=SYNC_SCRUB;
         sync_tails.ringing &= ~bit;
     }
     return dry;

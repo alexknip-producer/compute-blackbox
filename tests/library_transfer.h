@@ -102,6 +102,18 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
         assert(fx_live.slot[0]==original && original->image==image && original->state==state);
         mode_is(8);
     }
+    // Bypass via the panel, re-enable via the revision-checked editor command.
+    chain_panel_open();
+    chain_cursor=0;
+    original->state[fx_state_bytes(file)-1]=0x4c;
+    assert(chain_para_gesture(1,0) && chain_para_gesture(0,PARA_CLICK));
+    assert(!fx_live.enabled && original->value[FX_CONTROL_BYTES]==SYNC_SCRUB);
+    uint8_t enable[13]={ED_EDIT,120,0,0,0,ED_ENABLE,0};
+    uint8_t reply[STORE_REPLY_BYTES];
+    ota_wr32(enable+7,editor_revision());
+    enable[12]=1;
+    assert(store_result(enable,sizeof enable,reply)==8 && !reply[7] && fx_live.enabled==1);
+    assert(!original->state[fx_state_bytes(file)-1] && scene_arm);
     ota_wr32(file+16,version+1);
     library_stage(5,file,size,1);
     assert(library_cmd(FX_PERSIST,5,size,NULL,0,1)==FX_CRC);

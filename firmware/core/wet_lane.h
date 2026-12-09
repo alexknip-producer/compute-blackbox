@@ -26,6 +26,9 @@ static struct {
     unsigned peak_ticks;
     uint8_t active, tail_gain, reset, cut;
     uint8_t discard;
+#if COMPUTE_M7
+    uint8_t return_edge;
+#endif
     unsigned quiet, sequence, submitted, misses;
 } wet;
 
@@ -59,6 +62,9 @@ static int wet_add(int32_t dry, int32_t echo);
 
 static void wet_cut(void)
 {
+#if COMPUTE_M7
+    wet.return_edge |= wet.playable;
+#endif
     wet.active=wet.playable=wet.sent=wet.offset=0;
     wet.cut=wet.reset=1;
     wet.discard=wet.inflight;
@@ -77,7 +83,8 @@ static FxInstance *wet_retained(const FxSetup *g)
 static void wet_commit(const FxSetup *g)
 {
     FxInstance *inst = wet_requested(g);
-    if (wet.owner && !wet.cut && wet.owner!=inst && (!wet_retained(g) || !fx_tails_on(wet.owner))) wet_cut();
+    if (wet.owner && !wet.cut && (!wet.active || wet.owner!=inst) &&
+        (!wet_retained(g) || !fx_tails_on(wet.owner))) wet_cut();
     if (!inst) {
         if (wet.active) memcpy(wet.tail_params, wet.owner->value, fx_worker_port_bytes(wet.owner->image));
         wet.tail_params[LLFX_FOOT_HELD]=0;
@@ -143,6 +150,9 @@ static void wet_boundary(void)
 {
     wet.offset = 0;
     ++wet.sequence;
+#if COMPUTE_M7
+    unsigned was_playable=wet.playable;
+#endif
     wet.playable = 0;
     worker_sync();
     if (wet.inflight && (wet_banks[wet.work].done || (!worker_online() && !worker_busy()))) {
@@ -161,6 +171,9 @@ static void wet_boundary(void)
         wet.play = wet.work;
         wet.inflight = 0;
     }
+#if COMPUTE_M7
+    wet.return_edge |= was_playable != wet.playable;
+#endif
     if (wet.cut) {
         if (!wet.inflight) wet.owner=0;
         return;
@@ -178,7 +191,7 @@ static void wet_boundary(void)
         job->frames = wet.frames;
         job->done = 0;
         memcpy(job->params, wet.active ? wet.owner->value : wet.tail_params, fx_worker_port_bytes(wet.owner->image));
-        job->params[FX_CONTROL_BYTES] = wet.reset;
+        job->params[LLFX_RESET] = wet.reset;
 #if COMPUTE_M7
         if (wet.owner->image[33]==3) {
             memcpy(job->params+LLFX_AUDIO_FRAME,&wet.first_frame,4);
@@ -234,6 +247,14 @@ static const int32_t *wet_finish(const int32_t *dry, int32_t *tx, unsigned n, in
 {
     if (sync_tails.ringing) dry=sync_tail_finish(dry,tx,n,guitar);
     if (wet.owner && !wet.active && !wet.cut && !fx_tails_on(wet.owner)) wet_cut();
+#if COMPUTE_M7
+    // A worker return changes at the next slice, not at the last sample
+    // rendered before its boundary. Reuse the same output correction.
+    if (wet.return_edge) {
+        if (guitar) scene_arm=1;
+        wet.return_edge=0;
+    }
+#endif
     if (!wet.owner) {
 #if COMPUTE_M7
         split_solo(n);

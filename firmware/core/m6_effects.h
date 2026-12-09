@@ -33,7 +33,7 @@ static void store_boot_play(unsigned n)
     }
 }
 
-static void panel_select_remaining(void)
+static __attribute__((noinline,minsize)) void panel_select_remaining(void)
 {
     if (fx_live.slot[fx_selected]) return;
     for (unsigned i = 0; i < FX_SLOTS; ++i) {

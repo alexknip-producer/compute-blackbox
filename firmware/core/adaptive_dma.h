@@ -526,6 +526,16 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     const char *failure = "DMA switch failed";
     int previous = active_mode;
     int restart = probed || previous != d.mode;
+#if COMPUTE_M7
+    if (!restart && next!=&fx_live) {
+        sync_prepare(next);
+        if (services!=requested_services()) {
+            fm1_irq_on();
+            adaptive_notice("USB routing changed");
+            return FX_MODE;
+        }
+    }
+#endif
     EffectRoute old_route = guitar_route;
     unsigned old_services = adaptive_services;
     if (restart && !probed) {
@@ -535,6 +545,9 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         fm1_irq_on();
         if (previous >= 0 && !drain_and_stop()) goto rollback;
         fm1_irq_off();
+#if COMPUTE_M7
+        sync_prepare(next);
+#endif
     }
 
     guitar_route = *route;
@@ -629,13 +642,8 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
 #endif
 #endif
 #if COMPUTE_M7
-    if (hold_dma && !(services & LOAD_REAMP)) {
-        unsigned changed=next->enabled ^ fx_live.enabled;
-        for (unsigned i=0; i<FX_SLOTS; ++i)
-            if ((changed & (1u<<i)) && next->slot[i] && !wet_enabled(next->slot[i])) scene_arm=1;
-    } else if (restart) {
-        scene_arm=scene_left=0;
-    }
+    if (restart) scene_arm=scene_left=0;
+    else if (!(services & LOAD_REAMP) && next->enabled!=fx_live.enabled) scene_arm=1;
 #endif
 #if COMPUTE_M7
     fx_graph_tempo(next);

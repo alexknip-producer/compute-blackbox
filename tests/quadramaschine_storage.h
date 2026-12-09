@@ -73,22 +73,21 @@ static int test_quadramaschine_storage(const char *file)
     puts("PASS measured LLFX admission, parameter invalidation and automatic DMA64 to DMA8");
     // A prior veto cannot hide all compatible trial sizes. Force rollback
     // scratch exhaustion with one live byte at the end of the QM history.
-    assert(!fx_toggle(0));
     inst->budget_frames=0;
     GraphTiming *veto=timing_for(&before_key);
     veto->budget=veto->faults=(1u<<MODE_COUNT)-1;
     unsigned last=fx_state_bytes(inst->image)-1;
     inst->state[last]=91;
-    assert(fx_toggle(0)==FX_MODE && dma_admission.result==PROBE_NO_SCRATCH);
-    assert(!fx_live.enabled && inst->state[last]==91 && active_mode==DMA48_8);
+    assert(fx_publish(&measured_graph)==FX_MODE && dma_admission.result==PROBE_NO_SCRATCH);
+    assert(fx_live.enabled==1 && inst->state[last]==91 && active_mode==DMA48_8);
     unsigned attempts=dma_admission.attempts;
-    assert(fx_toggle(0)==FX_MODE && dma_admission.attempts==attempts);
+    assert(fx_publish(&measured_graph)==FX_MODE && dma_admission.attempts==attempts);
     inst->state[last]=0;
-    // The short cooldown expires and the same bypassed instance can be
-    // qualified again with its zero suffix omitted from the scratch copy.
+    // The short cooldown expires and the same running graph can be qualified
+    // again with the zero history suffix omitted from the scratch copy.
     clock_ticks+=1100000u*FM1_TICKS_PER_US;
     next_event=clock_ticks+period;
-    assert(!fx_toggle(0) && fx_live.slot[0]==inst && fx_live.enabled==1);
+    assert(!fx_publish(&measured_graph) && fx_live.slot[0]==inst && fx_live.enabled==1);
     assert(dma_admission.attempts==attempts+1 && dma_admission.selected==8);
     assert(!(veto->faults&(1u<<DMA48_8)) && !(veto->budget&(1u<<DMA48_8)));
     inst->ticks8=saved8; inst->ticks16=saved16;

@@ -105,7 +105,7 @@ static void llp_panel_turn(int step, int shifted)
     }
 }
 
-static const char *module_result(unsigned rc)
+static __attribute__((noinline,minsize)) const char *module_result(unsigned rc)
 {
     switch (rc) {
     case FX_OK: return "OK";
@@ -553,14 +553,14 @@ static unsigned add_step(unsigned choice,int step)
     return choice;
 }
 
-static void add_select_category(unsigned *choice)
+static __attribute__((noinline,minsize)) void add_select_category(unsigned *choice)
 {
     add_category=*choice;
     picking_category=0;
     *choice=add_offsets[add_category];
 }
 
-static void add_back_to_category(unsigned *choice)
+static __attribute__((noinline,minsize)) void add_back_to_category(unsigned *choice)
 {
     picking_category=1;
     *choice=add_category;
@@ -584,7 +584,7 @@ static void panel_default_page(void)
     service=llp_active<0 ? PRESET_SERVICE : CHAIN_SERVICE;
 }
 
-static void chain_panel_turn(int step)
+static __attribute__((noinline,minsize)) void chain_panel_turn(int step)
 {
     chain_message=0;
     switch (chain_level) {
@@ -793,7 +793,7 @@ static void setup_pick_apply(void)
 
 static void direct_back(void);
 
-static void chain_panel_back(void)
+static __attribute__((noinline,minsize)) void chain_panel_back(void)
 {
     if (page==CONFIRM_VIEW) {
         page=confirm_origin;
@@ -1236,7 +1236,7 @@ static uint32_t confirmation_revision(void)
     return editor_hash(editor_hash(2166136261u,stamp,sizeof stamp),&llp_edit,sizeof llp_edit);
 }
 
-static void confirm_open(unsigned kind,unsigned slot)
+static __attribute__((noinline,minsize)) void confirm_open(unsigned kind,unsigned slot)
 {
     confirm_origin=page;
     confirm_kind=kind;

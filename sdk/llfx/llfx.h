@@ -35,8 +35,8 @@ static inline int32_t llfx_mono(const int32_t *frame)
 }
 
 // Port profile 2 (module manifest: "host_controls": true).
-// The first 16 bytes remain parameter values. Byte 16 is the wet reset.
-enum { LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,
+// The first 16 bytes remain parameter values. A nonzero reset marks a discontinuity.
+enum { LLFX_RESET=16, LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,
        LLFX_HOLD_CANCEL=21, LLFX_RETRIG_SEQ=22, LLFX_INPUT_ATTACK=23, LLFX_SYNC_FRAMES=24, LLFX_SYNC_HZ=28,
        LLFX_AUDIO_FRAME=32, LLFX_BEAT_PHASE=36, LLFX_RETRIG_FRAME=40, LLFX_PROCESS_BYTES=44, LLFX_FOOT_UP=0, LLFX_FOOT_DOWN=1,
        LLFX_MIN_BPM=30, LLFX_MAX_BPM=250, LLFX_DEFAULT_BPM=120 };

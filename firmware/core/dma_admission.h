@@ -99,6 +99,9 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     }
     if (services!=requested_services()) goto resume;
     if (worker_busy() && fm1_cpu1_wait()) goto resume;
+    fm1_irq_off();
+    sync_prepare(next);
+    fm1_irq_on();
 
     // Existing histories are opaque. Preserve only touched instances and
     // elide their trailing zero bytes (notably newly loaded bypassed LLFX).

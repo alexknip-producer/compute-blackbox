@@ -242,10 +242,10 @@ static int test_presets(unsigned k)
     for (unsigned i=0; i<16; ++i) { dry[i]=12000; mix[i]=44000; }
     scene_transition(dry,mix,blended,8);
     scene_arm=1;
-    for (unsigned b=0; b<4; ++b) {
+    for (unsigned b=0; b<SCENE_RAMP_FRAMES/8; ++b) {
         assert(scene_transition(dry,dry,blended,8)==blended);
         for (unsigned f=0; f<8; ++f)
-            assert(blended[2*f]==44000-(int)(8*b+f)*1000 && blended[2*f]==blended[2*f+1]);
+            assert(blended[2*f]==44000-(int)(8*b+f)*(32000/SCENE_RAMP_FRAMES) && blended[2*f]==blended[2*f+1]);
     }
     assert(scene_transition(dry,dry,blended,8)==dry);
     memset(nor,0xff,sizeof nor);

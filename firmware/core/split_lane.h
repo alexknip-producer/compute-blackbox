@@ -101,7 +101,7 @@ static void split_reap(void)
     spl.pending=0; spl.job_owner=0;
 }
 // Foreground, IRQs excluded. Submitted jobs pin both buffers through completion.
-static void split_collect(void)
+static __attribute__((noinline,minsize)) void split_collect(void)
 {
     split_reap();
     if (!spl.resident && !spl.running) spl.buffers=0;

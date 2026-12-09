@@ -384,7 +384,7 @@ static __attribute__((noinline,minsize)) void play_view(unsigned volume,unsigned
     }
 }
 
-static void library_rows(unsigned choice)
+static __attribute__((noinline,minsize)) void library_rows(unsigned choice)
 {
     unsigned next=add_step(choice,1);
     for (int step=-1;step<=1;++step) {
