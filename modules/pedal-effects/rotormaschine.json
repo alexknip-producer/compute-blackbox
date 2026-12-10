@@ -1,13 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x524F544D",
-  "version": 3,
+  "version": 4,
   "name": "ROTORMASCHINE",
   "category": "MOD",
   "abi_minor": 4,
   "host_controls": true,
   "sample_rate": 48000,
-  "state_bytes": 1280,
+  "state_bytes": 1228,
   "latency_frames": 0,
   "parameters": [
     {

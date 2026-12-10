@@ -32,6 +32,17 @@ INLINE void align_candidate(Grain *s, History *history)
 {
     int stride = s->step == 8 ? 4 : 2;
     float dot = 0.f, energy = 1.e-9f;
+#ifdef GRAIN_LINEAR_SCAN
+    int ref=s->ref & MASK, candidate=(s->candidate-s->scan) & MASK;
+    if(ref>=GRAIN_CORR-1 && candidate>=GRAIN_CORR-1) {
+        const float *a=history->ring+ref, *b=history->ring+candidate;
+        for(int j=0;j<GRAIN_CORR;j+=stride) {
+            float v=b[-j];
+            dot+=a[-j]*v;
+            energy+=v*v;
+        }
+    } else
+#endif
     for (int j = 0; j < GRAIN_CORR; j += stride) {
         float a = history->ring[(s->ref - j) & MASK];
         float b = history->ring[(s->candidate - s->scan - j) & MASK];

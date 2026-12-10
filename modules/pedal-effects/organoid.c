@@ -4,6 +4,7 @@
 #define GRAIN_OFFSET 512
 #define GRAIN_CORR 64
 #define GRAIN_RESET 0
+#define GRAIN_LINEAR_SCAN 1
 #include "grains.h"
 
 typedef struct {

@@ -12,9 +12,10 @@ typedef struct {
     float lfo_phase, held, env, peak, rate, base, spread_lo, spread_hi;
     float env_amount, decay, depth, damp, mix, low[2], blend;
     float damp_target, mix_target, blend_target;
-    unsigned key[3], wave, lfo_wave, stereo, tick, rng, initialized;
+    unsigned key[3], rng;
+    uint8_t wave, lfo_wave, stereo, tick, initialized;
 } RingMod;
-_Static_assert(sizeof(RingMod)==152, "manifest state size");
+_Static_assert(sizeof(RingMod)==140, "manifest state size");
 
 INLINE unsigned bounded(unsigned n,unsigned hi) { return n>hi?hi:n; }
 INLINE float magnitude(float x) { return x<0.f?-x:x; }
@@ -33,15 +34,6 @@ INLINE float slew(float x,float target)
     return magnitude(d)<1.e-6f?target:x+.015625f*d;
 }
 
-// Reciprocal only at control rate; no division or libm on the audio path.
-INLINE float reciprocal(float x)
-{
-    union { float f; uint32_t u; } a={x}, b;
-    b.u=0x7ef311c3u-a.u;
-    float r=b.f;
-    r*=2.f-x*r;
-    return r*(2.f-x*r);
-}
 INLINE float blep(float phase,float width,float inv)
 {
     if(phase<width) {
@@ -62,7 +54,7 @@ INLINE void set_carrier(Carrier *c,float hz,unsigned wave)
     if(!c->inc) c->inc=inc;
     c->delta=(inc-c->inc)*(1.f/TICK);
     c->width=inc;
-    if(wave>=2) c->invwidth=reciprocal(inc);
+    if(wave>=2) c->invwidth=1.f/inc;
 }
 INLINE float oscillator(Carrier *c,unsigned wave)
 {

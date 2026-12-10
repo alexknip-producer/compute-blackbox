@@ -61,7 +61,7 @@ def verify(proc,State,full):
     rng=random.Random(44)
     x=[rng.randrange(-FS//2,FS//2) for _ in range(4096)]
     assert render(proc,State,params(mix=0),x)==x
-    for ms in ((1,50,2000) if full else (1,50)):
+    for ms in ((1,400,799,800) if full else (1,50)):
         n=ms*48
         y=render(proc,State,params(time=ms,mix=100,feedback=0),impulse(n+8))
         assert y[::2]==y[1::2]
@@ -88,6 +88,51 @@ def verify(proc,State,full):
         p=params(time=20,mix=100,feedback=80,spread=100,depth=60,rate=160,wave=wave)
         assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
     if full:
+        # Long repeats use a filtered 24 kHz history with linear reconstruction.
+        for ms in (801,802,1000,1200,2000):
+            n=min(ms,1200)*48
+            trace=render(proc,State,params(time=ms,mix=100,feedback=0),impulse(n+512))[::2]
+            assert not any(trace[:n-1]) and max(trace[n-1:])>FS//16,ms
+            assert abs(sum(trace)/(FS//4)-1)<.025,ms
+        clipped=render(proc,State,params(sync=1,div=0,bpm=60,mix=100,feedback=0),impulse(58112))
+        assert clipped[::2]==trace
+        def tone(ms,hz):
+            n=ms*48
+            source=[v for j in range(4800) for v in [round(.25*FS*math.sin(2*math.pi*j*hz/48000))]*2]
+            wet=render(proc,State,params(time=ms,mix=100,feedback=0),source+[0]*(2*n))
+            window=wet[2*(n+256):2*(n+4352):2]
+            return math.sqrt(sum(v*v for v in window)/len(window))/(.25*FS/math.sqrt(2))
+        assert tone(800,18000)>.99
+        assert tone(801,1000)>.98
+        for hz in (13500,16000,18000,21000,23000):
+            assert tone(801,hz)<.005,hz
+        # A continuous bass tone exposes discontinuities when the read head
+        # crosses a page boundary. Exercise both directions and BPM changes.
+        state=State()
+        previous=0
+        frame=0
+        for ms,sync,bpm in ((800,0,120),(801,0,120),(799,0,120),
+                            (800,1,75),(800,1,74),(800,1,76)):
+            cp=params(time=ms,mix=100,feedback=0,sync=sync,bpm=bpm)
+            for block in range(512):
+                signal=[v for j in range(128) for v in
+                        [round(.25*FS*math.sin(2*math.pi*(frame+j)/960))]*2]
+                for sample in call(proc,state,cp,signal)[::2]:
+                    if frame>48000:
+                        assert abs(sample-previous)<.012*FS,(frame,ms,sync,bpm)
+                    previous=sample
+                    frame+=1
+        # The old recording survives repeated page-rate changes. A constant
+        # input reveals holes/level jumps even with maximum moving tap offsets.
+        for block in (8,16,32,64,128):
+            state=State(); frame=0
+            for ms,length in ((799,72064),(1200,72192),(1,72192),(802,72192),
+                              (800,24576),(801,24576),(799,24576)):
+                cp=params(time=ms,mix=100,feedback=110,spread=100,depth=60,rate=160)
+                for pos in range(0,length,block):
+                    buf=call(proc,state,cp,[FS//8]*(2*block))
+                    if frame>70000: assert min(buf)>FS//16 and max(buf)<2*FS
+                    frame+=block
         stimulus=x*8
         ys=[render(proc,State,params(time=20,mix=100,feedback=80,depth=40,rate=160,wave=w),stimulus) for w in range(4)]
         assert all(ys[i]!=ys[j] for i in range(4) for j in range(i))
@@ -127,6 +172,33 @@ def native(path,work):
         for _ in range(64):
             count.value=0; call(proc,s,p,[FS//4,-FS//8]*8); peaks.append(count.value)
         print("DDLY PI32 instructions/8 frames",spread,depth,"init",peaks[0],"steady peak",max(peaks[1:]))
+
+    if "--profile" in sys.argv:
+        # Count decoded target instructions separately from COMPUMULATOR IRQ time.
+        for dma in (8,16):
+            for name,start,end,options in (
+                ("short",400,400,{}),("long",1000,1000,{}),
+                ("filters",400,400,dict(hi=5000,lo=150)),
+                ("mod",400,400,dict(depth=60,rate=160)),
+                ("spread",400,400,dict(spread=100)),
+                ("all",1000,1000,dict(spread=100,depth=60,rate=160,hi=5000,lo=150,feedback=110)),
+                ("up",799,1200,dict(spread=100,depth=60,rate=160,feedback=110)),
+                ("down",1200,799,dict(spread=100,depth=60,rate=160,feedback=110)),
+            ):
+                state=State()
+                initial=params(time=start,**options)
+                target=params(time=end,**options)
+                Block=ct.c_int32*(dma*2)
+                signal=[Block(*[((k*85937+j*3417)%1800001)-900000 for j in range(2*dma)])
+                        for k in range(113)]
+                for k in range(65024//dma):
+                    proc(state,initial,Block.from_buffer_copy(signal[k%113]),dma)
+                costs=[]
+                for k in range((65024 if start!=end else 8192)//dma):
+                    count.value=0
+                    proc(state,target,Block.from_buffer_copy(signal[k%113]),dma)
+                    costs.append(count.value)
+                print(f"{name} DMA{dma}: {sum(costs)/len(costs):.1f} avg, {max(costs)} peak")
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:

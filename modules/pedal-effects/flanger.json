@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x464c4e47",
-  "version": 1,
+  "version": 2,
   "name": "FLANGER",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 8324,
+  "state_bytes": 8316,
   "latency_frames": 0,
   "parameters": [
     {

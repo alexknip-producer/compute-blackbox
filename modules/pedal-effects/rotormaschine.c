@@ -28,7 +28,7 @@ typedef struct {
     uint32_t key[4];
     unsigned write, valid, tick, initialized, mode;
 } Rotary;
-_Static_assert(sizeof(Rotary)<=1280, "manifest state size");
+_Static_assert(sizeof(Rotary)==1228, "manifest state size");
 
 INLINE unsigned cap(unsigned x,unsigned hi) { return x>hi ? hi : x; }
 INLINE float pct(unsigned x) { return cap(x,100)*.01f; }

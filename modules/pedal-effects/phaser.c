@@ -16,6 +16,9 @@ typedef struct {
 } Phaser;
 _Static_assert(sizeof(Phaser)==300, "manifest state size");
 
+// All phase increments and stereo offsets are non-negative.
+INLINE float cycle(float p) { return p>=1.f ? p-1.f : p; }
+
 INLINE float ap(float *z,float x,float a)
 {
     float old=*z, t=a*(old-x);
@@ -86,7 +89,7 @@ INLINE void configure(Phaser *s,const uint8_t *p)
         s->tick=0;
         s->ch[0].a=target(s,s->phase);
         if(channels==2)
-            s->ch[1].a=target(s,wrap1(wrap1(s->phase+s->offset)+s->drift_phase));
+            s->ch[1].a=target(s,cycle(cycle(s->phase+s->offset)+s->drift_phase));
     }
 }
 
@@ -111,12 +114,12 @@ INLINE float feedback_sample(float x,float *dc,float *low,float gain)
 
 INLINE void next_tick(Phaser *s,float inc)
 {
-    s->phase=wrap1(s->phase+inc);
+    s->phase=cycle(s->phase+inc);
     s->ch[0].delta=(target(s,s->phase)-s->ch[0].a)*(1.f/TICK);
     if(s->channels==2) {
-        s->drift_phase=wrap1(s->drift_phase+inc*s->drift);
-        float right=wrap1(s->phase+s->offset);
-        right=wrap1(right+s->drift_phase);
+        s->drift_phase=cycle(s->drift_phase+inc*s->drift);
+        float right=cycle(s->phase+s->offset);
+        right=cycle(right+s->drift_phase);
         s->ch[1].delta=(target(s,right)-s->ch[1].a)*(1.f/TICK);
     }
     s->tick=TICK;

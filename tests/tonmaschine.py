@@ -83,7 +83,7 @@ if __name__=="__main__":
         class Art(C.Structure):
             _fields_=[("gain",C.c_float),("age",C.c_uint)]
         def arts(state):
-            return (Art*24).from_buffer(state,1060)
+            return (Art*24).from_buffer(state,1052)
         def set_ms(p,offset,value):
             p[offset]=value&255; p[offset+1]=value>>8
         sustained=[v for i in range(48000) for v in [int(.08*FS*(math.sin(2*math.pi*113.137*i/48000)+math.sin(2*math.pi*640*i/48000)))]*2]

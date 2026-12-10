@@ -14,7 +14,7 @@ typedef struct {
     Band b[NB];
     Coeff bank[NB];
     LlfxLevels levels;
-    float input_z, input_pair, wet_prev, wet_now;
+    float input_pair, wet_now;
     float dc_x, dc_y, tone_z, pwm_phase;
     float color, sub, up, tone, flatten, band_peak;
     unsigned phase, tick, initialized;
@@ -24,7 +24,7 @@ typedef struct {
     float q_factor,q_target,q_w;
     unsigned q_code,q_index,q_pass;
 } State;
-_Static_assert(sizeof(State)==1288, "manifest state size");
+_Static_assert(sizeof(State)==1280, "manifest state size");
 
 static inline __attribute__((always_inline)) float shape(float x) {
     if (x>1.5f) x=1.5f;
@@ -99,6 +99,8 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
     s->pwm_phase=ph;
     float tri=ph<0.5f ? 4.f*ph-1.f : 3.f-4.f*ph;
     float ofs=wave==3 ? .5f*tri*s->color : wave==0 ? .6f*s->color : 0.f;
+    const unsigned tick=s->tick;
+    const float previous_peak=s->band_peak, sub=s->sub, up=s->up;
     for(unsigned j=0;j<NB;j++) {
         Band *b=&s->b[j];
         const Coeff *c=&s->bank[j];
@@ -112,14 +114,14 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
         b->env+=(a-b->env)*(a>b->env?.0369f:.003684f);
         // Stagger reciprocal updates, rather than burst all 24 on one sample.
         if(b->env>peak) peak=b->env;
-        if(((s->tick+j)&7u)==0) {
+        if(((tick+j)&7u)==0) {
             b->inv=b->env>1.e-5f ? 1.f/(1.6f*b->env) : 0.f;
             if(flatten>0.f && b->env>0.0001f && b->inv>0.f) {
                 // Pull active partials towards the loudest band's envelope,
                 // using the reciprocal already computed for the waveshaper.
                 // Full lift at ratios <=4; taper to zero by ratio 12 to
                 // avoid bringing up distant filter skirts and weak noise.
-                float ratio=1.6f*b->inv*s->band_peak;
+                float ratio=1.6f*b->inv*previous_peak;
                 float target=ratio-1.f;
                 if(target<0.f) target=0.f;
                 if(target>3.f) target=3.f;
@@ -143,8 +145,8 @@ static inline __attribute__((always_inline)) float half_rate(State *s,float x,un
         float u=y*b->inv;
         float o=wave==1 ? .7f*shape(4.f*u)+.5f*(2.f*a*b->inv-1.f)
                          : shape((wave==2?1.2f:4.f)*(u-ofs));
-        if(s->sub>0.f) o+=s->sub*b->ff;
-        if(s->up>0.f) o+=s->up*(2.f*a*b->inv-.9f);
+        if(sub>0.f) o+=sub*b->ff;
+        if(up>0.f) o+=up*(2.f*a*b->inv-.9f);
         float amplitude=b->env;
         if(flatten>0.f) amplitude*=1.f+flatten*b->lift;
         if(attack_mix>0.f) amplitude*=1.f+attack_mix*(art->gain-1.f);
@@ -202,9 +204,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames) {
             s->tone+=.008f*(tone-s->tone);
             s->flatten+=.008f*(flatten-s->flatten);
             if(flatten==0.f && s->flatten<1.e-5f) s->flatten=0.f;
-            s->wet_prev=s->wet_now;
+            float previous=s->wet_now;
             s->wet_now=half_rate(s,.5f*(s->input_pair+input),wave);
-            wet=.5f*(s->wet_prev+s->wet_now);
+            wet=.5f*(previous+s->wet_now);
         } else s->input_pair=input;
         s->phase^=1u;
         // DC removal after asymmetric shaping, 48 kHz, and wet tone LPF.

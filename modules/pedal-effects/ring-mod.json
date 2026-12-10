@@ -1,11 +1,11 @@
 {
   "audio_headroom": true,
   "id": "0x52494e47",
-  "version": 1,
+  "version": 2,
   "name": "RING MOD",
   "category": "MOD",
   "abi_minor": 4,
-  "state_bytes": 152,
+  "state_bytes": 140,
   "latency_frames": 0,
   "parameters": [
     {
