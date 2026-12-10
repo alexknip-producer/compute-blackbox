@@ -3,12 +3,12 @@ import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=factory-reset-ir-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=account-move-01";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=bypass-state-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=bypass-state-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
-import {localModule} from "./nam.js?v=account-move-01";
+import {localModule} from "./nam.js?v=bypass-state-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -50,7 +50,7 @@ function availableUpdates(catalog, installed) {
 }
 async function installOnline(link,row,device,send=upload,installed=[]) {
   const bytes=await downloadModule(row);
-  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables);
+  checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables,!!device.retainedBypassState);
   await send(link,bytes,1,false,true,{installed});
 }
 export function pitchText(value) {
@@ -1292,7 +1292,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       let effect=installed.find(e=>e.id===Number(selection));
       if (source!=="installed") {
         const bytes=source==="local" ? await localModule(files) : await downloadModule(remote);
-        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables);
+        const {id}=checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables,!!device.retainedBypassState);
         if ((await editorState(link)).rev!==rev) throw new Error("Chain or library changed. Select the slot again.");
         if (!availableForAdd({id})) throw Error("Module instance limit reached.");
         const existing=installed.find(e=>e.id===id);
@@ -1398,7 +1398,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   $("library-local").onclick=()=>{
     const files=Array.from($("library-file").files);
     transact(async link=>{
-      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI,!!selectedDevice.audioHeadroom,!!selectedDevice.sequenceUI,!!selectedDevice.sharedTables);
+      const bytes=await localModule(files); checkModule(bytes,selectedDevice.wet,selectedDevice.split,!!selectedDevice.extended,!!selectedDevice.hostControls,!!selectedDevice.levels,!!selectedDevice.tails,!!selectedDevice.pitchUnits,!!selectedDevice.nativeClock,!!selectedDevice.attackRetrig,!!selectedDevice.sequence,!!selectedDevice.namDual,!!selectedDevice.classicPitch,!!selectedDevice.microPresets,!!selectedDevice.metadata,!!selectedDevice.rawInput,!!selectedDevice.snapshot32,!!selectedDevice.midiIO,!!selectedDevice.managedVoice,!!selectedDevice.auxAudio,!!selectedDevice.rawSplit,!!selectedDevice.moduleUI,!!selectedDevice.audioHeadroom,!!selectedDevice.sequenceUI,!!selectedDevice.sharedTables,!!selectedDevice.retainedBypassState);
       await sendModule(link,bytes,1,false,true);
     });
   };
