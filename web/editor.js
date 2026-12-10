@@ -4,7 +4,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
 import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=bypass-state-01";
-import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=bypass-state-01";
+import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=reinstall-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
@@ -48,8 +48,8 @@ function needsUpdate(row,item) {
 function availableUpdates(catalog, installed) {
   return catalog.filter(row=>installed.some(item=>item.id===row.id && needsUpdate(row,item)));
 }
-async function installOnline(link,row,device,send=upload,installed=[]) {
-  const bytes=await downloadModule(row);
+async function installOnline(link,row,device,send=upload,installed=[],reinstall=false) {
+  const bytes=await downloadModule(row,{reinstall});
   checkModule(bytes,device.wet,device.split,!!device.extended,!!device.hostControls,!!device.levels,!!device.tails,!!device.pitchUnits,!!device.nativeClock,!!device.attackRetrig,!!device.sequence,!!device.namDual,!!device.classicPitch,!!device.microPresets,!!device.metadata,!!device.rawInput,!!device.snapshot32,!!device.midiIO,!!device.managedVoice,!!device.auxAudio,!!device.rawSplit,!!device.moduleUI,!!device.audioHeadroom,!!device.sequenceUI,!!device.sharedTables,!!device.retainedBypassState);
   await send(link,bytes,1,false,true,{installed});
 }
@@ -1319,14 +1319,25 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const action=h("button",{type:"button"});
     const uninstall=h("button",{type:"button",textContent:"Uninstall",hidden:true});
     const feedback=h("output",{className:"package-status"});
-    const report=message=>{ feedback.textContent=message; status(message); };
+    const report=message=>{
+      // A library revision can rebuild the row while a transaction is running.
+      // Always report to its current instance, not a detached output element.
+      const output=packageControls.find(item=>item.row.id===row.id)?.feedback || feedback;
+      output.textContent=message;
+      status(message);
+    };
     function changePackage(add,force=false) {
       const device=selectedDevice;
+      if (!device || working || locked) return;
+      const reinstall=add && action.textContent==="Reinstall";
       action.setAttribute("aria-busy","true");
-      report(add ? "Installing…" : "Uninstalling…");
+      report(reinstall ? "Reinstalling…" : add ? "Installing…" : "Uninstalling…");
       return transact(async link=>{
         const current=(await installedEffects(link)).find(item=>item.id===row.id);
-        if (add && (force || !current || needsUpdate(row,current))) await installOnline(link,row,device,(...args)=>sendModule(...args,report),current ? [current] : []);
+        if (add && (force || !current || needsUpdate(row,current))) {
+          const allowReinstall=reinstall && !!current && !current.damaged && !needsUpdate(row,current);
+          await installOnline(link,row,device,(...args)=>sendModule(...args,report),current ? [current] : [],allowReinstall);
+        }
         if (!add && current) await removeEffect(link,current);
         const entries=await installedEffects(link);
         const saved=entries.find(item=>item.id===row.id);
@@ -1353,7 +1364,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     details.append(download,uninstall);
     if (!row.file) download.hidden=true;
     const element=h("div",{className:"package-row"},label,details,feedback,action,add);
-    packageControls.push({row,action,uninstall,indicator,element,add});
+    packageControls.push({row,action,uninstall,indicator,element,add,feedback});
     element.style.setProperty("--c",categoryColor(row.category));
     return element;
   }

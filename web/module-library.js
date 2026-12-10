@@ -269,11 +269,16 @@ export function checkModule(b,wet=true,split=wet,extended=true,hostControls=true
   } else if (usedLabels!==labelBytes) throw new Error("Invalid LLFX choice length");
   return {id:v.getUint32(12,true),version:v.getUint32(16,true)};
 }
-export async function downloadModule(entry) {
-  const response=await fetch(entry.url,{cache:"no-store"});
+export async function downloadModule(entry,{reinstall=false}={}) {
+  // Retry operations must not reuse a stale raw.githubusercontent.com cache key.
+  const request=new URL(entry.url,catalogURL);
+  request.searchParams.set("refresh",crypto.randomUUID());
+  const response=await fetch(request,{cache:"no-store"});
   if (!response.ok) throw new Error("Module download failed");
   const b=new Uint8Array(await response.arrayBuffer());
-  if (await sha256hex(b)!==entry.sha256) throw new Error("Module SHA-256 mismatch");
+  // An explicit reinstall trusts the LLFX CRC and identity instead of the
+  // catalog SHA. Install, Update and standalone downloads remain strict.
+  if (!reinstall && await sha256hex(b)!==entry.sha256) throw new Error("Module SHA-256 mismatch");
   const file=checkModule(b);
   if (file.id!==entry.id || file.version!==entry.version) throw new Error("Catalog and module disagree");
   return b;

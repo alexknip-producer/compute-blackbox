@@ -1,0 +1,21 @@
+name: Verify library reinstall
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/library-reinstall.yml'
+      - 'web/module-library.js'
+      - 'web/editor.js'
+      - 'web/editor-page.js'
+      - 'web/editor.html'
+      - 'tests/library-reinstall.mjs'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --check web/editor.js && node --check web/editor-page.js
+      - run: node tests/library-reinstall.mjs
