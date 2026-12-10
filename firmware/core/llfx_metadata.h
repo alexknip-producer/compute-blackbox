@@ -7,7 +7,7 @@ static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
 {
     return p+68+24*p[32]+fx_u32(p+64);
 }
-static const uint8_t *fx_metadata(const uint8_t *p)
+static __attribute__((noinline,minsize)) const uint8_t *fx_metadata(const uint8_t *p)
 {
     if (!(p[4]&FX_METADATA)) return NULL;
     const uint8_t *end=fx_labels_end(p);
@@ -56,7 +56,7 @@ static int fx_meta_condition(const FxInstance *inst,unsigned field,int mask,unsi
 static int fx_label(const uint8_t *p,unsigned n);
 #include "llfx_ui.h"
 
-static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
+static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned size)
 {
     const uint8_t *m=fx_param(p,p[32])+labels;
     unsigned row=META_LAYOUT+2*p[32], base=META_HEADER+META_CONTROL*p[32];
