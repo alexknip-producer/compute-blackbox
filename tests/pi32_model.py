@@ -192,7 +192,7 @@ def translate(code, entry, work, state_bytes=512, param_bytes=8, max_frames=16, 
         if fp:
             a, operator, b = fp.groups()
             return f'{lhs} = U(F({a}) {operator} F({b}));'
-        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\||\^) ({arg})', rhs)
+        calc = re.fullmatch(rf'({arg}) (>>>|>>|<<|\+|-|\*|/|&|\||\^) ({arg}|~r\d+)', rhs)
         limit = re.fullmatch(rf'([su])(max|min)\(({arg}), ({arg})\)', rhs)
         if calc:
             a, operator, b = calc.groups()
