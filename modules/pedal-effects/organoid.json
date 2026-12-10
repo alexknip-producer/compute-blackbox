@@ -1,0 +1,139 @@
+{
+  "audio_headroom": true,
+  "id": "0x4f52474f",
+  "version": 1,
+  "name": "ORGANOID",
+  "category": "SYN",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "state_bytes": 8428,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "16'",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "8'",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "4'",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "2'",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "AGC",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "OFF",
+        "ON"
+      ]
+    },
+    {
+      "name": "THRESHOLD",
+      "min": 0,
+      "max": 45,
+      "default": 25,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-75 dBFS",
+        "-74 dBFS",
+        "-73 dBFS",
+        "-72 dBFS",
+        "-71 dBFS",
+        "-70 dBFS",
+        "-69 dBFS",
+        "-68 dBFS",
+        "-67 dBFS",
+        "-66 dBFS",
+        "-65 dBFS",
+        "-64 dBFS",
+        "-63 dBFS",
+        "-62 dBFS",
+        "-61 dBFS",
+        "-60 dBFS",
+        "-59 dBFS",
+        "-58 dBFS",
+        "-57 dBFS",
+        "-56 dBFS",
+        "-55 dBFS",
+        "-54 dBFS",
+        "-53 dBFS",
+        "-52 dBFS",
+        "-51 dBFS",
+        "-50 dBFS",
+        "-49 dBFS",
+        "-48 dBFS",
+        "-47 dBFS",
+        "-46 dBFS",
+        "-45 dBFS",
+        "-44 dBFS",
+        "-43 dBFS",
+        "-42 dBFS",
+        "-41 dBFS",
+        "-40 dBFS",
+        "-39 dBFS",
+        "-38 dBFS",
+        "-37 dBFS",
+        "-36 dBFS",
+        "-35 dBFS",
+        "-34 dBFS",
+        "-33 dBFS",
+        "-32 dBFS",
+        "-31 dBFS",
+        "-30 dBFS"
+      ]
+    },
+    {
+      "name": "ATTACK",
+      "min": 1,
+      "max": 1000,
+      "default": 60,
+      "step": 1,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "RELEASE",
+      "min": 20,
+      "max": 2000,
+      "default": 450,
+      "step": 1,
+      "bits": 16,
+      "unit": "ms"
+    }
+  ]
+}
