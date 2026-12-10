@@ -1083,6 +1083,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1330792271,
+      "version": 1,
+      "name": "ORGANOID",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/organoid.llfx",
+      "sha256": "0c3a476ba78035c74a65895324290333c61ba0e8f9270fc8903b8ce129bc88ad",
+      "packageBytes": 2922,
+      "stateBytes": 8428,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161956107,
       "version": 2,
       "name": "PAD",
