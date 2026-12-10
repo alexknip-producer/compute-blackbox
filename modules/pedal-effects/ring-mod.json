@@ -485,5 +485,6 @@
       "bits": 8,
       "unit": "sync"
     }
-  ]
+  ],
+  "no_jump_tables": true
 }

@@ -371,6 +371,9 @@ def build(module, source, output, defines, version):
     optimize = spec.get("optimize", "size")
     if optimize not in ("size", "speed"):
         raise ValueError("optimize must be size or speed")
+    no_jump_tables = spec.get("no_jump_tables", False)
+    if type(no_jump_tables) is not bool:
+        raise ValueError("no_jump_tables must be boolean")
     snapshot = snapshot_size(spec)
     if snapshot != 16:
         defines = [*defines, f"LLFX_SNAPSHOT_BYTES={snapshot}"]
@@ -426,6 +429,7 @@ def build(module, source, output, defines, version):
             obj = Path(tmp) / "module.o"
             subprocess.run([tc / "pi32v2/bin/clang", "-target", "pi32v2", "-mcpu=r3", "-mfprev1",
                             ("-O3" if optimize == "speed" else "-Os"), "-ffreestanding", "-fno-builtin", "-Wall", "-Werror",
+                            *(["-fno-jump-tables"] if no_jump_tables else []),
                             "-I", Path(__file__).parent, *["-D" + d for d in defines],
                             f"-DLLFX_SAMPLE_RATE={rate}", "-c", path, "-o", obj], check=True)
             return native_text(obj.read_bytes(), symbol)
