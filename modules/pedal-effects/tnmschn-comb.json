@@ -1,0 +1,213 @@
+{
+  "audio_headroom": true,
+  "id": "0x544e4342",
+  "version": 1,
+  "name": "TNMSCHN COMB",
+  "category": "FX",
+  "origin": "COMPUTE",
+  "abi_minor": 4,
+  "state_bytes": 22984,
+  "latency_frames": 1,
+  "optimize": "speed",
+  "parameters": [
+    {
+      "name": "WAVE",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "SQUARE",
+        "SAW",
+        "SOFT",
+        "PWM"
+      ]
+    },
+    {
+      "name": "COLOR",
+      "min": 0,
+      "max": 100,
+      "default": 30,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SUB",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "OCT UP",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TONE",
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DRY",
+      "min": 0,
+      "max": 67,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "unit": "dry_db"
+    },
+    {
+      "name": "WET",
+      "min": 0,
+      "max": 67,
+      "default": 49,
+      "step": 1,
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "FLATTEN",
+      "min": 0,
+      "max": 100,
+      "default": 0,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "ATTACK",
+      "min": 0,
+      "max": 2000,
+      "default": 0,
+      "step": 5,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "Q",
+      "min": 4,
+      "max": 40,
+      "default": 14,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "2",
+        "2.5",
+        "3",
+        "3.5",
+        "4",
+        "4.5",
+        "5",
+        "5.5",
+        "6",
+        "6.5",
+        "7",
+        "7.5",
+        "8",
+        "8.5",
+        "9",
+        "9.5",
+        "10",
+        "10.5",
+        "11",
+        "11.5",
+        "12",
+        "12.5",
+        "13",
+        "13.5",
+        "14",
+        "14.5",
+        "15",
+        "15.5",
+        "16",
+        "16.5",
+        "17",
+        "17.5",
+        "18",
+        "18.5",
+        "19",
+        "19.5",
+        "20"
+      ]
+    },
+    {
+      "name": "COMB",
+      "min": 0,
+      "max": 100,
+      "default": 70,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "TUNE",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-12 st",
+        "-11 st",
+        "-10 st",
+        "-9 st",
+        "-8 st",
+        "-7 st",
+        "-6 st",
+        "-5 st",
+        "-4 st",
+        "-3 st",
+        "-2 st",
+        "-1 st",
+        "0 st",
+        "+1 st",
+        "+2 st",
+        "+3 st",
+        "+4 st",
+        "+5 st",
+        "+6 st",
+        "+7 st",
+        "+8 st",
+        "+9 st",
+        "+10 st",
+        "+11 st",
+        "+12 st"
+      ]
+    },
+    {
+      "name": "FEEDBACK",
+      "min": 0,
+      "max": 100,
+      "default": 85,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DAMP",
+      "min": 0,
+      "max": 100,
+      "default": 20,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "POLARITY",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "POSITIVE",
+        "NEGATIVE"
+      ]
+    }
+  ]
+}
