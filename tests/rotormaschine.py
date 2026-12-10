@@ -108,7 +108,53 @@ def verify(fn,State):
             p[0]=0;p[16]=1
             call(fn,a,p,[0]*(2*block_size))
             assert bytes(a)[0]==0
-    print("ROTORMASCHINE: dry, reset, dual/full, mono, width, latch, cancellation, counter wrap, DMA8/16 OK",flush=True)
+    # Neutral AM/Doppler isolate the fixed pre-MIX wet gain.
+    gain=10**(1.5/20)
+    amp=1000000
+    for mode in (0,1):
+        for mix in (0,40,100):
+            for speed,target in ((0,1.),(1,1.),(2,gain)):
+                s=State()
+                p=params(mode=mode,mix=mix,speed=speed,depth=0,doppler=0)
+                y=render(fn,s,p,[amp,amp]*256)
+                expected=amp*(1.+mix*.01*(target-1.))
+                assert abs(y[-1]-expected)<=3,(speed,mix,y[-1],expected)
+        assert render(fn,State(),params(mode=mode,mix=0,speed=2),x)==x
+    # Zero motor inertia still slews; reversals start at the current gain.
+    traces=[]
+    for block_size in (8,16):
+        s=State()
+        p=params(latch=1,mix=100,inertia=0,depth=0,doppler=0)
+        steady=render(fn,s,p,[amp,amp]*256,block_size)
+        assert abs(steady[-1]-amp)<=2
+        def step(counter,frames):
+            p[19]=counter
+            return render(fn,s,p,[amp,amp]*frames,block_size)[::2]
+        up=step(1,960)
+        assert amp<up[0]<amp+1000 and up[-1]<amp*gain
+        assert all(b>=a-1 for a,b in zip(up,up[1:]))
+        down=step(2,960)
+        assert abs(down[0]-up[-1])<1000 and down[-1]>amp
+        assert all(b<=a+1 for a,b in zip(down,down[1:]))
+        full=step(3,12000)
+        assert abs(full[-1]-amp*gain)<=3
+        assert all(b>=a-1 for a,b in zip(full,full[1:]))
+        slow=step(4,12000)
+        assert abs(slow[-1]-amp)<=3
+        assert all(b<=a+1 for a,b in zip(slow,slow[1:]))
+        traces.append(up+down+full+slow)
+        p[6]=0
+        render(fn,s,p,[amp,amp]*4096,block_size)
+        p[19]=5
+        assert all(abs(v-amp)<=2 for v in render(fn,s,p,[amp,amp]*960,block_size))
+    assert traces[0]==traces[1]
+    # At default inertia the compensation moves with the treble rotor.
+    s=State(); p=params(mix=100,latch=1,inertia=100,depth=0,doppler=0)
+    render(fn,s,p,[amp,amp]*256)
+    p[19]=1
+    y=render(fn,s,p,[amp,amp]*960)
+    assert amp<y[-1]<amp*1.03
+    print("ROTORMASCHINE: retained latch, smooth fixed +1.5 dB wet-only FAST gain, reset, dual/full, mono, width and DMA8/16 OK",flush=True)
 
 def profile(fn,State):
     for mode in (0,1):

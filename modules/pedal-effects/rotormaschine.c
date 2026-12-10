@@ -24,6 +24,7 @@ typedef struct {
     Rotor r[2];
     float lp, crossover, rate, depth, width, doppler, balance;
     float dry, wet, dry_target, wet_target, up[2], down[2];
+    float boost, boost_next, boost_step;
     uint32_t key[4];
     unsigned write, valid, tick, initialized, mode;
 } Rotary;
@@ -127,8 +128,19 @@ INLINE void trajectory(Rotary *s,unsigned band,unsigned first)
     }
 }
 
+// Fixed +1.5 dB wet-only compensation at FAST, before the dry/wet mix.
+// Follow treble rotor inertia, with at least a 50 ms settling ramp.
+// Anchor each interpolated interval to its endpoint to avoid float drift.
+#define FAST_GAIN 1.18850223f
 INLINE void control_tick(Rotary *s)
 {
+    s->boost=s->boost_next;
+    float target_gain=s->control.speed==FAST ? FAST_GAIN : 1.f;
+    float alpha=target_gain>s->boost ? s->up[1] : s->down[1];
+    if(alpha>.02f) alpha=.02f;
+    float diff=target_gain-s->boost;
+    s->boost_next=(diff<.00005f && diff>-.00005f) ? target_gain : s->boost+alpha*diff;
+    s->boost_step=(s->boost_next-s->boost)*(1.f/TICK);
     for(unsigned b=0;b<2;++b) {
         Rotor *r=&s->r[b];
         float target=target_hz(b,s->control.speed,s->rate);
@@ -164,6 +176,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->r[0].phase=0.f; s->r[1].phase=.19f;
         s->r[0].hz=target_hz(0,s->control.speed,s->rate);
         s->r[1].hz=target_hz(1,s->control.speed,s->rate);
+        s->boost=s->boost_next=s->control.speed==FAST ? FAST_GAIN : 1.f;
+        s->boost_step=0.f;
         trajectory(s,0,1); trajectory(s,1,1);
         s->initialized=1;
     }
@@ -178,6 +192,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
         s->wet+=(s->wet_target-s->wet)*.004f;
         // Wet history warms up without exposing stale memory on reset.
         float warm=s->valid*(1.f/RING);
+        float boost=s->boost+s->boost_step*(TICK+1-s->tick);
+        float dry_gain=s->dry+s->wet*(1.f-warm);
+        float wet_gain=s->wet*warm*boost;
         for(unsigned ch=0;ch<2;++ch) {
             float y=0.f;
             for(unsigned b=0;b<2;++b) {
@@ -187,7 +204,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 y+=r->amp[ch]*tap(s,b,r->delay[ch]);
             }
             float in=(float)pcm[ch];
-            pcm[ch]=pcm24((s->dry+s->wet*(1.f-warm))*in+s->wet*warm*y);
+            pcm[ch]=pcm24(dry_gain*in+wet_gain*y);
         }
         s->write=(s->write+1)&(RING-1);
         --s->tick;
