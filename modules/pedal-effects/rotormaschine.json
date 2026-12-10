@@ -1,0 +1,163 @@
+{
+  "audio_headroom": true,
+  "id": "0x524F544D",
+  "version": 1,
+  "name": "ROTORMASCHINE",
+  "category": "MOD",
+  "abi_minor": 4,
+  "host_controls": true,
+  "sample_rate": 48000,
+  "state_bytes": 1280,
+  "latency_frames": 0,
+  "parameters": [
+    {
+      "name": "SPEED",
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "STOP",
+        "SLOW",
+        "FAST"
+      ]
+    },
+    {
+      "name": "LATCH",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "unit": "pedal_hold"
+    },
+    {
+      "name": "RATE",
+      "min": 25,
+      "max": 200,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DEPTH",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "WIDTH",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "BALANCE",
+      "min": 0,
+      "max": 100,
+      "default": 50,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 40,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DOPPLER",
+      "min": 0,
+      "max": 100,
+      "default": 60,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "INERTIA",
+      "min": 0,
+      "max": 200,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "XOVER",
+      "min": 200,
+      "max": 2000,
+      "default": 800,
+      "step": 20,
+      "bits": 16
+    },
+    {
+      "name": "MODE",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "DUAL",
+        "FULL"
+      ]
+    },
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 24,
+      "default": 12,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB"
+      ]
+    }
+  ],
+  "metadata": {
+    "visible": {
+      "BALANCE": [
+        [
+          "MODE",
+          0
+        ]
+      ],
+      "XOVER": [
+        [
+          "MODE",
+          0
+        ]
+      ]
+    }
+  }
+}
