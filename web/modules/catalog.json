@@ -705,13 +705,13 @@
     },
     {
       "id": 1346917202,
-      "version": 3,
+      "version": 4,
       "name": "PHASER",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/phaser.llfx",
-      "sha256": "4a5fb14118c224299d7659b87d23f7ba6a5584c5c101568e9b439451f916fb1a",
+      "sha256": "c54b82f9448026f699b16aae400734a0541fd5feea756f389b1f378e65ad9c1b",
       "packageBytes": 4958,
       "stateBytes": 300,
       "splitStateBytes": 0
