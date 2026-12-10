@@ -143,9 +143,6 @@ static const char *const button_names[]={"FX","AMP","MOD","DLY","REV","CAB"};
 static void button_assign_turn(int step);
 static void button_assign_push(void);
 static void panel_shortcut(unsigned key);
-static void shortcut_contacts(unsigned down,uint32_t ticks);
-static void shortcut_cancel(void);
-static void shortcut_release(unsigned key,unsigned bit,uint32_t ticks);
 static void shortcut_hold(unsigned key);
 static void shortcut_tap(unsigned key);
 static void direct_manage(void);
@@ -686,7 +683,6 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (!((keys|raw) & KEY_MOD)) mod_used=0;
     if (page==SEQUENCE_VIEW) {
         pending_tap=second_tap=held=mod_replace_preview=0;
-        shortcut_cancel();
         if (single_foot==FOOT_UP) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
         single_foot=foot_chord=foot_long=rom_chord=0;
         if (down & ~KEY_PUSH) seq_exit();
@@ -713,13 +709,12 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     int chord=(keys & ROM_KEYS)==ROM_KEYS || rom_chord || (!tap_mode && (keys & FEET)==FEET);
     if (chord) {
         push_pending=0;
-        shortcut_cancel();
         mod_replace_preview=0;
         if (keys & KEY_MOD) mod_used=1;
         // A chord takes ownership until both contacts are released.
         if (single_foot==FOOT_UP && !tap_mode) fx_foot(LLFX_FOOT_UP,FX_FOOT_CANCEL);
         single_foot=foot_long=0;
-    } else if (!tap_mode) shortcut_contacts(down,ticks);
+    }
 #endif
     if ((keys & ROM_KEYS) == ROM_KEYS) {
 #if COMPUTE_M7
@@ -736,7 +731,6 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
     if (!tap_mode && single_foot==FOOT_DOWN && ticks-foot_at>=FOOT_HOLD_TICKS) {
         tempo_mode_toggle();
         pending_tap=second_tap=push_pending=held=mod_replace_preview=0;
-        shortcut_cancel();
     }
     if (tap_mode) {
         int long_hold=single_foot==FOOT_DOWN && ticks-foot_at>=PANEL_HOLD_TICKS;
@@ -838,6 +832,11 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
 #endif
                     if (name_is_open()) name_done();
                     else if (page==FX_EDIT || page==FX_VIEW) direct_manage();
+                    else if (page==PLAY && !live_mode && service>=FX_SERVICE &&
+                             fx_live.slot[service-FX_SERVICE]) {
+                        panel_effect_open(service-FX_SERVICE);
+                        direct_manage();
+                    }
                 }
             }
         }
@@ -848,18 +847,16 @@ static int panel_buttons(unsigned keys, uint32_t ticks)
         if (down & bit) {key_since[i]=ticks; held &= ~bit;}
         if ((keys & bit) && !(held & bit) && ticks-key_since[i]>=PANEL_HOLD_TICKS) {
             held |= bit;
-            shortcut_cancel();
             // Keep the original controls live under the MOD prompt until release:
             // a late shifted detent or PARA push still belongs to that screen.
-            if (bit==KEY_MOD) mod_replace_preview=!mod_used;
+            if (bit==KEY_MOD) mod_replace_preview=!mod_used && page!=FX_VIEW && page!=FX_EDIT;
             else shortcut_hold(i);
         }
         if (up & bit) {
-            if (bit==KEY_MOD && mod_consumed) {shortcut_cancel(); continue;}
+            if (bit==KEY_MOD && mod_consumed) continue;
             if ((held & bit) || ticks-key_since[i]>=PANEL_HOLD_TICKS) {
                 if (!(held & bit) || bit==KEY_MOD) shortcut_hold(i);
-                shortcut_cancel();
-            } else shortcut_release(i,bit,ticks);
+            } else shortcut_tap(i);
         }
     }
     if (mod_used || !(keys & KEY_MOD)) mod_replace_preview=0;

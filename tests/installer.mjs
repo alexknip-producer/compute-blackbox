@@ -15,7 +15,7 @@ for (const version of ["m6-store-02", "m6-store-01", "m5-dma16-01", "m5-dma32-01
 assert.equal((await loadBuild("m9-ble-isolate-01")).label, "COMPUTE 0.2.2 m9-ble-isolate-01");
 const wirelessBuild = "m12-ble-storage-01";
 const defaultBuild = "m12-master-range-01";
-const latestBuild = "m12-bypass-state-01";
+const latestBuild = "m12-fx-controls-01";
 const liveSequenceBuild = "m12-sequence-live-01";
 const latestM12 = await loadBuild(latestBuild);
 assert.equal(latestM12.product, "BlackBox_972");

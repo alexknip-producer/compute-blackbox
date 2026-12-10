@@ -126,7 +126,7 @@ static void test_home_with_effects(void)
     assert(fx_selected==0 && fx_live.enabled==11);
     keys_at(0,930);
     keys_at(KEY_FX,940); keys_at(0,980); keys_at(0,1250);
-    assert(fx_selected==0 && fx_live.enabled==10);
+    assert(fx_selected==0 && fx_live.enabled==11);
     keys_at(KEY_FX,1260); keys_at(0,1300); keys_at(0,1570);
     assert(fx_live.enabled==11);
     for (unsigned i=0;i<6;++i) {
@@ -153,7 +153,7 @@ static void test_home_with_effects(void)
     panel_effect_open(0);
     keys_at(KEY_DLY,10100); keys_at(0,10140);
     assert(page==FX_VIEW && fx_selected==3 && !(fx_live.enabled&8));
-    keys_at(KEY_DLY,10420); keys_at(0,10460); keys_at(0,10740);
+    keys_at(KEY_DLY,10420); keys_at(KEY_DLY,11120); keys_at(0,11150);
     assert(fx_selected==3 && (fx_live.enabled&8));
     panel_lights(10750);
     assert(!(leds_byte&(1u<<4)));
@@ -164,7 +164,7 @@ static void test_home_with_effects(void)
     keys_at(KEY_DLY,10810); keys_at(0,10850);
     assert(page==FX_VIEW && fx_selected==0);
     keys_at(KEY_DLY,11140); keys_at(0,11180); keys_at(0,11460);
-    assert(!(fx_live.enabled&1));
+    assert(fx_live.enabled&1);
     assert(!llp_apply(0));
     // Explicitly clearing an automatic binding still works after save and recall.
     page=EDIT_VALUE; button_index=2; button_target=0; button_assign_push();
@@ -184,6 +184,29 @@ static void test_home_with_effects(void)
         assert(page==PLAY && dma.stats->transfers>transfers && dma.stats->faults==faults && opens==prev);
         printf("PASS CHAIN/HOME with Gate + KENTAUR + RITMIK + MISTRESS + CPU1 Delay at DMA%u\n",dma.mode->frames);
     }
+    unsigned bytes=read_file("web/modules/pedal-effects-v1/orange-squeezer.llfx",fx_transfer,sizeof fx_transfer);
+    assert(!fx_install(fx_transfer,bytes,4,0));
+    panel_effect_open(4);
+    unsigned mask=fx_live.enabled;
+    keys_at(KEY_AMP,14000); keys_at(0,14040);
+    assert(page==FX_VIEW && fx_selected==1 && fx_live.enabled==mask);
+    // Even when every foreign shortcut is explicitly bound to the open slot,
+    // a foreign contact may only navigate. Exercise every category/button pair.
+    unsigned category=fx_live.slot[4]->category;
+    slot_set_buttons(&llp_edit.slot[4],63);
+    for (unsigned c=0;c<LLFX_CAT_COUNT;++c) {
+        fx_live.slot[4]->category=c;
+        for (unsigned key=0;key<BUTTON_NONE;++key) {
+            if (key==llfx_categories[c].button) continue;
+            panel_effect_open(4);
+            shortcut_tap(key);
+            assert(fx_live.enabled==mask);
+            panel_effect_open(4);
+            shortcut_hold(key);
+            assert(fx_live.enabled==mask);
+        }
+    }
+    fx_live.slot[4]->category=category;
     assert(!set_latency(-1,80));
 }
 
@@ -407,17 +430,16 @@ static void test_direct_access(void)
     assert(!fx_toggle(4));
     panel_lights(4250);
     assert((leds_byte&(1u<<6)) && (leds_byte&(1u<<3)) && !(leds_byte&(1u<<1)));
-    keys_at(KEY_FX,4300); keys_at(0,4340); keys_at(0,4620);
-    assert(page==FX_VIEW && fx_selected==4 && (fx_live.enabled&16));
     unsigned enabled=fx_live.enabled;
-    keys_at(KEY_FX,4650); keys_at(0,4690);
-    keys_at(KEY_FX,4800); keys_at(0,4850);
-    assert(fx_selected==0 && fx_live.enabled==enabled);
-    assert(!fx_toggle(4));
-    panel_effect_open(1); // the second drive precedes slot 4 in chain order
+    keys_at(KEY_FX,4300); keys_at(KEY_FX,5010); keys_at(0,5040);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==(enabled^16));
+    keys_at(KEY_FX,5050); keys_at(0,5090);
+    assert(fx_selected==0);
+    keys_at(KEY_FX,5100); keys_at(0,5140);
+    assert(fx_selected==1);
     keys_at(KEY_FX,5150); keys_at(0,5190);
-    keys_at(KEY_FX,5310); keys_at(0,5350);
-    assert(fx_selected==4 && fx_live.enabled==(enabled^16)); // double includes bypass
+    assert(fx_selected==4 && fx_live.enabled==(enabled^16));
+    assert(!fx_toggle(4));
     enabled=fx_live.enabled;
     chain_panel_open();
     assert(chain_cursor==4 && shortcut_slot(0)==4 && shortcut_slot(2)==0);
@@ -426,20 +448,22 @@ static void test_direct_access(void)
     chain_panel_back();
     assert(fx_selected==4 && chain_cursor==4 && !(fx_live.enabled&16));
     // MOD remains Shift even if PARA arrives after the hold threshold.
-    keys_at(KEY_MOD,5600); keys_at(KEY_MOD,6300); assert(mod_replace_preview);
+    keys_at(KEY_MOD,5600); keys_at(KEY_MOD,6300); assert(!mod_replace_preview);
     keys_at(KEY_MOD|KEY_PUSH,6350); keys_at(KEY_MOD,6380); keys_at(0,6400);
     assert(llp_learning && page==FX_VIEW && !mod_replace_preview && fx_live.enabled==enabled);
     llp_learning=0;
 
     keys_at(KEY_CAB,6500); keys_at(0,6540);
-    panel_turn(-1); // Bypass at end of control list
-    keys_at(KEY_PUSH,6600); keys_at(0,6640);
-    assert(!(fx_live.enabled&16));
-    keys_at(KEY_CAB,6700); keys_at(0,6740); keys_at(0,7010);
-    assert(page==FX_VIEW && fx_selected==4 && (fx_live.enabled&16));
-    keys_at(KEY_CAB,7020); keys_at(0,7040); keys_at(0,7310);
-    assert(!(fx_live.enabled&16));
-    keys_at(KEY_PUSH,7350); keys_at(KEY_PUSH,8060); keys_at(0,8090);
+    keys_at(KEY_CAB,6700); keys_at(0,6740);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.enabled==enabled);
+    for (int active=1;active>=0;--active) {
+        if (!!(fx_live.enabled&16)!=active) assert(!fx_toggle(4));
+        panel_home(); service=FX_SERVICE+4;
+        unsigned t=7000+(1-active)*1000;
+        keys_at(KEY_PUSH,t); keys_at(KEY_PUSH,t+700); keys_at(0,t+730);
+        assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && direct_slot==4);
+        assert(!!(fx_live.enabled&16)==active);
+    }
     assert(page==DIRECT_VIEW && direct_level==DIRECT_MANAGE && !direct_action);
     frame(8100,50); assert(!strcmp(glass[2][0].text,"REPLACE FX"));
     panel_turn(-1);
@@ -450,11 +474,8 @@ static void test_direct_access(void)
     keys_at(KEY_PUSH,8140); keys_at(0,8170);
     assert(page==FX_VIEW && fx_selected==4);
     assert(fx_live.slot[4]==managed && fx_live.enabled==mask_before_back && library.revision==library_revision);
-    // Long press on the displayed (bypassed) copy enters the real replacement flow.
-    keys_at(KEY_CAB,8200); keys_at(KEY_CAB,8910); keys_at(0,8940);
-    assert(page==DIRECT_VIEW && direct_level==DIRECT_REPLACE && direct_slot==4);
-    chain_panel_back();
-    assert(page==FX_VIEW && fx_selected==4 && fx_live.slot[4]==managed);
+    keys_at(KEY_CAB,9200); keys_at(KEY_CAB,9910); keys_at(0,9940);
+    assert(page==FX_VIEW && fx_selected==4 && fx_live.slot[4]==managed && fx_live.enabled==mask_before_back);
     chain_panel_open();
     chain_panel_push();
     chain_field=CH_REPLACE;

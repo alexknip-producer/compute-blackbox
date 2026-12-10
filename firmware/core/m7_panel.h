@@ -907,43 +907,7 @@ static void panel_shortcut(unsigned key)
 static int shortcut_group_open(unsigned key)
 {
     return (page==FX_VIEW || page==FX_EDIT) && fx_live.slot[fx_selected] &&
-        shortcut_slot(key)==(int)fx_selected;
-}
-
-static void shortcut_tap(unsigned key)
-{
-    if (shortcut_group_open(key)) {
-        fx_toggle(fx_selected);
-        panel_dirty=1;
-    } else panel_shortcut(key);
-}
-
-// Open another group on the first release. Within the displayed group, wait
-// before bypassing or jumping to its assigned slot: a double starts from
-// the displayed instance and must leave the sound untouched.
-static struct {
-    uint32_t released, epoch;
-    FxInstance *instance;
-    uint16_t bit;
-    uint8_t key, slot, scene, enabled, deferred, second;
-} fx_click;
-
-static void shortcut_cancel(void) { fx_click.bit=0; }
-
-static void shortcut_contacts(unsigned down,uint32_t ticks)
-{
-    if (!fx_click.bit) return;
-    if (preset_epoch!=fx_click.epoch || llp_edit.scene!=fx_click.scene ||
-        (page!=FX_VIEW && page!=FX_EDIT) || fx_selected!=fx_click.slot ||
-        fx_live.slot[fx_selected]!=fx_click.instance) {
-        fx_click.bit=0;
-        return;
-    }
-    if (!fx_click.second && (ticks-fx_click.released>=PANEL_DOUBLE_TICKS || (down && down!=fx_click.bit))) {
-        if (fx_click.deferred && fx_click.enabled==((fx_live.enabled>>fx_selected)&1))
-            shortcut_tap(fx_click.key);
-        fx_click.bit=0;
-    } else if (down==fx_click.bit) fx_click.second=1;
+        llp_category_button(fx_live.slot[fx_selected])==key;
 }
 
 static void shortcut_cycle(unsigned key)
@@ -958,27 +922,10 @@ static void shortcut_cycle(unsigned key)
     }
 }
 
-static void shortcut_release(unsigned key,unsigned bit,uint32_t ticks)
+static void shortcut_tap(unsigned key)
 {
-    if (fx_click.bit==bit && fx_click.second) {
-        fx_click.bit=0;
-        shortcut_cycle(key);
-        return;
-    }
-    int deferred=shortcut_group_open(key);
-    if (!deferred) panel_shortcut(key);
-    fx_click.bit=0;
-    if (page!=FX_VIEW && page!=FX_EDIT) return;
-    fx_click.released=ticks;
-    fx_click.epoch=preset_epoch;
-    fx_click.scene=llp_edit.scene;
-    fx_click.slot=fx_selected;
-    fx_click.instance=fx_live.slot[fx_selected];
-    fx_click.key=key;
-    fx_click.bit=bit;
-    fx_click.enabled=(fx_live.enabled>>fx_selected)&1;
-    fx_click.deferred=deferred;
-    fx_click.second=0;
+    if (shortcut_group_open(key)) shortcut_cycle(key);
+    else panel_shortcut(key);
 }
 
 static void direct_manage(void)
@@ -1017,6 +964,13 @@ static void replace_from_chain(unsigned slot)
 
 static void shortcut_hold(unsigned key)
 {
+    if (page==FX_VIEW || page==FX_EDIT) {
+        if (shortcut_group_open(key)) {
+            fx_toggle(fx_selected);
+            panel_dirty=1;
+        } else panel_shortcut(key);
+        return;
+    }
     int slot=shortcut_slot(key);
     if (slot<0) {panel_shortcut(key); return;}
     if (page==TUNER) panel_home();
