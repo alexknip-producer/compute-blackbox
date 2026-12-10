@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-battery-adc-01";
+export const latestM12Version = "m12-live-edit-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Non-blocking battery ADC", digest: "7c72e6ab441786d2ded6823eeda7462b2690120d2544fd0ac50ea8b1cd00aa2a" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Live parameter edits", digest: "437a6d408a39f1a3bd07e6ae57b8862f5b301fd8fd426900b91bcf65ce6d1b07" },
+  { version: "m12-battery-adc-01", series: "M12", title: "Experimental M12 · Non-blocking battery ADC", digest: "7c72e6ab441786d2ded6823eeda7462b2690120d2544fd0ac50ea8b1cd00aa2a" },
   { version: "m12-master-range-01", series: "M12", title: "M12 · Master Range", digest: "d3381df33fc698362cef405792646a54fc22133cd82c4d5af87cc9235177b46d" },
   { version: "m12-bypass-01", series: "M12", title: "Experimental M12 · Soft bypass", digest: "63cecf622c0e9795c3a46868cb28ef76d67f0cf9e82b5ba51312da346bb0fa66" },
   { version: "m12-llfx-release-01", series: "M12", title: "Experimental M12 · LLFX resource release", digest: "c5eaf8c47b5c7cf38df0c4f1521fe48098b5d9baaa4d7fcb042e08300dcdf769" },

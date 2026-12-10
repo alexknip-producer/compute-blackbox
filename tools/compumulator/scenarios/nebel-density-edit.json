@@ -1,0 +1,23 @@
+{
+  "dma": 16,
+  "modules": [
+    "../../../web/modules/pedal-effects-v1/tonmaschine.llfx",
+    "../../../web/modules/pedal-effects-v1/STRECKWERK.llfx",
+    "../../../web/modules/pedal-effects-v1/nebelmaschine.llfx"
+  ],
+  "parameters": {
+    "2": {"GRAIN SIZE":94,"FEEDBACK":57,"REVERSE":65,"POSITION":300,"DENSITY":30}
+  },
+  "mappings": [[21,2,10,"stable"]],
+  "events": [
+    {"frame":10000,"cc":21,"value":81},
+    {"frame":11500,"cc":21,"value":84},
+    {"frame":13000,"cc":21,"value":86},
+    {"frame":14500,"cc":21,"value":89},
+    {"frame":16000,"cc":21,"value":86},
+    {"frame":17500,"cc":21,"value":84},
+    {"frame":19000,"cc":21,"value":81}
+  ],
+  "tail_frames": 16000,
+  "require_execution": ["tonmaschine.llfx","STRECKWERK.llfx","nebelmaschine.llfx"]
+}

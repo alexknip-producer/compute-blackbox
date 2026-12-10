@@ -251,6 +251,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
         unsigned frames = modes[i].frames;
+        if (pressure_from>=0 && frames<=modes[pressure_from].frames) continue;
 #if COMPUTE_WET
         if (wet_frames && frames > wet_frames) continue;
 #endif
@@ -325,7 +326,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
-        if (pressure_from >= 0 && pinned < 0 && larger_trial < 0 && frames > modes[pressure_from].frames)
+        if (pressure_from >= 0 && larger_trial < 0)
             larger_trial = i;
     }
 #if COMPUTE_M7
@@ -350,7 +351,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         d.mode = trial_mode >= 0 ? trial_mode : select_mode_limit(&work, limit);
         if (fixed >= 0) d.reason = "Wet block limit";
         else if (pinned >= 0) d.reason = d.mode < 0 ? "USB DMA: no budget" : "USB DMA locked";
-        else if (d.mode < 0 && larger_trial >= 0) {
+        else if (d.mode < 0 && pressure_from >= 0 && larger_trial >= 0) {
             // Repeated live pressure, but all larger sizes fail the estimate.
             // Try the next compatible size that has no veto from actual playback.
             d.mode = larger_trial;
@@ -490,10 +491,21 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     // Foreground owns topology and parameters. Planning may be preempted by
     // audio; only route publication needs global exclusion.
     fm1_irq_off();
-    if (services!=requested_services()) {
-        fm1_irq_on();
-        adaptive_notice("USB routing changed");
-        return FX_MODE;
+    if (services!=requested_services()) goto services_changed;
+    if (transition==DMA_RECHECK) {
+        int smaller=d.mode>=0 && modes[d.mode].frames<modes[active_mode].frames;
+#if COMPUTE_M7
+        // A speculative resize closes I2S. Check quiet input and output
+        // after planning, under the same exclusion as route publication.
+        if (smaller) {
+            if (dma_quiet_frames<0) dma_quiet_frames=0;
+            if (dma_quiet_frames<DMA_QUIET_FRAMES) goto unchanged;
+        } else {
+            dma_quiet_frames=-1;
+            if (d.mode!=active_mode) goto unchanged;
+        }
+#endif
+        if (!smaller && (find_timing(&d.key)==observing)) goto unchanged;
     }
     if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
 #if COMPUTE_WET
@@ -529,11 +541,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
 #if COMPUTE_M7
     if (!restart && next!=&fx_live) {
         sync_prepare(next);
-        if (services!=requested_services()) {
-            fm1_irq_on();
-            adaptive_notice("USB routing changed");
-            return FX_MODE;
-        }
+        if (services!=requested_services()) goto services_changed;
     }
 #endif
     EffectRoute old_route = guitar_route;
@@ -578,7 +586,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                     record->demand[d.mode] = dma_meter.peak;
                 if (window && (!record->window[d.mode] || window < record->window[d.mode]))
                     record->window[d.mode] = window;
-                d = plan_graph(next, services, fixed, limit);
+                d = plan_graph_for(next, services, fixed, limit, pressure_from);
                 if (transition == DMA_PRESSURE && d.mode < 0 && !d.hard_refusal) {
                     // Both banks passed startup. Resume this measured trial
                     // and let actual callbacks decide whether to step again.
@@ -660,6 +668,9 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     last_stream_mode = d.mode;
     strikes = clean_blocks = adaptive_pending = 0;
     retry_services = 0;
+#if COMPUTE_M7
+    dma_quiet_frames=-1;
+#endif
     if (restart) {
         if (probed) adaptive_reconsidered=fm1_ticks();
         resume_mode = -1;
@@ -668,8 +679,14 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     staged_graph = 0;
     adaptive_busy = 0;
     adaptive_status(&d);
+unchanged:
     fm1_irq_on();
     return FX_OK;
+
+services_changed:
+    fm1_irq_on();
+    adaptive_notice("USB routing changed");
+    return FX_MODE;
 
 rollback:
     // The driver is stopped and masked here. Restore the old graph before
@@ -717,10 +734,11 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         GraphKey current=graph_key(&fx_live,adaptive_services);
         fm1_irq_off();
         observing=timing_for(&current);
-        strikes=clean_blocks=0;
-        adaptive_pending=budget_changed==2 && active_mode>=0;
-        if (adaptive_pending) observing->faults |= 1u<<active_mode;
+        // A knob edit changes the cache key, not the physical DMA epoch.
+        // Count a fault on the first edited block under the normal strike rule.
+        unsigned fault=budget_changed==2;
         budget_changed=0;
+        if (fault && active_mode>=0) adaptive_observe(0,0,1);
         fm1_irq_on();
     }
     if (!adaptive_pending && services == adaptive_services) {
@@ -731,10 +749,6 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         if ((COMPUTE_M7 && tuning) || fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
             now-adaptive_reconsidered<2000000u*FM1_TICKS_PER_US) return;
         adaptive_reconsidered=now;
-        DmaDecision candidate=plan_graph(&fx_live,services,fixed_mode,dsp_limit);
-        int smaller=candidate.mode>=0 && modes[candidate.mode].frames<modes[active_mode].frames;
-        int changed=observing && memcmp(&candidate.key,&observing->key,sizeof candidate.key);
-        if (!smaller && !changed) return;
         commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK);
         return;
     }

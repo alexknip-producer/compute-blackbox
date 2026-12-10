@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Actual M8 LCD renderer, NOR preset storage, audio graph and worker dispatcher.
+#define pcm24 nebel_pcm24
+#include "../modules/pedal-effects/nebelmaschine/gx_engine.h"
+#undef pcm24
+
 static int test_nebelmaschine_host(char **files)
 {
     unsigned n = read_file(files[1],fx_transfer,sizeof fx_transfer);
@@ -18,6 +22,64 @@ static int test_nebelmaschine_host(char **files)
     assert(!micro_apply(inst,&preset_row) && fx_get(inst,1)==26 && fx_get(inst,23)==58);
     for (unsigned field=0; field<inst->image[32]; ++field)
         fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
+
+    // Start from the reported running MINIMAL epoch. Force the periodic
+    // foreground check on each editor ACK, including while only a tail sounds.
+    assert(!set_latency(DMA48_16,80));
+    fixed_mode=-1;
+    fx_put(inst->image,inst->value,0,94);
+    fx_put(inst->image,inst->value,6,65);
+    fx_put(inst->image,inst->value,7,300);
+    fx_put(inst->image,inst->value,17,57);
+    Nebel *cloud=(Nebel *)inst->state;
+    for (unsigned block=0;block<256;++block) {
+        int32_t pcm[32];
+        for (unsigned i=0;i<32;++i) pcm[i]=1<<20;
+        fx_process(inst,pcm,16);
+    }
+    unsigned history_index=(cloud->write-1024)&GX_MASK;
+    int16_t recorded=cloud->history[history_index];
+    assert(recorded && cloud->voices);
+    adaptive_reconsidered=fm1_ticks();
+    const unsigned initial_opens=opens, initial_closes=closes;
+    const uint8_t densities[]={30,31,32,33,34,33,32,31};
+    int32_t silent[32]={0}, tail[32]={0};
+    tail[31]=2048;
+    for (unsigned j=0;j<sizeof densities;++j) {
+        uint8_t req[15]={ED_EDIT,1,0,0,0,ED_PARAM,128,0,0,0,0,0,1,densities[j],0};
+        uint32_t rev=editor_revision();
+        memcpy(req+7,&rev,4);
+        uint8_t reply[16];
+        unsigned count=0;
+        assert(!editor_exchange(req,sizeof req,reply,&count) && count==9 && reply[7]==densities[j]);
+        run_periods(2);
+        llp_observe_audio(silent,tail,32);
+        if (j>=3) adaptive_reconsidered=fm1_ticks()-2000000u*FM1_TICKS_PER_US;
+        adaptive_service();
+        assert(cloud->history[history_index]==recorded);
+        assert(opens==initial_opens && closes==initial_closes && active_mode==DMA48_16);
+    }
+    assert(plan_graph(&fx_live,requested_services(),-1,dsp_limit).mode==DMA48_8);
+    for (unsigned j=0;j<48000;j+=16) llp_observe_audio(silent,silent,32);
+    adaptive_reconsidered=fm1_ticks()-2000000u*FM1_TICKS_PER_US;
+    adaptive_service();
+    assert(active_mode==DMA48_8 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
+    // A first-block fault during an edit gets one strike. Repeated faults
+    // still recover upward even if the new key has no veto for DMA8.
+    assert(!set_latency(DMA48_16,80));
+    fixed_mode=-1;
+    budget_changed=1;
+    adaptive_observe(0,0,1);
+    adaptive_service();
+    assert(strikes==1 && active_mode==DMA48_16);
+    adaptive_observe(0,0,1);
+    adaptive_observe(0,0,1);
+    adaptive_service();
+    assert(modes[active_mode].frames>16 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
+    for (unsigned field=0; field<inst->image[32]; ++field)
+        fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
+    assert(!set_latency(-1,80));
+    puts("PASS editor density sweep: retain DMA16 through the tail, downsize in silence");
 
     panel_effect_open(0);
     unsigned settings[24];

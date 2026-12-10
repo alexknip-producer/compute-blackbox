@@ -188,18 +188,30 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
 // CPU0 only. A negative count disables the detector until a scene needs saving.
 enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
 static volatile int llp_quiet_frames = -1;
+// Arm only when MINIMAL has a smaller candidate. Include the processed tail.
+enum { DMA_QUIET_FRAMES = 48000 / 2 };
+static volatile int dma_quiet_frames = -1;
+
+static __attribute__((noinline)) int quiet_advance(int count,unsigned frames)
+{
+    if (count<0 || (frames && count>=LLP_MAX_QUIET)) return count;
+    return frames ? count+(int)frames : 0;
+}
 
 static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned words)
 {
-    if (llp_quiet_frames < 0) return;
+    int save=llp_quiet_frames, resize=dma_quiet_frames;
+    if (save<0 && resize<0) return;
+    unsigned quiet=words/2;
     for (unsigned i=0; i<words; ++i) {
         int a=pcm24(input[i]), b=mix==input ? a : mix[i];
         if (a < -512 || a > 512 || b < -512 || b > 512) {
-            llp_quiet_frames=0;
-            return;
+            quiet=0;
+            break;
         }
     }
-    if (llp_quiet_frames < LLP_MAX_QUIET) llp_quiet_frames += words/2;
+    llp_quiet_frames=quiet_advance(save,quiet);
+    dma_quiet_frames=quiet_advance(resize,quiet);
 }
 #endif
 
