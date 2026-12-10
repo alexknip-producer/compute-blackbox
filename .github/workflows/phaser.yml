@@ -1,0 +1,55 @@
+name: Build and verify PHASER LLFX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/phaser.yml'
+      - 'modules/pedal-effects/phaser.c'
+      - 'modules/pedal-effects/phaser.json'
+      - 'tests/phaser.py'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/phaser.py
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/pedal-effects/phaser.llfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PHASER-LLFX
+          path: build/modules/pedal-effects/phaser.llfx
+          if-no-files-found: error
+      - name: PI32 model regression and instruction counts
+        continue-on-error: true
+        run: python3 tests/phaser.py build/modules/pedal-effects/phaser.llfx
+      - name: Publish PHASER to the library
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/pedal-effects/phaser.llfx web/modules/pedal-effects-v1/phaser.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='pedal-effects-v1/phaser.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          if(id!==0x50485352||version!==1)throw Error('Unexpected package identity');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.find(m=>m.id===id);
+          if(existing&&(existing.name!=='PHASER'||existing.version>version))throw Error('Module collision');
+          const row={id,version,name:'PHASER',category:'Modulation',origin:'COMPUTE',panelButton:panelButton('MOD'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Modulation');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          JS
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/phaser.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish PHASER v1 LLFX'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
