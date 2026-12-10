@@ -34,8 +34,12 @@ INLINE float coefficient(float hz)
 
 INLINE float target(const Phaser *s,float phase)
 {
-    float u=s->wave ? .5f+.5f*lfo_sin(phase) :
-                       (phase<.5f ? 2.f*phase : 2.f-2.f*phase);
+    float u;
+    if(s->wave==0) u=phase<.5f ? 2.f*phase : 2.f-2.f*phase;
+    else if(s->wave==1) u=.5f+.5f*lfo_sin(phase);
+    else if(s->wave==2) u=phase; // rising saw
+    else u=1.f-phase; // falling saw
+    // Saw resets use the same 16-sample coefficient ramp as the other waves.
     // Quadratic JFET-inspired sweep. CENTER is the frequency at u=.5.
     return coefficient(s->center*(1.f+s->depth*(3.52f*u*u-.88f)));
 }
@@ -74,7 +78,7 @@ INLINE void configure(Phaser *s,const uint8_t *p)
     float gain=exp2_control(((int)bounded(p[11],24)-12)*.166096405f);
     float mix=bounded(p[6],100)*.01f;
     s->dry=gain*(1.f-mix); s->wet=gain*mix;
-    s->wave=p[7]&1u;
+    s->wave=p[7]&3u;
     s->offset=bounded(p[9],180)*(1.f/360.f);
     s->drift=bounded(p[10],10)*.01f;
     if(!s->drift) s->drift_phase=0.f;

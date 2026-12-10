@@ -61,6 +61,27 @@ def verify(proc,State):
             for feedback in (0,100,200):
                 p=params(stages=stages,stereo=stereo,feedback=feedback,rate=100,drift=10)
                 assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
+    # At quarter/three-quarter cycle the four LFOs have distinct, ordered
+    # coefficient targets; inverse saw must actually run in reverse.
+    coefficients=[]
+    for wave in range(4):
+        s=State()
+        p=params(rate=100,wave=wave)
+        for _ in range(25):
+            call(proc,s,p,[0,0]*16)
+        q1=struct.unpack_from("<f",bytes(s),108)[0]
+        for _ in range(50):
+            call(proc,s,p,[0,0]*16)
+        q3=struct.unpack_from("<f",bytes(s),108)[0]
+        coefficients.append((q1,q3))
+    tri,sine,saw,inv=coefficients
+    assert sine[0]<inv[0]<tri[0]<saw[0],coefficients
+    assert saw[1]<tri[1]<inv[1]<sine[1],coefficients
+    for wave in range(4):
+        for stereo in (0,1):
+            p=params(rate=100,wave=wave,stereo=stereo,phase=180,drift=10,feedback=180)
+            assert render(proc,State,p,x*3,8)==render(proc,State,p,x*3,16)
+    print("PHASER: all four LFO shapes, both saw directions and wrap at DMA8/16 OK",flush=True)
     # Structural edits with accumulated drift must remain finite and deterministic.
     s,t=State(),State()
     p=params(rate=100,stereo=1,drift=10,phase=180)
