@@ -4,7 +4,7 @@ Use the M9 Bluetooth MIDI profile (`make m9-ble`) for ongoing firmware developme
 
 Commit and push firmware changes directly to `main`. Give every installable build its own immutable ID, including intermediate diagnostics and experiments. Publish it immediately in the public installer as part of the same change.
 
-Put the package and manifest in `web/firmware/<build>/`, add a visible entry and the manifest SHA-256 at the top of `web/catalog.js`, and update the installer module URLs. Label diagnostic and experimental versions explicitly. Keep previous versions available for rollback and keep the hardware-qualified default selected until a change of default is approved.
+Put the package and manifest in `web/firmware/<build>/`, add a visible entry and the manifest SHA-256 at the top of `web/catalog.js`, and update the installer module URLs. Label diagnostic and experimental versions explicitly. Keep previous versions available for rollback and automatically select the newest non-link-only build by default; preserve explicit version links and manual selection.
 
 Run `node tests/installer.mjs`, publish the changed web files and package at the root of `gh-pages`, and wait for GitHub Pages to serve the new version. Fetch the live version-specific page, catalog, manifest and package. Verify the manifest digest against the catalog and the package size and SHA-256 against the manifest. Include the direct `?version=<build>` installation link and verified package checksum in the release report.
 

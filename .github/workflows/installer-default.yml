@@ -1,0 +1,31 @@
+name: Verify firmware installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/installer-default.yml'
+      - 'web/catalog.js'
+      - 'web/installer.js'
+      - 'web/index.html'
+      - 'tests/installer.mjs'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tests/installer.mjs
+      - name: Read public aggregate installation statistics (requested check)
+        if: ${{ contains(github.event.head_commit.message, '[check-stats]') }}
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          url = "https://compute-telemetry.kraftknip-dde.workers.dev/stats"
+          with urllib.request.urlopen(url, timeout=15) as response:
+              data = json.load(response)
+          print(json.dumps({k:data[k] for k in ("firmware_installs","llfx_installs","llfx_updates")}))
+          PY
