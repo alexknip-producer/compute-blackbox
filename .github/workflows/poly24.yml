@@ -1,0 +1,55 @@
+name: Build and verify POLY24 LLFX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'experiment/poly24']
+    paths:
+      - '.github/workflows/poly24.yml'
+      - 'modules/pedal-effects/poly24.c'
+      - 'modules/pedal-effects/poly24.json'
+      - 'tests/poly24.py'
+      - 'modules/pedal-effects/poly24.ui.json'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/poly24.py
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/pedal-effects/poly24.llfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: POLY24-LLFX
+          path: build/modules/pedal-effects/poly24.llfx
+          if-no-files-found: error
+      - name: PI32 model regression and instruction counts
+        run: python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx
+      - name: Publish POLY24 to the library
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cp build/modules/pedal-effects/poly24.llfx web/modules/pedal-effects-v1/poly24.llfx
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          const path='web/modules/catalog.json',file='pedal-effects-v1/poly24.llfx';
+          const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
+          if(id!==0x50323431||version!==JSON.parse(readFileSync('modules/pedal-effects/poly24.json','utf8')).version)throw Error('Unexpected package identity');
+          const catalog=JSON.parse(readFileSync(path,'utf8'));
+          const existing=catalog.modules.find(m=>m.id===id);
+          if(existing&&(existing.name!=='POLY24'||existing.version>version))throw Error('Module collision');
+          const row={id,version,name:'POLY24',category:'Other',origin:'COMPUTE',panelButton:panelButton('FX'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Other');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
+          JS
+          git add web/modules/catalog.json web/modules/pedal-effects-v1/poly24.llfx
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified POLY24 LLFX'
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi

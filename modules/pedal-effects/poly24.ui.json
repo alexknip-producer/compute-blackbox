@@ -1,0 +1,61 @@
+{
+  "sections": [
+    {
+      "title": "Bank",
+      "fields": [
+        "DRIVE",
+        "SUB",
+        "OCT UP",
+        "Q",
+        "FLATTEN",
+        "ATTACK",
+        "RELEASE"
+      ]
+    },
+    {
+      "title": "Drift",
+      "fields": [
+        "DRIFT",
+        "DRIFT RATE",
+        "DRIFT PHASE",
+        "DRIFT WAVE"
+      ]
+    },
+    {
+      "title": "Filter",
+      "fields": [
+        "FILTER",
+        "POSITION",
+        "CUTOFF",
+        "RESONANCE",
+        "ENV AMOUNT",
+        "ENV ATTACK",
+        "ENV DECAY"
+      ]
+    },
+    {
+      "title": "Filter LFO",
+      "fields": [
+        "LFO SYNC",
+        "LFO RATE",
+        "LFO DEPTH",
+        "LFO WAVE"
+      ]
+    },
+    {
+      "title": "Output",
+      "fields": [
+        "DRY",
+        "WET"
+      ]
+    }
+  ],
+  "controls": {
+    "Q": {
+      "widget": "slider"
+    },
+    "ENV AMOUNT": {
+      "widget": "slider"
+    }
+  }
+}

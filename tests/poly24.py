@@ -1,0 +1,81 @@
+"""POLY24 host and native smoke tests: release, modulation, DMA parity."""
+import ctypes as C,json,math,os,struct,subprocess,sys,tempfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+SRC=ROOT/"modules/pedal-effects/poly24.c"
+SPEC=json.loads(SRC.with_suffix(".json").read_text())
+FS=1<<23
+CAP=SPEC["state_bytes"]
+P=C.c_uint8*80
+S=C.c_uint8*CAP
+def params(**kw):
+    p=P()
+    n=0
+    for field in SPEC["parameters"]:
+        name=field["name"].lower().replace(" ","_")
+        value=kw.get(name,field["default"])
+        for j in range(field["bits"]):
+            if (value>>j)&1:p[44+(n+j)//8]|=1<<((n+j)%8)
+        n+=field["bits"]
+    if kw.get("sync_hz"):struct.pack_into("<f",p,28,kw["sync_hz"])
+    return p
+def run(fn,p,x,block=16,s=None):
+    if s is None:s=S()
+    out=[]
+    for i in range(0,len(x),block*2):
+        a=(C.c_int32*len(x[i:i+block*2]))(*x[i:i+block*2])
+        fn(s,p,a,len(a)//2);out.extend(a)
+    return out
+def tone(n):
+    return [int(FS*.065*(math.sin(2*math.pi*220*i/48000)+.6*math.sin(2*math.pi*329.63*i/48000))) for i in range(n) for _ in range(2)]
+def amp(x):return max(map(abs,x),default=0)
+def verify(fn,full=True):
+    assert run(fn,params(),[0]*512)==[0]*512
+    x=tone(4800 if full else 1024)
+    assert run(fn,params(dry=61,wet=0),x)==x
+    p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)
+    assert run(fn,p,x,8)==run(fn,p,x,16)
+    assert amp(run(fn,params(),x))>0
+    assert run(fn,params(drift=80),x)!=run(fn,params(),x)
+    assert run(fn,params(filter=2,cutoff=35),x)!=run(fn,params(),x)
+    assert run(fn,params(filter=2,lfo_depth=100,lfo_sync=3,sync_hz=4),x)!=run(fn,params(filter=2),x)
+    if full:
+        x=tone(24000)+[0]*48000
+        a=run(fn,params(release=2000),x)
+        b=run(fn,params(),x)
+        assert amp(a[-4800:])>max(50,amp(b[-4800:])*2),(amp(a[-4800:]),amp(b[-4800:]))
+        # Release eventually expires; silence must not create self-oscillation.
+        tail=run(fn,params(release=100),tone(12000)+[0]*96000)
+        assert amp(tail[-4800:])<100
+        for f in range(5):
+            for pos in (0,1):
+                y=run(fn,params(filter=f,position=pos,resonance=100,drift=100,
+                    lfo_wave=f,lfo_depth=100,env_amount=200,release=1000),tone(2400))
+                assert max(y)<=8*FS and min(y)>=-8*FS
+    print("POLY24: silence, dry unity, DMA8/16, filter, drift, sync"+(", release" if full else ""),flush=True)
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        work=Path(tmp);lib=work/"host.so"
+        subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
+            "-ffp-contract=off","-shared","-fPIC","-DLLFX_HEADROOM=1","-DLLFX_SAMPLE_RATE=48000",
+            "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
+        host=C.CDLL(str(lib)).llfx_process
+        verify(host)
+        if len(sys.argv)>1:
+            from pi32_model import translate
+            blob=Path(sys.argv[1]).read_bytes()
+            assert blob[6]==4 and blob[33]==3 and blob[4]&64
+            size,code,entry=struct.unpack_from("<HHH",blob,26)
+            size|=int.from_bytes(blob[38:40],"little")<<16
+            offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
+            native=work/"native";native.mkdir()
+            model=translate(blob[offset:offset+code],entry,native,CAP,80,count_instructions=True)
+            fn=model.process
+            verify(fn,False)
+            count=C.c_uint.in_dll(model,"instruction_count")
+            s=S();p=params(drift=100,release=2000,filter=2,lfo_depth=100,flatten=100,attack=100)
+            worst=0
+            x=tone(2048)
+            for i in range(0,len(x),16):
+                count.value=0;run(fn,p,x[i:i+16],8,s);worst=max(worst,count.value)
+            print("POLY24 PI32 peak instructions/8 frames",worst,flush=True)
