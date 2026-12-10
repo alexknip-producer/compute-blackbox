@@ -1,16 +1,16 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 3,
+  "version": 4,
   "name": "POLY24",
   "category": "FX",
   "origin": "COMPUTE",
   "abi_minor": 4,
   "snapshot_bytes": 32,
   "host_controls": true,
-  "state_bytes": 4096,
+  "state_bytes": 3472,
   "latency_frames": 1,
-  "optimize": "speed",
+  "optimize": "size",
   "no_jump_tables": true,
   "parameters": [
     {

@@ -2,7 +2,7 @@
 
 24-band cubic waveshaper, derived from TNMSCHN ALPHA (Pocket Synth contributors, GPL-3.0-only). 24 kHz mono bank; 48 kHz common TPT resonant VCF, selectable PRE/POST, stereo dry. DRIVE=60 is multiplier four, symmetric cubic shaping. No hard clip mode, no PWM menu. Q is a numeric slider with half-unit labels. RELEASE tracks stable positive zero crossings within each band's range and continues a decaying normalized oscillator when its envelope falls; this is approximate resynthesis, not independent note voices. DRIFT is a modulated per-band first-order all-pass with phase spread and optional smooth random. Filter LFO supports native tempo sync and S&H. Modulation and release default off. No legacy preset constraints. No audio-buffer allocation.
 
-Alpha: physical audition, CPU admission and worst-case DMA profiling are required. The filter is a TPT SVF/cascade, not a component-accurate Moog model.
+Physical qualification remains outstanding. The filter is a TPT SVF/cascade, not a component-accurate Moog model.
 
 ## v2: stronger filter envelope
 
@@ -11,3 +11,40 @@ ENV SENS 0 to +36 dB (default +24 dB) scales only the raw input peak detector at
 ## v3: resonant-loop saturation
 
 From RESONANCE 65 to 100, a smoothstep increases the strength of a bounded cubic damping term in the resonant TPT SVF stage. A linear predictor estimates the damping and the corrected TPT step solves with that nonnegative damping; the second LP24 stage stays linear. This compresses and colors large resonant oscillations rather than clipping the output. Below the threshold the original linear path is unchanged. No extra controls, buffers, or declared latency; high-resonance processing adds one division in the first VCF stage only. The bank Q and DRIVE are unchanged.
+
+## v4 resource and sound qualification
+
+Baseline is the published v3 at `8c78d6e`. All 24 bandpass recurrences and envelope detectors run at 24 kHz. A separate pass visits exactly the three bands due for their original staggered control update. Coefficients and histories are stored together. The plain-bank path maintains zero-crossing state for live SUB changes. RELEASE retains fractional period tracking and evaluates its reciprocal when the oscillator starts or retunes during a crossfade. DRIFT retains the all-pass update schedule with cached band phase offsets. The 48 kHz VCF keeps its envelope history and updates coefficients when their inputs change. The oscillator retains its original phase and waveform.
+
+Host and packaged PI32 give byte-identical v3 PCM for the 65,536-frame factory, 24-oscillator release and live-edit fixtures at DMA8 and DMA16. The edit fixture includes RESET, routing and Q changes, modulation, sync and release re-entry. A separate host run changed one parameter at a time across all 25 controls and compared 1,799,908 frames with v3.
+
+| Per module | v3 | v4 |
+|---|---:|---:|
+| Resident image (bytes) | 12,802 | 12,868 |
+| Executable payload (bytes) | 7,662 | 7,728 |
+| Private state (bytes) | 4,096 | 3,472 |
+| Declared latency (frames) | 1 | 1 |
+
+| PI32 instructions per DMA8 block | v3 mean / peak | v4 mean / peak |
+|---|---:|---:|
+| Factory | 10,750.4 / 13,519 | 6,043.2 / 8,857 |
+| 24 release oscillators, POST LP24, maximum drift, resonance and modulation | 19,998.5 / 23,261 | 16,115.5 / 19,333 |
+| Live parameter edits | 15,223.3 / 20,842 | 11,804.6 / 16,860 |
+
+COMPUMULATOR strict, 360 MHz, the published `m12-keep-state-01` firmware and the same 24-frequency excitation. Each cell gives actual DMA / average CPU0 IRQ (%) / maximum IRQ (µs). FIXED DMA8 has a 166.67 µs deadline. The tests verify the enabled slot and loaded CRC.
+
+| Preset | Policy | v3 | v4 |
+|---|---|---:|---:|
+| Factory | 8 | 8 / 35.10 / 95.76 | 8 / 21.18 / 43.59 |
+| Factory | 16 | 16 / 32.95 / 150.15 | 16 / 19.05 / 78.22 |
+| Factory | MINIMAL | 8 / 35.09 / 95.75 | 8 / 21.20 / 42.77 |
+| POST LP24, Q 20, random drift | 8 | 8 / 54.25 / 120.09 | 8 / 45.29 / 89.19 |
+| POST LP24, Q 20, random drift | 16 | 16 / 52.10 / 225.88 | 16 / 43.20 / 168.25 |
+| POST LP24, Q 20, random drift | MINIMAL | 8 / 54.25 / 120.09 | 8 / 45.35 / 89.75 |
+| PRE LP24, Q 2, sine drift | 8 | 8 / 52.56 / 120.43 | 8 / 43.77 / 89.06 |
+| PRE LP24, Q 2, sine drift | 16 | 16 / 50.42 / 225.81 | 16 / 41.63 / 168.61 |
+| PRE LP24, Q 2, sine drift | MINIMAL | 8 / 52.56 / 120.44 | 8 / 43.79 / 90.31 |
+
+All nine v4 strict runs finished with the module active, zero late or overwritten blocks and no DMA faults. These measurements describe the emulator. Hardware timing and physical audition remain unverified.
+
+Run `python3 tests/poly24.py build/modules/pedal-effects/poly24.llfx` for the host and target-model comparison, and `python3 tests/poly24_strict.py <firmware.fwsc> build/modules/pedal-effects/poly24.llfx` for the matrix. The strict test needs the matching `compute.elf` beside the firmware package for slot and image inspection.

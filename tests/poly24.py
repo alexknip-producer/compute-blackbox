@@ -1,5 +1,5 @@
 """POLY24 host and native smoke tests: release, modulation, DMA parity."""
-import ctypes as C,json,math,os,struct,subprocess,sys,tempfile
+import ctypes as C,hashlib,json,math,os,struct,subprocess,sys,tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"modules/pedal-effects/poly24.c"
@@ -102,6 +102,56 @@ def verify(fn,full=True):
                     lfo_wave=f,lfo_depth=100,env_amount=200,release=1000),tone(2400))
                 assert max(y)<=8*FS and min(y)>=-8*FS
     print("POLY24: silence, dry unity, DMA8/16, filter, drift, sync"+(", release" if full else ""),flush=True)
+# Captured from the shipped v3 PI32 package at 8c78d6e. Exciting every
+# center and then decaying brings all 24 release oscillators into play.
+FULL_BANK=dict(release=10000,sub=100,oct_up=100,q=40,attack=2000,drive=100,
+               flatten=100,drift=100,drift_rate=100,drift_phase=1440,drift_wave=2,
+               filter=2,position=1,cutoff=70,resonance=100,env_amount=200,
+               env_sens=36,env_attack=1,env_decay=5,lfo_depth=100,lfo_rate=100,lfo_wave=5)
+
+def bank_excitation():
+    signal=[]
+    for i in range(65536):
+        phase=i%32768
+        amp=1 if phase<18000 else max(0,1-(phase-18000)/3500)
+        chord=sum(math.sin(2*math.pi*i*80*2**(j/6)/48000+j*.73) for j in range(24))
+        sample=round(.035*FS*amp*chord)
+        signal.extend((sample,sample))
+    return signal
+
+def compare_v3(fn,count=None):
+    signal=bank_excitation()
+    references={
+        'default':'555b7ee5fd936b79223f20199b226d6253728f8aea09dee3004c825d8e05be67',
+        'tails':'64f44fae88db660408bc4fece27f3f346fd43b82a9514e964dc9ea8a6c7c5afd',
+        'edit':'79d3db7f32ac1eb70e71e14949bc115b225c9ac229434bb4b466dc738d7abe34',
+    }
+    for dma in (8,16):
+        Block=C.c_int32*(dma*2)
+        for case,expected in references.items():
+            state=S()
+            p=params(**({} if case=='default' else FULL_BANK))
+            digest=hashlib.sha256()
+            total=peak=0
+            for i in range(0,len(signal)//2,dma):
+                if case=='edit' and i%256==0:
+                    k=i//256
+                    p=params(**{**FULL_BANK,'q':4+k%37,'release':10000 if k%4 else 0,
+                        'filter':k%5,'drift_wave':k%3,'position':k%2,'lfo_wave':k%6,
+                        'drift':100 if k%5 else 0,'attack':0 if k%3 else 122,
+                        'flatten':100 if k%2 else 0,'cutoff':k%101,'sync_hz':3.5 if k%2 else 0})
+                p[16]=int(case=='edit' and i==8192)
+                block=Block(*signal[2*i:2*(i+dma)])
+                if count is not None:count.value=0
+                fn(state,p,block,dma)
+                digest.update(struct.pack('<'+'i'*(dma*2),*block))
+                if count is not None:
+                    total+=count.value
+                    peak=max(peak,count.value)
+            assert digest.hexdigest()==expected,(dma,case,digest.hexdigest())
+            if count is not None:
+                print(f"v3 parity, DMA{dma} {case}: {total*dma/65536:.1f} avg / {peak} peak instructions")
+
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
         work=Path(tmp);lib=work/"host.so"
@@ -110,6 +160,7 @@ if __name__=="__main__":
             "-DLLFX_SNAPSHOT_BYTES=32","-DLLFX_NATIVE_CLOCK=1","-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
         host=C.CDLL(str(lib)).llfx_process
         verify(host)
+        compare_v3(host)
         if len(sys.argv)>1:
             from pi32_model import translate
             blob=Path(sys.argv[1]).read_bytes()
@@ -123,6 +174,7 @@ if __name__=="__main__":
             verify(fn,False)
             count=C.c_uint.in_dll(model,"instruction_count")
             s=S();p=params(drift=100,release=2000,filter=2,resonance=100,lfo_depth=100,flatten=100,attack=100)
+            compare_v3(fn,count)
             worst=0
             x=tone(2048)
             for i in range(0,len(x),16):
