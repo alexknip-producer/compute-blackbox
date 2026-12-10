@@ -5,7 +5,7 @@ import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=cop
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=battery-adc-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=installation-statistics-02";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=factory-reset-ir-01";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
@@ -204,14 +204,14 @@ async function manage(action,file) {
             "This will replace all installed modules, presets and user data with the contents of the selected backup.","Restore",
             archive.compute+" · "+archive.created.slice(0,10)+" · "+count("fx")+" modules · "+count("ir")+" IRs · "+count("preset")+" presets");
         } else {
-          choice=await confirmStorage("Clear presets & user space?",
-            "This will permanently delete all presets and user data and reset user settings to defaults. Installed LLFX modules and firmware will not be removed.","Clear");
+          choice=await confirmStorage("Factory reset?",
+            "This will permanently delete all installed LLFX modules, presets, user micro presets, IRs and NAM captures, and reset pedal settings to defaults. The installed firmware is kept.","Reset");
         }
         if (!choice) { storageStatus("Cancelled."); return; }
         if (choice.save) await saveBackup(link);
         if (archive) await restore(link,archive,storageStatus);
         else await clear(link,storageStatus);
-        storageStatus(archive ? "Backup restored." : "User space cleared. Ready for a new preset.");
+        storageStatus(archive ? "Backup restored." : "Factory reset complete. Ready for a new preset.");
       } finally { link.close(); }
     });
   } catch (error) {

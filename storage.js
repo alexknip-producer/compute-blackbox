@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=installation-statistics-02";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=factory-reset-ir-01";
 import {downloadModule,checkModule} from "./module-library.js?v=account-move-01";
 import {sha256hex} from "./pxpkg.js";
 
@@ -171,15 +171,16 @@ async function remove(link,entries,status) {
     await (e.kind==="ir" ? removeImpulse : removeEffect)(link,e);
   }
 }
-export async function clear(link,status,all=false) {
+export async function clear(link,status) {
   await info(link);
   const entries=await directory(link);
   status("Clearing presets and settings");
   await request(link,47);
-  await remove(link,entries.filter(e=>all || e.kind==="ir" || userNam(e)),status);
+  await remove(link,entries,status);
+  if ((await directory(link)).length) throw Error("The pedal library changed during reset. Run Factory reset again.");
 }
 export async function restore(link,b,status) {
-  await clear(link,status,true);
+  await clear(link,status);
   for (const f of b.files) {
     status("Restoring "+f.kind+" "+f.id);
     if (f.kind==="micro") await transferMicroBank(link,f.bytes);
