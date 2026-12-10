@@ -54,7 +54,7 @@ case "${1:-default}" in
             if [ "$1" = m12-master-range ]; then id=m12-master-range-01; fi
             if [ "$1" = m12-battery-adc ]; then id=m12-battery-adc-01; fi
             if [ "$1" = m12-live-edit ]; then id=m12-live-edit-01; fi
-            if [ "$1" = m12-dma-policy ]; then id=m12-dma-policy-01; fi
+            if [ "$1" = m12-dma-policy ]; then id=m12-dma-policy-02; fi
             b=build/$id
         fi
         version=72; slot=0x3A740; package_flags=--m6 ;;
