@@ -22,14 +22,15 @@ enum { NB=24 };
 #define P_CUTOFF llfx_bits(v,90,7)
 #define P_RESONANCE llfx_bits(v,97,7)
 #define P_ENV_AMOUNT llfx_bits(v,104,8)
-#define P_ENV_ATTACK llfx_bits(v,112,9)
-#define P_ENV_DECAY llfx_bits(v,121,11)
-#define P_LFO_SYNC llfx_bits(v,132,5)
-#define P_LFO_RATE llfx_bits(v,137,7)
-#define P_LFO_DEPTH llfx_bits(v,144,7)
-#define P_LFO_WAVE llfx_bits(v,151,3)
-#define P_DRY llfx_bits(v,154,7)
-#define P_WET llfx_bits(v,161,7)
+#define P_ENV_SENS llfx_bits(v,112,6)
+#define P_ENV_ATTACK llfx_bits(v,118,9)
+#define P_ENV_DECAY llfx_bits(v,127,11)
+#define P_LFO_SYNC llfx_bits(v,138,5)
+#define P_LFO_RATE llfx_bits(v,143,7)
+#define P_LFO_DEPTH llfx_bits(v,150,7)
+#define P_LFO_WAVE llfx_bits(v,157,3)
+#define P_DRY llfx_bits(v,160,7)
+#define P_WET llfx_bits(v,167,7)
 typedef struct {
     float z1,z2,env,inv,prev,ff,lift,ref,period,lastfrac,osc,inc;
     float tailamp,mix,minenv,gate,apz,apa,driftprev,rand0,rand1,lastout,artgain;
@@ -42,7 +43,7 @@ typedef struct {
     SVF f1,f2;
     float input_pair,wet_now,dc_x,dc_y,band_peak;
     float drive,sub,up,flatten,attack_inv,relcoef,drift,drate,dspread,dphase;
-    float cutoff,res,envamt,eattack,edecay,env,envpeak,lrate,ldepth,lphase,lheld;
+    float cutoff,res,envamt,envsens,eattack,edecay,env,envpeak,lrate,ldepth,lphase,lheld;
     float g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,position;
     unsigned lwave,lfo_tick,seed,filter_req,position_req,transition;
@@ -227,7 +228,9 @@ INLINE float vcf(State *s,float x) {
     return y;
 }
 INLINE void control_tick(State *s,float hz) {
-    s->env+=(clip(s->envpeak,0.f,1.f)-s->env)*(s->envpeak>s->env?s->eattack:s->edecay);
+    // Detector-only sensitivity; the audio path remains at its original gain.
+    float target_env=clip(s->envpeak*s->envsens,0.f,1.f);
+    s->env+=(target_env-s->env)*(target_env>s->env?s->eattack:s->edecay);
     s->envpeak=0.f;
     if(s->ldepth>0.f) {
         s->lphase+=hz*(32.f/48000.f);
@@ -257,7 +260,8 @@ INLINE void configure(State *s,const uint8_t *v) {
     s->filter_req=P_FILTER;s->position_req=P_POSITION;
     s->cutoff=ratep(P_CUTOFF,30.f,.086438562f);
     s->res=.01f*clip(P_RESONANCE,0.f,100.f);
-    s->envamt=((int)P_ENV_AMOUNT-100)*.04f;
+    s->envamt=((int)clip(P_ENV_AMOUNT,0.f,200.f)-100)*.06f;
+    s->envsens=exp2_control(clip(P_ENV_SENS,0.f,36.f)*.166096405f);
     s->eattack=envpole(clip(P_ENV_ATTACK,1.f,500.f));s->edecay=envpole(clip(P_ENV_DECAY,5.f,2000.f));
     s->lrate=ratep(P_LFO_RATE,.02f,.099657843f);
     s->ldepth=.04f*clip(P_LFO_DEPTH,0.f,100.f);s->lwave=P_LFO_WAVE;

@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 1,
+  "version": 2,
   "name": "POLY24",
   "category": "FX",
   "origin": "COMPUTE",
@@ -413,6 +413,53 @@
       ]
     },
     {
+      "name": "ENV SENS",
+      "min": 0,
+      "max": 36,
+      "default": 24,
+      "step": 1,
+      "bits": 6,
+      "choices": [
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB",
+        "+7 dB",
+        "+8 dB",
+        "+9 dB",
+        "+10 dB",
+        "+11 dB",
+        "+12 dB",
+        "+13 dB",
+        "+14 dB",
+        "+15 dB",
+        "+16 dB",
+        "+17 dB",
+        "+18 dB",
+        "+19 dB",
+        "+20 dB",
+        "+21 dB",
+        "+22 dB",
+        "+23 dB",
+        "+24 dB",
+        "+25 dB",
+        "+26 dB",
+        "+27 dB",
+        "+28 dB",
+        "+29 dB",
+        "+30 dB",
+        "+31 dB",
+        "+32 dB",
+        "+33 dB",
+        "+34 dB",
+        "+35 dB",
+        "+36 dB"
+      ]
+    },
+    {
       "name": "ENV ATTACK",
       "min": 1,
       "max": 500,
@@ -604,6 +651,17 @@
         ]
       ],
       "LFO WAVE": [
+        [
+          "FILTER",
+          [
+            1,
+            2,
+            3,
+            4
+          ]
+        ]
+      ],
+      "ENV SENS": [
         [
           "FILTER",
           [

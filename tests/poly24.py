@@ -29,8 +29,29 @@ def run(fn,p,x,block=16,s=None):
 def tone(n):
     return [int(FS*.065*(math.sin(2*math.pi*220*i/48000)+.6*math.sin(2*math.pi*329.63*i/48000))) for i in range(n) for _ in range(2)]
 def amp(x):return max(map(abs,x),default=0)
+def energy(x):
+    return sum(v*v for v in x[-2048:])
+def verify_env(fn):
+    # -30 dBFS single-tone input, like a lightly played guitar.
+    x=[int(FS*.0316227766*math.sin(2*math.pi*220*i/48000)) for i in range(4800) for _ in range(2)]
+    # At zero amount, the detector sensitivity must not affect audio gain.
+    for pos in (0,1):
+        neutral=run(fn,params(filter=2,position=pos,cutoff=20,env_amount=100,env_sens=0),x)
+        assert neutral==run(fn,params(filter=2,position=pos,cutoff=20,env_amount=100,env_sens=36),x)
+    # Positive sweep opens a low-pass filter on a quiet note.
+    low=run(fn,params(filter=2,cutoff=20,env_amount=200,env_sens=0,env_attack=5),x)
+    high=run(fn,params(filter=2,cutoff=20,env_amount=200,env_sens=24,env_attack=5),x)
+    assert energy(high)>4*energy(low),(energy(high),energy(low))
+    # Negative sweep closes a filter starting at a higher cutoff.
+    low=run(fn,params(filter=2,cutoff=50,env_amount=0,env_sens=0,env_attack=5),x)
+    high=run(fn,params(filter=2,cutoff=50,env_amount=0,env_sens=24,env_attack=5),x)
+    assert 4*energy(high)<energy(low),(energy(high),energy(low))
+    p=params(filter=2,env_amount=200,env_sens=36,env_attack=1,env_decay=5)
+    assert run(fn,p,x,8)==run(fn,p,x,16)
+    print("POLY24 ENV: -30 dBFS positive/negative sweeps, neutral unity, DMA8/16 OK",flush=True)
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
+    verify_env(fn)
     x=tone(4800 if full else 1024)
     assert run(fn,params(dry=61,wet=0),x)==x
     p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)

@@ -29,6 +29,7 @@
         "CUTOFF",
         "RESONANCE",
         "ENV AMOUNT",
+        "ENV SENS",
         "ENV ATTACK",
         "ENV DECAY"
       ]
@@ -58,6 +59,9 @@
       "widget": "slider"
     },
     "CUTOFF": {
+      "widget": "slider"
+    },
+    "ENV SENS": {
       "widget": "slider"
     }
   }
