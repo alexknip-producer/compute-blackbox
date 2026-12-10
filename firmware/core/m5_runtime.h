@@ -980,7 +980,7 @@ static unsigned fx_publish(const FxSetup *next)
 
 // A library edit can retire one or several instances. Preserve all instances
 // still present anywhere in the new graph, including bypassed or moved ones.
-static __attribute__((noinline,minsize)) unsigned fx_publish_edit(FxSetup *next)
+static __attribute__((noinline,minsize)) unsigned fx_publish_retiring(FxSetup *next, int transition)
 {
 #if COMPUTE_WET
     uint32_t previous=0, retained=0;
@@ -990,7 +990,7 @@ static __attribute__((noinline,minsize)) unsigned fx_publish_edit(FxSetup *next)
     }
     next->retire=previous & ~retained;
 #endif
-    unsigned rc=fx_publish_route(next,DMA_TOPOLOGY);
+    unsigned rc=fx_publish_route(next,transition);
 #if COMPUTE_M7
     if (!rc && next->retire) {
         for (unsigned i=0;i<sizeof timings/sizeof *timings;++i)
@@ -998,6 +998,11 @@ static __attribute__((noinline,minsize)) unsigned fx_publish_edit(FxSetup *next)
     }
 #endif
     return rc;
+}
+
+static unsigned fx_publish_edit(FxSetup *next)
+{
+    return fx_publish_retiring(next,DMA_TOPOLOGY);
 }
 
 // Deduplicate immutable images. The extra code bank and instance are never
@@ -1273,7 +1278,7 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
     // A rapid foreground edit can arrive before another audio block. Reap
     // completed retired jobs without waiting or submitting any new worker job.
     fm1_irq_off();
-    if (wet.cut && wet.inflight && wet_banks[wet.work].done) wet_boundary();
+    if (wet.cut && wet.inflight && (wet_banks[wet.work].done || (!worker_online() && !worker_busy()))) wet_boundary();
 #if COMPUTE_M7
     split_collect();
 #endif

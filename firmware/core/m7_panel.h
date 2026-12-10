@@ -1132,23 +1132,11 @@ static __attribute__((noinline,minsize)) void direct_execute(void)
                 slot_set_buttons(&llp_edit.slot[i],1u<<key);
             }
         } else {
-            // Stage before publishing. Retain the slot's four scene states and
-            // hardware bindings. Parameter mappings belong to the old module.
-            const StoreEntry *e=&library.entries[add_modules[direct_choice]];
-            int on=((fx_live.slot[direct_slot] ? fx_live.enabled : llp_edit.enabled[llp_edit.scene])>>direct_slot)&1;
             unsigned chain=fx_from_chain,key=direct_key;
-            fx_upload.id=0;
-            rc=store_activate_enabled(e->id,e->generation,direct_slot,fx_live.parallel,on);
+            rc=chain_replace(add_modules[direct_choice],direct_slot);
             if (!rc) {
                 fx_from_chain=chain; direct_key=key;
                 chain_cursor=direct_slot;
-                llp_missing &= ~(1u<<direct_slot);
-                for (unsigned i=0;i<8;++i) {
-                    LlpMapping *m=&llp_edit.midi[i];
-                    if (m->slot==direct_slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) m->used=0;
-                }
-                if (llp_learn_slot==direct_slot) llp_learning=0;
-                llp_capture(&llp_edit);
             }
         }
     }

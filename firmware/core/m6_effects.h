@@ -100,47 +100,42 @@ static __attribute__((noinline,minsize)) unsigned store_edit(uint32_t id, uint8_
     return rc;
 }
 
-static __attribute__((noinline,minsize)) unsigned store_activate_enabled(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel, unsigned enabled)
+static __attribute__((noinline,minsize)) unsigned store_read_module(unsigned entry)
 {
-    if (!store_ready) return FX_IO;
-    for (unsigned i = 0; i < STORE_SLOTS; ++i) {
-        const StoreEntry *e = &library.entries[i];
-        if (e->kind || !id || e->id != id || e->generation != generation) continue;
 #if COMPUTE_M7
-        // A catalog read needs silent banks and an idle worker. Keep I2S
-        // clocking so adding an effect does not reopen the live DMA driver.
-        int mode = park_preset_audio();
+    // A catalog read needs silent banks and an idle worker. Keep I2S
+    // clocking so adding an effect does not reopen the live DMA driver.
+    int mode = park_preset_audio();
 #else
-        int mode = store_pause_audio();
+    int mode = store_pause_audio();
 #endif
-        if (mode == -2) return FX_AUDIO_BUSY;
-        unsigned rc = store_file(i, fx_transfer, NULL);
-        if (rc == FX_DAMAGED) store_damaged[i] = 1;
-        if (!store_resume_audio(mode)) {
+    if (mode == -2) return FX_AUDIO_BUSY;
+    unsigned rc = store_file(entry, fx_transfer, NULL);
+    if (rc == FX_DAMAGED) store_damaged[entry] = 1;
+    if (!store_resume_audio(mode)) {
 #if COMPUTE_ADAPTIVE
-            adaptive_notice(audio_stop_reason ? audio_stop_reason : "Audio restart failed");
+        adaptive_notice(audio_stop_reason ? audio_stop_reason : "Audio restart failed");
 #endif
-            return FX_MODE;
-        }
-        if (!rc) {
-            FxSetup next=fx_live;
-            rc=fx_stage(&next,fx_transfer,e->size,slot,parallel);
-            if (!rc) {
-                if (!enabled) next.enabled &= ~(1u<<slot);
-                rc=fx_publish_edit(&next);
-            }
-        }
-        if (!rc) panel_effect_open(slot);
-        return rc;
+        return FX_MODE;
     }
-    return FX_NOT_INSTALLED;
+    return rc;
 }
 
 static unsigned store_activate(uint32_t id, uint32_t generation, unsigned slot, unsigned parallel)
 {
-    unsigned rc=store_activate_enabled(id,generation,slot,parallel,1);
+    if (!store_ready) return FX_IO;
+    for (unsigned i=0;i<STORE_SLOTS;++i) {
+        const StoreEntry *e=&library.entries[i];
+        if (e->kind || !id || e->id!=id || e->generation!=generation) continue;
+        unsigned rc=store_read_module(i);
+        if (!rc) rc=fx_install(fx_transfer,e->size,slot,parallel);
+        if (!rc) {
 #if COMPUTE_M7
-    if (!rc) llp_bind_chain();
+            llp_bind_chain();
 #endif
-    return rc;
+            panel_effect_open(slot);
+        }
+        return rc;
+    }
+    return FX_NOT_INSTALLED;
 }

@@ -97,6 +97,58 @@ static unsigned chain_add(unsigned entry,unsigned slot)
     return store_activate(library.entries[entry].id,library.entries[entry].generation,slot,fx_live.parallel);
 }
 
+// Replace is destructive only after the installed file passes the Flash and
+// ABI checks. Publish the surviving graph before its former storage is reused.
+static __attribute__((noinline,minsize)) unsigned chain_replace(unsigned entry,unsigned slot)
+{
+    if (!store_ready) return FX_IO;
+    if (slot>=(fx_live.parallel ? 2 : FX_SLOTS) ||
+        (!fx_live.slot[slot] && !(llp_missing & (1u<<slot)))) return FX_ORDER;
+    fx_upload.id=0;
+    unsigned rc=store_read_module(entry);
+    if (rc) return rc;
+
+    FxSetup next=fx_live;
+    FxInstance *old=next.slot[slot];
+    unsigned bit=1u<<slot;
+    unsigned enabled=(old ? next.enabled : llp_edit.enabled[llp_edit.scene]) & bit;
+    if (old) {
+        next.slot[slot]=NULL;
+        next.enabled &= ~bit;
+        rc=fx_publish_retiring(&next,active_mode>=0 ? DMA_HOLD : DMA_TOPOLOGY);
+        if (rc) return rc;
+        // Publication forbids new jobs for old. Finish an outstanding loan
+        // before fx_stage collects the completed wet/split banks.
+        if (worker_busy() && (spl.job_owner==old || nam_lane.job==old ||
+            (wet.inflight && wet_banks[wet.work].instance==old))) fm1_cpu1_wait();
+    }
+    next=fx_live;
+    rc=fx_stage(&next,fx_transfer,library.entries[entry].size,slot,next.parallel);
+    if (!rc) {
+        next.enabled=(next.enabled & ~bit) | enabled;
+        rc=fx_publish_edit(&next);
+    }
+    if (rc) {
+        llp_forget(slot);
+        if (old && fixed_mode<0) {
+            topology_edited_at=fm1_ticks();
+            topology_check_pending=1;
+        }
+        if (page==FX_VIEW || page==FX_EDIT) panel_select_remaining();
+        panel_dirty=1;
+        return rc;
+    }
+    llp_missing &= ~bit;
+    for (unsigned i=0;i<8;++i) {
+        LlpMapping *m=&llp_edit.midi[i];
+        if (m->slot==slot && (m->used==2 || m->control!=LLP_BYPASS_CONTROL)) m->used=0;
+    }
+    if (llp_learn_slot==slot) llp_learning=0;
+    llp_capture(&llp_edit);
+    panel_effect_open(slot);
+    return FX_OK;
+}
+
 static unsigned chain_route(unsigned parallel)
 {
     if (parallel>1 || (parallel && (llp_missing & ~3u))) return FX_BOUNDS;

@@ -484,7 +484,13 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     if (fixed<0 && active_mode>=0 && transition!=DMA_EDIT && transition!=DMA_RECHECK)
         floor=modes[active_mode].frames+pressure;
     DmaDecision d;
-    if (fixed<0 && active_mode>=0 && services==adaptive_services && (transition==DMA_HOLD || transition==DMA_TOGGLE) &&
+    int keep_current=fixed<0;
+#if COMPUTE_M7
+    // A replacement's intermediate graph only releases work. In FIXED the
+    // final candidate is still admitted normally at the preset's DMA size.
+    if (hold_dma && next->retire && fixed==active_mode) keep_current=1;
+#endif
+    if (keep_current && active_mode>=0 && services==adaptive_services && (transition==DMA_HOLD || transition==DMA_TOGGLE) &&
         !(next->enabled & ~fx_live.enabled)) {
         // Only bypass bits were cleared. Publish spillover and change the
         // timing identity without running admission or touching the driver.

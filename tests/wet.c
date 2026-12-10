@@ -49,6 +49,7 @@ static void generic_job(uint32_t value) { assert(value == 42); }
 #include "m8_display.h"
 #include "storage_model.h"
 #include "library_transfer.h"
+#include "replace_module.h"
 #include "llfx_metadata.h"
 #include "raw_input.h"
 #include "aux_resources.h"
@@ -194,6 +195,7 @@ static int test_retained_bypass_state(const char *path)
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
+    if (argc==4 && !strcmp(argv[1],"--replace-module")) return test_replace_module(argv[2],argv[3]);
     if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
     if (argc==3 && !strcmp(argv[1],"--retained-bypass")) return test_retained_bypass_state(argv[2]);
