@@ -3,28 +3,37 @@
 // edit runs. RNG, delay lines and envelopes resume from real audio history.
 static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
 {
-    enum { WARM_FRAMES=12000, TEST_FRAMES=6144, TIMEOUT_US=500000 };
+    enum { TIMEOUT_US=500000 };
     unsigned misses=wet.misses, faults=stats[mode].faults;
     dma_admission.frames=modes[mode].frames;
     dma_admission.blocks=dma_admission.peak=dma_admission.interval=0;
     dma_admission.result=PROBE_START;
     scene_arm=scene_left=0;
+    // Foreground-only scratch. The mirrored suffix also covers wet slices
+    // straddling a waveform boundary. No oscillator work in the timed IRQ.
+    int32_t signal[2*(PROBE_SIGNAL_FRAMES+EFFECT_FRAMES)];
+    for (unsigned i=0;i<PROBE_SIGNAL_FRAMES+EFFECT_FRAMES;++i) {
+        unsigned t=i&(PROBE_SIGNAL_FRAMES-1);
+        int a=(int)((t*3)&255)-128, b=(int)((t*7)&255)-128;
+        int env=128-(t>>1);
+        signal[2*i]=(2*a+b)*env*96;
+        signal[2*i+1]=(2*a-b)*env*96;
+    }
+    admission_signal=signal;
     admission_frame=1;
     if (start_audio(mode)) {
         uint32_t start=fm1_ticks();
         dma_admission.result=PROBE_TIMEOUT;
         while (fm1_ticks()-start<TIMEOUT_US*FM1_TICKS_PER_US) {
             if (faults!=stats[mode].faults || misses!=wet.misses) break;
-            if (admission_frame<WARM_FRAMES+TEST_FRAMES+1) continue;
+            if (admission_frame<PROBE_WARM_FRAMES+PROBE_TEST_FRAMES+1) continue;
             dma_admission.result=PROBE_OVER_BUDGET;
             break;
         }
         fm1_irq_off();
-        dma_admission.peak=dma_meter.peak;
-        dma_admission.interval=dma_meter.shortest_window;
         unsigned frames=admission_frame-1;
-        if (frames>=WARM_FRAMES)
-            dma_admission.blocks=(frames-WARM_FRAMES)/modes[mode].frames;
+        if (frames>=PROBE_WARM_FRAMES)
+            dma_admission.blocks=(frames-PROBE_WARM_FRAMES)/modes[mode].frames;
         fm1_irq_on();
         if (dma_admission.result==PROBE_OVER_BUDGET && dma_admission.interval &&
             dma_admission.peak<=dma_admission.interval*MINIMAL_DSP_LIMIT/100)
@@ -33,9 +42,10 @@ static __attribute__((noinline,minsize)) void measure_route(unsigned mode)
     }
     unsigned failed=worker_busy() && fm1_cpu1_wait();
     admission_frame=0;
+    admission_signal=NULL;
     dma_admission.faults=stats[mode].faults-faults;
     if (failed || wet.misses!=misses) dma_admission.result=PROBE_RESOURCES;
-    if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
+    else if (dma_admission.faults) dma_admission.result=PROBE_FAULT;
 #ifdef FX_PROFILE_FEED
     FX_PROFILE_FEED();
 #endif
@@ -54,6 +64,8 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     }
     history->retry=0;
     dma_admission.attempts++;
+    memset(dma_admission.per_mode,0,sizeof dma_admission.per_mode);
+    dma_admission.compatible=decision->probe_modes;
     dma_admission.frames=dma_admission.selected=0;
     dma_admission.estimate=decision->estimate;
     dma_admission.peak=dma_admission.interval=dma_admission.faults=dma_admission.blocks=0;
@@ -99,9 +111,6 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
     }
     if (services!=requested_services()) goto resume;
     if (worker_busy() && fm1_cpu1_wait()) goto resume;
-    fm1_irq_off();
-    sync_prepare(next);
-    fm1_irq_on();
 
     // Existing histories are opaque. Preserve only touched instances and
     // elide their trailing zero bytes (notably newly loaded bypassed LLFX).
@@ -147,29 +156,9 @@ probe_route(const FxSetup *next, const EffectRoute *route, DmaDecision *decision
         if (size) { memcpy(buffer,inst->state,size); buffer+=size; }
     }
 
-    guitar_route=*route;
-    adaptive_services=services;
-    sync_tail_commit(next);
-    wet_commit(next);
     unsigned passed=0;
-    for (unsigned j=sizeof latency_modes/sizeof *latency_modes-1;j;--j) {
-        mode=latency_modes[j];
-        unsigned bit=1u<<mode;
-        if (!(decision->probe_modes&bit)) continue;
-        measure_route(mode);
-        if (dma_admission.result==PROBE_ACCEPTED) {
-            passed|=bit;
-            history->demand[mode]=dma_admission.peak;
-            history->window[mode]=dma_admission.interval;
-            history->faults &= ~bit;
-            history->budget &= ~bit;
-        } else {
-            if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
-            if (dma_admission.result==PROBE_OVER_BUDGET) history->budget|=bit;
-            break;
-        }
-    }
-
+    unsigned j=sizeof latency_modes/sizeof *latency_modes-1;
+    int probing=1;
     // Restore after stopping ALNK. The trial signal never enters a real DSP
     // history, including on success. A fresh instance starts at zero as usual.
 restore:
@@ -199,6 +188,37 @@ restore:
         if (n) { memcpy(inst->state,buffer,n); buffer+=n; }
         memset(inst->state+n,0,size-n);
     }
+    if (probing) {
+        while (j && !(decision->probe_modes&(1u<<latency_modes[j]))) --j;
+        if (j) {
+            mode=latency_modes[j--];
+            fm1_irq_off();
+            sync_prepare(next);
+            guitar_route=*route;
+            adaptive_services=services;
+            sync_tail_commit(next);
+            wet_commit(next);
+            fm1_irq_on();
+            measure_route(mode);
+            unsigned bit=1u<<mode;
+            dma_admission.per_mode[mode]=dma_admission.result;
+            history->qualified &= ~bit;
+            if (dma_admission.result==PROBE_ACCEPTED) {
+                passed|=bit;
+                history->demand[mode]=dma_admission.peak;
+                history->window[mode]=dma_admission.interval;
+                history->faults &= ~bit;
+                history->budget &= ~bit;
+            } else if (dma_admission.result==PROBE_FAULT) history->faults|=bit;
+            else if (dma_admission.result==PROBE_OVER_BUDGET) history->budget|=bit;
+            else {
+                // A failed worker/driver is not evidence about another size.
+                j=passed=0;
+            }
+            goto restore;
+        }
+        probing=0;
+    }
     if (passed && (!test_wet || worker_online())) {
         for (unsigned j=1;j<sizeof latency_modes/sizeof *latency_modes;++j) {
             mode=latency_modes[j];
@@ -206,6 +226,12 @@ restore:
         }
         passed &= ~(1u<<mode);
         unsigned faults=stats[mode].faults;
+        fm1_irq_off();
+        sync_prepare(next);
+        guitar_route=*route;
+        adaptive_services=services;
+        // These commits are owned by commit_latency after successful startup.
+        fm1_irq_on();
         if (start_audio(mode)) {
             fm1_irq_off();
             history->qualified|=passed|(1u<<mode);
@@ -218,6 +244,7 @@ restore:
         if (worker_busy()) fm1_cpu1_wait();
         dma_admission.faults=stats[mode].faults-faults;
         dma_admission.result=dma_admission.faults ? PROBE_FAULT : PROBE_START;
+        dma_admission.per_mode[mode]=dma_admission.result;
         if (dma_admission.faults) history->faults |= 1u<<mode;
         goto restore;
     }

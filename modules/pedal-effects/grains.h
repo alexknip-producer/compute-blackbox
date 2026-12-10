@@ -33,13 +33,19 @@ INLINE void align_candidate(Grain *s, History *history)
     int stride = s->step == 8 ? 4 : 2;
     float dot = 0.f, energy = 1.e-9f;
 #ifdef GRAIN_LINEAR_SCAN
+    _Static_assert(GRAIN_CORR%16==0,"four correlation strides must fit");
     int ref=s->ref & MASK, candidate=(s->candidate-s->scan) & MASK;
     if(ref>=GRAIN_CORR-1 && candidate>=GRAIN_CORR-1) {
         const float *a=history->ring+ref, *b=history->ring+candidate;
-        for(int j=0;j<GRAIN_CORR;j+=stride) {
-            float v=b[-j];
-            dot+=a[-j]*v;
-            energy+=v*v;
+        // Each candidate uses one stride throughout. Fold four products per
+        // loop branch, preserving the original accumulation order.
+        for(int j=0;j<GRAIN_CORR;j+=4*stride) {
+            for (int k=0;k<4;++k) {
+                int at=j+k*stride;
+                float v=b[-at];
+                dot+=a[-at]*v;
+                energy+=v*v;
+            }
         }
     } else
 #endif

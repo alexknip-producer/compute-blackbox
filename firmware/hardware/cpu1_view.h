@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Foreground CPU Usage pages. Polling, formatting and the stack watermark
 // scan stay out of the audio IRQ and the CPU1 mailbox loop.
-static void cpu1_values(unsigned row,const char *label,unsigned a,unsigned b,int hex)
+static __attribute__((noinline,minsize)) void cpu1_values(unsigned row,const char *label,unsigned a,unsigned b,int hex)
 {
     char buf[40], *end=buf;
     while (*label) *end++=*label++;
@@ -18,7 +18,7 @@ static __attribute__((noinline,minsize)) void cpu1_view(void)
 {
     static const char *const titles[]={"","CPU1 / BOOT","NAM / BEFORE","NAM / AFTER",
         "NAM / RUN FAULT","CPU1 / LIVE","CPU1 / EXCEPTION","NAM / LAYERS",
-        "NAM / SRAM","CPU1 / RETIRE","NAM / FAULT TIMING","KEEP LAST STATE"};
+        "NAM / SRAM","CPU1 / RETIRE","NAM / FAULT TIMING","KEEP LAST STATE","DMA RECOVERY","DMA TRIAL"};
     line(0,titles[cpu_diag_page],NAME,YEL,BLK);
     if (cpu_diag_page<=5) {
         fm1_irq_off();
@@ -61,6 +61,30 @@ static __attribute__((noinline,minsize)) void cpu1_view(void)
         cpu1_values(2,"Req/done",fm1_cpu1_retired_req,fm1_cpu1_retired_cmp,0);
         cpu1_values(3,"At ms / reason",fm1_cpu1_gave_ms,fm1_cpu1_gave_up,0);
         cpu1_values(4,"Rejected/misread",fm1_cpu1_mb.rejected,fm1_cpu1_mb.misread,0);
+    } else if (cpu_diag_page==12) {
+        unsigned qualified=0;
+        for (unsigned j=1;observing && j<=5 && !qualified;++j) {
+            unsigned i=latency_modes[j],bit=1u<<i;
+            if (!((observing->faults|observing->budget)&bit) &&
+                (observing->qualified&bit || observing->clean[i]==SHORT_PROVEN_BLOCKS))
+                qualified=modes[i].frames;
+        }
+        cpu1_values(1,"Now / req",active_mode<0 ? 0 : dma.mode->frames,dma_recovery.requested,0);
+        cpu1_values(2,"Stable / min",dma_recovery.stable,qualified,0);
+        cpu1_values(3,"Miss / pend",runtime_deadline_misses,dma_recovery.pending,0);
+        line(4,dma_recovery.transition ? dma_recovery.transition : "Startup",SMALL,WHT,BLK);
+        line(5,dma_recovery.pending && dma_recovery.blocked ? dma_recovery.blocked : adaptive_reason,SMALL,WHT,BLK);
+    } else if (cpu_diag_page==13) {
+        static const char *const result[]={"Skipped","No RAM","Worker","Start","Fault","Timeout","Budget","Passed"};
+        for (unsigned j=1;j<=5;++j) {
+            unsigned i=latency_modes[j];
+            char row[32]="DMA";
+            char *end=number(row+3,modes[i].frames);
+            *end++=' ';
+            const char *msg=dma_admission.compatible && !(dma_admission.compatible&(1u<<i)) ? "Size limit" : result[dma_admission.per_mode[i]];
+            do { *end++=*msg; } while (*msg++);
+            line(j,row,SMALL,WHT,BLK);
+        }
     } else if (cpu_diag_page==11) {
         line(1,keep_last_state ? (work_wait ? work_wait : "Checking state") : "Off",SMALL,WHT,BLK);
         if (work_written) {

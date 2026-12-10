@@ -1062,6 +1062,7 @@ static void direct_back(void)
             unsigned off=fx_parameter_offset(micro_target->image);
             fm1_irq_off();
             memcpy(micro_target->value+off,micro_original.values,micro_width(micro_target->image));
+            fx_controls_written();
             ps_unpack_factory(micro_target);
             fm1_irq_on();
         }

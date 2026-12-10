@@ -204,6 +204,7 @@ static unsigned micro_apply(FxInstance *inst,const MicroRecord *r)
     unsigned offset=fx_parameter_offset(p);
     fm1_irq_off();
     memcpy(inst->value+offset,port+offset,micro_width(p));
+    fx_controls_written();
     ps_unpack_factory(inst);
     fm1_irq_on();
     return FX_OK;

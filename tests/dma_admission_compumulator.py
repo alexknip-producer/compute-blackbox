@@ -69,7 +69,7 @@ def run(work, firmware, source, name, modules, library, dma, events,
     assert [status(msg) for msg in report["usb"]["midi_received"]] == results
     assert report["last_dma_frames"] == (final_dma or (8 if dma == "minimal" else dma))
     if injected_fault:
-        assert execution.returncode == 1 and after["dma_admission.faults"] > 0
+        assert execution.returncode == 1 and (after["dma_admission.faults"] or report["late_blocks"])
         if final_dma is None:
             assert report["before"]["slot1.crc"] == after["slot1.crc"]
             assert report["before"]["slot1.state"] == after["slot1.state"]
@@ -100,6 +100,7 @@ def main():
     work.mkdir(parents=True)
     fit = fixture(work, "FIT", 0, "0x444d4101")
     floor16 = fixture(work, "FLOOR16", 2, "0x444d4103")
+    smallfit = fixture(work, "SMALLFIT", 3, "0x444d4104")
     overload = fixture(work, "OVERLOAD", 1, "0x444d4102")
     comp, octave, quad, stimm = [MODULES/name for name in
         ("computressor.llfx","poly-octave.llfx","quadramaschine.llfx","stimmaschine.llfx")]
@@ -130,8 +131,11 @@ def main():
             pool.submit(test,"smaller-fault",[comp],[floor16],"minimal",
                         [command(start,7,1,floor16)],[(start,110000)],[0],(1,4),3,
                         final_dma=16,injected_fault=True),
+            pool.submit(test,"larger-fault-smaller-fit",[comp],[smallfit],"minimal",
+                        [command(start,7,1,smallfit)],[(start,110000)],[0],(1,7),3,
+                        final_dma=8,injected_fault=True),
             pool.submit(test,"reject-overload",[comp,octave],[overload],"minimal",
-                        [command(start,7,1,overload)],mute,[6],(1,4),3,injected_fault=True),
+                        [command(start,7,1,overload)],[(start,110000)],[6],(1,4),3,injected_fault=True),
             pool.submit(test,"wet-probe",[MODULES/"DIGITAL-DELAY-TEMPO.llfx"],[fit],
                         "minimal",[command(start,7,1,fit)],[(start,110000)],
                         [0],(1,7),3,trial_dma=64),

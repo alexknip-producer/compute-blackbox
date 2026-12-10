@@ -228,6 +228,7 @@ void llfx_process(void *state, const uint8_t *p, int32_t *pcm, unsigned frames)
     int first = !e->random;
     const uint8_t *values = llfx_parameter_data(p);
     unsigned i = 0;
+    while (i+4 <= sizeof e->saved && llfx_clock_word(e->saved,i)==llfx_clock_word(values,i)) i+=4;
     while (i < sizeof e->saved && e->saved[i] == values[i]) ++i;
     float sync_hz = llfx_bits(values,117,5) ? llfx_sync_hz(p,1.f) : 0.f;
     if (first || i < sizeof e->saved || e->sync_hz != sync_hz) {

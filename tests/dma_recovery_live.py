@@ -1,0 +1,404 @@
+"""PI32 regression for sustained playback, exact-graph reuse and emergency recovery."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import struct
+import subprocess
+import wave
+
+from dma_admission_compumulator import MODULES, ROOT, RATE
+from dma_bypass_compumulator import editor
+from dma_recovery_matrix import PARAMS
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("firmware", "di", "out"):
+        parser.add_argument(key, type=Path)
+    parser.add_argument(
+        "--case",
+        choices=(
+            "live",
+            "duplex",
+            "transient",
+            "sustained",
+            "latency",
+            "editor",
+            "soak",
+            "frozen",
+        ),
+    )
+    args = parser.parse_args()
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(args.di), "rb") as src:
+        assert src.getframerate() == RATE
+        params = src.getparams()
+        di = src.readframes(src.getnframes())
+
+    def wav(name, count, tail=0):
+        width = params.sampwidth * params.nchannels
+        data = (di * (1 + count * width // len(di)))[: count * width] + bytes(
+            tail * width
+        )
+        with wave.open(str(out / (name + ".wav")), "wb") as w:
+            w.setparams(params)
+            w.writeframes(data)
+
+    wav("playing", RATE * 5, RATE)
+    wav("short", 24000)
+    wav("stress", RATE * 7)
+
+    def run(name, spec, signal="playing", duplex=False):
+        file = out / (name + ".json")
+        file.write_text(json.dumps(spec))
+        cmd = [
+            ROOT / "tools/compumulator.sh",
+            "run",
+            "--mode",
+            "strict",
+            "--firmware",
+            args.firmware,
+            "--input",
+            out / (signal + ".wav"),
+            "--scenario",
+            file,
+            "--out",
+            out / name,
+        ]
+        if duplex:
+            cmd += ["--usb-capture", "--usb-playback", "--warmup-ms", "3200"]
+        assert not (out / name).exists(), f"Use a fresh output directory for {name}"
+        with file.with_suffix(".log").open("w") as log:
+            status = subprocess.run(
+                cmd, stdout=log, stderr=subprocess.STDOUT
+            ).returncode
+        r = json.loads((out / name / "report.json").read_bytes())
+        assert not r["failure"], (name, r["failure"])
+        allowed = set()
+        if name in (
+            "minimal-revision",
+            "apply-latency",
+            "transient",
+            "sustained",
+            "frozen-switch",
+        ):
+            allowed.update(("DMA stopped during audio", "unexpected hardware MUTE"))
+        if name in ("transient", "sustained"):
+            allowed.update(
+                (
+                    "dma6.faults increased",
+                    "late DMA block",
+                    "overwritten pending DMA block",
+                )
+            )
+        diagnostics = {d["reason"] for d in r["diagnostics"]}
+        assert diagnostics <= allowed and (not status or diagnostics), (
+            name,
+            status,
+            diagnostics,
+        )
+        for event in r["events"]:
+            for key, expected in event["event"].get("check", {}).items():
+                assert event["state"][key] == expected, (
+                    name,
+                    event["frame"],
+                    key,
+                    event["state"][key],
+                    expected,
+                )
+        return r
+
+    def preset(chain, dma):
+        return dict(
+            dma=dma,
+            dsp_limit=80,
+            modules=[str(MODULES / (fx + ".llfx")) for fx in chain],
+            parameters={str(i): PARAMS[fx] for i, fx in enumerate(chain)},
+        )
+
+    def live(usb):
+        chain = list(PARAMS)
+        s = preset(chain, 32 if usb else "minimal")
+        if usb:
+            s["usb_attach_ms"] = 2200
+        s.update(
+            scenes=[7, 5, 7, 5],
+            mappings=[
+                [21, 1, 8],
+                [22, 2, 10, "stable"],
+                [23, 2, 67, "stable"],
+                [24, 2, 69, "stable"],
+            ],
+        )
+        events = []
+        for i in range(200):
+            t = 4096 + i * 1024
+            on = i % 2
+            events += [
+                dict(frame=t, cc=21, value=127 * on),
+                dict(frame=t + 500, expect={"fx_live.enabled": 5 + 2 * on}),
+                dict(frame=t + 700, cc=22, value=16 + i % 20),
+            ]
+        for t, cc, v in [
+            (210000, 23, 127),
+            (215000, 24, 127),
+            (242000, 23, 0),
+            (255000, 24, 0),
+        ]:
+            events.append(dict(frame=t, cc=cc, value=v))
+        events += [
+            dict(frame=226000, scene=1),
+            dict(frame=227000, expect={"llp_edit.scene": 1, "fx_live.enabled": 5}),
+            dict(frame=236000, scene=2),
+            dict(frame=237000, expect={"llp_edit.scene": 2, "fx_live.enabled": 7}),
+        ]
+        s["events"] = events
+        r = run("duplex" if usb else "live", s, duplex=usb)
+        assert (
+            not r["after"]["dma_admission.attempts"] and not r["after"]["llp_missing"]
+        )
+        for slot in range(3):
+            for field in ("state", "image", "crc"):
+                key = f"slot{slot}.{field}"
+                assert r["before"][key] == r["after"][key], key
+        with wave.open(
+            str(out / ("duplex" if usb else "live") / "output.wav"), "rb"
+        ) as audio:
+            audio.setpos(RATE * 5)
+            assert audio.getsampwidth() == 3 and any(
+                audio.readframes(2048)
+            ), "lost sounding tail"
+        if usb:
+            assert (
+                r["usb"]["packets"]
+                and r["usb"]["out_packets"]
+                and r["last_dma_frames"] == 32
+            )
+        assert not r["diagnostics"], r["diagnostics"]
+
+    def stress(permanent):
+        s = dict(
+            dma="minimal",
+            dsp_limit=80,
+            modules=[str(stressor)],
+            mappings=[[21, 0, 0]],
+            events=[
+                dict(frame=5000, cc=21, value=127),
+                dict(frame=30000, expect={"active_mode": 5, "dma_recovery.pending": 1}),
+            ],
+        )
+        if not permanent:
+            s["events"] += [
+                dict(frame=32000, cc=21, value=0),
+                dict(
+                    frame=RATE * 6, expect={"active_mode": 6, "dma_recovery.pending": 0}
+                ),
+            ]
+        else:
+            s["events"].append(dict(frame=RATE * 6, expect={"active_mode": 5}))
+        r = run("sustained" if permanent else "transient", s, "stress")
+        assert r["after"]["dma5.faults"] == r["before"]["dma5.faults"]
+        assert r["after"]["dma6.faults"] > r["before"]["dma6.faults"]
+        assert not r["after"]["dma_admission.attempts"]
+
+    def payload(msg):
+        return sum(x << (7 * i) for i, x in enumerate(msg[1:-1])).to_bytes(
+            256, "little"
+        )
+
+    def switches():
+        s = preset(list(PARAMS), 32)
+
+        def transact(frame, revision, mode):
+            return editor(frame, 38, 12, struct.pack("<IBB", revision, mode, 80))
+
+        ev = [editor(1000, 35, 0)]
+        a = run("fixed-revision", dict(s, events=ev), "short")
+        fixed = int.from_bytes(payload(a["usb"]["midi_received"][0])[14:18], "little")
+        ev += [transact(2500, fixed, 0), editor(7000, 35, 0)]
+        b = run("minimal-revision", dict(s, events=ev), "short")
+        m = payload(b["usb"]["midi_received"][-1])
+        minimal = int.from_bytes(m[14:18], "little")
+        assert m[14 + 19] == 0 and m[14 + 25] in (8, 16, 32, 64, 128)
+        ev = []
+        for i in range(12):
+            t = 3000 + i * 10000
+            ev.extend(
+                [
+                    transact(t, minimal if i % 2 else fixed, 3 if i % 2 else 0),
+                    editor(t + 6000, 35, 0),
+                ]
+            )
+        r = run("apply-latency", dict(s, events=ev))
+        replies = list(map(payload, r["usb"]["midi_received"]))
+        assert len(replies) == 24 and all(m[13] == 0 for m in replies)
+        for i, m in enumerate(replies[1::2]):
+            assert m[14 + 19] == (3 if i % 2 else 0) and m[14 + 25] == (
+                32 if i % 2 else b["last_dma_frames"]
+            )
+
+    def editor_writes():
+        s = preset(list(PARAMS), "minimal")
+
+        def write(t, rev, action, data):
+            return editor(t, 38, action, struct.pack("<I", rev) + data)
+
+        def density(t, rev, v):
+            return write(t, rev, 1, struct.pack("<BBH", 2, 1, v))
+
+        def state(t):
+            return editor(t, 35, 0)
+
+        def capture(name, ev):
+            r = run(name, dict(s, events=ev), "short" if len(ev) < 4 else "playing")
+            assert not r["diagnostics"] and not r["after"]["dma_admission.attempts"]
+            replies = [payload(msg) for msg in r["usb"]["midi_received"]]
+            assert len(replies) == len(ev), (len(replies), len(ev))
+            return replies
+
+        def revision(reply):
+            assert reply[13] == 0 and reply[6] == 35
+            return int.from_bytes(reply[14:18], "little")
+
+        initial = revision(capture("editor-state", [state(1000)])[0])
+
+        def changed(name, event):
+            ack, current = capture(name, [event, state(4000)])
+            assert ack[13] == 0
+            return revision(current)
+
+        modified = changed("editor-value", density(1000, initial, 9))
+        bypassed = changed("editor-disable", write(1000, initial, 2, bytes([1, 0])))
+        events = []
+        for i in range(64):
+            t = 1500 + i * 3500
+            events.extend(
+                [
+                    density(t, modified if i % 2 else initial, 8 if i % 2 else 9),
+                    state(t + 1500),
+                ]
+            )
+        events += [
+            density(226000, modified, 9),
+            write(228000, initial, 2, bytes([1, 0])),
+            state(230000),
+            write(233000, bypassed, 2, bytes([1, 1])),
+            state(235000),
+        ]
+        replies = capture("editor-live", events)
+        for i, current in enumerate(replies[1:128:2]):
+            assert replies[i * 2][13] == 0
+            assert revision(current) == (initial if i % 2 else modified)
+        assert replies[128][13] == 5  # Stale revision
+        assert replies[129][13] == 0 and replies[131][13] == 0
+        assert revision(replies[130]) == bypassed and replies[130][40] == 5
+        assert revision(replies[132]) == initial and replies[132][40] == 7
+        assert replies[132][39] == 8
+
+    def frozen():
+        # Remove dry entirely. After input stops the only possible output
+        # on either side of the DMA change is NEBEL's retained granular history.
+        wav("tail-input", RATE * 2, RATE * 2)
+        s = preset(["nebelmaschine"], 16)
+        s["parameters"]["0"] = {**PARAMS["nebelmaschine"], "DRY": 0, "WET": 61}
+        s["mappings"] = [[21, 0, 67, "stable"]]
+        freeze = dict(frame=RATE, cc=21, value=127)
+        before = run(
+            "frozen-revision",
+            dict(s, events=[freeze, editor(60000, 35, 0)]),
+            "tail-input",
+        )
+        revision = int.from_bytes(
+            payload(before["usb"]["midi_received"][0])[14:18], "little"
+        )
+        change = editor(115200, 38, 12, struct.pack("<IBB", revision, 4, 80))
+        result = run(
+            "frozen-switch",
+            dict(s, events=[freeze, change, editor(125000, 35, 0)]),
+            "tail-input",
+        )
+        ack, state = map(payload, result["usb"]["midi_received"])
+        assert ack[13] == state[13] == 0 and state[39] == 64
+        assert not result["late_blocks"] and not result["overwritten_blocks"]
+        assert result["before"]["slot0.state"] == result["after"]["slot0.state"]
+        with wave.open(str(out / "frozen-switch/output.wav"), "rb") as audio:
+            for frame in (RATE * 2 + 4096, RATE * 3):
+                audio.setpos(frame)
+                pcm = audio.readframes(4096)
+                assert (
+                    max(
+                        abs(int.from_bytes(pcm[i : i + 3], "little", signed=True))
+                        for i in range(0, len(pcm), 3)
+                    )
+                    > 1024
+                )
+
+    def soak():
+        wav("long", RATE * 60)
+        s = preset(list(PARAMS), "minimal")
+        s.update(
+            scenes=[7, 5, 7, 5],
+            events=[
+                dict(frame=RATE * 5, scene=1),
+                dict(frame=RATE * 6, scene=0),
+                dict(frame=RATE * 58, expect={"fx_live.enabled": 7, "llp_missing": 0}),
+            ],
+        )
+        r = run("soak", s, "long")
+        assert not r["diagnostics"] and not r["dma_gap_frames"]
+        assert (
+            not r["after"]["dma_admission.attempts"]
+            and not r["after"]["dma_recovery.pending"]
+        )
+        assert r["before"]["active_mode"] == r["after"]["active_mode"]
+
+    manifest = out / "stress.json"
+    manifest.write_text(
+        json.dumps(
+            dict(
+                id="0x444d4199",
+                version=1,
+                name="PRESSURE",
+                state_bytes=4,
+                latency_frames=0,
+                parameters=[dict(name="Stress", min=0, max=1, default=0, step=1)],
+            )
+        )
+    )
+    stressor = manifest.with_suffix(".llfx")
+    subprocess.run(
+        [
+            "python3",
+            ROOT / "sdk/llfx/build.py",
+            manifest,
+            ROOT / "tests/fixtures/dma-admission/live-pressure.c",
+            stressor,
+        ],
+        check=True,
+    )
+    jobs = {
+        "live": lambda: live(False),
+        "duplex": lambda: live(True),
+        "transient": lambda: stress(False),
+        "sustained": lambda: stress(True),
+        "latency": switches,
+        "editor": editor_writes,
+        "soak": soak,
+        "frozen": frozen,
+    }
+    with ThreadPoolExecutor(4) as pool:
+        running = {
+            name: pool.submit(case)
+            for name, case in jobs.items()
+            if not args.case or args.case == name
+        }
+        for name, job in running.items():
+            job.result()
+            print("PASS", name, flush=True)
+
+
+if __name__ == "__main__":
+    main()

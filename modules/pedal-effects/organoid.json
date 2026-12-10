@@ -1,7 +1,8 @@
 {
   "audio_headroom": true,
   "id": "0x4f52474f",
-  "version": 2,
+  "version": 3,
+  "optimize": "speed",
   "name": "ORGANOID",
   "category": "SYN",
   "origin": "COMPUTE",

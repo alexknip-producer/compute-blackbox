@@ -30,6 +30,7 @@ static void tempo_mode_toggle(void)
 {
     fm1_irq_off();
     auto_tap.mode=auto_tap.attenuation ? AUTO_RAMP : 0;
+    budget_changed=1;
     fm1_irq_on();
     tap_mode=!tap_mode;
     tap_reset();
@@ -54,6 +55,7 @@ static void auto_tap_begin(void)
     auto_tap.pending=0;
     auto_tap.start_frame=clock_frame;
     auto_tap.mode=AUTO_LISTEN | (llp_edit.long_tap_unmuted ? 0 : AUTO_RAMP);
+    budget_changed=1;
     fm1_irq_on();
     panel_dirty=1;
 }
@@ -701,6 +703,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
             gate=previous_gate;
             for (unsigned i=0;i<FX_SLOTS;++i)
                 if (next.slot[i]) memcpy(next.slot[i]->value,backup[i],sizeof backup[i]);
+            fx_controls_written();
         }
     }
     if (rc) return store_resume_audio(old_mode) ? rc : FX_MODE;

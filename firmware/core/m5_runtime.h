@@ -36,7 +36,7 @@ typedef struct {
 #if COMPUTE_ADAPTIVE
     uint32_t crc, ticks8, ticks16, window_ticks[3];
     uint32_t budget_key, budget_frames, budget_peak, budget_previous;
-    unsigned budget_block;
+    uint32_t budget_block, budget_epoch;
     uint8_t *state;
 #if COMPUTE_M7
     uint8_t value[LLFX_AUX_PORT_BYTES];
@@ -68,11 +68,21 @@ typedef struct {
 #endif
 } FxSetup;
 static FxSetup fx_live;
+#if COMPUTE_ADAPTIVE
+static unsigned control_epoch=1;
+static volatile uint8_t budget_changed;
+static __attribute__((noinline,minsize)) void fx_controls_written(void)
+{
+    ++control_epoch;
+    budget_changed|=1;
+}
+#endif
 #if COMPUTE_M7
 static unsigned tap_mode;
 static float samples_per_tick=30000.f/LLFX_DEFAULT_BPM;
 static void fx_set_tempo(unsigned bpm)
 {
+    if (master_bpm!=bpm) fx_controls_written();
     master_bpm=bpm;
     samples_per_tick=30000.f/bpm;
 }
@@ -112,29 +122,29 @@ static FxRouteStorage fx_routes[2] __attribute__((section(".noinit")));
 static FxRouteStorage fx_routes[2];
 #endif
 
-static unsigned fx_u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
+static __attribute__((noinline,minsize)) unsigned fx_u16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 static __attribute__((noinline)) uint32_t fx_u32(const uint8_t *p) { return fx_u16(p) | (uint32_t)fx_u16(p+2) << 16; }
-static const uint8_t *fx_param(const uint8_t *image, unsigned index)
+static __attribute__((noinline,minsize)) const uint8_t *fx_param(const uint8_t *image, unsigned index)
 {
     if (image[6]==4) return image + FX_HEADER + 4 + index*24;
     return image + FX_HEADER + index * FX_PARAM_SIZE;
 }
 
-static const uint8_t *fx_payload(const uint8_t *image)
+static __attribute__((noinline,minsize)) const uint8_t *fx_payload(const uint8_t *image)
 {
     if (image[6]!=4) return fx_param(image,image[32]);
     unsigned end=68+24*image[32]+fx_u32(image+64);
     return image+((end+15u)&~15u);
 }
 
-static unsigned fx_state_bytes(const uint8_t *image)
+static __attribute__((noinline,minsize)) unsigned fx_state_bytes(const uint8_t *image)
 {
     return fx_u16(image+26) | fx_u16(image+38) << 16;
 }
 
 #include "levels.h"
 typedef struct { unsigned min, max, initial, step, unit; } FxControl;
-static FxControl fx_control(const uint8_t *image, unsigned field)
+static __attribute__((noinline,minsize)) FxControl fx_control(const uint8_t *image, unsigned field)
 {
     const uint8_t *p = fx_param(image, field);
     if (image[6]==4) return (FxControl){fx_u16(p+12),fx_u16(p+14),fx_u16(p+16),p[18],p[19]};
@@ -187,13 +197,13 @@ static int fx_sequence(const uint8_t *image) { return image[33]==4 || image[33]=
 enum { FX_SNAPSHOT32=64 };
 static int fx_wide(const uint8_t *image) { return (image[4]&FX_SNAPSHOT32)!=0; }
 
-static unsigned fx_snapshot_bytes(const uint8_t *image)
+static __attribute__((noinline,minsize)) unsigned fx_snapshot_bytes(const uint8_t *image)
 {
     return fx_wide(image) ? LLFX_SNAPSHOT32_BYTES : fx_sequence(image) ? LLFX_SEQUENCE_BYTES :
            image[6]==1 ? 8 : FX_CONTROL_BYTES;
 }
 
-static unsigned fx_parameter_offset(const uint8_t *image)
+static __attribute__((noinline,minsize)) unsigned fx_parameter_offset(const uint8_t *image)
 {
     return fx_wide(image) || fx_sequence(image) ? LLFX_PROCESS_BYTES : 0;
 }
@@ -227,7 +237,7 @@ static unsigned fx_packed_get(const uint8_t *image, const uint8_t *values, unsig
     return llfx_bits(values,d[20],d[21]);
 }
 
-static unsigned fx_get(const FxInstance *inst, unsigned field)
+static __attribute__((noinline,minsize)) unsigned fx_get(const FxInstance *inst, unsigned field)
 {
     if (inst->image[6]==4) return fx_packed_get(inst->image,inst->value+fx_parameter_offset(inst->image),field);
     return inst->image[6] >= 2 ? fx_u16(inst->value+2*field) : inst->value[field];
@@ -376,7 +386,7 @@ static unsigned fx_foot(unsigned foot, unsigned event)
 }
 #endif
 
-static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
+static __attribute__((noinline,minsize)) void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsigned value)
 {
     if (image[6]==4) {
         values+=fx_parameter_offset(image);
@@ -394,6 +404,9 @@ static void fx_put(const uint8_t *image, uint8_t *values, unsigned field, unsign
         values[field*2] = value;
         values[field*2+1] = value >> 8;
     } else values[field] = value;
+#if COMPUTE_ADAPTIVE
+    fx_controls_written();
+#endif
 }
 
 // Only these three published schemas stored a private sync or pedal selector.
@@ -639,7 +652,7 @@ static __attribute__((minsize)) unsigned fx_validate(const uint8_t *p, unsigned 
 #if COMPUTE_ADAPTIVE
 // Only user controls and tempo determine this epoch. Host pointers and
 // transient button/attack bytes must never invalidate a measured budget.
-static uint32_t fx_budget_key(const FxInstance *inst)
+static __attribute__((noinline,minsize)) uint32_t fx_budget_key(const FxInstance *inst)
 {
     uint32_t key=2166136261u;
     const uint8_t *values=inst->value+fx_parameter_offset(inst->image);
@@ -658,22 +671,18 @@ static uint32_t fx_budget_key(const FxInstance *inst)
     return key;
 }
 
-static volatile uint8_t budget_changed;
-
 static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,uint32_t key)
 {
 #if COMPUTE_M7
     if (clock_domain==396) ticks=(ticks*11+9)/10;
 #endif
-    if (key!=inst->budget_key || !inst->budget_block) {
+    if (key!=inst->budget_key || frames!=inst->budget_block) {
         if (inst->budget_block && key!=inst->budget_key) budget_changed|=1;
         inst->budget_key=key;
         inst->budget_block=frames;
         inst->budget_frames=inst->budget_peak=inst->budget_previous=0;
     }
-    // Retain a warmed upper bound across an epoch change. Express new
-    // samples in the original call size. Never rescale the stored peak.
-    if (frames<inst->budget_block) ticks*=inst->budget_block/frames;
+    // A changed slice size starts a new measurement in its own units.
     if (ticks>inst->budget_peak) inst->budget_peak=ticks;
     inst->budget_frames+=frames;
     if (inst->budget_frames>=96000) {
@@ -736,7 +745,12 @@ static void fx_process(void *opaque, int32_t *stereo, unsigned frames)
     if (sync_tails.ringing && (sync_tails.ringing & (1u<<(inst-fx_instances)))) return;
 #endif
 #if COMPUTE_ADAPTIVE
-    uint32_t key=fx_budget_key(inst), begin=fm1_ticks();
+    uint32_t key=inst->budget_key;
+    if (!inst->budget_block || inst->budget_epoch!=control_epoch) {
+        key=fx_budget_key(inst);
+        inst->budget_epoch=control_epoch;
+    }
+    uint32_t begin=fm1_ticks();
 #endif
     inst->process(inst->state, inst->value, stereo, frames);
 #if COMPUTE_ADAPTIVE
@@ -799,7 +813,7 @@ static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
 }
 #endif
 
-enum { DMA_EDIT, DMA_HOLD, DMA_TOGGLE, DMA_TOPOLOGY, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK };
+enum { DMA_EDIT, DMA_HOLD, DMA_TOGGLE, DMA_TOPOLOGY, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK, DMA_RECOVER };
 #if COMPUTE_ADAPTIVE
 static unsigned fx_publish_route(const FxSetup *next,int transition);
 static unsigned fx_publish(const FxSetup *next);
@@ -1448,8 +1462,10 @@ static __attribute__((minsize)) unsigned fx_stage(FxSetup *next, const uint8_t *
             if ((migrate || fx_control(old->image,i).unit == c.unit) && v >= c.min && v <= c.max && (v-c.min) % c.step == 0)
                 fx_put(image, fresh->value, i, v);
         }
+#if COMPUTE_M7
         if (old->image[33]==4 && image[33]==6 && ps_historical_schema(fresh))
             fx_put(image,fresh->value,PS_FALL,0);
+#endif
         if (old->image[33]<3 && old->image[32]>=5)
             fx_migrate_glitch_grid(image,fresh->value,fx_get(old,4));
         if (fx_u32(image+12)==FX_RITMIK_ID && old->image[6]==1 && old->image[32]==8 &&

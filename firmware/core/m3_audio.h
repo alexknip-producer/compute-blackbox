@@ -52,6 +52,8 @@ static void fx_input_attack(const int32_t *raw,unsigned frames,unsigned listener
 // Nonzero only during the muted admission trial. The trial uses varied
 // input even when the instrument is silent and leaves no synthetic tail.
 static volatile unsigned admission_frame;
+enum { PROBE_SIGNAL_FRAMES=256 };
+static const int32_t *admission_signal;
 enum { CLOCK_BEAT = 60 * 48000 };
 static unsigned master_bpm=LLFX_DEFAULT_BPM;
 static volatile uint32_t clock_frame, clock_phase;
@@ -386,19 +388,10 @@ static void m3_slice(Master *m, const int32_t *rx, int32_t *tx, unsigned words)
 #if COMPUTE_M7
 static __attribute__((noinline)) void admission_slice(Master *m,int32_t *tx,unsigned frames)
 {
-    int32_t pcm[2*EFFECT_FRAMES];
-    unsigned first=admission_frame;
-    for (unsigned i=0;i<frames;++i) {
-        unsigned t=first+i;
-        unsigned note=t>>11;
-        int a=(int)((t*(7+(note&3)))&2047)-1024;
-        int b=(int)((t*(13+(note&7)))&2047)-1024;
-        int envelope=(int)((t&2047)>>7);
-        pcm[2*i]=(2*a+b)*(16-envelope)*96;
-        pcm[2*i+1]=(2*a-b)*(16-envelope)*96;
-    }
-    admission_frame=first+frames;
-    m3_slice(m,pcm,tx,frames*2);
+    unsigned first=admission_frame-1;
+    unsigned offset=(first+(first>>11)*31) & (PROBE_SIGNAL_FRAMES-1);
+    admission_frame+=frames;
+    m3_slice(m,admission_signal+2*offset,tx,frames*2);
 }
 #endif
 

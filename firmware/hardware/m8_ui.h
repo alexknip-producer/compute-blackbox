@@ -27,7 +27,7 @@ enum { PATH_DROP=6, MARK_HEIGHT=4, MARK_GAP=2, PATH_SPLIT=141 };
 static uint8_t row_y[]={24,74,108,PATH_SPLIT,174,213,240};
 static unsigned ui_screen, next_row;
 
-static void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned face,
+static __attribute__((noinline,minsize)) void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned face,
                  uint16_t fg,uint16_t bg,unsigned shape)
 {
     UiCell *c=&target[row][col];
@@ -37,7 +37,7 @@ static void cell(unsigned row,unsigned col,unsigned w,const char *s,unsigned fac
     c->width=w; c->font=face; c->shape=shape; c->fg=fg; c->bg=bg;
 }
 
-static void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t bg)
+static __attribute__((noinline,minsize)) void line(unsigned row,const char *s,unsigned face,uint16_t fg,uint16_t bg)
 {
     memset(target[row],0,sizeof(UiRow));
     cell(row,0,240,s,face,fg,bg,FLAT);

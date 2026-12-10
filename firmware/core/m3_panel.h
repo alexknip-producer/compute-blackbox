@@ -1162,14 +1162,14 @@ static void panel_render(int diagnostics)
 #if COMPUTE_ADAPTIVE
         if (page == CPU_VIEW && m3_available()) {
             fm1_irq_off();
-            DmaMeter run = dma_meter;
+            unsigned window=observing ? observing->window[active_mode] : 0;
+            unsigned peak=observing ? observing->demand[active_mode] : 0;
             fm1_irq_on();
-            unsigned window = run.shortest_window ? run.shortest_window : dma.mode->period_ticks;
-            unsigned free_ticks = run.peak < window ? window - run.peak : 0;
+            unsigned free_ticks = peak < window ? window - peak : 0;
             char dsp[32] = "DSP ";
-            if (run.have_peak) {
+            if (window) {
                 // Saturate only the display for an exceptionally late interrupt.
-                unsigned ticks = run.peak > 10 * window ? 10 * window : run.peak;
+                unsigned ticks = peak > 10 * window ? 10 * window : peak;
                 char *end = number(dsp+4, ticks * 100 / window);
                 memcpy(end, "% free ", 7);
                 end = number(end+7, free_ticks / FM1_TICKS_PER_US);

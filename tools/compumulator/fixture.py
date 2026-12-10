@@ -28,6 +28,7 @@ def prepare(
     long_tap_mute=True,
     midi_bpm=False,
     library_modules=(),
+    dsp_limit=90,
 ):
     if legacy and not long_tap_mute:
         raise ValueError("legacy presets default to long tap mute")
@@ -105,7 +106,7 @@ def prepare(
         0,
         int(parallel),
         0 if dma == "minimal" else PROFILES.index(dma) + 1,
-        90,
+        dsp_limit,
         0,
         0,
         0,

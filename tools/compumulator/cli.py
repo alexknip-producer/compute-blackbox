@@ -95,6 +95,7 @@ def capture(args):
             "pcm": str(tmp / "input.pcm"),
             "modules": [{"file": str(p), "name": p.name} for p in dict.fromkeys([*modules, *library_modules])],
             "usb_capture": args.usb_capture,
+            "usb_attach_ms": scenario.integer(script.get("usb_attach_ms",0),0,args.warmup_ms),
             "usb_rate": args.usb_rate,
             "usb_playback": args.usb_playback or args.reamp,
             "reamp": args.reamp,
@@ -124,6 +125,7 @@ def capture(args):
                 script.get("long_tap_mute", True),
                 script.get("midi_bpm", False),
                 library_modules,
+                scenario.integer(script.get("dsp_limit",90),50,90),
             )
             (tmp / "nor").write_bytes(fixture)
             job["fixture"] = str(tmp / "nor")

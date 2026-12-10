@@ -124,7 +124,9 @@ fn main_run() -> Result<()> {
         return Err("unsupported USB sample rate".into());
     }
     m.soc.usb.playback_want = (j["usb_playback"] == true).then_some(usb_rate as u32);
-    m.soc.usb_plug();
+    let attach_ms = j["usb_attach_ms"].as_u64().unwrap_or(0);
+    let mut plugged = attach_ms == 0;
+    if plugged { m.soc.usb_plug(); }
     if j["usb_capture"] == true {
         m.soc.usb.audio_record(usb_rate as u32);
     }
@@ -135,6 +137,10 @@ fn main_run() -> Result<()> {
         let warm = j["warmup_ms"].as_u64().ok_or("warmup_ms")?;
         loop {
             run(&mut m, 4096)?;
+            if !plugged && m.soc.periph.ms() >= attach_ms {
+                m.soc.usb_plug();
+                plugged = true;
+            }
             let p = &m.soc.periph;
             if p.ms() >= warm
                 && p.blackbox.amp

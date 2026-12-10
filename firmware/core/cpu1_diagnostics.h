@@ -28,7 +28,7 @@ static unsigned nam_image_bytes, nam_state_size;
 static struct {
     unsigned split, model, prefix, suffix, crc, jobs;
 } nam_trip FM1_CPU1_DIAG_STORAGE;
-enum { CPU_DIAG_PAGES=12 };
+enum { CPU_DIAG_PAGES=14 };
 
 static Cpu1Snapshot cpu1_snapshot(void)
 {
