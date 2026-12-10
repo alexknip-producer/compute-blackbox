@@ -61,7 +61,7 @@ static __attribute__((noinline,minsize)) unsigned chain_move(unsigned from, unsi
     for (unsigned i=0;i<FX_SLOTS;++i)
         next.slot[moved_slot(i,from,to)]=fx_live.slot[i];
     next.enabled=moved_mask(fx_live.enabled,from,to);
-    unsigned rc=fx_publish(&next);
+    unsigned rc=fx_publish_route(&next,DMA_TOPOLOGY);
     if (rc) return rc;
 
     llp_edit=saved;
@@ -102,5 +102,5 @@ static unsigned chain_route(unsigned parallel)
     if (parallel>1 || (parallel && (llp_missing & ~3u))) return FX_BOUNDS;
     FxSetup next=fx_live;
     next.parallel=parallel;
-    return fx_publish(&next);
+    return fx_publish_route(&next,DMA_TOPOLOGY);
 }

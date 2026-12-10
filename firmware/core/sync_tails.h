@@ -120,6 +120,7 @@ static const int32_t *sync_tail_finish(const int32_t *dry,int32_t *tx,unsigned n
 #endif
         inst->value[LLFX_RESET]=SYNC_SCRUB;
         sync_tails.ringing &= ~bit;
+        budget_changed|=1; // attribute subsequent measurements to the remaining graph
     }
     return dry;
 }

@@ -188,7 +188,7 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
 // CPU0 only. A negative count disables the detector until a scene needs saving.
 enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
 static volatile int llp_quiet_frames = -1;
-// Arm only when MINIMAL has a smaller candidate. Include the processed tail.
+// Arm only during the two-second chain edit window. Include the processed tail.
 enum { DMA_QUIET_FRAMES = 48000 / 2 };
 static volatile int dma_quiet_frames = -1;
 

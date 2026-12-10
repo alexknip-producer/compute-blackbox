@@ -69,8 +69,10 @@ static int test_quadramaschine_storage(const char *file)
     next_event=clock_ticks+period;
     adaptive_pending=0;
     adaptive_service();
+    mode_is(64);
+    assert(!set_latency(-1,80));
     mode_is(8);
-    puts("PASS measured LLFX admission, parameter invalidation and automatic DMA64 to DMA8");
+    puts("PASS measured LLFX admission, parameter invalidation and explicit MINIMAL recalculation");
     // A prior veto cannot hide all compatible trial sizes. Force rollback
     // scratch exhaustion with one live byte at the end of the QM history.
     inst->budget_frames=0;

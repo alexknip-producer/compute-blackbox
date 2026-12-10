@@ -181,6 +181,7 @@ static void wet_boundary(void)
     if (!wet.active && !wet.inflight &&
         (!worker_online() || wet.quiet >= 48u*fx_u16(wet.owner->image+62) + 2*wet.frames)) {
         wet.owner = 0;
+        budget_changed|=1;
         return;
     }
     WetBank *job = &wet_banks[wet.capture];

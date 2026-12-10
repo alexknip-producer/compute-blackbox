@@ -844,7 +844,7 @@ static unsigned llp_scene(unsigned scene)
     FxSetup next=fx_live;
     next.enabled=llp_edit.enabled[scene] & ~llp_missing;
     if (next.enabled!=fx_live.enabled) {
-        unsigned rc=fx_publish_route(&next,1);
+        unsigned rc=fx_publish_route(&next,DMA_HOLD);
         if (rc) return rc;
     }
     fm1_irq_off();

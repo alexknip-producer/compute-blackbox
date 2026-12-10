@@ -36,7 +36,11 @@ static GraphTiming *observing;
 static GraphTiming *usb_baseline;
 #endif
 static unsigned next_timing, strikes, clean_blocks;
-static uint32_t adaptive_reconsidered;
+static uint32_t topology_edited_at;
+#if !COMPUTE_M7
+static uint8_t topology_check_pending;
+#endif
+enum { TOPOLOGY_SETTLE_TICKS = 2000000u * FM1_TICKS_PER_US };
 static const FxSetup *staged_graph;
 static volatile unsigned adaptive_pending;
 static uint8_t retry_services, retry_shift; // mask + 1, zero when no failed attempt
@@ -103,7 +107,7 @@ static __attribute__((noinline,minsize)) GraphKey graph_key(const FxSetup *graph
     return key;
 }
 
-static GraphTiming *find_timing(const GraphKey *key)
+static __attribute__((noinline,minsize)) GraphTiming *find_timing(const GraphKey *key)
 {
     for (unsigned i = 0; i < sizeof timings / sizeof timings[0]; ++i)
         if (timings[i].used && !memcmp(&timings[i].key, key, sizeof *key)) return timings+i;
@@ -111,7 +115,7 @@ static GraphTiming *find_timing(const GraphKey *key)
 }
 
 // IRQs excluded. Keep recent graph evidence across bypass and topology edits.
-static GraphTiming *timing_for(const GraphKey *key)
+static __attribute__((noinline,minsize)) GraphTiming *timing_for(const GraphKey *key)
 {
     GraphTiming *record = find_timing(key);
     if (!record) {
@@ -122,7 +126,9 @@ static GraphTiming *timing_for(const GraphKey *key)
         if (record == usb_baseline) usb_baseline = 0;
 #endif
         next_timing = (next_timing + 1) % capacity;
-        *record = (GraphTiming){.key = *key, .used = 1};
+        memset(record,0,sizeof *record);
+        record->key=*key;
+        record->used=1;
     }
     return record;
 }
@@ -162,7 +168,7 @@ static int usb_observed_budget(const GraphTiming *sample, const GraphKey *target
 }
 #endif
 
-static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, int pressure_from)
+static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph, unsigned services, int fixed, unsigned limit, unsigned minimum_frames, int pressure)
 {
     DmaDecision d = {.key = graph_key(graph, services), .reason = "Minimum"};
 #if COMPUTE_M7
@@ -251,7 +257,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         int i = latency_modes[j];
         if (pinned >= 0 && i != pinned) continue;
         unsigned frames = modes[i].frames;
-        if (pressure_from>=0 && frames<=modes[pressure_from].frames) continue;
+        if (frames<minimum_frames) continue;
 #if COMPUTE_WET
         if (wet_frames && frames > wet_frames) continue;
 #endif
@@ -326,7 +332,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         work.shortest_ticks[i] = window;
         work.worst_ticks[i] = demand;
         work.compatible |= 1u << i;
-        if (pressure_from >= 0 && larger_trial < 0)
+        if (pressure && larger_trial < 0)
             larger_trial = i;
     }
 #if COMPUTE_M7
@@ -351,7 +357,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
         d.mode = trial_mode >= 0 ? trial_mode : select_mode_limit(&work, limit);
         if (fixed >= 0) d.reason = "Wet block limit";
         else if (pinned >= 0) d.reason = d.mode < 0 ? "USB DMA: no budget" : "USB DMA locked";
-        else if (d.mode < 0 && pressure_from >= 0 && larger_trial >= 0) {
+        else if (d.mode < 0 && pressure && larger_trial >= 0) {
             // Repeated live pressure, but all larger sizes fail the estimate.
             // Try the next compatible size that has no veto from actual playback.
             d.mode = larger_trial;
@@ -370,7 +376,7 @@ static __attribute__((minsize)) DmaDecision plan_graph_for(const FxSetup *graph,
 
 static DmaDecision plan_graph(const FxSetup *graph, unsigned services, int fixed, unsigned limit)
 {
-    return plan_graph_for(graph, services, fixed, limit, -1);
+    return plan_graph_for(graph, services, fixed, limit, 0, 0);
 }
 
 static int adaptive_admit(unsigned load)
@@ -453,7 +459,6 @@ static void adaptive_status(const DmaDecision *d)
     ++adaptive_revision;
 }
 
-enum { DMA_EDIT, DMA_HOLD, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK };
 
 #if COMPUTE_M7
 enum { PROBE_IDLE, PROBE_NO_SCRATCH, PROBE_RESOURCES, PROBE_START,
@@ -476,18 +481,21 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
         adaptive_notice("Audio stopped");
         return FX_MODE;
     }
-    int pressure_from = transition == DMA_PRESSURE ? active_mode : -1;
-    DmaDecision d = plan_graph_for(next, services, hold_dma ? active_mode : fixed,
-                                   hold_dma && fixed < 0 ? MINIMAL_DSP_LIMIT : limit, pressure_from);
-#if COMPUTE_M7
-    if (hold_dma && fixed<0) {
-        GraphTiming *prior=find_timing(&d.key);
-        if (d.warning || d.mode<0 || (prior && ((prior->faults|prior->budget)&(1u<<active_mode)))) {
-            d=plan_graph(next,services,fixed,limit);
-            hold_dma=d.mode==active_mode;
-        }
+    int pressure = transition == DMA_PRESSURE;
+    unsigned floor = 0;
+    if (fixed<0 && active_mode>=0 && transition!=DMA_EDIT && transition!=DMA_RECHECK)
+        floor=modes[active_mode].frames+pressure;
+    DmaDecision d;
+    if (fixed<0 && active_mode>=0 && services==adaptive_services && (transition==DMA_HOLD || transition==DMA_TOGGLE) &&
+        !(next->enabled & ~fx_live.enabled)) {
+        // Only bypass bits were cleared. Publish spillover and change the
+        // timing identity without running admission or touching the driver.
+        d=(DmaDecision){.key=graph_key(next,services), .mode=active_mode, .reason="Scene / DMA held"};
+    } else {
+        d=plan_graph_for(next,services,hold_dma && fixed>=0 ? active_mode : fixed,
+                         limit,floor,pressure);
     }
-#endif
+    if (hold_dma && fixed>=0 && d.mode>=0 && !d.warning) d.reason="Scene / DMA held";
     // Foreground owns topology and parameters. Planning may be preempted by
     // audio; only route publication needs global exclusion.
     fm1_irq_off();
@@ -495,19 +503,10 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     if (transition==DMA_RECHECK) {
         int smaller=d.mode>=0 && modes[d.mode].frames<modes[active_mode].frames;
 #if COMPUTE_M7
-        // A speculative resize closes I2S. Check quiet input and output
-        // after planning, under the same exclusion as route publication.
-        if (smaller) {
-            if (dma_quiet_frames<0) dma_quiet_frames=0;
-            if (dma_quiet_frames<DMA_QUIET_FRAMES) goto unchanged;
-        } else {
-            dma_quiet_frames=-1;
-            if (d.mode!=active_mode) goto unchanged;
-        }
+        if (dma_quiet_frames<DMA_QUIET_FRAMES) goto unchanged;
 #endif
-        if (!smaller && (find_timing(&d.key)==observing)) goto unchanged;
+        if (!smaller) goto unchanged;
     }
-    if (hold_dma && d.mode >= 0 && !d.warning) d.reason = "Scene / DMA held";
 #if COMPUTE_WET
     // EP0 has already admitted and enabled these interfaces on this DMA.
     // A peak between ACK and foreground publication is running-stream
@@ -523,7 +522,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
 #endif
     int probed=0;
 #if COMPUTE_M7
-    if (d.mode<0 && (transition==DMA_EDIT || transition==DMA_HOLD) && fixed<0 && !d.hard_refusal &&
+    if (d.mode<0 && transition<=DMA_TOPOLOGY && fixed<0 && !d.hard_refusal &&
         d.probe_modes && !tuning && !(services&(LOAD_IN|LOAD_OUT|LOAD_REAMP))) {
         unsigned rc=probe_route(next,route,&d);
         if (rc) return rc;
@@ -586,7 +585,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                     record->demand[d.mode] = dma_meter.peak;
                 if (window && (!record->window[d.mode] || window < record->window[d.mode]))
                     record->window[d.mode] = window;
-                d = plan_graph_for(next, services, fixed, limit, pressure_from);
+                d = plan_graph_for(next, services, fixed, limit, floor, pressure);
                 if (transition == DMA_PRESSURE && d.mode < 0 && !d.hard_refusal) {
                     // Both banks passed startup. Resume this measured trial
                     // and let actual callbacks decide whether to step again.
@@ -611,7 +610,7 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
                     fm1_irq_on();
                     goto rollback;
                 }
-                d = plan_graph_for(next, services, fixed, limit, pressure_from);
+                d = plan_graph_for(next, services, fixed, limit, floor, pressure);
                 fm1_irq_on();
             }
             fm1_irq_off();
@@ -668,11 +667,21 @@ static __attribute__((minsize)) unsigned commit_latency(const FxSetup *next, con
     last_stream_mode = d.mode;
     strikes = clean_blocks = adaptive_pending = 0;
     retry_services = 0;
+    if (transition==DMA_TOPOLOGY && fixed<0) {
+        topology_edited_at=fm1_ticks();
 #if COMPUTE_M7
-    dma_quiet_frames=-1;
+        dma_quiet_frames=0;
+#else
+        topology_check_pending=1;
 #endif
+    } else if (fixed>=0 || transition==DMA_EDIT) {
+#if COMPUTE_M7
+        dma_quiet_frames=-1;
+#else
+        topology_check_pending=0;
+#endif
+    }
     if (restart) {
-        if (probed) adaptive_reconsidered=fm1_ticks();
         resume_mode = -1;
         store_audio_restarted = 1;
     }
@@ -703,11 +712,6 @@ rollback:
     return FX_MODE;
 }
 
-static unsigned adaptive_commit(const FxSetup *next, const EffectRoute *route)
-{
-    return commit_latency(next, route, fixed_mode, dsp_limit, DMA_EDIT);
-}
-
 // The candidate setting becomes visible to USB and ALNK only on success.
 static unsigned set_latency(int mode, unsigned limit)
 {
@@ -725,7 +729,7 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         for (unsigned i=0;i<FX_SLOTS;++i)
             if (safe.slot[i]==nam_lane.owner) safe.enabled &= ~(1u<<i);
         const char *reason=nam_lane.failed;
-        if (!fx_publish(&safe)) adaptive_notice(reason);
+        if (!fx_publish_route(&safe,DMA_TOGGLE)) adaptive_notice(reason);
         return;
     }
 #endif
@@ -736,20 +740,29 @@ static __attribute__((noinline,minsize)) void adaptive_service(void)
         observing=timing_for(&current);
         // A knob edit changes the cache key, not the physical DMA epoch.
         // Count a fault on the first edited block under the normal strike rule.
-        unsigned fault=budget_changed==2;
+        unsigned fault=budget_changed&2;
         budget_changed=0;
         if (fault && active_mode>=0) adaptive_observe(0,0,1);
         fm1_irq_on();
     }
+#if COMPUTE_M7
+    int scheduled=dma_quiet_frames>=0;
+#else
+    int scheduled=topology_check_pending;
+#endif
+    if (scheduled && fm1_ticks()-topology_edited_at>=TOPOLOGY_SETTLE_TICKS) {
+        // Consume once, even if a stream, audible tail or pressure prevents a downshift.
+        if (!adaptive_pending && services==adaptive_services && fixed_mode<0 && active_mode>=0 &&
+            !(COMPUTE_M7 && tuning) && !(services&(LOAD_IN|LOAD_OUT)))
+            commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK);
+#if COMPUTE_M7
+        dma_quiet_frames=-1;
+#else
+        topology_check_pending=0;
+#endif
+    }
     if (!adaptive_pending && services == adaptive_services) {
-        retry_services = 0;
-        // Revisit a reduced workload in the foreground. USB keeps its
-        // admitted DMA epoch until the stream closes.
-        uint32_t now=fm1_ticks();
-        if ((COMPUTE_M7 && tuning) || fixed_mode>=0 || active_mode<0 || (services&(LOAD_IN|LOAD_OUT)) ||
-            now-adaptive_reconsidered<2000000u*FM1_TICKS_PER_US) return;
-        adaptive_reconsidered=now;
-        commit_latency(&fx_live,&guitar_route,fixed_mode,dsp_limit,DMA_RECHECK);
+        retry_services=0;
         return;
     }
     if (retry_services == services + 1 && fm1_ticks() - retry_since < (SERVICE_RETRY_TICKS << retry_shift)) return;

@@ -666,7 +666,7 @@ static void fx_budget_observe(FxInstance *inst,unsigned frames,unsigned ticks,ui
     if (clock_domain==396) ticks=(ticks*11+9)/10;
 #endif
     if (key!=inst->budget_key || !inst->budget_block) {
-        if (inst->budget_block && key!=inst->budget_key) budget_changed=1;
+        if (inst->budget_block && key!=inst->budget_key) budget_changed|=1;
         inst->budget_key=key;
         inst->budget_block=frames;
         inst->budget_frames=inst->budget_peak=inst->budget_previous=0;
@@ -799,7 +799,9 @@ static void fx_process_aux(void *opaque,int32_t *stereo,unsigned frames)
 }
 #endif
 
+enum { DMA_EDIT, DMA_HOLD, DMA_TOGGLE, DMA_TOPOLOGY, DMA_PRESSURE, DMA_SERVICES, DMA_RECHECK };
 #if COMPUTE_ADAPTIVE
+static unsigned fx_publish_route(const FxSetup *next,int transition);
 static unsigned fx_publish(const FxSetup *next);
 #include "adaptive_dma.h"
 #endif
@@ -950,13 +952,13 @@ static void nam_trace_attempt(const uint8_t *image, const FxInstance *inst)
 }
 #endif
 
-static unsigned fx_publish_route(const FxSetup *next, int hold_dma)
+static unsigned fx_publish_route(const FxSetup *next, int transition)
 {
 #if FM1_CPU1_RECORD
     FxInstance *nam=nam_requested(next);
     if (nam) nam_trace_attempt(nam->image,nam);
 #endif
-    unsigned rc=fx_apply_route(next,hold_dma);
+    unsigned rc=fx_apply_route(next,transition);
 #if FM1_CPU1_RECORD
     if (nam) {
         fm1_irq_off();
@@ -988,7 +990,7 @@ static __attribute__((noinline,minsize)) unsigned fx_publish_edit(FxSetup *next)
     }
     next->retire=previous & ~retained;
 #endif
-    unsigned rc=fx_publish(next);
+    unsigned rc=fx_publish_route(next,DMA_TOPOLOGY);
 #if COMPUTE_M7
     if (!rc && next->retire) {
         for (unsigned i=0;i<sizeof timings/sizeof *timings;++i)
@@ -1543,5 +1545,5 @@ static unsigned fx_toggle(unsigned slot)
 {
     FxSetup next = fx_live;
     next.enabled ^= 1u << slot;
-    return fx_publish(&next);
+    return fx_publish_route(&next,DMA_TOGGLE);
 }

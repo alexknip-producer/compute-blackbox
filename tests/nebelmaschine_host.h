@@ -40,7 +40,7 @@ static int test_nebelmaschine_host(char **files)
     unsigned history_index=(cloud->write-1024)&GX_MASK;
     int16_t recorded=cloud->history[history_index];
     assert(recorded && cloud->voices);
-    adaptive_reconsidered=fm1_ticks();
+    topology_edited_at=fm1_ticks();
     const unsigned initial_opens=opens, initial_closes=closes;
     const uint8_t densities[]={30,31,32,33,34,33,32,31};
     int32_t silent[32]={0}, tail[32]={0};
@@ -54,14 +54,29 @@ static int test_nebelmaschine_host(char **files)
         assert(!editor_exchange(req,sizeof req,reply,&count) && count==9 && reply[7]==densities[j]);
         run_periods(2);
         llp_observe_audio(silent,tail,32);
-        if (j>=3) adaptive_reconsidered=fm1_ticks()-2000000u*FM1_TICKS_PER_US;
+        if (j>=3) topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
         adaptive_service();
         assert(cloud->history[history_index]==recorded);
         assert(opens==initial_opens && closes==initial_closes && active_mode==DMA48_16);
     }
     assert(plan_graph(&fx_live,requested_services(),-1,dsp_limit).mode==DMA48_8);
+    // A parameter edit never arms a downshift. A move does, and a second
+    // edit replaces its deadline. An audible check expires even when skipped.
+    assert(dma_quiet_frames<0);
+    assert(!chain_move(0,1));
+    topology_edited_at-=TOPOLOGY_SETTLE_TICKS;
+    llp_observe_audio(silent,tail,32);
+    adaptive_service();
+    assert(active_mode==DMA48_16 && dma_quiet_frames<0);
+    assert(!chain_move(1,0));
+    uint32_t first_edit=topology_edited_at;
+    run_periods(2);
+    assert(!chain_move(0,1) && topology_edited_at!=first_edit);
+    assert(!chain_move(1,0));
     for (unsigned j=0;j<48000;j+=16) llp_observe_audio(silent,silent,32);
-    adaptive_reconsidered=fm1_ticks()-2000000u*FM1_TICKS_PER_US;
+    adaptive_service();
+    assert(active_mode==DMA48_16 && dma_quiet_frames>=0);
+    topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
     adaptive_service();
     assert(active_mode==DMA48_8 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
     // A first-block fault during an edit gets one strike. Repeated faults
@@ -76,6 +91,7 @@ static int test_nebelmaschine_host(char **files)
     adaptive_observe(0,0,1);
     adaptive_service();
     assert(modes[active_mode].frames>16 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
+    assert(!fx_toggle(0) && !fx_toggle(0) && dma_quiet_frames<0);
     for (unsigned field=0; field<inst->image[32]; ++field)
         fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
     assert(!set_latency(-1,80));

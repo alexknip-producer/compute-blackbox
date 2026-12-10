@@ -110,3 +110,21 @@ frames with two COMPUTRESSOR removals/re-additions, zero diagnostics,
 zero DMA gaps and zero late blocks. Peak IRQ was 143.84 microseconds
 and minimum slack was 22.82 microseconds. The complete host suite,
 package validation and installer checks passed.
+
+## M12 live DMA policy (m12-dma-policy-01)
+
+MINIMAL keeps the current DMA on bypass and after spillover ends. Scene changes
+and effect activation can raise the size. Live parameter edits continue billing
+the full callback against its deadline. Recall and explicit selection of MINIMAL
+perform full admission.
+
+A successful chain edit, including a move, starts a two-second timer from the
+last edit. On expiry the foreground can try a smaller compatible size once.
+The tuner, a USB stream, pressure or audible input/output consumes the attempt.
+Half a second of quiet is required for a voluntary downshift. Silence alone
+never schedules a check.
+
+The stock JieLi driver still drains the serializer, reopens the rings and ramps
+the amplifier for a physical size change. In COMPUMULATOR a sustained synthetic
+overload forced DMA8 to DMA16. The trace contained three missing PCM frames and
+640 frames with the amp disabled. The live driver handoff remains an open issue.
