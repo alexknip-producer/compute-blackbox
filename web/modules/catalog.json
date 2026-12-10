@@ -730,6 +730,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1380535879,
+      "version": 1,
+      "name": "RING MOD",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/ring-mod.llfx",
+      "sha256": "0120f2abf8f6045b309304fe7621c1b38598a2d1eadcf10e2ba70d16f3dfa557",
+      "packageBytes": 8678,
+      "stateBytes": 152,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
@@ -1288,19 +1301,6 @@
       "origin": "COMPUTE",
       "packageBytes": 11574,
       "stateBytes": 67636,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1161954050,
-      "version": 1,
-      "name": "RING MOD",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/ring-mod.llfx",
-      "sha256": "0c8938b672f4a3574afe99ae01ca78098b241dd63c7098eb5777126fc15fa79a",
-      "origin": "LEGACY",
-      "packageBytes": 912,
-      "stateBytes": 28,
       "splitStateBytes": 0
     },
     {
