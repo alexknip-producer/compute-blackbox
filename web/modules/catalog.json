@@ -743,6 +743,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1145128521,
+      "version": 1,
+      "name": "DAFILTER",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/dafilter.llfx",
+      "sha256": "466bb21d4bb0233f58df7f8ef49c4c0368b879425bd5ab7a500fa27a2f62e41d",
+      "packageBytes": 3084,
+      "stateBytes": 9508,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
