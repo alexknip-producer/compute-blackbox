@@ -1187,6 +1187,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1145128521,
+      "version": 2,
+      "name": "DAFILTER",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/dafilter.llfx",
+      "sha256": "7d37e4b2017524667dbdcf235baec24f0593f674d8532920d4a6ef7b15300a92",
+      "packageBytes": 3884,
+      "stateBytes": 9288,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161954049,
       "version": 2,
       "name": "AUTO WAH",
@@ -1344,13 +1357,13 @@
     },
     {
       "id": 1345467441,
-      "version": 4,
+      "version": 5,
       "name": "POLY24",
-      "category": "Other",
+      "category": "Synth",
       "origin": "COMPUTE",
       "panelButton": "FX",
       "file": "pedal-effects-v1/poly24.llfx",
-      "sha256": "68bb8b90b63ae329ee5a189b27afdb104ee67a778d5f339f88031f1d326b1ee2",
+      "sha256": "6e6b65e6ca0e0979c8cca2e96b732965781c43bd808dd0c7ca68c2b3ca87eda1",
       "packageBytes": 12868,
       "stateBytes": 3472,
       "splitStateBytes": 0
