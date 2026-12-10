@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import random
 import subprocess
+import struct
 import sys
 import tempfile
 
@@ -102,7 +103,20 @@ if __name__=="__main__":
         host=C.CDLL(str(lib)).llfx_process
         verify(host,C.c_uint32*(SPEC["state_bytes"]//4))
         if len(sys.argv)>1:
-            from latency_modules import module
-            proc,State=module(sys.argv[1],work/"native",count_instructions=True)
+            # The generic latency_modules loader only forwards host controls
+            # for port 3; DAFILTER uses port 2 and also needs RESET at byte 16.
+            from pi32_model import translate
+            blob=Path(sys.argv[1]).read_bytes()
+            assert blob[6]==4 and blob[33]==2
+            size,code,entry=struct.unpack_from("<HHH",blob,26)
+            size|=int.from_bytes(blob[38:40],"little")<<16
+            capacity=(max(size,512)+15)&~15
+            offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
+            native=work/"native"
+            native.mkdir()
+            model=translate(blob[offset:offset+code],entry,native,capacity,44,count_instructions=True)
+            proc=model.process
+            proc.instructions=C.c_uint.in_dll(model,"instruction_count")
+            State=C.c_uint8*capacity
             verify(proc,State)
             profile(proc,State)
