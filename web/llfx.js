@@ -1,4 +1,4 @@
-import {moduleInstalled} from "./telemetry.js?v=installation-statistics-01";
+import {moduleInstalled} from "./telemetry.js?v=installation-statistics-02";
 import {decodeModuleUI} from "./module-ui.js?v=sequence-editor-01";
 // SPDX-License-Identifier: GPL-3.0-only
 import { pack7, unpack7 } from "./pxota.js?v=copilot-01";

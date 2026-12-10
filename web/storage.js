@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import {transferMicroBank, requireSnapshot32, validatePreset, effectCapabilities, storageRequest as request, resourceReader, installedEffects, presetBank, readPreset, writePreset,
-  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=installation-statistics-01";
+  upload, validateResource, restoreImpulse, removeImpulse, removeEffect, le32, editorState, editorEdit, edit, workingPreset, writeWorkingPreset, presetNumber} from "./llfx.js?v=installation-statistics-02";
 import {downloadModule,checkModule} from "./module-library.js?v=account-move-01";
 import {sha256hex} from "./pxpkg.js";
 

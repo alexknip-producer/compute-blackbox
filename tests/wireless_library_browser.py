@@ -80,13 +80,10 @@ def run(browser, supported):
     page.route(ORIGIN+"/**", serve)
     events = []
     def telemetry(route):
-        if route.request.method == "POST":
-            events.append(route.request.post_data_json)
-        route.fulfill(status=204, headers={
-            "Access-Control-Allow-Origin": ORIGIN,
-            "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "POST, OPTIONS",
-        })
+        assert route.request.method == "POST", "Statistics should not use preflight"
+        assert route.request.headers["content-type"] == "text/plain;charset=UTF-8"
+        events.append(route.request.post_data_json)
+        route.fulfill(status=204, headers={"Access-Control-Allow-Origin": ORIGIN})
     page.route("https://compute-telemetry.kraftknip-dde.workers.dev/**", telemetry)
     catalog = (WEB/"modules/catalog.json").read_bytes()
     kentaur = next(row for row in json.loads(catalog)["modules"] if row["name"]=="KENTAUR")
