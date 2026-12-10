@@ -25,7 +25,7 @@ jobs:
       - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
       - run: make build/modules/pedal-effects/rotormaschine.llfx
       - run: python3 tests/rotormaschine.py build/modules/pedal-effects/rotormaschine.llfx
-      - run: make m7-test
+      - run: make m7-test CC=clang
       - run: build/host/wet --retained-bypass build/modules/pedal-effects/rotormaschine.llfx
       - run: sh tools/build.sh m12-bypass-state
       - run: python3 tests/package.py build/m12-bypass-state-01
