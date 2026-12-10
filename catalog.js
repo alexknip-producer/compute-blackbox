@@ -165,7 +165,9 @@ export function installerChoices(linkedVersion) {
   return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
 }
 
-export const defaultVersion = "m12-master-range-01";
+// The catalog is publication-ordered, newest first. Link-only diagnostics
+// are never the automatic choice.
+export const defaultVersion = installerChoices()[0].version;
 
 async function getBytes(url) {
   const response = await fetch(url, { cache: "no-store" });
