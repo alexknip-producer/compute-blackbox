@@ -8,6 +8,7 @@ from copilot_browser import ORIGIN, serve, PORTS, packed
 def incremental():
     requests, writes = [], []
     rev, mask, value, scene = 1, 3, 10, 0
+    slots = [101, 102]
     tuning = False
 
     def request(body):
@@ -29,7 +30,7 @@ def incremental():
                 struct.pack_into("<III", data, 0, rev, 1, 1)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
-                struct.pack_into("<II", data, 53, 101, 102)
+                struct.pack_into("<II", data, 53, *slots)
         elif op == 5:
             data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
                             for n, name in [(101, b"Effect A"), (102, b"Effect B")])
@@ -54,6 +55,9 @@ def incremental():
                 mask = (mask & ~(1 << body[11])) | (body[12] << body[11])
             elif arg == 1:
                 value = int.from_bytes(body[-2:], "little")
+            elif arg == 4:
+                slots[body[11]] = 0
+                mask &= ~(1 << body[11])
             else:
                 assert arg == 7
                 scene = body[-1]
@@ -142,8 +146,29 @@ def incremental():
         page.locator("#connect").click()
         expect(page.locator("#connect")).to_have_text("Disconnect")
         expect(page.locator("#library-status")).not_to_have_text("Applied")
+        chain = page.locator("#live-chain")
+        page.locator('[data-slot="1"] .tsel').hover()
+        page.mouse.down()
+        page.mouse.move(8, 8, steps=8)
+        expect(chain).to_have_class("chain moving")
+        page.mouse.up()
+        expect(chain).to_have_class("chain")
+        remove = page.get_by_role("button", name="Remove Effect B from slot 2")
+        expect(remove).to_be_enabled()
+        remove.hover()
+        page.mouse.down()
+        page.mouse.move(8, 8, steps=8)
+        expect(chain).to_have_class("chain")
+        page.mouse.up()
+        assert (4, 1) not in writes
+        remove.click()
+        expect(remove).to_have_count(0)
+        expect(page.get_by_role("button", name="Remove Effect A from slot 1")).to_be_visible()
+        assert writes.count((4, 1)) == 1
+        page.get_by_text("+ ADD FX", exact=True).click()
+        expect(page.locator("#add-results")).to_contain_text("Effect B")
         assert not errors, errors
-        print("PASS USB continuous gesture",len(before),"intermediate values, final confirmed")
+        print("PASS USB continuous gesture and quick chain removal with LLFX retained")
         browser.close()
 
 

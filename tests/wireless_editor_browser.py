@@ -153,6 +153,7 @@ def run():
 def incremental():
     requests, writes = [], []
     rev, mask, value, scene = 1, 3, 10, 0
+    slots = [101, 102]
     tuning = False
 
     def request(body):
@@ -174,7 +175,7 @@ def incremental():
                 struct.pack_into("<III", data, 0, rev, 1, 1)
                 data[17] = scene
                 struct.pack_into("<H", data, 26 + 2 * scene, mask)
-                struct.pack_into("<II", data, 53, 101, 102)
+                struct.pack_into("<II", data, 53, *slots)
         elif op == 5:
             data = b"".join(struct.pack("<IIIB20s", n, 1, 1, 0, name)
                             for n, name in [(101, b"Effect A"), (102, b"Effect B")])
@@ -196,6 +197,11 @@ def incremental():
                 mask = (mask & ~(1 << body[11])) | (body[12] << body[11])
             elif arg == 1:
                 value = int.from_bytes(body[-2:], "little")
+            elif arg == 4:
+                assert index == 4
+                slots[body[11]] = 0
+                mask &= ~(1 << body[11])
+                return [*body[:7], 0]
             else:
                 assert arg == 7
                 scene = body[-1]
@@ -210,7 +216,7 @@ def incremental():
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-        page = browser.new_page()
+        page = browser.new_page(has_touch=True)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route(ORIGIN+"/**", serve)
@@ -272,6 +278,7 @@ def incremental():
                 expect(page.locator(".block-actions")).to_be_hidden()
                 actions.click()
                 expect(page.locator(".block-actions")).to_be_visible()
+                expect(page.locator(".block-actions").get_by_role("button", name="Remove", exact=True)).to_be_visible()
                 actions.click()
                 page.locator(".close-effect").click()
                 assert "inspecting" not in page.locator("body").get_attribute("class")
@@ -344,6 +351,19 @@ def incremental():
         expect(page.locator("#state")).to_have_text("Confirm on pedal")
         page.evaluate("decide(1)")
         expect(page.locator("#state")).to_contain_text("Ready · Bluetooth")
+        page.set_viewport_size({"width": 360, "height": 800})
+        remove = page.get_by_role("button", name="Remove Effect B from slot 2")
+        bounds = remove.bounding_box()
+        assert bounds["width"] >= 44 and bounds["height"] >= 44, bounds
+        power_b = page.locator('[data-slot="1"] .pw').bounding_box()
+        assert power_b["x"] + power_b["width"] <= bounds["x"]
+        remove.tap()
+        expect(remove).to_have_count(0)
+        expect(page.get_by_role("button", name="Remove Effect A from slot 1")).to_be_visible()
+        assert writes.count((4, 1)) == 1
+        page.get_by_text("+ ADD FX", exact=True).tap()
+        expect(page.locator("#add-results")).to_contain_text("Effect B")
+        page.locator("#add-cancel").tap()
         page.get_by_role("link", name="Copilot", exact=True).click()
         expect(page.locator("#cp-status")).to_contain_text("Ready · Bluetooth")
         page.evaluate("window.dropEdit=true")

@@ -454,7 +454,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       const power=h("button",{className:"pw",disabled:missing,onclick:()=>toggleSlot(i)},
         missing?name.split(" LLFX")[0]:on?"ON":"BYPASS");
       power.setAttribute("aria-label",name+(on?" bypass":" enable"));
-      const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power);
+      const remove=h("button",{type:"button",className:"chain-remove",textContent:"×",
+        title:"Remove from chain",ariaLabel:`Remove ${name} from slot ${i+1}`,
+        onclick:()=>send(edit.remove,[i],s.rev)});
+      const tile=h("article",{className:"tile"+(on?" on":"")+(i===focusSlot?" sel":""),draggable:true},choose,power,remove);
       tile.dataset.slot=i;
       const handle=h("button",{type:"button",className:"touch-move",textContent:"↕",title:"Drag to move"});
       handle.setAttribute("aria-label","Drag "+name+" to move");
@@ -473,7 +476,15 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       tile.append(handle);
       const source=installed.find(item=>item.id===s.ids[i]);
       tile.style.setProperty("--c",categoryColor(category || source?.category || online.find(item=>item.id===s.ids[i])?.category));
-      tile.ondragstart=e=>{dragSlot={i,rev:s.rev};e.dataTransfer.setData("text/plain",name);e.dataTransfer.effectAllowed="move";chain.classList.add("moving");};
+      let removePressed=false;
+      tile.onpointerdown=e=>{removePressed=remove.contains(e.target);};
+      tile.ondragstart=e=>{
+        if (removePressed) {e.preventDefault();return;}
+        dragSlot={i,rev:s.rev};
+        e.dataTransfer.setData("text/plain",name);
+        e.dataTransfer.effectAllowed="move";
+        chain.classList.add("moving");
+      };
       dropTarget(tile,i);
       tile.ondragend=endDrag;
       return tile;
