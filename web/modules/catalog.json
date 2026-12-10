@@ -574,19 +574,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1161955330,
-      "version": 2,
-      "name": "FLANGER",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/flanger.llfx",
-      "sha256": "c4cbf663711f1266d0dcf1777c03f938dd5949fc3d6e993111b2c640a6b2a9da",
-      "origin": "LEGACY",
-      "packageBytes": 1448,
-      "stateBytes": 4136,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1161955336,
       "version": 2,
       "name": "HARMONIC TREM",
