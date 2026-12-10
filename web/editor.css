@@ -115,6 +115,9 @@ button,summary {cursor:pointer}
 .params>fieldset,.params>.voice-columns,.params>.pitch-steps,.params>details {grid-column:1/-1}
 .prm {display:grid;grid-template-columns:minmax(5rem,1fr) minmax(4rem,2fr) 4rem;gap:8px;align-items:center}
 .prm input {min-width:0;width:100%}
+.talk-label {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.talk-label label {display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.talk-label input {width:auto;margin:0}
 .sound-tools {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:6px;margin-top:12px}
 .sound-tools details {min-width:0;padding:10px;border:1px solid var(--line);background:var(--panel)}
 .sound-tools details[open] {grid-column:1/-1}
