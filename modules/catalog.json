@@ -574,19 +574,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1161955330,
-      "version": 2,
-      "name": "FLANGER",
-      "category": "Modulation",
-      "panelButton": "MOD",
-      "file": "ettorebox/flanger.llfx",
-      "sha256": "c4cbf663711f1266d0dcf1777c03f938dd5949fc3d6e993111b2c640a6b2a9da",
-      "origin": "LEGACY",
-      "packageBytes": 1448,
-      "stateBytes": 4136,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1161955336,
       "version": 2,
       "name": "HARMONIC TREM",
@@ -705,15 +692,54 @@
     },
     {
       "id": 1380930637,
-      "version": 2,
+      "version": 4,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/rotormaschine.llfx",
-      "sha256": "7a7c311fc90f4fefbebcdb06b9b3606edbcf1060ff36734397aee321dcc9c5f5",
-      "packageBytes": 3534,
-      "stateBytes": 1280,
+      "sha256": "1e71e7d32bc6e3e190eeca1751db4991cd7c3f0c131e5f05c67db6e9da871091",
+      "packageBytes": 3702,
+      "stateBytes": 1228,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1346917202,
+      "version": 5,
+      "name": "PHASER",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/phaser.llfx",
+      "sha256": "261b4c574b65597110c9c94e60c298c52591ffbc5cf028cd397ce1349b7d8e32",
+      "packageBytes": 4902,
+      "stateBytes": 300,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1179405895,
+      "version": 2,
+      "name": "FLANGER",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/flanger.llfx",
+      "sha256": "6cf61b2376ad6b4634b7bb3b05984ae1919a080b746cc2793095ac45d3dff71c",
+      "packageBytes": 7390,
+      "stateBytes": 8316,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1380535879,
+      "version": 2,
+      "name": "RING MOD",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/ring-mod.llfx",
+      "sha256": "ee4e909f85864090d4cd532d526e547fde4851948d9592a7acf2829a57605b73",
+      "packageBytes": 8590,
+      "stateBytes": 140,
       "splitStateBytes": 0
     },
     {
@@ -819,6 +845,19 @@
       "origin": "LEGACY",
       "packageBytes": 3502,
       "stateBytes": 98260,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1145326642,
+      "version": 3,
+      "name": "DDLY",
+      "category": "Delay",
+      "origin": "COMPUTE",
+      "panelButton": "DLY",
+      "file": "pedal-effects-v1/ddly.llfx",
+      "sha256": "6b8431fe384db27bd16bebb519cece1cdf932951efc29771688c61806a6f888e",
+      "packageBytes": 8512,
+      "stateBytes": 83108,
       "splitStateBytes": 0
     },
     {
@@ -1135,6 +1174,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1330792271,
+      "version": 2,
+      "name": "ORGANOID",
+      "category": "Synth",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/organoid.llfx",
+      "sha256": "86a36a880f6c115c57dd71d00a6a823179b9422fb86a23cffc9ba90fb5bfd577",
+      "packageBytes": 3026,
+      "stateBytes": 8428,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161954049,
       "version": 2,
       "name": "AUTO WAH",
@@ -1226,19 +1278,6 @@
       "splitStateBytes": 0
     },
     {
-      "id": 1161954050,
-      "version": 1,
-      "name": "RING MOD",
-      "category": "SFX",
-      "panelButton": "FX",
-      "file": "ettorebox/ring-mod.llfx",
-      "sha256": "0c8938b672f4a3574afe99ae01ca78098b241dd63c7098eb5777126fc15fa79a",
-      "origin": "LEGACY",
-      "packageBytes": 912,
-      "stateBytes": 28,
-      "splitStateBytes": 0
-    },
-    {
       "id": 1161954052,
       "version": 2,
       "name": "SLICER",
@@ -1288,6 +1327,19 @@
       "sha256": "fb89be6c28004e390ca89d26db60eab42e4a7f256891700e16429386820f31ad",
       "packageBytes": 2910,
       "stateBytes": 48,
+      "splitStateBytes": 0
+    },
+    {
+      "id": 1414483533,
+      "version": 7,
+      "name": "TNMSCHN ALPHA",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/tonmaschine.llfx",
+      "sha256": "26f18c35fe47a76d5d3d784c6c7f901a35ae5157ecb844e983c28aa87ca088de",
+      "packageBytes": 4180,
+      "stateBytes": 1280,
       "splitStateBytes": 0
     },
     {
