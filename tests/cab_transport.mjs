@@ -38,6 +38,22 @@ await uploadImpulse(compatible,file);
 assert.deepEqual(compatible.ops.slice(0,2),[9,1]);
 assert.equal(compatible.ops.at(-1),11);
 assert.deepEqual(Buffer.from(compatible.received),file);
+const original = Buffer.from(file);
+for (let slot=0;slot<8;++slot) {
+  const device=pedal(3);
+  await uploadImpulse(device,file,{destinationSlot:slot});
+  const moved=Buffer.from(device.received);
+  assert.equal(moved.readUInt16LE(6),slot);
+  assert.deepEqual(moved.subarray(8,-4),original.subarray(8,-4));
+  assert.equal(moved.readUInt32LE(moved.length-4),crc32(moved.subarray(0,-4)));
+}
+assert.deepEqual(file,original);
+await assert.rejects(uploadImpulse(pedal(3),file,{destinationSlot:8}),/slots 0–7/);
+const damaged=Buffer.from(file);
+damaged[20]^=1;
+const untouched=pedal(3);
+await assert.rejects(uploadImpulse(untouched,damaged,{destinationSlot:7}),/CRC mismatch/);
+assert.deepEqual(untouched.ops,[]);
 const custom = Buffer.from(file);
 for (const slot of [7,8]) {
   custom.writeUInt16LE(slot,6);
@@ -61,4 +77,4 @@ const current=pedal(31);
 assert.equal((await effectCapabilities(current)).irRemove,true);
 await removeImpulse(current,{id:31,generation:0x12345678});
 assert.deepEqual(current.ops,[9,14]);
-console.log("PASS LIR1 capability flags, upload and generation-checked removal");
+console.log("PASS LIR1 capability flags, relocation to all 8 slots, CRC validation and generation-checked removal");

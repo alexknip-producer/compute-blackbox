@@ -124,7 +124,11 @@ def run(browser, supported):
     page.locator("#library-update-all").click()
     expect(page.locator("#library-status")).to_contain_text("Updated 1 of 1 modules.")
     assert pedal.modules[key][0]==version
-    page.on("dialog", lambda dialog: dialog.accept())
+    prompts = []
+    def accept(dialog):
+        prompts.append(dialog.message)
+        dialog.accept()
+    page.on("dialog", accept)
     row.get_by_text("Details", exact=True).click()
     row.get_by_role("button",name="Uninstall",exact=True).click()
     expect(page.locator("#library-status")).to_contain_text("KENTAUR uninstalled")
@@ -143,6 +147,22 @@ def run(browser, supported):
     page.locator("#ir-install").click()
     expect(page.locator("#library-status")).to_contain_text("IR installed", timeout=25000)
     assert len(pedal.ir)==1
+    page.locator("#ir-remove").click()
+    expect(page.locator("#ir-empty")).to_be_visible()
+    page.locator("#ir-source").select_option("Atlanta")
+    expect(page.locator("#ir-wav-slot")).to_be_visible()
+    expect(page.locator("#ir-length")).to_be_hidden()
+    page.locator("#ir-wav-slot").select_option("7")
+    page.locator("#ir-install").click()
+    expect(page.locator("#library-status")).to_contain_text("IR installed in slot 7", timeout=25000)
+    assert set(pedal.ir) == {7}
+    page.locator("#ir-source").select_option("212modern")
+    assert page.locator("#ir-wav-slot").input_value() == "7"
+    page.locator("#ir-install").click()
+    expect(page.locator("#ir-install")).to_be_enabled(timeout=25000)
+    expect(page.locator("#library-status")).to_contain_text("IR installed in slot 7", timeout=25000)
+    assert prompts[-1].startswith("Replace Atlanta in IR slot 7?")
+    assert set(pedal.ir) == {7} and pedal.ir[7][2].startswith(b"212modern")
     page.locator("#ir-remove").click()
     expect(page.locator("#ir-empty")).to_be_visible()
     assert not pedal.ir and not errors, errors

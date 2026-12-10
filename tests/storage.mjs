@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {pack7,unpack7} from "../web/pxota.js";
 import {basicFiles,replaceBasic,makeBackup,parseBackup,clear,prepareRestore,restore} from "../web/storage.js";
-import {upload,installedEffects,restoreImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
+import {upload,installedEffects,uploadImpulse,microRequest,microList,editorState,editorSlot,editorEdit,edit,readPreset,writePreset,presetBank,effectCapabilities,storageRequest,le32} from "../web/llfx.js";
 import {checkModule} from "../web/module-library.js";
 import {packNamBank} from "../web/nam.js";
 
@@ -48,12 +48,16 @@ try {
     [{name:"Test",weights:new Array(1871).fill(0)}]);
   const ir=await bytes("modules/pedal-effects-v1/ir/Atlanta.llir");
   await upload(link,nam,1,false,true);
-  await restoreImpulse(link,ir);
+  await uploadImpulse(link,ir,{destinationSlot:7});
   const kentaur=kit.find(m=>m.name==="KENTAUR");
   await upload(link,kentaur.bytes,1,false,true);
   const original=await snapshot();
   assert.equal(original.active,40);
   assert.equal(original.files.length,4);
+  const movedIr=original.files.find(f=>f.kind==="ir");
+  assert.equal(movedIr.id,7);
+  assert.equal(new DataView(movedIr.bytes.buffer).getUint16(6,true),7);
+  assert.deepEqual(movedIr.bytes.subarray(8,-4),ir.subarray(8,-4));
   const envelope=JSON.parse(await (await makeBackup(link,status)).text());
   envelope.content.files[0].data="";
   await assert.rejects(parseBackup(new Blob([JSON.stringify(envelope)])),/damaged/);
@@ -104,7 +108,7 @@ try {
   const empty=await snapshot();
   assert.equal(empty.prefs,0xffffffff);
   assert.equal(empty.active,null);
-  assert.deepEqual(empty.files.map(f=>f.id).sort(),kit.map(f=>f.id).sort());
+  assert.deepEqual(empty.files,[]);
   globalThis.fetch=()=>{throw Error("Offline restore performed network I/O");};
   await prepareRestore(link,original,status);
   // Disconnect after data was removed and one resource was written. Reuse
@@ -218,7 +222,9 @@ try {
   assert.deepEqual(signature(await snapshot()),signature(scratch));
   await clear(link,status);
   const cleared=await snapshot();
-  assert(cleared.prefs===0xffffffff && !cleared.files.some(f=>f.kind==="working" || f.kind==="preset"));
+  assert.equal(cleared.prefs,0xffffffff);
+  assert.equal(cleared.active,null);
+  assert.deepEqual(cleared.files,[]);
   // The actual STRECKWERK package uses fields across both LLP4 pages.
   const streckwerk=await bytes("modules/pedal-effects-v1/STRECKWERK.llfx");
   const streckId=checkModule(streckwerk).id;

@@ -108,6 +108,15 @@ export async function upload(link, file, slot = 1, parallel = false, persistent 
   return result;
 }
 
+function impulseChecksum(file) {
+  let crc=0xffffffff;
+  for (const byte of file.subarray(0,-4)) {
+    crc^=byte;
+    for (let bit=0;bit<8;++bit) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  }
+  return ~crc>>>0;
+}
+
 // Operation 11 installs a library resource at the stable slot in its LIR1
 // header. BEGIN's effect-slot and topology bytes are zero for this operation.
 export async function uploadImpulse(link, file, options) {
@@ -121,7 +130,10 @@ export async function uploadImpulse(link, file, options) {
       view.getUint32(12, true) !== 48000 || taps < 1 || taps > 8192 ||
       file.length !== 172 + small * 132 + large * 516)
     throw new Error("Invalid LIR1 header or partition lengths");
-  if (view.getUint16(6, true) >= 8) throw new Error("CAB IR supports slots 0–7. Choose one of these slots when converting the WAV.");
+  const originalSlot=view.getUint16(6,true);
+  const slot=options?.destinationSlot ?? originalSlot;
+  if (originalSlot>=8 || !Number.isInteger(slot) || slot<0 || slot>=8)
+    throw new Error("CAB IR supports slots 0–7.");
   const name=file.subarray(20,40), end=name.indexOf(0);
   if (end<1 || !name.subarray(0,end).every(x=>x>=32 && x<=126)) throw new Error("Invalid LIR1 name");
   for (let off=40;off<168;off+=4)
@@ -130,12 +142,13 @@ export async function uploadImpulse(link, file, options) {
     if (view.getUint32(off,true)>0x41800000) throw new Error("Invalid LIR1 scale");
     off+=i<small ? 132 : 516;
   }
-  let crc=0xffffffff;
-  for (const byte of file.subarray(0,-4)) {
-    crc^=byte;
-    for (let bit=0;bit<8;++bit) crc=(crc>>>1)^((crc&1) ? 0xedb88320 : 0);
+  if (impulseChecksum(file)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
+  if (slot!==originalSlot) {
+    file=new Uint8Array(file);
+    const header=new DataView(file.buffer);
+    header.setUint16(6,slot,true);
+    header.setUint32(file.length-4,impulseChecksum(file),true);
   }
-  if ((~crc>>>0)!==view.getUint32(file.length-4,true)) throw new Error("LIR1 CRC mismatch");
   if (!(await effectCapabilities(link)).split) throw new Error("Pedal requires LLFX ABI 1.3 with LIR1 support");
   return transfer(link, file, 1, false, 11, [], [], options);
 }

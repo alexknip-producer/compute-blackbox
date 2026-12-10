@@ -3,7 +3,7 @@ import {fetchDevPreset} from "./dev-preset.js?v=alpha-01";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from EttoreBox edcore / edsound / edpresets: one connected pedal,
 // live controls generated from its descriptors, and a separate saved bank.
-import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=installation-statistics-02";
+import {quickEdit,editorValues,instanceLimits,microList,microRequest,edit,editorState,editorColors,editorNames,editorSlot,editorEdit,installedEffects,removeEffect,activateEffect,upload,uploadImpulse,removeImpulse,splitStats,le32,readPreset,writePreset,writeWorkingPreset,storageRequest,presetNumber,subscribeEditorEvents,editorEventStats} from "./llfx.js?v=factory-reset-ir-01";
 import {moduleCatalog,orderedModules,checkModule,downloadModule,categoryName,categoryColor,moduleOrigin,memoryDetails} from "./module-library.js?v=account-move-01";
 import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
@@ -184,7 +184,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   }
   const sendModule=(link,bytes,slot,parallel,persistent,options={},report=status)=>
     sendLibraryFile(link,opts=>upload(link,bytes,slot,parallel,persistent,{installed,...options,...opts}),report);
-  const sendImpulse=(link,bytes)=>sendLibraryFile(link,opts=>uploadImpulse(link,bytes,opts));
+  const sendImpulse=(link,bytes,destinationSlot)=>sendLibraryFile(link,opts=>uploadImpulse(link,bytes,{...opts,destinationSlot}));
   function controls() {
     const wireless=selectedDevice?.transport==="Bluetooth";
     const libraryWritable=canWriteLibrary(selectedDevice);
@@ -1360,23 +1360,25 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   function showIrSource() {
     const source=$("ir-source").value, wav=source==="wav", local=source==="local";
     $("ir-file-label").hidden=!(wav || local);
-    $("ir-wav-slot-label").hidden=$("ir-length-label").hidden=!wav;
+    $("ir-wav-slot-label").hidden=local;
+    $("ir-length-label").hidden=!wav;
     $("ir-file").accept=wav ? ".wav,audio/wav" : ".llir";
     $("ir-file").value="";
-    $("ir-destination").textContent=wav
-      ? "The selected slot will be replaced if occupied."
-      : local ? "The destination slot is stored in the .llir file."
-      : "The bundled IR uses its original slot.";
+    $("ir-destination").textContent=local
+      ? "The destination slot is stored in the .llir file."
+      : "The selected slot will be replaced if occupied.";
   }
   $("ir-source").onchange=showIrSource;
   showIrSource();
   $("ir-install").onclick=()=>transact(async link=>{
     const source=$("ir-source").value;
+    const selectedSlot=Number($("ir-wav-slot").value);
+    const bundled=source!=="wav" && source!=="local";
     let bytes;
     if (source==="wav") {
       const file=$("ir-file").files[0];
       if (!file) throw new Error("Choose a WAV file to install.");
-      bytes=await prepareCab(file,Number($("ir-wav-slot").value),$("ir-length").value==="1");
+      bytes=await prepareCab(file,selectedSlot,$("ir-length").value==="1");
     } else if (source==="local") {
       const file=$("ir-file").files[0];
       if (!file || file.size>33112) throw new Error("Choose a .llir file up to 33112 bytes.");
@@ -1388,11 +1390,11 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     }
     if (bytes.length<8 || String.fromCharCode(...bytes.slice(0,4))!=="LIR1")
       throw new Error("Invalid .llir file.");
-    const slot=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(6,true);
+    const slot=bundled ? selectedSlot : new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint16(6,true);
     const previous=impulses.find(item=>item.id===slot);
     if (previous && !confirm("Replace "+previous.name+" in IR slot "+slot+"? All presets using this slot will use the new IR."))
       return "IR installation cancelled.";
-    await sendImpulse(link,bytes);
+    await sendImpulse(link,bytes,bundled ? slot : undefined);
     return "IR installed in slot "+slot+". Select it in CAB IR.";
   });
   refreshCatalog();
