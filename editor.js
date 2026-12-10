@@ -82,6 +82,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   let rows=[], cacheOwner=null, bankRevision=null, irRevision=null, detailDue=false;
   const definitions=new Map(), samples=new Map(), intents=new Map();
   const sectionState=new Map();
+  const manualTalk=new Map();
   let draining=false, activeIntent=null;
   let gesture=null, lastParameterSend=0, editRtt=0, sentEdits=0, coalescedEdits=0;
   const interrupted=Symbol("foreground command");
@@ -272,6 +273,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       }
       if (current) cacheOwner=current.inputId;
       selectedDevice=current;
+      manualTalk.clear();
       reset();
       startEvents(current);
       if (current) window.setTimeout(poll,0);
@@ -545,6 +547,49 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     const widgets=params.map((p,k)=>{
       if (p.hidden) return null;
       const style=layout?.fields[k].widget;
+      // TALK descriptors encode AUTO as one choice alongside OFF and durations.
+      // Keep that wire value and expose the manual choices as a separate range.
+      const autoIndex=p.name==="TALK" ? p.choices?.indexOf("AUTO") ?? -1 : -1;
+      if (autoIndex>=0 && p.choices.some(label=>/^\d+ ms$/.test(label))) {
+        const key=[s.active,i,s.ids[i],k].join("/");
+        const autoValue=p.min+autoIndex*p.step;
+        const manualChoices=p.choices.filter((_,index)=>index!==autoIndex);
+        const defaultIndex=Math.max(0,manualChoices.indexOf("270 ms"));
+        let autoOn=false;
+        const slider=h("input",{type:"range",min:0,max:manualChoices.length-1,step:1,ariaLabel:"TALK"});
+        const toggle=h("input",{type:"checkbox",ariaLabel:"AUTO TALK",disabled:!!p.readOnly});
+        const output=h("output",{});
+        const manualValue=()=>{
+          const index=Number(slider.value);
+          return p.min+(index+Number(index>=autoIndex))*p.step;
+        };
+        const displayValue=()=>{
+          const label=manualChoices[Number(slider.value)];
+          output.value=label;
+          slider.setAttribute("aria-valuetext",label);
+        };
+        const confirmValue=n=>{
+          autoOn=n===autoValue;
+          if (!autoOn) {
+            const index=(n-p.min)/p.step;
+            manualTalk.set(key,index-Number(index>autoIndex));
+          }
+          slider.value=manualTalk.get(key)??defaultIndex;
+          slider.disabled=autoOn || !!p.readOnly;
+          toggle.checked=autoOn;
+          displayValue();
+        };
+        toggle.onchange=()=>{
+          const n=toggle.checked ? autoValue : manualValue();
+          toggle.checked=autoOn;
+          if (state===s && selectedDevice && !locked && !working)
+            send(edit.param,[i,k,n&255,n>>8],s.rev);
+        };
+        confirmValue(p.value);
+        bindSlider(slider,k,manualValue,displayValue);
+        return h("div",{className:"prm",confirmValue},
+          h("div",{className:"talk-label"},"TALK",h("label",{},toggle,"AUTO")),slider,output);
+      }
       if (p.semitones) {
         const label=p.name;
         const input=h("input",{type:"range",min:-24,max:24,step:1,value:p.value-24,disabled:!!p.readOnly});
@@ -970,7 +1015,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
         slots.push({i,name:detail+" LLFX "+(file?.name || id.toString(16)),params:[],missing:true});
       }
       else if (device.incremental) {
-        const prior=state?.ids[i]===id && state.library===s.library && rows.find(row=>row.i===i && !row.missing);
+        const prior=state?.active===s.active && state.ids[i]===id && state.library===s.library &&
+          rows.find(row=>row.i===i && !row.missing);
         slots.push(prior || {i,name:installed.find(e=>e.id===id)?.name || "LLFX "+id.toString(16),params:[],loading:true});
       } else {
         const slot=await editorSlot(link,i,s.rev,device.sequence,device.metadata);
