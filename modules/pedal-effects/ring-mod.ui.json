@@ -1,0 +1,42 @@
+{
+  "sections": [
+    {
+      "title": "CARRIER",
+      "fields": [
+        "FREQ",
+        "WAVE",
+        "SPREAD",
+        "STEREO"
+      ]
+    },
+    {
+      "title": "MODULATION",
+      "fields": [
+        "RATE",
+        "SYNC",
+        "DEPTH",
+        "LFO WAVE",
+        "ENV",
+        "ENV DECAY"
+      ]
+    },
+    {
+      "title": "OUTPUT",
+      "fields": [
+        "DAMP",
+        "MIX"
+      ]
+    }
+  ],
+  "controls": {
+    "FREQ": {
+      "widget": "slider"
+    },
+    "ENV": {
+      "widget": "slider"
+    },
+    "SPREAD": {
+      "widget": "slider"
+    }
+  }
+}
