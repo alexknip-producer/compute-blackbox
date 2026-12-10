@@ -149,3 +149,7 @@ sequence, hold PARA to edit STEPS, then press PARA to return to step selection.
 Any other panel button or footswitch closes the sequence on its first press.
 Edits apply immediately to the working preset. Use the usual LLP save command
 to store the preset in flash. Factory material is copied to CUSTOM on the first value adjustment.
+
+## Retained control state on bypass (M12)
+
+Synchronous ABI 1.4 modules may declare `"retain_bypass_state": true` with at least 16 state bytes. Only the first `LLFX_RETAINED_STATE_BYTES` (16) bytes survive the foreground bypass scrub. They must contain control state only, never audio samples or pointers. The remainder is cleared before processing resumes, with `LLFX_RESET` asserted. Fresh installation/replacement still zeroes all state. Modules must resynchronize event counters on reset without replaying old edges. The LMD1 flags byte uses bit 5; FX_SLOT_COUNT capability byte 6 bit 5 advertises support. Older firmware rejects the new flag. No CPU work is scheduled during bypass by this option.

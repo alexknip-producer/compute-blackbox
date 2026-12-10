@@ -78,6 +78,36 @@ def verify(fn,State):
     p[19]=2;manual[0]=2;equivalent()
     p[1]=0;equivalent()
     p[0]=manual[0]=0;equivalent()
+    # The firmware keeps only the declared prefix and sends RESET on re-enable.
+    for block_size in (8,16):
+        for start,target in ((1,2),(2,1)):
+            a=State()
+            p=params(speed=start,latch=1,mix=100,presses=254)
+            render(fn,a,p,x,block_size)
+            p[19]=255
+            render(fn,a,p,x,block_size)
+            assert bytes(a)[0]==target
+            for binding in (1,0,1,0):
+                p[1]=binding
+                render(fn,a,p,x,block_size)
+                prefix=bytes(a)[:16]
+                C.memset(C.addressof(a)+16,0,C.sizeof(a)-16)
+                assert bytes(a)[:16]==prefix and not any(bytes(a)[16:])
+                p[19]=(p[19]+1)&255
+                p[21]=(p[21]+1)&255
+                p[16]=1
+                assert call(fn,a,p,[0]*(2*block_size))==[0]*(2*block_size)
+                assert bytes(a)[0]==target
+                p[16]=0
+                expected=State()
+                q=params(speed=target,mix=100)
+                call(fn,expected,q,[0]*(2*block_size))
+                assert render(fn,a,p,x,block_size)==render(fn,expected,q,x,block_size)
+            # Editing SPEED while bypassed deliberately overrides retained speed.
+            C.memset(C.addressof(a)+16,0,C.sizeof(a)-16)
+            p[0]=0;p[16]=1
+            call(fn,a,p,[0]*(2*block_size))
+            assert bytes(a)[0]==0
     print("ROTORMASCHINE: dry, reset, dual/full, mono, width, latch, cancellation, counter wrap, DMA8/16 OK",flush=True)
 
 def profile(fn,State):

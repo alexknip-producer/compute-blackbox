@@ -158,11 +158,45 @@ static void test_nam_lane(const char *file)
     puts("PASS NAM admission reasons, bounded IRQ wait, worker pin, recovery and layer balance");
 }
 #endif
+#if COMPUTE_M7
+static int test_retained_bypass_state(const char *path)
+{
+    unsigned size=read_file(path,fx_transfer,sizeof fx_transfer);
+    assert(!fx_validate(fx_transfer,size));
+    assert(fx_retained_state_bytes(fx_transfer)==LLFX_RETAINED_STATE_BYTES);
+    FxInstance *inst=fx_instances;
+    unsigned bytes=fx_state_bytes(fx_transfer);
+    assert(bytes>LLFX_RETAINED_STATE_BYTES);
+    *inst=(FxInstance){.image=fx_transfer,.state=fx_state_pool};
+    FxSetup on={.slot={inst},.enabled=1}, off={.slot={inst},.enabled=0};
+    uint8_t *meta=(uint8_t *)fx_metadata(fx_transfer);
+    for (unsigned keep=0;keep<=1;++keep) {
+        if (keep) meta[9]|=META_RETAIN_BYPASS;
+        else meta[9]&=~META_RETAIN_BYPASS;
+        memset(inst->state,0x5a,bytes);
+        fx_live=on;
+        sync_tail_commit(&off);
+        fx_live=off;
+        assert(!sync_tails.ringing && inst->value[LLFX_RESET]==SYNC_SCRUB);
+        fm1_irq_off();
+        sync_prepare(&on);
+        fm1_irq_on();
+        assert(inst->value[LLFX_RESET]==SYNC_RESET);
+        for (unsigned i=0;i<bytes;++i)
+            assert(inst->state[i]==(keep && i<LLFX_RETAINED_STATE_BYTES ? 0x5a : 0));
+    }
+    puts("PASS synchronous bypass preserves only opted-in control prefix; legacy state is fully scrubbed");
+    return 0;
+}
+
+#endif
+
 int main(int argc, char **argv)
 {
 #if COMPUTE_M7
     if (argc==5 && !strcmp(argv[1],"--library-transfer")) return library_transfer_test(argv[2],argv[3],argv[4]);
     if (argc==2 && !strcmp(argv[1],"--storage")) return storage_model();
+    if (argc==3 && !strcmp(argv[1],"--retained-bypass")) return test_retained_bypass_state(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--metadata")) return test_metadata_update(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--aux-audio")) return test_aux_resources(argv[2]);
     if (argc==3 && !strcmp(argv[1],"--raw-input")) return test_raw_input(argv[2]);
