@@ -1,12 +1,13 @@
 {
   "audio_headroom": true,
   "id": "0x44414649",
-  "version": 1,
+  "version": 2,
   "name": "DAFILTER",
-  "category": "MOD",
+  "category": "SYN",
   "abi_minor": 4,
   "host_controls": true,
-  "state_bytes": 9508,
+  "state_bytes": 9288,
+  "optimize": "speed",
   "latency_frames": 0,
   "no_jump_tables": true,
   "parameters": [
@@ -14,7 +15,7 @@
       "name": "SPACING",
       "min": 0,
       "max": 150,
-      "default": 80,
+      "default": 9,
       "step": 1,
       "bits": 8
     },
@@ -22,7 +23,7 @@
       "name": "DECAY X100",
       "min": 0,
       "max": 1200,
-      "default": 200,
+      "default": 130,
       "step": 1,
       "bits": 16
     },
@@ -30,7 +31,7 @@
       "name": "YAH X10",
       "min": 0,
       "max": 150,
-      "default": 20,
+      "default": 7,
       "step": 1,
       "bits": 8
     },
@@ -38,7 +39,7 @@
       "name": "SMOOTH",
       "min": 1,
       "max": 500,
-      "default": 50,
+      "default": 3,
       "step": 1,
       "bits": 16,
       "unit": "ms"
@@ -47,7 +48,7 @@
       "name": "ENV X10",
       "min": 0,
       "max": 150,
-      "default": 30,
+      "default": 61,
       "step": 1,
       "bits": 8
     },
@@ -67,7 +68,7 @@
       "name": "SENS",
       "min": 0,
       "max": 100,
-      "default": 65,
+      "default": 76,
       "step": 1,
       "bits": 8
     },
@@ -75,7 +76,7 @@
       "name": "ATTACK",
       "min": 1,
       "max": 100,
-      "default": 5,
+      "default": 3,
       "step": 1,
       "bits": 8,
       "unit": "ms"
@@ -84,7 +85,7 @@
       "name": "RELEASE",
       "min": 10,
       "max": 1000,
-      "default": 150,
+      "default": 105,
       "step": 1,
       "bits": 16,
       "unit": "ms"
@@ -93,7 +94,7 @@
       "name": "LEVEL +24",
       "min": 0,
       "max": 48,
-      "default": 18,
+      "default": 24,
       "step": 1,
       "bits": 8
     },
@@ -101,12 +102,92 @@
       "name": "MIX",
       "min": 0,
       "max": 100,
-      "default": 100,
+      "default": 63,
       "step": 1,
       "bits": 8
     }
   ],
   "micro_presets": [
+    {
+      "name": "Synth Wah",
+      "values": [
+        9,
+        130,
+        7,
+        3,
+        61,
+        0,
+        76,
+        3,
+        105,
+        24,
+        63
+      ]
+    },
+    {
+      "name": "Bass Drop",
+      "values": [
+        21,
+        95,
+        66,
+        5,
+        55,
+        1,
+        65,
+        2,
+        230,
+        24,
+        58
+      ]
+    },
+    {
+      "name": "Glass Pluck",
+      "values": [
+        5,
+        60,
+        15,
+        1,
+        53,
+        0,
+        55,
+        1,
+        42,
+        24,
+        55
+      ]
+    },
+    {
+      "name": "Foldback",
+      "values": [
+        11,
+        85,
+        38,
+        4,
+        91,
+        0,
+        65,
+        7,
+        260,
+        24,
+        58
+      ]
+    },
+    {
+      "name": "Slow Bloom",
+      "values": [
+        14,
+        340,
+        9,
+        16,
+        56,
+        0,
+        83,
+        60,
+        570,
+        24,
+        61
+      ]
+    },
     {
       "name": "Manual Yah",
       "values": [
@@ -120,38 +201,6 @@
         5,
         150,
         24,
-        100
-      ]
-    },
-    {
-      "name": "Daft Up",
-      "values": [
-        80,
-        200,
-        20,
-        25,
-        30,
-        0,
-        65,
-        5,
-        150,
-        18,
-        100
-      ]
-    },
-    {
-      "name": "Daft Down",
-      "values": [
-        80,
-        200,
-        50,
-        25,
-        30,
-        1,
-        65,
-        5,
-        150,
-        18,
         100
       ]
     }

@@ -34,16 +34,17 @@ jobs:
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
-          import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
+          import { checkModule, moduleMemory, categoryName, panelButton } from './web/module-library.js';
           const path='web/modules/catalog.json',file='pedal-effects-v1/dafilter.llfx';
           const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x44414649||version!==JSON.parse(readFileSync('modules/pedal-effects/dafilter.json','utf8')).version)throw Error('Unexpected package identity');
+          const spec=JSON.parse(readFileSync('modules/pedal-effects/dafilter.json','utf8'));
+          if(id!==0x44414649||version!==spec.version)throw Error('Unexpected package identity');
           const catalog=JSON.parse(readFileSync(path,'utf8'));
           const existing=catalog.modules.find(m=>m.id===id);
           if(existing&&(existing.name!=='DAFILTER'||existing.version>version))throw Error('Module collision');
-          const row={id,version,name:'DAFILTER',category:'Modulation',origin:'COMPUTE',panelButton:panelButton('MOD'),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
+          const row={id,version,name:'DAFILTER',category:categoryName(spec.category),origin:'COMPUTE',panelButton:panelButton(spec.category),file,sha256:createHash('sha256').update(bytes).digest('hex'),...moduleMemory(bytes)};
           if(existing)catalog.modules[catalog.modules.indexOf(existing)]=row;
-          else {const last=catalog.modules.map(m=>m.category).lastIndexOf('Modulation');catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
+          else {const last=catalog.modules.map(m=>m.category).lastIndexOf(row.category);catalog.modules.splice(last<0?catalog.modules.length:last+1,0,row);}
           writeFileSync(path,JSON.stringify(catalog,null,2)+'\n');
           JS
           git add web/modules/catalog.json web/modules/pedal-effects-v1/dafilter.llfx
