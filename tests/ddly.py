@@ -1,0 +1,123 @@
+"""DDLY host regressions and packaged pi32v2 checks."""
+import ctypes as ct
+import json
+import math
+import os
+from pathlib import Path
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT=Path(__file__).resolve().parents[1]
+SRC=ROOT/"modules/pedal-effects/ddly.c"
+SPEC=json.loads(SRC.with_suffix(".json").read_text())
+P=ct.c_uint8*44
+FS=1<<23
+
+def params(**kw):
+    d=dict(time=400,div=2,feedback=35,mix=25,spread=0,sync=0,hi=20000,
+           lo=20,depth=0,rate=37,wave=0,tails=1,bpm=120,reset=0)
+    d.update(kw)
+    p=P()
+    struct.pack_into("<H5BHH4B",p,0,d["time"],d["div"],d["feedback"],d["mix"],
+                     d["spread"],d["sync"],d["hi"],d["lo"],d["depth"],d["rate"],d["wave"],d["tails"])
+    p[16],p[17]=d["reset"],d["bpm"]
+    return p
+
+def call(proc,s,p,x):
+    a=(ct.c_int32*len(x))(*x)
+    proc(s,p,a,len(x)//2)
+    return list(a)
+
+def render(proc,State,p,x,block=16):
+    s=State()
+    out=[]
+    for i in range(0,len(x),block*2):
+        out.extend(call(proc,s,p,x[i:i+block*2]))
+    return out
+
+def impulse(n):
+    return [FS//4]*2+[0]*(2*n-2)
+
+def verify(proc,State,full):
+    rng=random.Random(44)
+    x=[rng.randrange(-FS//2,FS//2) for _ in range(4096)]
+    assert render(proc,State,params(mix=0),x)==x
+    for ms in ((1,50,2000) if full else (1,50)):
+        n=ms*48
+        y=render(proc,State,params(time=ms,mix=100,feedback=0),impulse(n+8))
+        assert y[::2]==y[1::2]
+        assert [i for i,v in enumerate(y[::2]) if v]==[n],ms
+        assert abs(y[2*n]-FS//4)<=512
+    y=render(proc,State,params(time=1,mix=100,feedback=0,spread=100),impulse(1500))
+    assert y[96]==FS//4 and y[97]==0
+    assert y[(48+1440)*2+1]==FS//4
+    y=render(proc,State,params(time=1,mix=100,feedback=50),impulse(250))[::2]
+    for i in range(1,5):
+        assert abs(y[48*i]-(FS//4)*.5**(i-1))<=512
+    # Straight 1/32 at 250 BPM is exactly 30 ms, overriding free TIME.
+    y=render(proc,State,params(time=1,div=5,sync=1,bpm=250,mix=100,feedback=0),impulse(1456))[::2]
+    assert [i for i,v in enumerate(y) if v]==[1440]
+    # Spread does not alter the recirculated left tap.
+    p=params(time=5,feedback=70,mix=100,spread=100)
+    assert render(proc,State,p,x)[::2]==render(proc,State,params(time=5,feedback=70,mix=100),x)[::2]
+    # Invalidation must suppress old history without a realtime ring clear.
+    s=State(); p=params(time=1,mix=100,feedback=80)
+    call(proc,s,p,impulse(16))
+    p[16]=1; assert call(proc,s,p,[0]*16)==[0]*16; p[16]=0
+    for _ in range(16): assert call(proc,s,p,[0]*16)==[0]*16
+    for wave in range(4):
+        p=params(time=20,mix=100,feedback=80,spread=100,depth=60,rate=80,wave=wave)
+        assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
+    if full:
+        stimulus=x*8
+        ys=[render(proc,State,params(time=20,mix=100,feedback=80,depth=40,rate=80,wave=w),stimulus) for w in range(4)]
+        assert all(ys[i]!=ys[j] for i in range(4) for j in range(i))
+        # Filter corners in the recirculating loop and 110% bounded oscillation.
+        dry=render(proc,State,params(time=1,mix=100,feedback=90),impulse(1024))
+        cut=render(proc,State,params(time=1,mix=100,feedback=90,hi=1000,lo=1000),impulse(1024))
+        assert dry!=cut
+        y=render(proc,State,params(time=1,mix=100,feedback=110),impulse(12000))[::2]
+        assert max(abs(v) for v in y)<2*FS and max(abs(v) for v in y[-1000:])>FS//4
+        # Both TIME and BPM edits preserve history and have identical results at DMA8/16.
+        s,t=State(),State()
+        p=params(time=10,mix=100,feedback=80)
+        for k in range(1000):
+            if k==100: struct.pack_into("<H",p,0,15)
+            if k==500: p[6]=1; p[2]=5; p[17]=250
+            b=x[(k%128)*32:(k%128+1)*32]
+            assert call(proc,s,p,b)==call(proc,t,p,b[:16])+call(proc,t,p,b[16:])
+    print("DDLY: impulse, feedback, stereo spread, sync, reset, modulation and DMA8/16 OK",flush=True)
+
+def native(path,work):
+    from pi32_model import translate
+    blob=Path(path).read_bytes()
+    size,code,entry=struct.unpack_from("<HHH",blob,26)
+    size|=int.from_bytes(blob[38:40],"little")<<16
+    offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15
+    assert blob[33]==2
+    work.mkdir()
+    capacity=(size+15)&~15
+    model=translate(blob[offset:offset+code],entry,work,capacity,44,count_instructions=True)
+    proc=model.process
+    State=ct.c_uint32*(capacity//4)
+    verify(proc,State,False)
+    count=ct.c_uint.in_dll(model,"instruction_count")
+    for spread,depth in ((0,0),(100,0),(100,60)):
+        p=params(time=1,spread=spread,depth=depth,rate=80,hi=5000,lo=150,feedback=100)
+        s=State(); peaks=[]
+        for _ in range(64):
+            count.value=0; call(proc,s,p,[FS//4,-FS//8]*8); peaks.append(count.value)
+        print("DDLY PI32 instructions/8 frames",spread,depth,"init",peaks[0],"steady peak",max(peaks[1:]))
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        work=Path(tmp); lib=work/"host.so"
+        subprocess.run([os.environ.get("CC","cc"),"-std=c11","-O2","-Wall","-Wextra","-Werror",
+                        "-ffp-contract=off","-shared","-fPIC","-DLLFX_HEADROOM=1","-DLLFX_SAMPLE_RATE=48000",
+                        "-I"+str(ROOT/"sdk/llfx"),str(SRC),"-o",str(lib)],check=True)
+        host=ct.CDLL(str(lib)).llfx_process
+        verify(host,ct.c_uint32*(SPEC["state_bytes"]//4),True)
+        if len(sys.argv)>1: native(sys.argv[1],work/"native")

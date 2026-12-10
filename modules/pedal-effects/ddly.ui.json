@@ -1,0 +1,13 @@
+{
+  "controls": {
+    "MOD DEPTH": {
+      "widget": "slider"
+    },
+    "MOD RATE": {
+      "widget": "slider"
+    },
+    "FEEDBACK": {
+      "widget": "slider"
+    }
+  }
+}
