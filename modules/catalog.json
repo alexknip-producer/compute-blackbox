@@ -1343,6 +1343,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1345467441,
+      "version": 2,
+      "name": "POLY24",
+      "category": "Other",
+      "origin": "COMPUTE",
+      "panelButton": "FX",
+      "file": "pedal-effects-v1/poly24.llfx",
+      "sha256": "4d89802cffbb756059575bc1fde7d67e5ba2eb43b51b07d83d2b58955c5e2a42",
+      "packageBytes": 12658,
+      "stateBytes": 4096,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1515341389,
       "version": 2,
       "name": "ZERFALLMASCHINE",
