@@ -1,11 +1,11 @@
-import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-01";
+import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=installation-statistics-02";
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
 import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=battery-adc-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
-import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=installation-statistics-01";
+import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=installation-statistics-02";
 const $ = id => document.getElementById(id);
 const STEPS = ["start", "verify", "loader", "write", "reboot", "done"];
 const labels = ["Start", "Verify", "Loader", "Write", "Restart", "Done"];
