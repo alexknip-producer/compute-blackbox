@@ -113,7 +113,7 @@ Read the file using the existing 128-byte pages. To upload, use the standard LLF
 
 ## Unsaved working preset
 
-New Preset opens a blank working sound labeled `--` outside the user bank. Save and Save As ask for a destination in 00–39. With Keep Last State enabled, a working snapshot is eligible after eight seconds without new edits and at most one snapshot is written in 30 seconds. An audible signal, USB audio or a wet tail can defer the write. A power cut can therefore lose edits made since the last completed write.
+New Preset opens a blank working sound labeled `--` outside the user bank. Save and Save As ask for a destination in 00–39. With Keep Last State enabled, a changed working snapshot can be written at most once in 30 seconds. The pedal checks for three seconds of quiet at the raw input and after effects and tails. A Preferences or micro preset write can also save the snapshot while Flash is already available. Active USB Audio defers the checkpoint. Global Settings → CPU Usage → Keep Last State shows the checkpoint status, pending preset edits and the result of the last restore. A power cut can therefore lose edits made since the last completed write.
 
 The working journal occupies NOR sectors `0xa1000` and `0xa2000`. It appends a checksummed LLP4 body with its source slot, dirty flag and user-bank generation. The seal is programmed last. On reboot, a stale generation falls back to the normal bank selection. The two sectors alternate so the previous seal survives an interrupted write. Turning Keep Last State off uses the ordinary startup behavior.
 

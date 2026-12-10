@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-replace-01";
+export const latestM12Version = "m12-keep-state-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Replace module in reclaimed RAM", digest: "eaccf8e7a47517b3d99dd5cb86ad0633d64b997c5f3e4e0fb496e32268e0b4e9" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Keep Last State", digest: "ac9aa72c14384bfec5787a5640e69cbffd7aa7398e4bdb88f7fb06a3340df318" },
+  { version: "m12-replace-01", series: "M12", title: "Experimental M12 · Replace module in reclaimed RAM", digest: "eaccf8e7a47517b3d99dd5cb86ad0633d64b997c5f3e4e0fb496e32268e0b4e9" },
   { version: "m12-fx-controls-01", series: "M12", title: "Experimental M12 · Effect group controls and retained rotor speed", digest: "6ef7c22d3c2ad5125ab0294d8c068e299e3d84a93f5ceb906866ec377df25170" },
   { version: "m12-dma-policy-02", series: "M12", title: "Experimental M12 · Structural DMA downshift", digest: "980e3387863d04b0aac97e645fc97c875c130ca0378eb84b827e789f1af3da8e" },
   { version: "m12-dma-policy-01", series: "M12", title: "Experimental M12 · Event-driven MINIMAL DMA", digest: "679c69b8e10ad863df717490367125ece42635ea18164ce395c9021aacef1991" },

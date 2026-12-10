@@ -674,7 +674,7 @@ static __attribute__((minsize)) unsigned llp_recall(int slot,const LlpPreset *pr
         // A successful explicit reload of the same slot invalidates an
         // earlier working snapshot of its discarded edits.
         int force=remember && keep_last_state && old_slot==(unsigned)slot &&
-                  (llp_active<0 || memcmp(&prior,&saved_sound,sizeof prior));
+                  llp_has_working();
         rc=remember ? llp_write_cursor(slot,p.scene,create_empty ? &p : NULL,force) : FX_OK;
         if (!rc) {
             llp_settings(&p);
@@ -764,40 +764,103 @@ static __attribute__((noinline,minsize)) void llp_capture_work(LlpWorking *work)
 
 static uint32_t llp_work_hash(const LlpWorking *work)
 {
-    return fx_crc32((const uint8_t *)&work->bank,sizeof *work-12);
+    const uint8_t *bytes=(const uint8_t *)&work->bank;
+    uint32_t hash=2166136261u;
+    for (unsigned i=0;i<sizeof *work-12;++i) hash=(hash^bytes[i])*16777619u;
+    return hash;
 }
 
-static uint32_t work_saved, work_observed, work_polled_at, work_changed_at, work_written_at;
-static int work_written;
+enum { WORK_POLL_MS=1000, WORK_WRITE_MS=30000, WORK_QUIET_LIMIT=4096 };
+static uint32_t work_saved, work_saved_bank, work_polled_at, work_attempted_at, work_written_at;
+static uint8_t work_known, work_attempted, work_written, work_unsaved, work_failed;
+static const char *work_wait, *work_restore;
+
+static int llp_work_usb_active(void)
+{
+    return adaptive_usb_request || usb_audio.capture.enabled || usb_audio.playback.enabled;
+}
+
+static int llp_work_can_park(void)
+{
+    return !llp_work_usb_active() && llp_quiet_frames>=LLP_QUIET_FRAMES;
+}
+
+static void llp_work_observe(int on)
+{
+    fm1_irq_off();
+    llp_work_quiet_limit=on ? WORK_QUIET_LIMIT : 0;
+    llp_quiet_frames=on ? 0 : -1;
+    fm1_irq_on();
+}
+
+// Reuse a foreground Flash pause when one is already in effect. Otherwise
+// wait for measured idle audio, then park and resume the same I2S stream.
+static __attribute__((noinline,minsize)) void llp_work_checkpoint(int flash_ready)
+{
+    if (!keep_last_state) return;
+    if (!store_supported || !llp_ready) {work_wait="Storage unavailable"; return;}
+    uint32_t now=usb_ms;
+    LlpWorking work;
+    llp_capture_work(&work);
+    work_unsaved=llp_active==LLP_TEMP || work.dirty;
+    uint32_t hash=llp_work_hash(&work);
+    int known=work_known && work_saved_bank==work.bank;
+    int bank_has_state=llp_active>=0 && llp_selected==(unsigned)llp_active &&
+        llp_last_scene(llp_active)==work.preset.scene && !work.dirty;
+    if ((known && hash==work_saved) || (!known && bank_has_state)) {
+        work_wait="Up to date";
+        if (llp_work_quiet_limit) llp_work_observe(0);
+        return;
+    }
+    if (!llp_has_working() && !work.dirty) {work_wait="No working preset"; return;}
+    if (llp_work_usb_active()) {work_wait="USB Audio active"; return;}
+    if (work_attempted && now-work_attempted_at<WORK_WRITE_MS) {
+        work_wait=work_failed ? "Flash error / retry" : "30 s write interval";
+        return;
+    }
+
+    if (active_mode<0 && worker_busy()) {work_wait="CPU1 job pending"; return;}
+    int mode=-1;
+    if (!flash_ready && active_mode>=0) {
+        if (!llp_work_quiet_limit) llp_work_observe(1);
+        if (!llp_work_can_park()) {work_wait="Input or output audible"; return;}
+        llp_work_parking=1;
+        if (!llp_work_can_park()) {
+            llp_work_parking=0;
+            work_wait="Audio pause deferred";
+            return;
+        }
+        mode=park_audio(llp_work_can_park);
+        if (mode==-2) {
+            llp_work_parking=0;
+            work_wait="Audio pause deferred";
+            return;
+        }
+    }
+    work_attempted=1;
+    work_attempted_at=now;
+    work_failed=llp_work_write(&work)!=FX_OK;
+    if (work_failed) {
+        work_wait="Checkpoint failed";
+    } else {
+        work_saved=hash;
+        work_saved_bank=work.bank;
+        work_written_at=usb_ms;
+        work_known=work_written=1;
+        work_wait="Up to date";
+    }
+    if (llp_work_quiet_limit) llp_work_observe(0);
+    if (!flash_ready && mode>=0 && !store_resume_audio(mode))
+        adaptive_notice(audio_stop_reason);
+    llp_work_parking=0;
+}
 
 static void llp_work_idle(void)
 {
     uint32_t now=usb_ms;
-    if (!store_supported || !llp_ready || now-work_polled_at<250) return;
+    if (now-work_polled_at<WORK_POLL_MS) return;
     work_polled_at=now;
-    LlpWorking work;
-    llp_capture_work(&work);
-    if (!llp_has_working() && !work.dirty) return;
-    uint32_t hash=llp_work_hash(&work);
-    if (hash!=work_observed) {
-        work_observed=hash;
-        work_changed_at=now;
-        llp_quiet_frames=0;
-        return;
-    }
-    if ((work_written && (hash==work_saved || now-work_written_at<30000)) ||
-        now-work_changed_at<8000 || adaptive_usb_request ||
-        usb_audio.capture.enabled || usb_audio.playback.enabled) return;
-    int quiet=llp_quiet_frames;
-    if (active_mode>=0 && quiet<LLP_QUIET_FRAMES) return;
-    if (wet.owner && (!wet.active || quiet<(int)(48*fx_u16(wet.owner->image+62)+2*wet.frames))) return;
-    int mode=llp_pause();
-    work_written_at=now;
-    work_written=1;
-    unsigned rc=mode==-2 ? FX_IO : llp_work_write(&work);
-    if (mode!=-2 && !store_resume_audio(mode)) rc=FX_MODE;
-    if (rc) adaptive_notice("Last state save failed");
-    else {work_saved=hash; llp_quiet_frames=-1;}
+    llp_work_checkpoint(0);
 }
 
 // Apply without moving a bank cursor or committing to a user slot.
@@ -818,18 +881,25 @@ static unsigned llp_restore_work(const LlpWorking *work,int mode)
 
 static unsigned llp_recover_work(void)
 {
+    work_restore="Recovery I/O failed";
     int mode=store_supported ? park_preset_audio() : -2;
     if (mode==-2) return FX_IO;
     LlpWorking work;
     unsigned rc=llp_work_mount(&work);
-    if (!rc && (!work.magic || work.bank!=llp_generation)) rc=FX_ORDER;
+    if (!rc && !work.magic) {work_restore="No checkpoint"; rc=FX_ORDER;}
+    if (!rc && work.bank!=llp_generation) {work_restore="Checkpoint outdated"; rc=FX_ORDER;}
     if (rc) return store_resume_audio(mode) ? rc : FX_MODE;
     rc=llp_restore_work(&work,mode);
-    if (!rc) {
+    if (rc) work_restore="Recall failed";
+    else {
+        work_restore=llp_active==LLP_TEMP ? "Restored TEMP" : "Restored preset";
         llp_capture_work(&work);
-        work_written_at=work_polled_at=work_changed_at=usb_ms;
-        work_observed=work_saved=llp_work_hash(&work);
-        work_written=1;
+        work_polled_at=usb_ms;
+        work_saved=llp_work_hash(&work);
+        work_saved_bank=work.bank;
+        work_unsaved=llp_active==LLP_TEMP || work.dirty;
+        work_known=1;
+        work_wait="Up to date";
     }
     return rc;
 }
@@ -871,7 +941,10 @@ static int llp_boot(void)
     llp_missing=llp_learning=0;
     memset(llp_groups,0,sizeof llp_groups);
     memset(&llp_bank,0,sizeof llp_bank);
-    work_written=0;
+    work_known=work_attempted=work_written=work_unsaved=work_failed=0;
+    work_polled_at=usb_ms;
+    work_restore=work_wait=NULL;
+    llp_work_quiet_limit=0;
     llp_work_reset();
     if (!store_supported || llp_mount()) return 0;
     if (keep_last_state && !llp_recover_work()) return 1;

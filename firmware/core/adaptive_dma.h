@@ -382,6 +382,9 @@ static int adaptive_admit(unsigned load)
     // SET_INTERFACE may enable both directions before the foreground runs.
     const FxSetup *graph = staged_graph ? staged_graph : &fx_live;
     if (adaptive_busy && (load & (LOAD_IN | LOAD_OUT) & ~adaptive_usb_request)) return 0;
+#if COMPUTE_M7
+    if (llp_work_parking && (load & (LOAD_IN | LOAD_OUT))) return 0;
+#endif
     DmaDecision d = plan_graph(graph, (load & ~LOAD_EFFECTS) | adaptive_usb_request, fixed_mode, dsp_limit);
     if (d.mode < 0) adaptive_notice(d.reason);
     return d.mode >= 0;

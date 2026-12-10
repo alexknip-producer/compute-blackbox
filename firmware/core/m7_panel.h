@@ -296,12 +296,10 @@ static int prefs_save_config(unsigned logo,unsigned live,unsigned change,unsigne
         midi_thru=thru;
         if (keep_last_state!=keep) {
             keep_last_state=keep;
-            work_observed=0;
-            work_written=0;
-            work_changed_at=usb_ms;
-            llp_quiet_frames=-1;
+            llp_work_observe(0);
         }
     }
+    if (!rc) llp_work_checkpoint(1);
     return store_resume_audio(mode) ? rc : 1;
 }
 

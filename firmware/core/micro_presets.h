@@ -250,6 +250,7 @@ static unsigned micro_write(unsigned index,const MicroRecord *r)
             break;
         }
     }
+    if (!rc) llp_work_checkpoint(1);
     return store_resume_audio(mode) ? rc : FX_MODE;
 }
 

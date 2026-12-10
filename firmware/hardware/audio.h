@@ -434,16 +434,22 @@ static void store_recover_audio(void)
         store_resume_audio(resume_mode);
 }
 #if COMPUTE_M7
-static int park_preset_audio(void)
+static __attribute__((noinline,minsize)) int park_audio(int (*can_park)(void))
 {
     int mode = active_mode;
+    int32_t target=master.target;
     if (mode >= 0) {
         if (!fade_to_silence()) {
+            if (can_park) {
+                fm1_irq_off();
+                goto cancel;
+            }
             stop_audio();
             store_resume_audio(mode);
             return -2;
         }
         fm1_irq_off();
+        if (can_park && !can_park()) goto cancel;
         fm1_irq_mask(FM1_IRQ_ALNK0);
         parked_mode = mode;
         active_mode = -1;
@@ -452,7 +458,16 @@ static int park_preset_audio(void)
     }
     fm1_cpu1_wait();
     return mode;
+
+cancel:
+    master.target=target;
+    master.increment=(target-master.gain)/RAMP_FRAMES;
+    master.remaining=RAMP_FRAMES;
+    fm1_irq_on();
+    return -2;
 }
+
+static int park_preset_audio(void) { return park_audio(0); }
 #endif
 
 static int store_pause_audio(void)

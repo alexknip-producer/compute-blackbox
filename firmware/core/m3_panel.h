@@ -424,7 +424,7 @@ static void panel_effect_turn(int step, int modifiers)
 static int editor_prompt_turn(void);
 static int editor_prompt_buttons(unsigned keys,unsigned up);
 #endif
-static void panel_adjust(int step, int modifiers)
+static __attribute__((noinline,minsize)) void panel_adjust(int step, int modifiers)
 {
     int shifted=modifiers!=0;
 #if COMPUTE_BLE
@@ -533,7 +533,7 @@ static void panel_adjust(int step, int modifiers)
 
 static void panel_turn(int step) { panel_adjust(step, 0); }
 
-static void panel_push(void)
+static __attribute__((noinline,minsize)) void panel_push(void)
 {
     if (page == TUNER) panel_home();
 #if COMPUTE_M5
@@ -636,7 +636,7 @@ static void panel_push(void)
 
 // Single foot actions occur on release, so a chord cannot edit a parameter.
 // Consume chord releases before rearming. HOME + FX retains ROM recovery.
-static int panel_buttons(unsigned keys, uint32_t ticks)
+static __attribute__((noinline,minsize)) int panel_buttons(unsigned keys, uint32_t ticks)
 {
     static unsigned previous, stable, foot_chord, home_fired, rom_chord;
     static uint32_t feet_since, home_since, rom_since;

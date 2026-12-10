@@ -645,20 +645,58 @@ static void test_working_preset(void)
     wet_cut();
     run_periods(64);
     assert(!llp_scene(3) && llp_edit.scene==3);
-    assert(!llp_set_bpm(137));
+    assert(!llp_set_bpm(136));
+    usb_ms=40000;
     assert(!prefs_save_all(logo_enabled,default_live,PRESET_FOOT_CONFIRM,1));
-    unsigned writes=mutations;
-    usb_ms=40000; llp_idle_service();
-    usb_ms=47999; llp_idle_service(); assert(mutations==writes);
-    usb_ms=48300; llp_idle_service(); assert(mutations==writes);
-    llp_quiet_frames=LLP_QUIET_FRAMES;
-    usb_ms=48600; llp_idle_service();
-    assert(mutations>writes && llp_generation==gen);
-    int mode_before=store_pause_audio();
-    assert(mode_before!=-2);
-    prefs_load();
-    assert(keep_last_state && preset_change==PRESET_FOOT_CONFIRM);
-    assert(llp_boot() && llp_active==LLP_TEMP && preset_bpm==137 && llp_edit.scene==3 && sound_changed());
+    assert(work_written && work_unsaved); // Reuse the Preferences Flash pause.
+    assert(!llp_set_bpm(138));
+    unsigned writes=mutations, started=opens;
+    int32_t previous_input=irq_input_level;
+    irq_input_level=2048;
+    usb_ms=69000; llp_idle_service();
+    assert(mutations==writes && !strcmp(work_wait,"30 s write interval"));
+    usb_ms=70000; llp_idle_service();
+    assert(llp_work_quiet_limit && mutations==writes);
+    int32_t silence[32]={0}, noise[32]={0}, tail[32]={0};
+    for (unsigned i=0;i<32;++i) noise[i]=2048;
+    tail[31]=8192;
+    for (unsigned i=0;i<LLP_QUIET_FRAMES/16;++i) llp_observe_audio(noise,silence,32);
+    llp_observe_audio(noise,tail,32);
+    usb_ms=73000; llp_idle_service();
+    assert(mutations==writes && llp_quiet_frames==0);
+    for (unsigned i=0;i<LLP_QUIET_FRAMES/16;++i) llp_observe_audio(noise,silence,32);
+    usb_audio.capture.enabled=1;
+    usb_ms=76000; llp_idle_service();
+    assert(mutations==writes && !strcmp(work_wait,"USB Audio active"));
+    usb_audio.capture.enabled=0;
+    assert(!llp_set_bpm(137));
+    // A real signal in the ramp interval cancels the write and restores Master.
+    irq_input_level=previous_input;
+    master_ramp(&master,50);
+    int target=master.target;
+    usb_ms=77000; llp_idle_service();
+    assert(mutations==writes && opens==started && master.target==target);
+    assert(!strcmp(work_wait,"Audio pause deferred"));
+    irq_input_level=2048;
+    for (unsigned i=0;i<LLP_QUIET_FRAMES/16;++i) llp_observe_audio(noise,silence,32);
+    unsigned faults=dma.stats->faults;
+    usb_ms=81000; llp_idle_service();
+    assert(mutations>writes && llp_generation==gen && opens==started && dma.stats->faults==faults);
+    writes=mutations;
+    usb_ms=100000; llp_idle_service(); assert(mutations==writes);
+    const unsigned idle_at_cut[]={30000,60000,120000};
+    int mode_before;
+    for (unsigned i=0;i<sizeof idle_at_cut/sizeof *idle_at_cut;++i) {
+        usb_ms+=idle_at_cut[i];
+        llp_idle_service();
+        assert(mutations==writes);
+        mode_before=store_pause_audio();
+        assert(mode_before!=-2);
+        prefs_load();
+        assert(keep_last_state && preset_change==PRESET_FOOT_CONFIRM);
+        assert(llp_boot() && llp_active==LLP_TEMP && preset_bpm==137 &&
+               llp_edit.scene==3 && sound_changed() && !strcmp(work_restore,"Restored TEMP"));
+    }
     // SAVE from 00 opens the destination picker, including occupied slots.
     llp_panel_open(); llp_field=LLP_SAVE;
     panel_push(); assert(llp_editing==AS_SLOT);
@@ -668,12 +706,14 @@ static void test_working_preset(void)
     assert(llp_active==(int)dst && !sound_changed());
 
     assert(!llp_apply(prior));
+    assert(!set_latency(DMA48_16,80));
     assert(!llp_set_bpm(141) && !llp_scene(2));
     llp_edit.midi[0]=(LlpMapping){1,23,0,0};
     gen=llp_generation;
-    usb_ms=80000; llp_idle_service();
-    llp_quiet_frames=LLP_QUIET_FRAMES;
-    usb_ms=89000; llp_idle_service();
+    usb_ms+=1000; llp_idle_service();
+    assert(llp_work_quiet_limit);
+    for (unsigned i=0;i<LLP_QUIET_FRAMES/16;++i) llp_observe_audio(noise,silence,32);
+    usb_ms+=3000; llp_idle_service();
     assert(llp_generation==gen);
 
     // Interrupted append and rotation leave a valid working record.
@@ -694,8 +734,13 @@ static void test_working_preset(void)
         assert(!llp_work_mount(&recovered));
     }
     assert(llp_boot() && llp_active==(int)prior && preset_bpm==141 && llp_edit.scene==2 &&
-           llp_edit.midi[0].cc==23 && sound_changed() && llp_generation==gen);
+           llp_edit.midi[0].cc==23 && sound_changed() && llp_generation==gen &&
+           !strcmp(work_restore,"Restored preset") && fixed_mode==DMA48_16);
+    assert(!llp_apply(prior)); // Explicit reload discards the old checkpoint.
+    assert(store_pause_audio()!=-2 && llp_boot() && preset_bpm!=141 && !sound_changed());
+    assert(!strcmp(work_restore,"Checkpoint outdated"));
     assert(!prefs_save_all(logo_enabled,default_live,PRESET_FOOT_CONFIRM,0));
+    irq_input_level=previous_input;
     assert(store_pause_audio()!=-2 && llp_boot() && llp_active==(int)prior && preset_bpm!=141 && !sound_changed());
     panel_home();
     puts("PASS preset change modes, 00 save/overwrite, delayed Keep Last State, NOR interruption and OFF boot");

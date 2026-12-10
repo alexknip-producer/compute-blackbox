@@ -188,13 +188,18 @@ static const int32_t *scene_transition(const int32_t *input, const int32_t *mix,
 // CPU0 only. A negative count disables the detector until a scene needs saving.
 enum { LLP_QUIET_FRAMES = 3 * 48000, LLP_MAX_QUIET = 48 * 65535 + 2 * 128 };
 static volatile int llp_quiet_frames = -1;
+// Zero outside Keep Last State's pending window. Legacy scene persistence
+// retains its original threshold.
+static unsigned llp_work_quiet_limit;
+static volatile unsigned llp_work_parking;
 
 static void llp_observe_audio(const int32_t *input, const int32_t *mix, unsigned words)
 {
     if (llp_quiet_frames < 0) return;
+    int limit=llp_work_quiet_limit ? llp_work_quiet_limit : 512;
     for (unsigned i=0; i<words; ++i) {
         int a=pcm24(input[i]), b=mix==input ? a : mix[i];
-        if (a < -512 || a > 512 || b < -512 || b > 512) {
+        if (a < -limit || a > limit || b < -limit || b > limit) {
             llp_quiet_frames=0;
             return;
         }

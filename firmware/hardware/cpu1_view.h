@@ -14,11 +14,11 @@ static void cpu1_values(unsigned row,const char *label,unsigned a,unsigned b,int
     line(row,buf,SMALL,WHT,BLK);
 }
 
-static void cpu1_view(void)
+static __attribute__((noinline,minsize)) void cpu1_view(void)
 {
     static const char *const titles[]={"","CPU1 / BOOT","NAM / BEFORE","NAM / AFTER",
         "NAM / RUN FAULT","CPU1 / LIVE","CPU1 / EXCEPTION","NAM / LAYERS",
-        "NAM / SRAM","CPU1 / RETIRE","NAM / FAULT TIMING"};
+        "NAM / SRAM","CPU1 / RETIRE","NAM / FAULT TIMING","KEEP LAST STATE"};
     line(0,titles[cpu_diag_page],NAME,YEL,BLK);
     if (cpu_diag_page<=5) {
         fm1_irq_off();
@@ -61,6 +61,15 @@ static void cpu1_view(void)
         cpu1_values(2,"Req/done",fm1_cpu1_retired_req,fm1_cpu1_retired_cmp,0);
         cpu1_values(3,"At ms / reason",fm1_cpu1_gave_ms,fm1_cpu1_gave_up,0);
         cpu1_values(4,"Rejected/misread",fm1_cpu1_mb.rejected,fm1_cpu1_mb.misread,0);
+    } else if (cpu_diag_page==11) {
+        line(1,keep_last_state ? (work_wait ? work_wait : "Checking state") : "Off",SMALL,WHT,BLK);
+        if (work_written) {
+            char age[24]="Checkpoint ";
+            memcpy(number(age+11,(usb_ms-work_written_at)/1000)," s ago",7);
+            line(2,age,SMALL,WHT,BLK);
+        } else line(2,work_known ? "Checkpoint from Flash" : "No checkpoint this boot",SMALL,UI_DIM,BLK);
+        line(3,work_unsaved ? "Preset edits unsaved" : "No unsaved preset edits",SMALL,WHT,BLK);
+        line(4,work_restore ? work_restore : "No restore attempted",SMALL,WHT,BLK);
     } else {
         if (!cpu1_trip_reason) {line(1,"No NAM run fault",MEDIUM,UI_DIM,BLK); return;}
         line(1,cpu1_trip_reason,MEDIUM,WHT,BLK);
