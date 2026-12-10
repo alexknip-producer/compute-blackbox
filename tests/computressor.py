@@ -29,7 +29,8 @@ with tempfile.TemporaryDirectory() as work:
     decay = [int(x*math.exp(-i/6500)) for i,x in enumerate(note)]
     source = [v for x in noise+note+decay+noise for v in (x,-x)]
     wet = render(source, settings())
-    assert wet == render(source, settings(), 16)
+    for block in (16, 32):
+        assert wet == render(source, settings(), block)
     assert not any(wet[:96000])
     assert wet[1::2] == [-x for x in wet[::2]]
     assert max(map(abs, wet[2*90000:2*96000])) > 2*max(note)
@@ -48,4 +49,23 @@ with tempfile.TemporaryDirectory() as work:
         assert onset[48] < onset[480] < onset[4800] < onset[24000] < onset[-1]
         assert .60 < onset[-1] / (8388608*.25 / (1+.004*8388608/500000)) < .65
         assert max(abs(b-a) for a,b in zip(onset,onset[1:])) < 200
-    print("Stereo link, DMA8/16, dry crossfade, sustain, decay, noise and repeated 1 s swells passed")
+    # A live edit must refresh each coefficient independently. The 64-sample
+    # mix ramp must also finish at the same sample regardless of DMA.
+    edits = [settings(), settings(attack=1), settings(attack=1, release=20),
+             settings(attack=1, release=20, volume=6),
+             settings(attack=1, release=20, volume=6, dry=100)]
+    edits[3][0] = edits[4][0] = 45
+
+    def edited(block):
+        state = State()
+        outputs = []
+        for n, params in enumerate(edits):
+            part = source[96000+n*2048:96000+(n+1)*2048]
+            outputs.extend(v for start in range(0, len(part), 2*block)
+                           for v in call(process, state, params, part[start:start+2*block]))
+        return outputs
+
+    changed = edited(8)
+    assert changed == edited(16) == edited(32)
+    assert changed[-1920:] == source[96000+4*2048+128:96000+5*2048]
+    print("Stereo link, DMA8/16/32, live edits, dry crossfade, sustain, decay, noise and repeated 1 s swells passed")

@@ -1,12 +1,12 @@
 {
   "audio_headroom": true,
   "id": "0x43505253",
-  "version": 2,
+  "version": 3,
   "name": "COMPUTRESSOR",
   "category": "CMP",
   "origin": "COMPUTE",
   "abi_minor": 4,
-  "state_bytes": 40,
+  "state_bytes": 68,
   "latency_frames": 0,
   "parameters": [
     {
