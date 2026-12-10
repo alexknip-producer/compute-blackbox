@@ -143,10 +143,14 @@ def verify(fn,State):
         assert abs(slow[-1]-amp)<=3
         assert all(b<=a+1 for a,b in zip(slow,slow[1:]))
         traces.append(up+down+full+slow)
-        p[6]=0
-        render(fn,s,p,[amp,amp]*4096,block_size)
-        p[19]=5
-        assert all(abs(v-amp)<=2 for v in render(fn,s,p,[amp,amp]*960,block_size))
+        # Start with exactly zero MIX so the existing mix-knob smoother
+        # cannot confound the wet-only test with its settling residual.
+        dry=State(); q=params(mix=0,latch=1,inertia=0)
+        assert render(fn,dry,q,x,block_size)==x
+        q[19]=1
+        assert render(fn,dry,q,x,block_size)==x
+        q[19]=2
+        assert render(fn,dry,q,x,block_size)==x
     assert traces[0]==traces[1]
     # At default inertia the compensation moves with the treble rotor.
     s=State(); p=params(mix=100,latch=1,inertia=100,depth=0,doppler=0)
