@@ -197,7 +197,9 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
             s->low[1]=s->low[0];
         }
         // Preserve the dry stereo signal, including bit-exact MIX=0.
-        if(mix!=0.f) {
+        if(mix==1.f) {
+            pcm[0]=pcm24(wl); pcm[1]=pcm24(wr);
+        } else if(mix!=0.f) {
             pcm[0]=pcm24(left+mix*(wl-left));
             pcm[1]=pcm24(right+mix*(wr-right));
         }
