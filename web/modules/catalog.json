@@ -1341,33 +1341,6 @@
       "packageBytes": 4252,
       "stateBytes": 1288,
       "splitStateBytes": 0
-    },
-    {
-      "id": 1414415170,
-      "version": 1,
-      "name": "TNMSCHN COMB",
-      "category": "Other",
-      "origin": "COMPUTE",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/tnmschn-comb.llfx",
-      "sha256": "cf3c26f6a49c19a56841120c91018282982ad33165192edb4914412dd9763145",
-      "packageBytes": 4880,
-      "stateBytes": 22984,
-      "splitStateBytes": 0
-    },
-    {
-      "id": 1515341389,
-      "version": 2,
-      "name": "ZERFALLMASCHINE",
-      "category": "FX",
-      "origin": "COMPUTE",
-      "panelButton": "FX",
-      "file": "pedal-effects-v1/zerfallmaschine.llfx",
-      "variant": "Experimental · BANDGATE",
-      "sha256": "f33cb087e9c5aaf25e69be7e82419c2f11d6f33626350df6b95d0565db33918f",
-      "packageBytes": 3134,
-      "stateBytes": 4040,
-      "splitStateBytes": 0
     }
   ]
 }
