@@ -41,6 +41,16 @@ INLINE void set_weights(Dafilter *s,unsigned immediate)
         float next=2.f*c*b-a; a=b;b=next;
     }
 }
+// log2 on (0,1], computed on taper edits only. Avoid a .rodata table:
+ // native LLFX objects must be relocation-free.
+INLINE float taper_log2(float x)
+{
+    union { float value; unsigned bits; } m={x};
+    int e=(int)((m.bits>>23)&255u)-127;
+    m.bits=(m.bits&0x7fffffu)|0x3f800000u;
+    float z=(m.value-1.f)/(m.value+1.f), z2=z*z;
+    return (float)e+2.8853900818f*z*(1.f+z2*(.3333333333f+z2*(.2f+z2*(.1428571429f+z2*.1111111111f))));
+}
 INLINE void configure(Dafilter *s,const uint8_t *p)
 {
     unsigned k0=llfx_clock_word(p,0),k1=llfx_clock_word(p,4);
@@ -50,10 +60,9 @@ INLINE void configure(Dafilter *s,const uint8_t *p)
     s->key[0]=k0;s->key[1]=k1;s->key[2]=k2;s->key[3]=k3;
     unsigned decay=limit(u16(p+1),1200);
     if(first || decay!=s->decay_key) {
-        static const float log2_taper[TAPS]={0.000000000f, -0.093109404f, -0.192645078f, -0.299560282f, -0.415037499f, -0.540568381f, -0.678071905f, -0.830074999f, -1.000000000f, -1.192645078f, -1.415037499f, -1.678071905f, -2.000000000f, -2.415037499f, -3.000000000f, -4.000000000f};
         float exponent=.01f*decay;
         for(unsigned i=0;i<TAPS;++i) {
-            float e=log2_taper[i]*exponent;
+            float e=taper_log2(1.f-(float)i*(1.f/TAPS))*exponent;
             s->taper[i]=e< -24.f?0.f:exp2_control(e);
         }
         s->decay_key=decay;
