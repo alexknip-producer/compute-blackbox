@@ -90,13 +90,12 @@
       "unit": "ms"
     },
     {
-      "name": "LEVEL",
+      "name": "LEVEL +24",
       "min": 0,
       "max": 48,
       "default": 18,
       "step": 1,
-      "bits": 8,
-      "unit": "wet_db"
+      "bits": 8
     },
     {
       "name": "MIX",
