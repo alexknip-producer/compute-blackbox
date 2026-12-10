@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Optional metadata in the packed descriptor area. The DSP port is unchanged.
 enum { FX_METADATA=128, META_HEADER=10, META_CONTROL=14, META_LAYOUT=6 };
-enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7 };
+enum { META_SEQUENCE_CONTROLS=1, META_RAW_INPUT=2, META_MIDI=4, META_MIDI_BYTES=7, META_RETAIN_BYPASS=32 };
 // Metadata is available only in packed ABI 1.4 containers.
 static __attribute__((noinline)) const uint8_t *fx_labels_end(const uint8_t *p)
 {
@@ -12,6 +12,12 @@ static const uint8_t *fx_metadata(const uint8_t *p)
     if (!(p[4]&FX_METADATA)) return NULL;
     const uint8_t *end=fx_labels_end(p);
     return end-fx_u16(end-2);
+}
+
+static unsigned fx_retained_state_bytes(const uint8_t *p)
+{
+    const uint8_t *meta=fx_metadata(p);
+    return meta && (meta[9]&META_RETAIN_BYPASS) ? LLFX_RETAINED_STATE_BYTES : 0;
 }
 
 static int fx_raw_input_requested(const uint8_t *p)
@@ -63,7 +69,7 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
     if (m[9]&8) base+=7;
     if (size<base+2 || memcmp(m,"LMD1",4) || fx_u16(m+size-2)!=size ||
         m[4]>1 || (m[4] && (p[33]!=2 || p[35] || m[5]>p[32])) ||
-        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16)) ||
+        (!m[4] && (m[5] || fx_u16(m+6))) || (m[9]&~(META_SEQUENCE_CONTROLS|META_RAW_INPUT|META_MIDI|8|16|META_RETAIN_BYPASS)) ||
         ((m[9]&META_SEQUENCE_CONTROLS) && !fx_sequence(p)))
         return FX_FORMAT;
     unsigned end=base+row*m[8];
@@ -79,6 +85,7 @@ static unsigned fx_metadata_validate(const uint8_t *p,unsigned labels,unsigned s
             if (mask && (p[35] || p[33]==5 || fx_u16(p+62))) return FX_ABI;
         }
     }
+    if ((m[9]&META_RETAIN_BYPASS) && (p[35] || p[33]==5 || fx_state_bytes(p)<LLFX_RETAINED_STATE_BYTES)) return FX_ABI;
     if ((m[9]&META_RAW_INPUT) && ((p[35] && p[35]!=2) || p[33]==5)) return FX_ABI;
     if (m[9]&META_MIDI) {
         const uint8_t *d=m+midi_offset;

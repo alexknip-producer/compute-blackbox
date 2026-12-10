@@ -13,13 +13,19 @@ typedef struct {
 } Rotor;
 
 typedef struct {
+    uint8_t speed, manual, bind, presses, cancel, seen;
+    uint8_t reserved[LLFX_RETAINED_STATE_BYTES-6];
+} RotaryControl;
+_Static_assert(sizeof(RotaryControl)==LLFX_RETAINED_STATE_BYTES, "retained control prefix");
+
+typedef struct {
+    RotaryControl control;
     float ring[2][RING];
     Rotor r[2];
     float lp, crossover, rate, depth, width, doppler, balance;
     float dry, wet, dry_target, wet_target, up[2], down[2];
     uint32_t key[4];
-    unsigned write, valid, tick, initialized, mode, speed, manual, bind;
-    uint8_t presses, cancel;
+    unsigned write, valid, tick, initialized, mode;
 } Rotary;
 _Static_assert(sizeof(Rotary)<=1280, "manifest state size");
 
@@ -74,17 +80,19 @@ INLINE void configure(Rotary *s,const uint8_t *p,unsigned first)
 // The right switch is UP in the existing LLFX host port. Only accepted
 // presses while bound toggle speed; disabling the binding never stops the
 // rotors or changes their current target. Cancellation only resyncs counters.
-INLINE void speed_control(Rotary *s,const uint8_t *p,unsigned first)
+INLINE void speed_control(Rotary *s,const uint8_t *p,unsigned reset)
 {
+    RotaryControl *c=&s->control;
     unsigned manual=cap(p[SPEED],FAST), bind=p[LATCH]!=0;
     uint8_t presses=llfx_foot_presses(p,LLFX_FOOT_UP);
-    unsigned changed=manual!=s->manual;
-    if(first || changed) s->speed=manual;
-    if(!first && !changed && bind && s->bind &&
-       s->cancel==p[LLFX_HOLD_CANCEL] && ((uint8_t)(presses-s->presses)&1u))
-        s->speed=s->speed==SLOW ? FAST : SLOW;
-    s->manual=manual; s->bind=bind;
-    s->presses=presses; s->cancel=p[LLFX_HOLD_CANCEL];
+    unsigned changed=manual!=c->manual;
+    if(!c->seen || changed) c->speed=manual;
+    // On re-enable retain the selected speed, but resynchronize counters.
+    if(c->seen && !reset && !changed && bind && c->bind &&
+       c->cancel==p[LLFX_HOLD_CANCEL] && ((uint8_t)(presses-c->presses)&1u))
+        c->speed=c->speed==SLOW ? FAST : SLOW;
+    c->manual=manual; c->bind=bind; c->seen=1;
+    c->presses=presses; c->cancel=p[LLFX_HOLD_CANCEL];
 }
 
 INLINE float sine(float phase)
@@ -123,7 +131,7 @@ INLINE void control_tick(Rotary *s)
 {
     for(unsigned b=0;b<2;++b) {
         Rotor *r=&s->r[b];
-        float target=target_hz(b,s->speed,s->rate);
+        float target=target_hz(b,s->control.speed,s->rate);
         r->hz+=(target-r->hz)*(target>r->hz?s->up[b]:s->down[b]);
         r->phase=wrap1(r->phase+r->hz*(TICK/48000.f));
     }
@@ -154,8 +162,8 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
     if(first) {
         s->lp=0.f; s->write=s->valid=s->tick=0;
         s->r[0].phase=0.f; s->r[1].phase=.19f;
-        s->r[0].hz=target_hz(0,s->speed,s->rate);
-        s->r[1].hz=target_hz(1,s->speed,s->rate);
+        s->r[0].hz=target_hz(0,s->control.speed,s->rate);
+        s->r[1].hz=target_hz(1,s->control.speed,s->rate);
         trajectory(s,0,1); trajectory(s,1,1);
         s->initialized=1;
     }

@@ -38,8 +38,11 @@ static __attribute__((noinline,minsize)) void sync_prepare(const FxSetup *g)
         }
         if (!inst) return;
         // Only detached synchronous history is tagged for a foreground scrub.
+        // Only explicitly opted-in modules retain the 16-byte control prefix.
+        // Never preserve audio history; fresh instances still clear everything.
+        unsigned keep=fx_retained_state_bytes(inst->image);
         fm1_irq_on();
-        memset(inst->state,0,fx_state_bytes(inst->image));
+        memset(inst->state+keep,0,fx_state_bytes(inst->image)-keep);
         fm1_irq_off();
         inst->value[LLFX_RESET]=SYNC_RESET;
     }

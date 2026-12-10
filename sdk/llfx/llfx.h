@@ -34,6 +34,10 @@ static inline int32_t llfx_mono(const int32_t *frame)
     return (frame[0] + frame[1]) >> 1;
 }
 
+// Opt-in ABI 1.4 retain_bypass_state: only this control-only prefix survives a bypass scrub.
+// A new instance always starts completely zeroed; the remainder is cleared on re-enable.
+enum { LLFX_RETAINED_STATE_BYTES=16 };
+
 // Port profile 2 (module manifest: "host_controls": true).
 // The first 16 bytes remain parameter values. A nonzero reset marks a discontinuity.
 enum { LLFX_RESET=16, LLFX_BPM=17, LLFX_FOOT_HELD=18, LLFX_FOOT_PRESSES=19,

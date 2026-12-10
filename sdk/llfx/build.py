@@ -130,6 +130,11 @@ def ui_metadata(spec, ui, names, condition):
 
 
 def module_metadata(spec, ui=None):
+    retain = spec.get("retain_bypass_state", False)
+    if type(retain) is not bool or (retain and (spec.get("abi_minor") != 4 or
+            spec.get("async_wet") or spec.get("split") or spec.get("nam_layer_split") or
+            spec["state_bytes"] < 16)):
+        raise ValueError("retain_bypass_state requires synchronous ABI 1.4 with at least 16 state bytes")
     raw_input = spec.get("raw_input", False)
     if type(raw_input) is not bool:
         raise ValueError("raw_input must be boolean")
@@ -186,7 +191,7 @@ def module_metadata(spec, ui=None):
     extended = bool(limit or ports)
     meta = spec.get("metadata")
     if meta is None:
-        if not raw_input and not midi and not extended and ui is None:
+        if not raw_input and not midi and not extended and not retain and ui is None:
             return b""
         meta = {}
     params = spec["parameters"]
@@ -221,7 +226,7 @@ def module_metadata(spec, ui=None):
     sequence_controls = meta.get("sequence_controls", False)
     if sequence_controls and not spec.get("factory_patterns"):
         raise ValueError("sequence controls require a sequence port")
-    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1) | (int(bool(midi)) << 2) | (int(extended)<<3)))
+    result = bytearray(struct.pack("<4sBBHBB", b"LMD1", int(peak is not None), field, value, len(layouts), int(sequence_controls) | (int(raw_input) << 1) | (int(bool(midi)) << 2) | (int(extended)<<3) | (int(retain)<<5)))
     stable = meta.get("stable", {})
     if stable and set(stable) != set(names):
         raise ValueError("give every control a stable bit offset and width")
