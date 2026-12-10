@@ -18,11 +18,11 @@ FS=1<<23
 
 def params(**kw):
     d=dict(time=400,div=2,feedback=35,mix=25,spread=0,sync=0,hi=20000,
-           lo=20,depth=0,rate=37,wave=0,tails=1,bpm=120,reset=0)
+           lo=20,depth=0,rate=74,wave=0,tails=1,bpm=120,reset=0)
     d.update(kw)
     p=P()
     struct.pack_into("<H5BHH4B",p,0,d["time"],d["div"],d["feedback"],d["mix"],
-                     d["spread"],d["sync"],d["hi"],d["lo"],d["depth"],d["rate"],d["wave"],d["tails"])
+                     d["spread"],d["sync"],d["hi"],d["lo"],d["depth"]|((d["rate"]&1)<<7),d["rate"]>>1,d["wave"],d["tails"])
     p[16],p[17]=d["reset"],d["bpm"]
     return p
 
@@ -42,6 +42,22 @@ def impulse(n):
     return [FS//4]*2+[0]*(2*n-2)
 
 def verify(proc,State,full):
+    # Old DDLY v1 stored depth and rate as separate bytes. Its unused
+    # depth bit is always zero, so every old rate maps to exactly 2*code.
+    if full:
+        fields={p["name"]:p for p in SPEC["parameters"]}
+        assert fields["MOD RATE"]["max"]==160 and fields["MOD RATE"]["default"]==74
+        assert len(set(fields["MOD RATE"]["choices"]))==161
+        assert [p for p in SPEC["metadata"]["order"] if p not in SPEC["metadata"]["hidden"]][-1]=="SPREAD"
+        for depth in (0,1,60):
+            for old in range(81):
+                p=params(depth=depth,rate=2*old)
+                assert p[11]==depth and p[12]==old
+                p=params(depth=depth,rate=2*old+1) if old<80 else p
+                if old<80: assert p[11]==depth|128 and p[12]==old
+    # The new odd detents must produce distinct modulation.
+    x0=impulse(1000)
+    assert render(proc,State,params(time=5,mix=100,depth=60,rate=158),x0)!=render(proc,State,params(time=5,mix=100,depth=60,rate=159),x0)
     rng=random.Random(44)
     x=[rng.randrange(-FS//2,FS//2) for _ in range(4096)]
     assert render(proc,State,params(mix=0),x)==x
@@ -69,11 +85,11 @@ def verify(proc,State,full):
     p[16]=1; assert call(proc,s,p,[0]*16)==[0]*16; p[16]=0
     for _ in range(16): assert call(proc,s,p,[0]*16)==[0]*16
     for wave in range(4):
-        p=params(time=20,mix=100,feedback=80,spread=100,depth=60,rate=80,wave=wave)
+        p=params(time=20,mix=100,feedback=80,spread=100,depth=60,rate=160,wave=wave)
         assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
     if full:
         stimulus=x*8
-        ys=[render(proc,State,params(time=20,mix=100,feedback=80,depth=40,rate=80,wave=w),stimulus) for w in range(4)]
+        ys=[render(proc,State,params(time=20,mix=100,feedback=80,depth=40,rate=160,wave=w),stimulus) for w in range(4)]
         assert all(ys[i]!=ys[j] for i in range(4) for j in range(i))
         # Filter corners in the recirculating loop and 110% bounded oscillation.
         dry=render(proc,State,params(time=1,mix=100,feedback=90),impulse(1024))
@@ -106,7 +122,7 @@ def native(path,work):
     verify(proc,State,False)
     count=ct.c_uint.in_dll(model,"instruction_count")
     for spread,depth in ((0,0),(100,0),(100,60)):
-        p=params(time=1,spread=spread,depth=depth,rate=80,hi=5000,lo=150,feedback=100)
+        p=params(time=1,spread=spread,depth=depth,rate=160,hi=5000,lo=150,feedback=100)
         s=State(); peaks=[]
         for _ in range(64):
             count.value=0; call(proc,s,p,[FS//4,-FS//8]*8); peaks.append(count.value)
