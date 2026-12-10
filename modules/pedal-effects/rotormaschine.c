@@ -179,7 +179,7 @@ void llfx_process(void *state,const uint8_t *p,int32_t *pcm,unsigned frames)
                 y+=r->amp[ch]*tap(s,b,r->delay[ch]);
             }
             float in=(float)pcm[ch];
-            pcm[ch]=pcm24(s->dry*in+s->wet*(in+warm*(y-in)));
+            pcm[ch]=pcm24((s->dry+s->wet*(1.f-warm))*in+s->wet*warm*y);
         }
         s->write=(s->write+1)&(RING-1);
         --s->tick;
