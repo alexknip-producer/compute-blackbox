@@ -163,6 +163,60 @@ def reverse_levels(process, State, p):
     assert not any(call(process, state, p, dry))
 
 
+def rotary_latch(process, State, spec):
+    # Compare latched transitions against explicit manual speed selection.
+    # A disabled binding and cancel must never force STOP or change speed.
+    a, b = State(), State()
+    p, manual = controls(spec, "default"), controls(spec, "default")
+    p[1] = 1
+    p[19] = manual[19] = 253
+    rng = random.Random(4201)
+
+    def equivalent(n=100):
+        for _ in range(n):
+            pcm = [rng.randrange(-1000000, 1000001) for _ in range(32)]
+            assert call(process, a, p, pcm) == call(process, b, manual, pcm)
+
+    equivalent()
+    p[19] = 254
+    manual[0] = 2
+    equivalent()
+    p[1] = 0
+    p[19] = 255
+    equivalent()
+    p[1] = 1
+    equivalent()
+    p[19] = 0  # accepted edge across counter wrap
+    manual[0] = 1
+    equivalent()
+    p[21] = 1
+    p[19] = 1  # cancellation resynchronizes the counter, no speed change
+    equivalent()
+    p[19] = 2
+    manual[0] = 2
+    equivalent()
+    p[1] = 0
+    equivalent()
+
+    # With no depth or Doppler, the complementary split should be transparent
+    # for a mono source. At WIDTH=0 a fully wet rotor has identical outputs.
+    for mode in (0, 1):
+        state = State()
+        q = controls(spec, "default")
+        q[3], q[7], q[6], q[11] = 0, 0, 100, mode
+        for _ in range(32):
+            pcm = [v for i in range(16)
+                   for v in [rng.randrange(-1000000, 1000001)] * 2]
+            out = call(process, state, q, pcm)
+            assert max(abs(x-y) for x,y in zip(out, pcm)) <= 2
+        q[3], q[7], q[4] = 100, 100, 0
+        for block in range(64):
+            pcm = [rng.randrange(-1000000, 1000001) for _ in range(32)]
+            out = call(process, state, q, pcm)
+            if block >= 2:
+                assert out[::2] == out[1::2]
+
+
 def check(path, work):
     spec = json.loads(path.read_text())
     blob = (PACKAGES / (path.stem + ".llfx")).read_bytes()
@@ -240,6 +294,8 @@ def check(path, work):
     if path.stem == "reverse-delay":
         reverse_grain(native, State, p)
         reverse_levels(native, State, p)
+    if path.stem == "rotormaschine":
+        rotary_latch(native, State, spec)
     print(path.stem, "OK", flush=True)
 
 
