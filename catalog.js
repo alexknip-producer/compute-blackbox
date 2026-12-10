@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-dma-policy-01";
+export const latestM12Version = "m12-dma-policy-02";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · Event-driven MINIMAL DMA", digest: "679c69b8e10ad863df717490367125ece42635ea18164ce395c9021aacef1991" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Structural DMA downshift", digest: "980e3387863d04b0aac97e645fc97c875c130ca0378eb84b827e789f1af3da8e" },
+  { version: "m12-dma-policy-01", series: "M12", title: "Experimental M12 · Event-driven MINIMAL DMA", digest: "679c69b8e10ad863df717490367125ece42635ea18164ce395c9021aacef1991" },
   { version: "m12-live-edit-01", series: "M12", title: "Experimental M12 · Live parameter edits", digest: "437a6d408a39f1a3bd07e6ae57b8862f5b301fd8fd426900b91bcf65ce6d1b07" },
   { version: "m12-battery-adc-01", series: "M12", title: "Experimental M12 · Non-blocking battery ADC", digest: "7c72e6ab441786d2ded6823eeda7462b2690120d2544fd0ac50ea8b1cd00aa2a" },
   { version: "m12-master-range-01", series: "M12", title: "M12 · Master Range", digest: "d3381df33fc698362cef405792646a54fc22133cd82c4d5af87cc9235177b46d" },
