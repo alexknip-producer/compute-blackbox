@@ -704,6 +704,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1380930637,
+      "version": 1,
+      "name": "ROTORMASCHINE",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/rotormaschine.llfx",
+      "sha256": "5250223bf4494216581a9cda784691c12b6de97046eb631ede7751181c17a5ee",
+      "packageBytes": 3476,
+      "stateBytes": 1280,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
