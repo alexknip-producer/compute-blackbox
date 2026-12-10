@@ -185,8 +185,7 @@ static __attribute__((minsize)) void run(void)
     FM1_PR(FM1_PC,FM1_PU)&=~(1u<<9);
     FM1_PR(FM1_PC,FM1_PD)&=~(1u<<9);
     memset(&spl,0,sizeof spl);
-    int battery=battery_percent(), splash;
-    uint32_t battery_at=0;
+    int splash;
 
 #else
     lcd_text(8, 3, "COMPUTE 0.2.2", YEL, BLK, 1);
@@ -274,7 +273,7 @@ static __attribute__((minsize)) void run(void)
     panel_default_page();
     uint32_t splash_at=started;
     unsigned previous_phase=8;
-    uint32_t sar_started=0;
+    battery_at=started;
 #endif
     int shown_mode = -2;
     unsigned position = 0, shown = 101, shown_clip = 2, last_status = 4;
@@ -363,11 +362,7 @@ static __attribute__((minsize)) void run(void)
         }
 #endif
 #if COMPUTE_M7
-        if (!sar_phase) sar_started=now;
-        if (sar_phase<5) panel_sample();
-        if (sar_phase && sar_phase<5 && now-sar_started>20) {
-            fm1_adc_abort(); sar_phase=0;
-        }
+        panel_sample(now);
 #endif
         if (now - previous_sample < 10) continue;
         previous_sample = now;
@@ -383,9 +378,7 @@ static __attribute__((minsize)) void run(void)
         }
 #endif
 #if COMPUTE_M7
-        int sample=master_sample;
-        master_sample=-1;
-        if (sar_phase==5) sar_phase=0;
+        int sample=panel_master_sample();
         if (!splash) panel_lights(now);
 #else
         (void)fm1_adc_read(2);
@@ -433,12 +426,6 @@ static __attribute__((minsize)) void run(void)
             audible = restore_output(now, started, position);
 #if COMPUTE_ADAPTIVE
 #if COMPUTE_M7
-        if (now-battery_at>=2000) {
-            if (sar_phase) fm1_adc_abort();
-            sar_phase=0;
-            battery=battery_percent();
-            battery_at=now;
-        }
         status_bar(battery,active_mode,clipped,position,now);
         if (splash) {
             if (now-splash_at<1250 && configured && !tap_mode) {

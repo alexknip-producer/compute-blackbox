@@ -44,6 +44,8 @@ def events(items, frames, watches):
             if action == "hold":
                 at += integer(item["duration"], 1, frames - 1 - at)
                 button(False)
+        elif "battery_adc" in item:
+            add(adc=[8, integer(item["battery_adc"], 0, 1023)])
         elif "master_adc" in item:
             add(adc=[2, integer(item["master_adc"], 0, 1023)])
         elif "encoder" in item:

@@ -28,20 +28,75 @@ static void panel_lights(unsigned now)
     if (wire!=leds_byte) leds_write(wire);
 }
 
-// One SAR shared with Master and battery. Discard the first conversion
-// following either mux change, without busy-waiting on the panel thread.
-static unsigned sar_phase;
-static int master_sample=-1;
-static void panel_sample(void)
+// Each controls cycle may borrow two conversions for the battery after
+// MASTER is ready. Return to the ladder for the next 10 ms panel tick.
+enum { SAR_IDLE, SAR_LADDER_DISCARD, SAR_LADDER, SAR_MASTER_DISCARD,
+       SAR_MASTER, SAR_BATTERY_DISCARD, SAR_BATTERY, SAR_READY };
+enum { BATTERY_INTERVAL_MS=2000, BATTERY_SAMPLES=8 };
+static unsigned sar_phase, battery_remaining=BATTERY_SAMPLES, battery_sum;
+static uint32_t sar_started, battery_at;
+static int master_sample=-1, battery=-1, battery_filtered;
+
+static void battery_sample(unsigned raw)
 {
-    if (!sar_phase) {
-        fm1_adc_start(9,FM1_ADC_CON_SDK);
-        sar_phase=1;
-    } else if (fm1_adc_done()) {
-        int value=fm1_adc_take();
-        if (sar_phase==2) analog_key=ladder_decode(value);
-        if (sar_phase==4) { master_sample=value; sar_phase=5; return; }
-        ++sar_phase;
-        fm1_adc_start(sar_phase==2 ? 9 : 2,FM1_ADC_CON_SDK);
+    battery_sum+=raw;
+    if (--battery_remaining) return;
+    raw=battery_sum/BATTERY_SAMPLES;
+    battery_sum=0;
+    if (raw<100) { battery_filtered=0; battery=-1; return; }
+    battery_filtered=battery_filtered ? (3*battery_filtered+4*raw)/4 : 4*raw;
+    raw=battery_filtered/4;
+    battery=raw<528 ? 0 : raw>635 ? 100 : (raw*100-52700)/109;
+}
+
+static __attribute__((noinline,minsize)) void panel_sample(uint32_t now)
+{
+    unsigned channel;
+    switch (sar_phase) {
+    case SAR_READY: return;
+    case SAR_IDLE: channel=9; sar_phase=SAR_LADDER_DISCARD; break;
+    default: {
+        if (!fm1_adc_done()) {
+            unsigned measuring_battery=sar_phase>=SAR_BATTERY_DISCARD;
+            if (now-sar_started >= (measuring_battery ? 4u : 20u)) {
+                fm1_adc_abort();
+                sar_phase=SAR_READY;
+                if (measuring_battery) battery_remaining=battery_sum=0;
+            }
+            return;
+        }
+        unsigned value=fm1_adc_take();
+        switch (sar_phase++) {
+        case SAR_LADDER_DISCARD: channel=9; break;
+        case SAR_LADDER: analog_key=ladder_decode(value); channel=2; break;
+        case SAR_MASTER_DISCARD: channel=2; break;
+        case SAR_MASTER:
+            master_sample=value;
+            if (!battery_remaining) {
+                if (now-battery_at<BATTERY_INTERVAL_MS) { sar_phase=SAR_READY; return; }
+                battery_at=now;
+                battery_remaining=BATTERY_SAMPLES;
+            }
+            channel=8;
+            break;
+        case SAR_BATTERY_DISCARD: channel=8; break;
+        default: battery_sample(value); return;
+        }
+        break;
     }
+    }
+    fm1_adc_start(channel,FM1_ADC_CON_SDK);
+    sar_started=now;
+}
+
+// A slow battery conversion must never own the next controls cycle.
+static int panel_master_sample(void)
+{
+    if (sar_phase>=SAR_BATTERY_DISCARD) {
+        if (sar_phase!=SAR_READY) fm1_adc_abort();
+        sar_phase=SAR_IDLE;
+    }
+    int value=master_sample;
+    master_sample=-1;
+    return value;
 }

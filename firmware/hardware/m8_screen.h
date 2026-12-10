@@ -24,23 +24,6 @@ static unsigned startup_step(unsigned elapsed,unsigned previous)
     return phase;
 }
 
-// Black Box / Pocket X stock divider on PC9, source: EttoreBox openpocket.c.
-static int battery_percent(void)
-{
-    static int filtered;
-    int sum=0, count=0;
-    (void)fm1_adc_read(8);
-    for (unsigned i=0; i<8; ++i) {
-        int raw=fm1_adc_read(8);
-        if (raw>=0) { sum+=raw; ++count; }
-    }
-    if (!count || sum/count<100) { filtered=0; return -1; }
-    int raw=sum/count;
-    filtered=filtered ? (3*filtered+4*raw)/4 : 4*raw;
-    raw=filtered/4;
-    return raw<528 ? 0 : raw>635 ? 100 : (raw*100-52700)/109;
-}
-
 static void status_bar(int battery,int mode,unsigned clip,unsigned volume,uint32_t now)
 {
     static unsigned last_volume=UINT32_MAX;

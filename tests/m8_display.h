@@ -63,15 +63,22 @@ static void check_frame(unsigned time,unsigned volume)
     assert(!memcmp(framebuffer,reference_frame,sizeof framebuffer));
 }
 
-static unsigned led_regs[6],led_edges,adc_channel,adc_starts;
+static unsigned led_regs[6],led_edges,adc_channel,adc_starts,adc_aborts,adc_active;
+static unsigned adc_ready=1, adc_value=570;
 #define LEDS_PC(offset) led_regs[(offset)/4]
 #define LEDS_WAIT() ((void)0)
 #define LEDS_EDGE() (++led_edges)
 static void fm1_adc_start(unsigned channel,unsigned config)
-{ (void)config; adc_channel=channel; ++adc_starts; }
+{ (void)config; assert(!adc_active); adc_active=1; adc_channel=channel; ++adc_starts; }
+static unsigned fm1_adc_take(void)
+{
+    assert(adc_active && adc_ready);
+    adc_active=0;
+    return adc_channel==9 ? 706 : adc_channel==2 ? 512 : adc_value;
+}
+static void fm1_adc_abort(void) { assert(adc_active); adc_active=0; ++adc_aborts; }
 #define FM1_ADC_CON_SDK 0
-#define fm1_adc_done() 1
-#define fm1_adc_take() (adc_channel==9 ? 706 : 512)
+#define fm1_adc_done() adc_ready
 #include "../firmware/hardware/m8_panel_io.h"
 
 static void keys_at(unsigned keys,unsigned ms)
@@ -1028,8 +1035,34 @@ static void test_display(void)
                        (bit ? (x/32==phase ? WHT : YEL) : BLK));
             }
     }
-    for (unsigned i=0;i<5;++i) panel_sample();
-    assert(adc_starts==4 && master_sample==512 && analog_key==KEY_DLY);
+    for (unsigned tick=0;tick<8;++tick) {
+        unsigned started=adc_starts;
+        for (unsigned i=0;i<7;++i) {
+            // The first battery conversion after changing channels is stale.
+            adc_value=i==5 ? 1023 : 570+(tick&1);
+            panel_sample(10*tick+i);
+        }
+        assert(adc_starts==started+6 && panel_master_sample()==512 && analog_key==KEY_DLY);
+        assert(battery==(tick<7 ? -1 : 39));
+    }
+    for (unsigned tick=0;tick<8;++tick) {
+        adc_value=630;
+        for (unsigned i=0;i<7;++i) panel_sample(2010+10*tick+i);
+        assert(panel_master_sample()==512);
+    }
+    assert(battery==53);
+    for (unsigned i=0;i<5;++i) panel_sample(4020+i);
+    assert(sar_phase==SAR_BATTERY_DISCARD && adc_active);
+    adc_ready=0;
+    panel_sample(4027);
+    assert(!adc_aborts);
+    panel_sample(4028);
+    assert(adc_aborts==1 && !adc_active && battery==53 && panel_master_sample()==512);
+    panel_sample(4030);
+    assert(adc_active && adc_channel==9);
+    panel_sample(4050);
+    assert(adc_aborts==2 && !adc_active && panel_master_sample()==-1);
+    adc_ready=1;
     analog_key=0;
     assert(ladder_decode(617)==KEY_CAB && ladder_decode(788)==KEY_REV && !ladder_decode(1023));
     panel_home(); service=CHAIN_SERVICE;
