@@ -1,0 +1,160 @@
+{
+  "audio_headroom": true,
+  "id": "0x44414649",
+  "version": 1,
+  "name": "DAFILTER",
+  "category": "MOD",
+  "abi_minor": 4,
+  "host_controls": true,
+  "state_bytes": 9508,
+  "latency_frames": 0,
+  "no_jump_tables": true,
+  "parameters": [
+    {
+      "name": "SPACING",
+      "min": 0,
+      "max": 150,
+      "default": 80,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DECAY X100",
+      "min": 0,
+      "max": 1200,
+      "default": 200,
+      "step": 1,
+      "bits": 16
+    },
+    {
+      "name": "YAH X10",
+      "min": 0,
+      "max": 150,
+      "default": 20,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "SMOOTH",
+      "min": 1,
+      "max": 500,
+      "default": 50,
+      "step": 1,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "ENV X10",
+      "min": 0,
+      "max": 150,
+      "default": 30,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "DIRECTION",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "step": 1,
+      "bits": 8,
+      "choices": [
+        "UP",
+        "DOWN"
+      ]
+    },
+    {
+      "name": "SENS",
+      "min": 0,
+      "max": 100,
+      "default": 65,
+      "step": 1,
+      "bits": 8
+    },
+    {
+      "name": "ATTACK",
+      "min": 1,
+      "max": 100,
+      "default": 5,
+      "step": 1,
+      "bits": 8,
+      "unit": "ms"
+    },
+    {
+      "name": "RELEASE",
+      "min": 10,
+      "max": 1000,
+      "default": 150,
+      "step": 1,
+      "bits": 16,
+      "unit": "ms"
+    },
+    {
+      "name": "LEVEL",
+      "min": 0,
+      "max": 48,
+      "default": 18,
+      "step": 1,
+      "bits": 8,
+      "unit": "wet_db"
+    },
+    {
+      "name": "MIX",
+      "min": 0,
+      "max": 100,
+      "default": 100,
+      "step": 1,
+      "bits": 8
+    }
+  ],
+  "micro_presets": [
+    {
+      "name": "Manual Yah",
+      "values": [
+        80,
+        200,
+        20,
+        50,
+        0,
+        0,
+        65,
+        5,
+        150,
+        24,
+        100
+      ]
+    },
+    {
+      "name": "Daft Up",
+      "values": [
+        80,
+        200,
+        20,
+        25,
+        30,
+        0,
+        65,
+        5,
+        150,
+        18,
+        100
+      ]
+    },
+    {
+      "name": "Daft Down",
+      "values": [
+        80,
+        200,
+        50,
+        25,
+        30,
+        1,
+        65,
+        5,
+        150,
+        18,
+        100
+      ]
+    }
+  ]
+}
