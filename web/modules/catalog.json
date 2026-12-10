@@ -704,6 +704,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1179405895,
+      "version": 1,
+      "name": "FLANGER",
+      "category": "Modulation",
+      "origin": "COMPUTE",
+      "panelButton": "MOD",
+      "file": "pedal-effects-v1/flanger.llfx",
+      "sha256": "2bf468391772b2cf17ac27db7ff3933ff39e6ae991eac3d1daaae5a4242d91fe",
+      "packageBytes": 7364,
+      "stateBytes": 8324,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1161955585,
       "version": 4,
       "name": "ANALOG BBD",
