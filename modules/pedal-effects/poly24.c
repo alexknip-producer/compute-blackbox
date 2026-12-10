@@ -44,7 +44,7 @@ typedef struct {
     float input_pair,wet_now,dc_x,dc_y,band_peak;
     float drive,sub,up,flatten,attack_inv,relcoef,drift,drate,dspread,dphase;
     float cutoff,res,envamt,envsens,eattack,edecay,env,envpeak,lrate,ldepth,lphase,lheld;
-    float g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade;
+    float g,k,ga,gb,gc,ha,hb,hc,cut_smooth,wetfade,res_sat;
     unsigned phase,tick,init,q,qindex,qpass,attack,release,dwave,filter,position;
     unsigned lwave,lfo_tick,seed,filter_req,position_req,transition;
     uint32_t keys[8];
@@ -213,18 +213,29 @@ INLINE void filter_coeff(State *s) {
     s->ga=1.f/(1.f+g*(g+s->k));s->gb=g*s->ga;s->gc=g*s->gb;
     s->ha=1.f/(1.f+g*(g+1.41421356f));s->hb=g*s->ha;s->hc=g*s->hb;
 }
-INLINE float sv(SVF *f,float x,float a,float b,float c,float k,unsigned type) {
+INLINE float sv(SVF *f,float x,float a,float b,float c,float k,float g,float sat,unsigned type) {
     // TPT SVF; bounded feedback and input for high graph headroom.
     x=clip(x,-8.f,8.f);
     float v=x-f->s2, bp=a*f->s1+b*v,lp=f->s2+b*f->s1+c*v;
+    // At high resonance introduce a cubic dissipative term in the
+    // resonant loop, not an output clipper. Estimate the additional
+    // positive damping from the linear predictor, then solve the TPT
+    // step with that damping. This keeps both integrators consistent.
+    // The knee is bounded; low levels retain the linear resonance.
+    if(sat>0.f) {
+        float damping=sat*clip(2.f*bp*bp,0.f,1.f);
+        bp=bp/(1.f+b*damping);
+        lp=f->s2+g*bp;
+        k+=damping;
+    }
     f->s1=clip(2.f*bp-f->s1,-16.f,16.f);f->s2=clip(2.f*lp-f->s2,-16.f,16.f);
     if(type==3)return bp;
     if(type==4)return x-k*bp-lp;
     return lp;
 }
 INLINE float vcf(State *s,float x) {
-    float y=sv(&s->f1,x,s->ga,s->gb,s->gc,s->k,s->filter);
-    if(s->filter==2)y=sv(&s->f2,y,s->ha,s->hb,s->hc,1.41421356f,1);
+    float y=sv(&s->f1,x,s->ga,s->gb,s->gc,s->k,s->g,s->res_sat,s->filter);
+    if(s->filter==2)y=sv(&s->f2,y,s->ha,s->hb,s->hc,1.41421356f,s->g,0.f,1);
     return y;
 }
 INLINE void control_tick(State *s,float hz) {
@@ -260,6 +271,9 @@ INLINE void configure(State *s,const uint8_t *v) {
     s->filter_req=P_FILTER;s->position_req=P_POSITION;
     s->cutoff=ratep(P_CUTOFF,30.f,.086438562f);
     s->res=.01f*clip(P_RESONANCE,0.f,100.f);
+    // Continuous onset at RESONANCE 65; no extra per-sample work below it.
+    float sat=clip((s->res-.65f)*(1.f/.35f),0.f,1.f);
+    s->res_sat=.85f*sat*sat*(3.f-2.f*sat);
     s->envamt=((int)clip(P_ENV_AMOUNT,0.f,200.f)-100)*.06f;
     s->envsens=exp2_control(clip(P_ENV_SENS,0.f,36.f)*.166096405f);
     s->eattack=envpole(clip(P_ENV_ATTACK,1.f,500.f));s->edecay=envpole(clip(P_ENV_DECAY,5.f,2000.f));

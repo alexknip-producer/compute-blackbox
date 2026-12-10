@@ -49,9 +49,37 @@ def verify_env(fn):
     p=params(filter=2,env_amount=200,env_sens=36,env_attack=1,env_decay=5)
     assert run(fn,p,x,8)==run(fn,p,x,16)
     print("POLY24 ENV: -30 dBFS positive/negative sweeps, neutral unity, DMA8/16 OK",flush=True)
+def verify_resonance(fn,full):
+    # Near the VCF center (cutoff control 33 = ~217 Hz).
+    f=30*400**.33
+    def signal(level,n):
+        return [int(FS*level*math.sin(2*math.pi*f*i/48000)) for i in range(n) for _ in range(2)]
+    quiet=signal(.01,4800)
+    loud=[v*16 for v in quiet]
+    # Compare level scaling through the entire mono wet path. Higher
+    # resonance should introduce compression beyond the bank's own shaping.
+    ratios=[]
+    for resonance in (60,100):
+        p=params(filter=3,position=1,cutoff=33,resonance=resonance)
+        a=energy(run(fn,p,quiet))
+        b=energy(run(fn,p,loud))
+        assert a>0 and b>0
+        ratios.append(b/(256*a))
+    assert ratios[1]<.8*ratios[0],ratios
+    p=params(filter=2,position=1,resonance=100,cutoff=33,lfo_depth=75)
+    assert run(fn,p,loud,8)==run(fn,p,loud,16)
+    assert run(fn,p,[0]*512)==[0]*512
+    if full:
+        for mode in (1,2,3,4):
+            for position in (0,1):
+                p=params(filter=mode,position=position,resonance=100,cutoff=33)
+                out=run(fn,p,loud+[0]*48000)
+                assert amp(out[-2048:])<500,(mode,position,amp(out[-2048:]))
+    print("POLY24 resonance: level-dependent saturation, scaling ratios",ratios,"and DMA8/16 OK",flush=True)
 def verify(fn,full=True):
     assert run(fn,params(),[0]*512)==[0]*512
     verify_env(fn)
+    verify_resonance(fn,full)
     x=tone(4800 if full else 1024)
     assert run(fn,params(dry=61,wet=0),x)==x
     p=params(drift=80,filter=2,lfo_depth=75,release=1000,flatten=40,attack=50)
@@ -94,7 +122,7 @@ if __name__=="__main__":
             fn=model.process
             verify(fn,False)
             count=C.c_uint.in_dll(model,"instruction_count")
-            s=S();p=params(drift=100,release=2000,filter=2,lfo_depth=100,flatten=100,attack=100)
+            s=S();p=params(drift=100,release=2000,filter=2,resonance=100,lfo_depth=100,flatten=100,attack=100)
             worst=0
             x=tone(2048)
             for i in range(0,len(x),16):

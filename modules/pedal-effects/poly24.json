@@ -1,7 +1,7 @@
 {
   "audio_headroom": true,
   "id": "0x50323431",
-  "version": 2,
+  "version": 3,
   "name": "POLY24",
   "category": "FX",
   "origin": "COMPUTE",

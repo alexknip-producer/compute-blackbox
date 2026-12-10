@@ -7,3 +7,7 @@ Alpha: physical audition, CPU admission and worst-case DMA profiling are require
 ## v2: stronger filter envelope
 
 ENV SENS 0 to +36 dB (default +24 dB) scales only the raw input peak detector at its 1.5 kHz control rate. Clamp before attack/decay smoothing and use the clamped target to choose the time constant. ENV AMOUNT +/-100% now corresponds to +/-6 octaves at full envelope. PRE/POST and LFO remain independent. ENV AMOUNT=0% is neutral at all sensitivity settings.
+
+## v3: resonant-loop saturation
+
+From RESONANCE 65 to 100, a smoothstep increases the strength of a bounded cubic damping term in the resonant TPT SVF stage. A linear predictor estimates the damping and the corrected TPT step solves with that nonnegative damping; the second LP24 stage stays linear. This compresses and colors large resonant oscillations rather than clipping the output. Below the threshold the original linear path is unchanged. No extra controls, buffers, or declared latency; high-resonance processing adds one division in the first VCF stage only. The bank Q and DRIVE are unchanged.
