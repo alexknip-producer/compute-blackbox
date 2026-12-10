@@ -82,7 +82,7 @@ INLINE void configure(Phaser *s,const uint8_t *p)
         s->tick=0;
         s->ch[0].a=target(s,s->phase);
         if(channels==2)
-            s->ch[1].a=target(s,wrap1(s->phase+s->offset+s->drift_phase));
+            s->ch[1].a=target(s,wrap1(wrap1(s->phase+s->offset)+s->drift_phase));
     }
 }
 

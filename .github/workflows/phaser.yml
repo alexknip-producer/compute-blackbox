@@ -26,7 +26,6 @@ jobs:
           path: build/modules/pedal-effects/phaser.llfx
           if-no-files-found: error
       - name: PI32 model regression and instruction counts
-        continue-on-error: true
         run: python3 tests/phaser.py build/modules/pedal-effects/phaser.llfx
       - name: Publish PHASER to the library
         if: github.ref == 'refs/heads/main'
@@ -38,7 +37,7 @@ jobs:
           import { checkModule, moduleMemory, panelButton } from './web/module-library.js';
           const path='web/modules/catalog.json',file='pedal-effects-v1/phaser.llfx';
           const bytes=readFileSync('web/modules/'+file),{id,version}=checkModule(bytes);
-          if(id!==0x50485352||version!==1)throw Error('Unexpected package identity');
+          if(id!==0x50485352||version!==JSON.parse(readFileSync('modules/pedal-effects/phaser.json','utf8')).version)throw Error('Unexpected package identity');
           const catalog=JSON.parse(readFileSync(path,'utf8'));
           const existing=catalog.modules.find(m=>m.id===id);
           if(existing&&(existing.name!=='PHASER'||existing.version>version))throw Error('Module collision');
@@ -49,7 +48,7 @@ jobs:
           JS
           git add web/modules/catalog.json web/modules/pedal-effects-v1/phaser.llfx
           if ! git diff --cached --quiet; then
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish PHASER v1 LLFX'
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Publish verified PHASER LLFX'
             git pull --rebase origin main
             git push origin HEAD:main
           fi

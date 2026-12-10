@@ -61,6 +61,17 @@ def verify(proc,State):
             for feedback in (0,100,200):
                 p=params(stages=stages,stereo=stereo,feedback=feedback,rate=100,drift=10)
                 assert render(proc,State,p,x,8)==render(proc,State,p,x,16)
+    # Structural edits with accumulated drift must remain finite and deterministic.
+    s,t=State(),State()
+    p=params(rate=100,stereo=1,drift=10,phase=180)
+    for _ in range(1200):
+        call(proc,s,p,[10000,10000]*16)
+        call(proc,t,p,[10000,10000]*8)
+        call(proc,t,p,[10000,10000]*8)
+    p[2]=24
+    for _ in range(16):
+        block=[10000,-20000]*16
+        assert call(proc,s,p,block)==call(proc,t,p,block[:16])+call(proc,t,p,block[16:])
     # Native sync, independent of DMA size.
     p=params(sync=8,stereo=1,drift=5)
     struct.pack_into("<f",p,28,3.5)
