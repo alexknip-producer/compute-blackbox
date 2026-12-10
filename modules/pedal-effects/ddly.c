@@ -113,8 +113,10 @@ INLINE void configure(Ddly *s,const uint8_t *p)
     // One-pole coefficients at control rate; endpoints bypass exactly.
     s->lc=hi>=20000.f?1.f:1.f-exp2_control(-hi*.00018884834f);
     s->hc=lo<=20.f?0.f:1.f-exp2_control(-lo*.00018884834f);
-    s->depth=12.f*clamp(p[11],0.f,60.f);
-    float rate=.05f*exp2_control(clamp(p[12],0.f,80.f)*.1080482024f);
+    // The previously unused high bit of the depth byte is the new rate LSB.
+    // A v1 packed snapshot therefore decodes to rate*2, preserving its Hz.
+    s->depth=12.f*clamp(p[11]&127u,0.f,60.f);
+    float rate=.05f*exp2_control(clamp(llfx_bits(p,95,9),0.f,160.f)*.0540241012f);
     s->increment=rate*(TICK/48000.f);
     s->wave=p[13]&3u;
     if(!s->ready) {

@@ -121,7 +121,7 @@ static __attribute__((noinline,minsize)) unsigned fx_metadata_validate(const uin
     return FX_OK;
 }
 
-static int fx_meta_visible(const FxInstance *inst,unsigned field)
+static __attribute__((noinline,minsize)) int fx_meta_visible(const FxInstance *inst,unsigned field)
 {
     const uint8_t *d=fx_metadata_control(inst->image,field);
     return !d || (!d[8] && fx_meta_condition(inst,d[3],d[9],fx_u16(d+4)) &&
@@ -134,7 +134,7 @@ static int fx_has_stable(const uint8_t *image)
     return d && d[1];
 }
 
-static unsigned fx_meta_order(const FxInstance *inst,unsigned rank)
+static __attribute__((noinline,minsize)) unsigned fx_meta_order(const FxInstance *inst,unsigned rank)
 {
     const uint8_t *m=fx_metadata(inst->image);
     if (m)
@@ -155,7 +155,7 @@ static int fx_field_visible(const FxInstance *inst,unsigned field)
     return !fx_pitsch(inst) || ps_visible(inst,field);
 }
 
-static unsigned fx_meta_promoted(const FxInstance *inst,unsigned field)
+static __attribute__((noinline,minsize)) unsigned fx_meta_promoted(const FxInstance *inst,unsigned field)
 {
     const uint8_t *d=fx_metadata_control(inst->image,field);
     return d ? fx_u16(d+6) : 0;

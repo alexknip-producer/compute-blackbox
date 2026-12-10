@@ -849,14 +849,14 @@
     },
     {
       "id": 1145326642,
-      "version": 1,
+      "version": 2,
       "name": "DDLY",
       "category": "Delay",
       "origin": "COMPUTE",
       "panelButton": "DLY",
       "file": "pedal-effects-v1/ddly.llfx",
-      "sha256": "95f5889a16130ca58d6e4f903e6b0dad13819b9ccc4acfbd7b1a19828945f922",
-      "packageBytes": 5152,
+      "sha256": "bc2c4b84408af4ea32d14ee1aaa1368a0dc7dc8acec13e2ed82d18573d4f92ef",
+      "packageBytes": 6122,
       "stateBytes": 196448,
       "splitStateBytes": 0
     },

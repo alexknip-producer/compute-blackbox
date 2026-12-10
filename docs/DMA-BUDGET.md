@@ -111,20 +111,32 @@ zero DMA gaps and zero late blocks. Peak IRQ was 143.84 microseconds
 and minimum slack was 22.82 microseconds. The complete host suite,
 package validation and installer checks passed.
 
-## M12 live DMA policy (m12-dma-policy-01)
+## M12 live DMA policy (m12-dma-policy-02)
 
 MINIMAL keeps the current DMA on bypass and after spillover ends. Scene changes
 and effect activation can raise the size. Live parameter edits continue billing
 the full callback against its deadline. Recall and explicit selection of MINIMAL
 perform full admission.
 
-A successful chain edit, including a move, starts a two-second timer from the
-last edit. On expiry the foreground can try a smaller compatible size once.
-The tuner, a USB stream, pressure or audible input/output consumes the attempt.
-Half a second of quiet is required for a voluntary downshift. Silence alone
-never schedules a check.
+Adding, removing, replacing or moving a live slot starts a two-second timer.
+Each structural edit restarts it. At expiry the planner uses the current graph,
+timings, worker limits and MINIMAL headroom to select a smaller compatible size.
+It excludes speculative short-buffer trials. A USB stream, tuner, deadline pressure
+or insufficient budget consumes the check. Input and output levels do not enter
+the decision. Parameter changes and bypass leave the timer alone. A protective
+upshift cancels any outstanding check.
 
 The stock JieLi driver still drains the serializer, reopens the rings and ramps
 the amplifier for a physical size change. In COMPUMULATOR a sustained synthetic
 overload forced DMA8 to DMA16. The trace contained three missing PCM frames and
 640 frames with the amp disabled. The live driver handoff remains an open issue.
+
+The structural regression is reproducible with
+`python3 tests/dma_topology_compumulator.py <firmware.fwsc> <empty-output-dir>`.
+On the M12 policy-02 image the scheduled DMA16 to DMA8 downshift lost three
+PCM frames and held the amp off for 552 frames (11.5 ms at 48 kHz). Separate
+DMA8 runs with the three-module granular chain confirmed 55 DENSITY writes
+each through USB and a simulated encrypted BLE peer at the ATT boundary.
+Both runs retained the driver epoch with zero missed blocks or faults. The
+BLE run exercised the device's GATT/editor handler and panel permission dialog.
+RF timing and physical output require a pedal.

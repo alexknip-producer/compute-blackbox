@@ -25,10 +25,10 @@ catalog = Path("web/catalog.js")
 source = catalog.read_text(encoding="utf-8")
 entry = f'  {{ version: latestM12Version, series: "M12", title: "Experimental M12 · Retained bypass control state", digest: "{digest(manifest)}" }},'
 if version not in source:
-    source = source.replace('export const latestM12Version = "m12-dma-policy-01";',
+    source = source.replace('export const latestM12Version = "m12-dma-policy-02";',
                             'export const latestM12Version = "'+version+'";')
-    source = source.replace('  { version: latestM12Version, series: "M12", title: "Experimental M12 · Event-driven MINIMAL DMA"',
-                            '  { version: "m12-dma-policy-01", series: "M12", title: "Experimental M12 · Event-driven MINIMAL DMA"')
+    source = source.replace('  { version: latestM12Version, series: "M12", title: "Experimental M12 · Structural DMA downshift"',
+                            '  { version: "m12-dma-policy-02", series: "M12", title: "Experimental M12 · Structural DMA downshift"')
     source = source.replace("const builds = [", "const builds = [\n"+entry)
     assert version in source and entry in source
     catalog.write_text(source, encoding="utf-8", newline="\n")

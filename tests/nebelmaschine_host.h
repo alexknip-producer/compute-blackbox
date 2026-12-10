@@ -23,8 +23,7 @@ static int test_nebelmaschine_host(char **files)
     for (unsigned field=0; field<inst->image[32]; ++field)
         fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
 
-    // Start from the reported running MINIMAL epoch. Force the periodic
-    // foreground check on each editor ACK, including while only a tail sounds.
+    // Edit in the running DMA16 epoch, including while only a tail sounds.
     assert(!set_latency(DMA48_16,80));
     fixed_mode=-1;
     fx_put(inst->image,inst->value,0,94);
@@ -60,25 +59,18 @@ static int test_nebelmaschine_host(char **files)
         assert(opens==initial_opens && closes==initial_closes && active_mode==DMA48_16);
     }
     assert(plan_graph(&fx_live,requested_services(),-1,dsp_limit).mode==DMA48_8);
-    // A parameter edit never arms a downshift. A move does, and a second
-    // edit replaces its deadline. An audible check expires even when skipped.
-    assert(dma_quiet_frames<0);
-    assert(!chain_move(0,1));
-    topology_edited_at-=TOPOLOGY_SETTLE_TICKS;
-    llp_observe_audio(silent,tail,32);
-    adaptive_service();
-    assert(active_mode==DMA48_16 && dma_quiet_frames<0);
-    assert(!chain_move(1,0));
+    assert(!topology_check_pending);
+    assert(!chain_move(0,1) && topology_check_pending);
     uint32_t first_edit=topology_edited_at;
     run_periods(2);
-    assert(!chain_move(0,1) && topology_edited_at!=first_edit);
-    assert(!chain_move(1,0));
-    for (unsigned j=0;j<48000;j+=16) llp_observe_audio(silent,silent,32);
+    assert(!chain_move(1,0) && topology_edited_at!=first_edit);
     adaptive_service();
-    assert(active_mode==DMA48_16 && dma_quiet_frames>=0);
+    assert(active_mode==DMA48_16 && topology_check_pending);
+    llp_observe_audio(silent,tail,32);
     topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
     adaptive_service();
-    assert(active_mode==DMA48_8 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
+    assert(!topology_check_pending && active_mode==DMA48_8);
+    assert(fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
     // A first-block fault during an edit gets one strike. Repeated faults
     // still recover upward even if the new key has no veto for DMA8.
     assert(!set_latency(DMA48_16,80));
@@ -91,11 +83,32 @@ static int test_nebelmaschine_host(char **files)
     adaptive_observe(0,0,1);
     adaptive_service();
     assert(modes[active_mode].frames>16 && fx_live.slot[0]==inst && cloud->history[history_index]==recorded);
-    assert(!fx_toggle(0) && !fx_toggle(0) && dma_quiet_frames<0);
+    assert(!set_latency(DMA48_16,80));
+    fixed_mode=-1;
+    assert(!chain_move(0,1));
+    uint32_t moved=topology_edited_at;
+    run_periods(2);
+    assert(!fx_toggle(1) && !fx_toggle(1));
+    fx_put(inst->image,inst->value,1,33);
+    adaptive_service();
+    assert(topology_check_pending && topology_edited_at==moved);
+    assert(!chain_move(1,0));
+    // A veto at expiry consumes this edit. Removing the veto cannot cause
+    // an unsolicited downshift, even several settle periods later.
+    unsigned saved_budget=observing->budget;
+    observing->budget|=1u<<DMA48_8;
+    topology_edited_at=fm1_ticks()-TOPOLOGY_SETTLE_TICKS;
+    adaptive_service();
+    assert(active_mode==DMA48_16 && !topology_check_pending);
+    observing->budget=saved_budget;
+    topology_edited_at-=2*TOPOLOGY_SETTLE_TICKS;
+    adaptive_service();
+    assert(active_mode==DMA48_16);
+    assert(!fx_toggle(0) && !fx_toggle(0) && !topology_check_pending);
     for (unsigned field=0; field<inst->image[32]; ++field)
         fx_put(inst->image,inst->value,field,fx_control(inst->image,field).initial);
     assert(!set_latency(-1,80));
-    puts("PASS editor density sweep: retain DMA16 through the tail, downsize in silence");
+    puts("PASS editor density sweep: retain DMA16 through the tail, downsize once after a move");
 
     panel_effect_open(0);
     unsigned settings[24];

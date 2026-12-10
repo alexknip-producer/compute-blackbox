@@ -14,7 +14,7 @@ cpu1_boot.ready cpu1_before.ready cpu1_after.ready cpu1_after.barred cpu1_trip.s
 nam_lane.jobs nam_lane.misses nam_lane.prefix_ticks nam_lane.tail_ticks nam_lane.split
 dma_admission.attempts dma_admission.frames dma_admission.estimate dma_admission.selected dma_admission.peak dma_admission.interval
 dma_admission.faults dma_admission.blocks dma_admission.result
-adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
+topology_edited_at topology_check_pending adaptive_reason adaptive_warning adaptive_services spl.state_size spl.buffers spl.state
 battery analog_key foreground_max_ticks adc_max_ticks
 fx_live.enabled fx_live.parallel llp_edit.scene wet.misses wet.submitted wet.peak_ticks
 spl.long_on spl.bound spl.sequence spl.misses spl.drops spl.overruns fm1_cpu1_fault.count fm1_cpu1_mb.jobs fm1_cpu1_mb.rejected
@@ -86,6 +86,7 @@ def debug_fields(elf):
                 for member in record["children"]:
                     key = member.get("name")
                     if key in {
+                        "starts",
                         "transfers",
                         "faults",
                         "underruns",
