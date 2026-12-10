@@ -822,6 +822,19 @@
       "splitStateBytes": 0
     },
     {
+      "id": 1145326642,
+      "version": 1,
+      "name": "DDLY",
+      "category": "Delay",
+      "origin": "COMPUTE",
+      "panelButton": "DLY",
+      "file": "pedal-effects-v1/ddly.llfx",
+      "sha256": "95f5889a16130ca58d6e4f903e6b0dad13819b9ccc4acfbd7b1a19828945f922",
+      "packageBytes": 5152,
+      "stateBytes": 196448,
+      "splitStateBytes": 0
+    },
+    {
       "id": 1095582292,
       "version": 3,
       "name": "AMBIENT",
