@@ -1,0 +1,49 @@
+name: Verify retained bypass state and ROTORMASCHINE
+on:
+  workflow_dispatch:
+  push:
+    branches: [rotormaschine-bypass-state]
+    paths:
+      - '.github/workflows/rotormaschine-bypass-state.yml'
+      - 'firmware/**'
+      - 'sdk/llfx/**'
+      - 'modules/pedal-effects/rotormaschine.*'
+      - 'tests/**'
+      - 'tools/stage-bypass-state-release.py'
+      - 'tools/build.sh'
+      - 'web/*.js'
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/rotormaschine.py
+      - run: JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+      - run: echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - run: make build/modules/pedal-effects/rotormaschine.llfx
+      - run: python3 tests/rotormaschine.py build/modules/pedal-effects/rotormaschine.llfx
+      - run: make m7-test
+      - run: build/host/wet --retained-bypass build/modules/pedal-effects/rotormaschine.llfx
+      - run: sh tools/build.sh m12-bypass-state
+      - run: python3 tests/package.py build/m12-bypass-state-01
+      - run: python3 tools/stage-bypass-state-release.py
+      - run: node tests/installer.mjs && node tests/editor.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m12-bypass-state-01
+          if-no-files-found: error
+          path: |
+            build/m12-bypass-state-01/*.fwsc
+            build/m12-bypass-state-01/manifest.json
+            build/modules/pedal-effects/rotormaschine.llfx
+      - name: Stage verified candidate on its branch
+        if: github.ref == 'refs/heads/rotormaschine-bypass-state'
+        run: |
+          git add web/catalog.js web/modules/catalog.json web/modules/pedal-effects-v1/rotormaschine.llfx web/firmware/m12-bypass-state-01
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Stage verified M12 retained bypass state and ROTORMASCHINE v2'
+            git push origin HEAD:rotormaschine-bypass-state
+          fi
