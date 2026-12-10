@@ -705,14 +705,14 @@
     },
     {
       "id": 1380930637,
-      "version": 1,
+      "version": 2,
       "name": "ROTORMASCHINE",
       "category": "Modulation",
       "origin": "COMPUTE",
       "panelButton": "MOD",
       "file": "pedal-effects-v1/rotormaschine.llfx",
-      "sha256": "5250223bf4494216581a9cda784691c12b6de97046eb631ede7751181c17a5ee",
-      "packageBytes": 3476,
+      "sha256": "7a7c311fc90f4fefbebcdb06b9b3606edbcf1060ff36734397aee321dcc9c5f5",
+      "packageBytes": 3534,
       "stateBytes": 1280,
       "splitStateBytes": 0
     },
