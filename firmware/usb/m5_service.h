@@ -54,6 +54,9 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
     bt_editor_finish(generation,reply+skip,size-skip);
 }
 #endif
+#if COMPUTE_NOR_DUMP
+#include "nor_dump.h"
+#endif
 static void fx_service(void)
 {
     unsigned decoded = ota_service();
@@ -61,6 +64,9 @@ static void fx_service(void)
 #if COMPUTE_M6
 #if COMPUTE_BLE
         const uint8_t *p=ota_dec+6;
+#if COMPUTE_NOR_DUMP
+        if (p[0]==NOR_DUMP) { nor_request(p,decoded-7); return; }
+#endif
         unsigned status=usb_transfer_request(p);
         if (status) {
             uint8_t reply[8];

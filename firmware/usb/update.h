@@ -36,11 +36,14 @@ static volatile uint32_t usb_ms;
 #if COMPUTE_M7
 #include "midi_transport.h"
 #endif
+static int flash_ok;
+#if COMPUTE_NOR_DUMP
+static uint32_t nor_jedec;
+#endif
+
 #if COMPUTE_M5
 #include "m5_service.h"
 #endif
-
-static int flash_ok;
 
 #if COMPUTE_TRACE || COMPUTE_M3
 static volatile uint32_t usb_irq_count, usb_irq_max;
@@ -324,6 +327,9 @@ static void recovery(void)
 static void update_init(void)
 {
     uint32_t id = FL_FAR(fl_jedec_ram)();
+#if COMPUTE_NOR_DUMP
+    nor_jedec=id;
+#endif
     flash_ok = (id & 0xff) == 0x14;
     if (flash_ok) ota_boot_cleanup();
 #if COMPUTE_M6
