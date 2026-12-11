@@ -1,0 +1,47 @@
+# COMPUTE engineering index
+
+Read this file on the branch under review. For the current installer default read `defaultVersion` in [the catalog](../web/catalog.js). For available effects use [the module catalog](../web/modules/catalog.json). Build IDs in the roadmap and investigation logs identify particular experiments. The build script resolves the profile, slot and output directory. The current diagnostic and regular development profiles can differ. [Build script](../tools/build.sh)
+
+| Working on | Read first | Evidence / next lookup |
+| --- | --- | --- |
+| Platform and hardware | [Platform specification](COMPUTE-SPEC.md), [handoff](HANDOFF.md) | [Bench protocols](BENCH.md), [open validation](ROADMAP.md) |
+| LLFX, controls, presets | [LLFX workflow](../.agents/skills/compute-llfx/SKILL.md), [DSP index](DSP-INDEX.md) | [SDK](../sdk/llfx/README.md), [control coordinates](../sdk/llfx/CONTROLS.md), [LLP](LLP.md) |
+| CPU, DMA, SRAM or audio parity | [Audio and firmware workflow](../.agents/skills/compute-firmware/SKILL.md) | [DMA recovery](DMA-ADAPTIVE-RECOVERY.md), [resource comparison](LLFX-DSP-RESOURCE-COMPARISON.md), [linker layout](../firmware/app.ld) |
+| Editor, library, device events | [Editor workflow](../.agents/skills/compute-editor/SKILL.md) | [Event protocol](EDITOR-EVENTS.md), [wireless transfers](WIRELESS-LIBRARY.md) |
+| Build, verify, prepare release | [Check selection](../tools/agent_checks.py), [release workflow](../.agents/skills/compute-release/SKILL.md) | [Make targets](../Makefile), [workflows](../.github/workflows), [model limitations](COMPUMULATOR.md) |
+| Engineering history | [Build-specific decisions](DEVELOPMENT-STATE.md), [measurements](evidence) | Find the build ID, setup, rejected alternatives and open board checks before extending a result |
+| One dev preset | [Existing dev preset workflow](../.agents/skills/compute-dev-preset/SKILL.md) | [Contract](DEV-PRESET.md) |
+
+## Running checks
+
+Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.
+
+| Need | Command |
+| --- | --- |
+| Inspect the changed paths' plan | `python3 tools/agent_checks.py --plan --base origin/main` |
+| Run checks for local tracked, deleted and new files | `python3 tools/agent_checks.py` |
+| Host smoke and infrastructure tests | `python3 tools/agent_checks.py quick` |
+| Targeted package, native regression and before/after sizes | `python3 tools/agent_checks.py --paths modules/pedal-effects/stereotool/module.json` |
+| Optimization under fixed firmware, input and DMA | `python3 tools/agent_checks.py --dsp --exact-pcm --paths modules/pedal-effects/stereotool/stereotool.c` |
+| All regression groups | `python3 tools/agent_checks.py full` |
+| Pre-publication checks on an explicit build profile | `python3 tools/agent_checks.py release --profile m12-nor-dump` |
+| Infrastructure drift and review candidates | `python3 tools/agent_audit.py --report` |
+
+The default comparison uses the merge base with `origin/main`. For a committed change already on main, pass its parent with `--base HEAD^`. Use `--paths` for a deliberate subsystem exercise. A normal PR uses Git's complete changed-path set, including both sides of a rename. SDK/shared-header or unclassified changes expand coverage. A new leaf LLFX with a matching manifest and C source follows Make's module rule. Register exceptional entry points in Make and check the selector test when adding a new family.
+
+Each comparative run prints its evidence directory in `build/agent-checks/`. Static byte deltas come from the same local toolchain and profile in both revisions. The per-section SRAM figures include reserved pools. The package size includes metadata. Neither value measures peak heap or CPU. Strict-model reports give input/scenario hashes, timing, block loss, DMA selection, faults and latency. CPU1 scheduled time and CPU0 IRQ duty measure different work. Inspect both reports. Use the same DI, clock, warmup, controls and chain for a performance claim. Supply `--input` and `--scenario` when the issue requires particular gestures. Use `--exact-pcm` for contracts expecting identical output. Otherwise use a module-specific measured tolerance, and report the changed parameter region, transfer response, level, impulse timing, bypass history and tails. [DSP profiling](DSP-PROFILE.md) · [Audio comparison implementation](../tools/compumulator/cli.py)
+
+## Handoff and maintenance
+
+For a short effect or parameter change, the request, scoped tests and diff usually suffice. For a multi-stage investigation, keep the following JSON in the draft PR or task handoff and update it at checkpoints. Link durable findings in the existing build-specific engineering record. Use an evidence path, commit or Actions run that the next session can actually read.
+
+```json
+{"goal":"","base":"","head":"","constraints":[],"acceptance":[],"obligations":[{"check":"","status":"open","evidence":null}],"next":[]}
+```
+
+After compaction, compare the recorded SHAs with the branch, rerun the plan and resume open checks. For a GitHub-only assistant, read individual files at the same SHA, then inspect the PR diff and Actions diagnostics. A compact implementation brief gives the desired sound or behavior, stable contracts, likely reuse, relevant checks and physical acceptance. Use ordinary reasoning effort for a bounded parameter edit, and increase it for changes crossing timing, ABI or memory ownership boundaries. Record an explicit uncertainty if the connector cannot read a result.
+
+When SDK, build targets, tests or release rules change, update their closest canonical document and the relevant skill link. Use the maintenance report to find stale paths and candidate tests without a caller. Investigate repeated DSP kernels against the index, CPU/SRAM deltas against the last comparable workload, and slow CI groups against their actual durations. Record recommendations and supporting paths before proposing a product edit.
+
+The compact index, optional ledger and executable checks adapt the [engineering methodology](https://habr.com/ru/articles/1116592/) to this repository. Instruction discovery, selective skill loading and reviewer scope follow the official Codex guidance. [AGENTS.md](https://developers.openai.com/codex/guides/agents-md/) · [Skills](https://developers.openai.com/codex/skills/) · [Subagents](https://developers.openai.com/codex/subagents/)
+

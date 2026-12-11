@@ -2,12 +2,13 @@
 import ctypes as ct
 import math
 from pathlib import Path
+import sys
 import tempfile
 
 from latency_modules import module, call
 
 with tempfile.TemporaryDirectory() as work:
-    process, State = module("web/modules/pedal-effects-v1/orange-squeezer.llfx", Path(work)/"model", True)
+    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/orange-squeezer.llfx", Path(work)/"model", True)
     source = [round(1800000*math.sin(2*math.pi*220*i/48000)) for i in range(16384)]
     def render(comp, volume, dry, size):
         state = State()

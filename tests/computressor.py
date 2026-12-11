@@ -1,6 +1,7 @@
 """Exercise the shipped stereo AGC, including the two ends of long swells."""
 import math
 import random
+import sys
 import tempfile
 from pathlib import Path
 
@@ -13,7 +14,7 @@ def settings(attack=10, release=450, volume=0, dry=0):
 
 
 with tempfile.TemporaryDirectory() as work:
-    process, State = module("web/modules/pedal-effects-v1/computressor.llfx", Path(work)/"model")
+    process, State = module(sys.argv[1] if len(sys.argv) > 1 else "web/modules/pedal-effects-v1/computressor.llfx", Path(work)/"model")
 
     def render(source, params, block=8):
         state = State()
