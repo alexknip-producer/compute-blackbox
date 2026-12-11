@@ -69,7 +69,6 @@ for (const row of rows) {
   if (row.name==="POLY PITCH") assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,false),/Pitch display/);
   if (["Reverb","Delay"].includes(row.category)) {
     assert.throws(()=>checkModule(bytes,true,true,true,true,true,false),/Tails/);
-    assert.throws(()=>checkModule(bytes,true,true,true,true,false),/Dry.Wet/);
     const packed=bytes[6]===4, units=new Map();
     for (let k=0;k<bytes[32];++k) {
       const at=(packed ? 68 : 64)+k*(packed ? 24 : 16), values=at+(packed ? 12 : 8);
@@ -77,8 +76,11 @@ for (const row of rows) {
       if (role>=2 && role<=4) units.set(role,bytes[values+4]);
     }
     assert.equal(units.get(4),1,row.name+" tails on by default");
-    assert.equal(units.get(2),61,row.name+" unity dry default");
-    assert(units.get(3)>0 && units.get(3)<=54,row.name+" wet default");
+    if (units.has(2) || units.has(3)) {
+      assert.throws(()=>checkModule(bytes,true,true,true,true,false),/Dry.Wet/);
+      assert.equal(units.get(2),61,row.name+" unity dry default");
+      assert(units.get(3)>0 && units.get(3)<=54,row.name+" wet default");
+    } else assert.doesNotThrow(()=>checkModule(bytes,true,true,true,true,false));
   }
   if (bytes[33]===3) assert.throws(()=>checkModule(bytes,true,true,true,true,true,true,true,false),/profile/);
   if (bytes[33]===2) assert.throws(()=>checkModule(bytes,true,true,true,false),/profile/);
@@ -87,7 +89,7 @@ for (const row of rows) {
   assert.throws(()=>checkModule(bytes),/CRC/);
   await assert.rejects(downloadModule({...row,sha256:"0".repeat(64)}),/SHA-256/);
 }
-assert.equal(memoryDetails(rows.find(row=>row.name==="ZERFALLMASCHINE")), "File 3.1 KiB · State 3.9 KiB");
+assert.equal(memoryDetails({packageBytes:3174,stateBytes:4040}), "File 3.1 KiB · State 3.9 KiB");
 assert.equal(memoryDetails({}), "");
 const matching=orderedModules([{id:rows[0].id,version:rows[0].version,name:"Installed"}],rows)[0];
 assert.equal(matching.stateBytes,rows[0].stateBytes);
