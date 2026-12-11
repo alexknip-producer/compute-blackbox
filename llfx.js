@@ -15,7 +15,9 @@ const errors = ["OK", "invalid LLFX format", "unsupported ABI or audio profile",
 
 async function pedalError(link, header, code) {
   let message=errors[code] || "Unknown pedal error";
-  if (code===6 && header[0]!==35) {
+  if (code===6 && header[0]===61) {
+    message=header[5]===254 ? "Could not resume pedal audio." : "NOR dump unavailable. Close USB Audio streams and finish any library transfer before retrying.";
+  } else if (code===6 && header[0]!==35) {
     try {
       const detail=await exchange(link,[35,...header.slice(1,5),7,0],[],1);
       if (detail.length) message=new TextDecoder().decode(detail);
@@ -45,7 +47,7 @@ async function exchange(link, header, data, attempts=3) {
       if (!reply) break;
       if (reply[0] !== 0xf0 || reply.at(-1) !== 0xf7) continue;
       const d = unpack7(reply.slice(1, -1));
-      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
+      if (d.length < 15 || d.length !== 7+d[3] || d[0] || d[1] !== 0x59 || d[2] !== 0x49 || (![5,9,12,13,32,33,35,36,37,39,40,41,42,43,44,45,50,54,55,58,59,61].includes(header[0]) && d[3] !== 8) || d[4] || d[5] ||
           !header.every((v, i) => v === d[6+i]) || (d.slice(6).reduce((a,b) => a+b, 0) & 255) !== 255) continue;
       if (d[13]===7 && [4,11].includes(header[0]))
         throw new Error("Pedal storage is full. Remove an unused module or impulse and try again.");
@@ -62,13 +64,50 @@ function transaction() {
   return (op, n) => [op, ...token, n & 255, n >> 8];
 }
 
+// Raw bytes never leave the USB link and browser memory.
+export async function dumpNor(link, progress) {
+  if (link.exchange) throw Error("NOR dump requires USB MIDI.");
+  const header=transaction(), request=i=>exchange(link,header(61,i),[]);
+  let failed=false;
+  try {
+    const info=await request(65535);
+    if (info.length!==8) throw Error("Invalid NOR identity reply.");
+    const view=new DataView(info.buffer,info.byteOffset,8);
+    const jedec=view.getUint32(0,true), size=view.getUint32(4,true);
+    if ((jedec&255)!==20 || size!==0x100000) throw Error("Unsupported NOR capacity.");
+    const first=new Uint8Array(size), second=new Uint8Array(size);
+    for (let pass=0; pass<2; ++pass) {
+      progress(jedec,size,pass,0);
+      for (let offset=0; offset<size; offset+=128) {
+        const data=await request((pass*size+offset)/128);
+        if (data.length!==128) throw Error("Incomplete NOR page.");
+        if (pass && data.some((v,i)=>v!==first[offset+i]))
+          throw Error("NOR verification failed at page 0x"+offset.toString(16));
+        (pass ? second : first).set(data,offset);
+        if ((offset+128)%4096===0) progress(jedec,size,pass,offset+128);
+      }
+    }
+    const hashes=await Promise.all([first,second].map(async bytes=>
+      Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("")));
+    if (hashes[0]!==hashes[1]) throw Error("NOR SHA-256 mismatch.");
+    return {bytes:first,sha256:hashes[0],jedec};
+  } catch (error) {
+    failed=true;
+    throw error;
+  } finally {
+    if (!link.lost) {
+      try { await request(65534); } catch (error) { if (!failed) throw error; }
+    } else if (!failed) throw Error("USB MIDI disconnected.");
+  }
+}
+
 export async function effectCapabilities(link) {
   try {
     const data = await exchange(link, transaction()(9, 0), []);
     if (data[0] >= 3 && data[0] <= 16) {
       const wirelessLibrary=!!(data[6]&4);
       if (link.exchange) link.wirelessLibrary=wirelessLibrary;
-      return {wirelessLibrary,retainedBypassState:!!(data[6]&32),masterRange:!!(data[6]&16),sharedTables:!!(data[6]&8),sequenceUI:!!(data[6]&2),editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
+      return {norDump:!link.exchange && !!(data[6]&64),wirelessLibrary,retainedBypassState:!!(data[6]&32),masterRange:!!(data[6]&16),sharedTables:!!(data[6]&8),sequenceUI:!!(data[6]&2),editorEvents:!!(data[6]&1),audioHeadroom:!!(data[5]&128),moduleUI:!!(data[5]&64),rawSplit:!!(data[5]&32), incremental:!!(data[5]&16), auxAudio:!!(data[5]&8), globalMidi:!!(data[5]&4), replaceInstalled:!!(data[5]&2), presetMidi: !!(data[5]&1), managedVoice: !!(data[4]&128), midiIO: !!(data[4]&64), workingPreset: !!(data[4]&32), snapshot32: !!(data[4]&16), rawInput: !!(data[4]&8), metadata: !!(data[4]&4), microPresets: !!(data[4]&2), longTapMute: !!(data[4]&1), slots: data[0], wet: !!(data[1] & 1), split: !!(data[1] & 2), irRemove: !!(data[1] & 16), presetColors: !!(data[1] & 32), copilot: !!(data[1] & 64), overclock: !!(data[3] & 2), tails: !!(data[3] & 1), classicPitch: !!(data[3] & 128), namDual: !!(data[3] & 64), sequence: !!(data[3] & 32), attackRetrig: !!(data[3] & 16), nativeClock: !!(data[3] & 8), pitchUnits: !!(data[3] & 4), levels: !!(data[1] & 128), extended: !!(data[1] & 4), hostControls: !!(data[1] & 8), editor: data[2] === 1};
     }
   } catch(error) { if (link.exchange) throw error; /* Earlier USB firmware has no capability query. */ }
   return {slots: 2, wet: false, split: false}; // Earlier BlackBox_972 firmware has two slots.

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { sha256hex, verifyPackage } from "./pxpkg.js";
 
-export const latestM12Version = "m12-flash-headroom-01";
+export const latestM12Version = "m12-nor-dump-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · 4 KiB application headroom", digest: "56d192bd79a16d0ae00907bbf299a0d8388c222a22c4518af813b80694e9e01f" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · USB NOR Flash dumper", digest: "cc09161273736c3a1f708336a79afbf5e7051ea98d4d2e22fea3b8f45d91c6af" },
+  { version: "m12-flash-headroom-01", series: "M12", title: "Experimental M12 · 4 KiB application headroom", digest: "56d192bd79a16d0ae00907bbf299a0d8388c222a22c4518af813b80694e9e01f" },
   { version: "m12-adaptive-recovery-01", series: "M12", title: "Experimental M12 · Adaptive DMA recovery", digest: "4d467c6d59ea331822b6f1daed906a89b9fa8c12d99a73ff8667ef12439761f3" },
   { version: "m12-keep-state-01", series: "M12", title: "Experimental M12 · Keep Last State", digest: "ac9aa72c14384bfec5787a5640e69cbffd7aa7398e4bdb88f7fb06a3340df318" },
   { version: "m12-replace-01", series: "M12", title: "Experimental M12 · Replace module in reclaimed RAM", digest: "eaccf8e7a47517b3d99dd5cb86ad0633d64b997c5f3e4e0fb496e32268e0b4e9" },

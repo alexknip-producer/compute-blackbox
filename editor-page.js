@@ -1,6 +1,6 @@
 import {bindTelemetryPreference} from "./telemetry.js?v=installation-statistics-02";
 import { orderedModules } from "./module-library.js?v=reinstall-01";
-import { bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=bypass-state-01";
+import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=nor-dump-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
 import { startEditor } from "./editor.js?v=reinstall-01";
@@ -59,6 +59,7 @@ function render(){
   $("usb-note").textContent=device?.wirelessLibrary
     ? "USB required for preset files, diagnostics and firmware."
     : "USB required for module and resource transfers, preset files, diagnostics and firmware.";
+  $("dump-nor").disabled=writing || probing || !device?.norDump || device.transport==="Bluetooth";
   $("read-bt").disabled=writing || probing || !device || device.transport==="Bluetooth";
   $("copy-bt").disabled=!$("bt-report").textContent;
   $("devinfo").hidden=!id;
@@ -198,6 +199,34 @@ async function effectAction(action) {
   } catch(error) {status.textContent=error.message;}
   finally {writing=false;render();}
 }
+$("dump-nor").onclick=async ()=>{
+  if ($("dump-nor").disabled) return;
+  const selected=device, bar=$("nor-progress"), result=$("nor-result"), file=$("nor-file");
+  if (file.href) URL.revokeObjectURL(file.href);
+  file.hidden=true;
+  file.removeAttribute("href");
+  writing=true; render();
+  bar.hidden=false; bar.value=0; result.textContent="Pausing audio…";
+  try {
+    await editor?.idle();
+    await usePedal(async ()=>{
+      const link=await selectedLink(selected);
+      try {
+        const dump=await dumpNor(link,(id,size,pass,done)=>{
+          bar.value=pass*size+done;
+          result.textContent="JEDEC "+id.toString(16).toUpperCase()+" · "+size+" bytes · Pass "+(pass+1)+"/2 · "+Math.floor(100*done/size)+"%";
+        });
+        file.href=URL.createObjectURL(new Blob([dump.bytes],{type:"application/octet-stream"}));
+        file.hidden=false;
+        result.textContent="Verified · JEDEC "+dump.jedec.toString(16).toUpperCase()+" · "+dump.bytes.length+" bytes · SHA-256 "+dump.sha256;
+      } finally {
+        if (link.lost) {device=null; $("state").textContent="Check USB connection";}
+        link.close();
+      }
+    });
+  } catch(error) {result.textContent=error.message;}
+  finally {writing=false;render();}
+};
 $("read-bt").onclick = async () => {
   if (!device || probing || writing) return;
   const selected=device;
