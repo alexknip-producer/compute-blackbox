@@ -5,8 +5,8 @@ export const latestM12Version = "m12-nor-dump-01";
 
 // Publish the newest build first.
 const builds = [
-  { version: latestM12Version, series: "M12", title: "Experimental M12 · USB NOR Flash dumper", digest: "cc09161273736c3a1f708336a79afbf5e7051ea98d4d2e22fea3b8f45d91c6af" },
-  { version: "m12-flash-headroom-01", series: "M12", title: "Experimental M12 · 4 KiB application headroom", digest: "56d192bd79a16d0ae00907bbf299a0d8388c222a22c4518af813b80694e9e01f" },
+  { version: latestM12Version, series: "M12", title: "Experimental M12 · Memory test (USB NOR Flash dumper)", digest: "cc09161273736c3a1f708336a79afbf5e7051ea98d4d2e22fea3b8f45d91c6af" },
+  { version: "m12-flash-headroom-01", series: "M12", title: "Experimental M12 · Regular build (4 KiB application headroom)", digest: "56d192bd79a16d0ae00907bbf299a0d8388c222a22c4518af813b80694e9e01f" },
   { version: "m12-adaptive-recovery-01", series: "M12", title: "Experimental M12 · Adaptive DMA recovery", digest: "4d467c6d59ea331822b6f1daed906a89b9fa8c12d99a73ff8667ef12439761f3" },
   { version: "m12-keep-state-01", series: "M12", title: "Experimental M12 · Keep Last State", digest: "ac9aa72c14384bfec5787a5640e69cbffd7aa7398e4bdb88f7fb06a3340df318" },
   { version: "m12-replace-01", series: "M12", title: "Experimental M12 · Replace module in reclaimed RAM", digest: "eaccf8e7a47517b3d99dd5cb86ad0633d64b997c5f3e4e0fb496e32268e0b4e9" },
@@ -164,12 +164,17 @@ const builds = [
   { version: "bench-perf-48000-64", title: "0.2.2 · Bench only · 48 kHz / DMA64", digest: "d16597879891a3efdb9773080879b0b2114ba9ce49a4e122cf54d07d8ba11a00", linkOnly: true },
 ];
 
-export function installerChoices(linkedVersion) {
-  return builds.filter(build => !build.linkOnly || build.version === linkedVersion);
+// Keep archived packages in the catalog for engineering and recovery, but expose
+// only the two most recent public builds in the browser installer.
+export function installerChoices() {
+  const choices = builds.filter(build => !build.linkOnly).slice(0, 2);
+  // One-time exception: the NOR dump build is a diagnostic, not the regular default.
+  if (choices[0]?.version === "m12-nor-dump-01" &&
+      choices[1]?.version === "m12-flash-headroom-01") choices.reverse();
+  return choices;
 }
 
-// The catalog is publication-ordered, newest first. Link-only diagnostics
-// are never the automatic choice.
+// New releases resume the usual newest-first default.
 export const defaultVersion = installerChoices()[0].version;
 
 async function getBytes(url) {

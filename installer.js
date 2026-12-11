@@ -2,7 +2,7 @@ import {bindTelemetryPreference, firmwareInstalled} from "./telemetry.js?v=insta
 // SPDX-License-Identifier: GPL-3.0-only
 // Adapted from the pinned browser installer. Connect and reconnect only identify the pedal.
 import { NEW_LAYOUT, IS_OTA, matchingLoader, m6SourceOK } from "./pxota.js?v=copilot-01";
-import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-nor-dump-01";
+import { loadBuild, installerChoices, defaultVersion } from "./catalog.js?v=m12-public-builds-01";
 
 import {pedalSession,usePedal} from "./pedal-session.js?v=copilot-01";
 import {makeBackup,parseBackup,prepareRestore,restore,clear,basicFiles,replaceBasic} from "./storage.js?v=m12-adaptive-recovery-01";
@@ -66,6 +66,7 @@ async function loadManifest() {
   $("msg").textContent = "";
   render();
   try {
+    if (!installerChoices().some(entry => entry.version === picker.value)) throw new Error("This firmware is not available in the public installer");
     const verified = await loadBuild(picker.value);
     if (token !== selection) return;
     build = verified;
@@ -236,7 +237,9 @@ bindTelemetryPreference($("installation-statistics"));
 $("install").onclick = () => install(false);
 $("resume").onclick = () => install(true);
 const linkedVersion = new URLSearchParams(window.location.search).get("version");
-const choices = installerChoices(linkedVersion);
+const choices = installerChoices();
+$("firmware-m12").hidden = !choices.some(build => build.series === "M12");
+$("firmware-earlier").hidden = !choices.some(build => build.series !== "M12");
 for (const { version, title, series } of choices)
   $(series==="M12" ? "firmware-m12" : "firmware-earlier").append(new Option(title, version));
 picker.value = choices.some(build => build.version === linkedVersion) ? linkedVersion : defaultVersion;
