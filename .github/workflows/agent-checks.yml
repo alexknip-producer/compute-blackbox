@@ -77,6 +77,9 @@ jobs:
           path: |
             build/agent-checks/plan.json
             build/agent-checks/verify.log
+            build/agent-checks/**/failures.json
+            build/agent-checks/**/comparison.json
+            build/agent-checks/**/regression-*/*.wav
             build/agent-checks/**/resources.json
             build/agent-checks/**/report.json
           if-no-files-found: warn

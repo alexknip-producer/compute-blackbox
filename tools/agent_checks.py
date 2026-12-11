@@ -168,7 +168,7 @@ def run(*cmd, cwd=ROOT):
     subprocess.run(cmd, cwd=cwd, check=True)
 
 
-def module_checks(manifests, rows):
+def module_checks(manifests, rows, check):
     tests = set()
     for m in manifests:
         pkg = rows[m][1]
@@ -180,13 +180,13 @@ def module_checks(manifests, rows):
         if "/ettorebox/" in m:
             tests.add("ettorebox-test")
         if key in NATIVE_PROBES:
-            run(PY, f"tests/{key}.py", pkg)
+            check(PY, f"tests/{key}.py", pkg)
         if key in HOST_PROBES:
-            run(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
+            check(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
         if key in ("sc-02maschine", "epiano"):
             exe = ROOT / "build/host" / key
             flags = ["-ffp-contract=off", "-DLLFX_HEADROOM=1"] if key == "epiano" else []
-            run(
+            if check(
                 "cc",
                 "-std=c11",
                 "-O2",
@@ -200,10 +200,10 @@ def module_checks(manifests, rows):
                 "-lm",
                 "-o",
                 exe,
-            )
-            run(exe)
+            ):
+                check(exe)
     if tests:
-        run("make", *sorted(tests))
+        check("make", "-k", *sorted(tests))
 
 
 def build_firmware(cwd, profile):
@@ -414,31 +414,42 @@ def verify(plan, args, base):
                 check_identities(old, manifests)
             if system or args.dsp:
                 compare_audio(old, fw, base_fw, manifests, args, out)
+    failures = []
+
+    def check(*cmd):
+        # Preserve existing exit codes while collecting independent diagnostics.
+        try:
+            run(*cmd)
+        except subprocess.CalledProcessError as error:
+            failures.append({"command": list(map(str, cmd)), "exitCode": error.returncode})
+            return False
+        return True
+
     if manifests:
-        run(PY, "sdk/llfx/categories.py", "--check")
-        module_checks(manifests, inventory())
+        check(PY, "sdk/llfx/categories.py", "--check")
+        module_checks(manifests, inventory(), check)
     if "all-modules" in groups:
-        run("make", "pedal-effects-test", "output-volume-test", "cab-host-test")
+        check("make", "-k", "pedal-effects-test", "output-volume-test", "cab-host-test")
     if "editor" in groups:
         for name in EDITOR:
-            run("node", f"tests/{name}.mjs")
+            check("node", f"tests/{name}.mjs")
     if "browser" in groups:
         for name in ("editor_events_browser", "usb_incremental_browser", "sequence_browser"):
-            run(PY, f"tests/{name}.py")
+            check(PY, f"tests/{name}.py")
     if "installer" in groups:
-        run("node", "tests/installer.mjs")
+        check("node", "tests/installer.mjs")
     if groups & {"workflow", "distributed"}:
-        run("node", "tests/agent_packages.mjs")
+        check("node", "tests/agent_packages.mjs")
     if system:
-        run("make", "m9-ble-test", "CC=gcc")
-        run("make", *SYSTEM_HOST)
+        check("make", "-k", "m9-ble-test", "CC=gcc")
+        check("make", "-k", *SYSTEM_HOST)
         if args.profile == "m12-nor-dump":
-            run("cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model")
-            run("node", "tests/nor_dump.mjs", out / "nor-model")
-            run(PY, "tests/nor_dump_compumulator.py", fw, out / "nor")
+            if check("cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"):
+                check("node", "tests/nor_dump.mjs", out / "nor-model")
+            check(PY, "tests/nor_dump_compumulator.py", fw, out / "nor")
         for name in SYSTEM_MODEL:
-            run(PY, f"tests/{name}.py", fw, out / name)
-        run(
+            check(PY, f"tests/{name}.py", fw, out / name)
+        check(
             PY,
             "tests/dma_recovery_live.py",
             fw,
@@ -448,13 +459,18 @@ def verify(plan, args, base):
             "sustained",
         )
     if "release" in groups:
-        run("make", "installer-check", "compumulator-test", "midi-emu-test")
-        run(
+        check("make", "-k", "installer-check", "compumulator-test", "midi-emu-test")
+        check(
             PY,
             "tests/bypass_hygiene_compumulator.py",
             next((ROOT / "web/firmware/m12-llfx-release-01").glob("*.fwsc")),
             fw,
             out / "hygiene",
+        )
+    if failures:
+        (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
+        raise SystemExit(
+            f"{len(failures)} verification commands failed; see {out / 'failures.json'}"
         )
 
 
