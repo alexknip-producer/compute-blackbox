@@ -14,7 +14,7 @@ Read this file on the branch under review. For the current installer default rea
 
 ## Running checks
 
-Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.
+Run commands from the repo root with Python 3, Node 22+ and GNU Make. Use Clang for the host model (`CC=clang`), GCC for the BLE register model, the SHA-pinned [JieLi installer](../tools/setup-toolchain.sh) for native builds, Cargo for COMPUMULATOR, FFmpeg (including ffprobe) for cabinet impulse responses, and Playwright with Chromium for browser tests. CI installs dependencies for the selected route. All commands below write diagnostic/build output locally. The CI workflow has read-only repository permissions.
 
 | Need | Command |
 | --- | --- |
