@@ -1,0 +1,94 @@
+name: Engineering checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Offline verification suite
+        type: choice
+        options: [auto, quick, full, release, audit]
+        default: auto
+      profile:
+        description: Firmware build profile for system checks
+        default: m12-nor-dump
+      base_profile:
+        description: Equivalent baseline firmware profile for a new candidate build ID (optional)
+        required: false
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CC: clang
+      SUITE: ${{ github.event_name == 'schedule' && 'audit' || inputs.suite || 'auto' }}
+      PROFILE: ${{ inputs.profile || 'm12-nor-dump' }}
+      BASE: ${{ github.event.pull_request.base.sha || (github.ref_name != 'main' && 'origin/main') || 'HEAD^' }}
+      BASE_PROFILE: ${{ inputs.base_profile || inputs.profile || 'm12-nor-dump' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
+          persist-credentials: false
+      - name: Inspect guidance and produce maintenance recommendations
+        if: env.SUITE == 'audit'
+        run: python3 tools/agent_audit.py --report >> "$GITHUB_STEP_SUMMARY"
+      - name: Select checks from the merge result
+        if: env.SUITE != 'audit'
+        id: plan
+        run: |
+          mkdir -p build/agent-checks
+          python3 tools/agent_checks.py "$SUITE" --base "$BASE" --plan | tee build/agent-checks/plan.json
+          jq -r '"native="+((.modules != [] or (.groups | index("system") != null))|tostring), "browser="+((.groups | index("browser") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+          jq -r '"cab_ir="+((.modules | index("modules/pedal-effects/cab-ir/module.json") != null)|tostring)' build/agent-checks/plan.json >> "$GITHUB_OUTPUT"
+        shell: bash
+      - name: Install CAB impulse-response tools
+        if: steps.plan.outputs.cab_ir == 'true'
+        run: |
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - uses: actions/setup-node@v4
+        if: env.SUITE != 'audit'
+        with:
+          node-version: 22
+      - name: Install pinned native toolchain
+        if: steps.plan.outputs.native == 'true'
+        run: |
+          JIELI_DEST="$RUNNER_TEMP/jieli" sh tools/setup-toolchain.sh
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Prepare browser model
+        if: steps.plan.outputs.browser == 'true'
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium --with-deps
+      - name: Run selected checks
+        if: env.SUITE != 'audit'
+        shell: bash
+        run: |
+          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" 2>&1 | tee build/agent-checks/verify.log
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SUITE != 'audit'
+        with:
+          name: engineering-evidence
+          path: |
+            build/agent-checks/plan.json
+            build/agent-checks/verify.log
+            build/agent-checks/**/*-limits.json
+            build/agent-checks/**/failures.json
+            build/agent-checks/**/comparison.json
+            build/agent-checks/**/regression-*/*.wav
+            build/agent-checks/**/resources.json
+            build/agent-checks/**/report.json
+          if-no-files-found: warn

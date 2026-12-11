@@ -1,0 +1,210 @@
+"""Regression tests for selection, preset compatibility and the project fast path."""
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from shutil import copyfile
+from unittest.mock import patch
+from types import SimpleNamespace
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "tools"))
+spec = importlib.util.spec_from_file_location("runner", root / "tools/agent_checks.py")
+runner = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runner)
+
+
+class Selection(unittest.TestCase):
+    def test_leaf_effect_and_parameter(self):
+        src = "modules/pedal-effects/stereotool/"
+        expected = {"groups": [], "modules": [src + "module.json"]}
+        for name in ("module.json", "module.ui.json", "stereotool.c"):
+            self.assertEqual(runner.select([src + name], "auto"), expected)
+        self.assertEqual(
+            runner.select(["tests/computressor.py"], "auto")["modules"],
+            ["modules/pedal-effects/computressor.json"],
+        )
+
+    def test_new_effect_build_rule(self):
+        # Exercise the real Make pattern with a new manifest and source in an isolated repo.
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            # Copy the graph required by GNU Make including secondary prerequisites.
+            subprocess.run(
+                ["git", "clone", "-q", "--local", str(root), str(work)], check=True
+            )
+            p = work / "modules/pedal-effects"
+            for ext in ("json", "c"):
+                copyfile(p / f"computressor.{ext}", p / f"new-effect.{ext}")
+            self.assertEqual(
+                runner.inventory(work)["modules/pedal-effects/new-effect.json"],
+                (
+                    "modules/pedal-effects/new-effect.c",
+                    "build/modules/pedal-effects/new-effect.llfx",
+                ),
+            )
+
+            new = p / "new-effect.json"
+            spec = json.loads(new.read_bytes())
+            with patch.object(runner, "ROOT", work):
+                with self.assertRaisesRegex(ValueError, "Duplicate module ID"):
+                    runner.check_identities(
+                        root, ["modules/pedal-effects/new-effect.json"]
+                    )
+                spec["id"] = "0x54455358"
+                new.write_text(json.dumps(spec))
+                runner.check_identities(root, ["modules/pedal-effects/new-effect.json"])
+
+    def test_release_is_immutable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new = root / "base", root / "candidate"
+            image = new / "build/v1/compute.fwsc"
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"v1")
+            for tree in (old, new):
+                catalog = tree / "web/firmware/v1"
+                catalog.mkdir(parents=True)
+                (catalog / image.name).write_bytes(image.read_bytes())
+                (catalog / "manifest.json").write_text(
+                    json.dumps({"packages": [{"file": image.name}]})
+                )
+            runner.check_release(old, new, image)
+            (catalog / image.name).write_bytes(b"mutated")
+            with self.assertRaisesRegex(
+                ValueError, "Published release artifact changed"
+            ):
+                runner.check_release(old, new, image)
+
+    def test_scope_expands(self):
+        def groups(name, mode="auto"):
+            return set(runner.select([name], mode)["groups"])
+
+        self.assertEqual(groups("docs/BENCH.md"), {"audit"})
+        self.assertEqual(groups("web/editor.js"), {"editor", "browser"})
+        self.assertIn("distributed", groups("web/firmware/build/file.fwsc"))
+        self.assertIn("system", groups("firmware/core/mode.c"))
+        self.assertIn("all-modules", groups("modules/pedal-effects/polyharm/yin.h"))
+        self.assertIn("system", groups("tests/fixtures/dma-admission/probe.c"))
+        self.assertIn("all-modules", groups("sdk/llfx/llfx.h"))
+        self.assertIn("release", groups("AGENTS.md", "release"))
+
+    def test_full_includes_midi_and_catalog(self):
+        self.assertIn(
+            "midi", runner.select(["firmware/usb/m6_service.h"], "auto")["groups"]
+        )
+        for mode in ("full", "release"):
+            self.assertTrue(
+                {"midi", "llfx-catalog"} <= set(runner.select([], mode)["groups"])
+            )
+        for path in ("web/modules/catalog.json", "web/modules/ettorebox/test.llfx"):
+            self.assertIn("llfx-catalog", runner.select([path], "auto")["groups"])
+
+    def test_budget_boundaries(self):
+        policy = runner.agent_limits
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "limits.json"
+            config.write_text('{"cpu1_scheduled_percent": 0.25, "stateBytes": 16}')
+            limits = policy.limits_for(config)
+            same = dict.fromkeys(policy.TIMING, 1)
+            for key in policy.TIMING:
+                at_limit = same | {key: 1 + limits[key]}
+                self.assertTrue(
+                    all(
+                        x["passed"]
+                        for x in policy.timing_checks(same, at_limit, limits)
+                    )
+                )
+                for v in (2 + limits[key], None):
+                    rows = policy.timing_checks(same, same | {key: v}, limits)
+                    self.assertEqual(
+                        [r["metric"] for r in rows if not r["passed"]], [key]
+                    )
+            old = {"fx": {"stateBytes": 0}, "firmware": {"flashFreeBytes": 65}}
+            new = {
+                "fx": {"stateBytes": 16},
+                "firmware": {"flashFreeBytes": 64, "SRAM.bss": 8},
+            }
+            rows = policy.memory_checks(old, new, limits)
+            self.assertEqual(
+                {r["metric"] for r in rows if not r["passed"]},
+                {"flashFreeBytes", "SRAM.bss"},
+            )
+            for invalid in (
+                '{"typo": 0}',
+                '{"irq_peak_us": -1}',
+                '{"irq_peak_us": NaN}',
+                "[]",
+            ):
+                config.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    policy.limits_for(config)
+
+    def test_dsp_pcm_policy(self):
+        args = SimpleNamespace(
+            dsp=True,
+            input=None,
+            scenario=None,
+            profile="test",
+            exact_pcm=False,
+            allow_sound_change=None,
+            limits=runner.agent_limits.limits_for(None),
+        )
+        module = "modules/pedal-effects/computressor.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            for tag in ("base", "head"):
+                (out / tag).mkdir()
+                report = dict.fromkeys(runner.agent_limits.TIMING, 0) | {
+                    "output_sha256": tag
+                }
+                (out / tag / "report.json").write_text(json.dumps(report))
+            with (
+                patch.object(runner, "build_firmware"),
+                patch.object(
+                    runner, "inventory", return_value={module: ("source", "test.llfx")}
+                ),
+                patch.object(runner, "run") as run,
+            ):
+                with self.assertRaisesRegex(ValueError, "PCM SHA-256"):
+                    runner.compare_audio(root, None, None, [module], args, out)
+                self.assertIn("--exact-pcm", run.call_args.args)
+                args.allow_sound_change = "Intentional new filter response"
+                runner.compare_audio(root, None, None, [module], args, out)
+                self.assertNotIn("--exact-pcm", run.call_args.args)
+                saved = json.loads((out / "timing-limits.json").read_text())
+                self.assertEqual(saved["soundChangeReason"], args.allow_sound_change)
+                self.assertFalse(saved["samePCM"])
+                report["last_dma_frames"] = 32
+                (out / "head/report.json").write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "last_dma_frames"):
+                    runner.compare_audio(root, None, None, [module], args, out)
+
+    def test_saved_controls(self):
+        def effect(names):
+            return {
+                "id": "0x101",
+                "name": "probe",
+                "abi_minor": 4,
+                "parameters": [{"name": n, "max": 15, "bits": 4} for n in names],
+            }
+
+        old = effect(["gain", "mix"])
+        runner.compatible(old, effect(["gain", "mix", "dry"]))
+        for names in (["mix", "gain"], ["gain", "pitch"], ["a", "b"]):
+            with self.assertRaises(ValueError):
+                runner.compatible(old, effect(names))
+        stable = effect(["gain", "mix"])
+        stable["metadata"] = {"stable": {"gain": [8, 4], "mix": [0, 4]}}
+        with self.assertRaises(ValueError):
+            runner.compatible(old, stable)
+        with self.assertRaises(ValueError):
+            runner.compatible(old, {**old, "id": "0x102"})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -24,7 +24,9 @@ def controls(spec, field):
         for param in spec["parameters"]:
             packed |= param[field] << shift
             shift += param.get("bits",max(1,param["max"].bit_length()))
-        raw[:16] = packed.to_bytes(16,"little")
+        width = spec.get("snapshot_bytes", 16)
+        offset = 44 if width == 32 else 0  # extended snapshot follows the host context
+        raw[offset:offset+width] = packed.to_bytes(width,"little")
         return (ct.c_uint8 * len(raw)).from_buffer_copy(raw)
     for i, p in enumerate(spec["parameters"]):
         struct.pack_into("<H", raw, 2*i, p[field])
@@ -223,7 +225,7 @@ def check(path, work):
     state_bytes = spec["state_bytes"]
     wet = "async_wet" in spec
     frames = 32 if wet else 16
-    assert blob[:4] == b"LLFX" and blob[4] & 63 == 1
+    assert blob[:4] == b"LLFX" and blob[4] & 63 == (2 if spec.get("micro_presets") else 1), path.stem
     assert blob[5:8] == bytes([1,spec["abi_minor"],1])
     assert struct.unpack_from("<4I", blob, 8) == (len(blob), int(spec["id"], 0), spec["version"], 48000)
     assert struct.unpack_from("<H", blob, 26)[0] + (blob[38] << 16) == state_bytes
@@ -231,11 +233,12 @@ def check(path, work):
     assert blob[35] == wet and blob[60:62] == (bytes([32, 2]) if wet else bytes(2))
     source = path.with_suffix(".c")
     subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-shared", "-fPIC",
-                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}",
+                    "-ffp-contract=off", "-DLLFX_SAMPLE_RATE=48000", "-DLLFX_HEADROOM=1", f"-DLLFX_WET_FRAMES={blob[60]}", f"-DLLFX_SNAPSHOT_BYTES={32 if blob[4] & 64 else 16}",
                     "-Isdk/llfx", source, "-o", work/"ref.so"], check=True)
     reference = ct.CDLL(str(work/"ref.so")).llfx_process
     offset=(68+24*blob[32]+int.from_bytes(blob[64:68],"little")+15)&~15 if blob[6]==4 else 64+16*blob[32]
-    native = translate(blob[offset:-4], int.from_bytes(blob[30:32], "little"),
+    code_size = int.from_bytes(blob[28:30], "little")
+    native = translate(blob[offset:offset+code_size], int.from_bytes(blob[30:32], "little"),
                        work, state_bytes, 128, frames).process
     State = ct.c_uint8 * state_bytes
     ref, actual, short = State(), State(), State()
@@ -267,7 +270,7 @@ def check(path, work):
             split = call(native, short, p, data[:16]) + call(native, short, p, data[16:])
             assert split == y, (path.stem, k, "DMA8/16")
         energy += sum(abs(v) for v in y)
-    assert energy > 0
+    assert energy > 0, path.stem
     if wet:
         # Poisoned audio histories after a drop must behave as fresh silence,
         # even for the shimmer feedback path and stereo side return.
@@ -302,6 +305,8 @@ def check(path, work):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         for path in sorted(SOURCES.glob("*.json")):
+            if path.name.endswith(".ui.json"):
+                continue
             work = Path(temp)/path.stem
             work.mkdir()
             check(path, work)

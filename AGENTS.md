@@ -1,16 +1,11 @@
-## Firmware releases
+# Working on COMPUTE
 
-Use the M9 Bluetooth MIDI profile (`make m9-ble`) for ongoing firmware development. The baseline is `m9-budget-01` on `main`.
+Start with the [engineering index](docs/ENGINEERING.md). Pick the repository skill whose description matches the request. Read the linked source or test for the subsystem you change. For dev presets use the existing [dev-preset skill](.agents/skills/compute-dev-preset/SKILL.md).
 
-Commit and push firmware changes directly to `main`. Give every installable build its own immutable ID, including intermediate diagnostics and experiments. Publish it immediately in the public installer as part of the same change.
-
-Put the package and manifest in `web/firmware/<build>/`, add a visible entry and the manifest SHA-256 at the top of `web/catalog.js`, and update the installer module URLs. Label diagnostic and experimental versions explicitly. Keep previous versions available for rollback and automatically select the newest non-link-only build by default; preserve explicit version links and manual selection.
-
-Run `node tests/installer.mjs`, publish the changed web files and package at the root of `gh-pages`, and wait for GitHub Pages to serve the new version. Fetch the live version-specific page, catalog, manifest and package. Verify the manifest digest against the catalog and the package size and SHA-256 against the manifest. Include the direct `?version=<build>` installation link and verified package checksum in the release report.
-
-## COMPUTE and LLFX boundaries
-
-- Keep the engine, pedal UI, web editor and storage format independent of individual effects. Put effect behavior and presentation in the module. Extend the host when it removes a shared limitation or exposes a reusable capability. Explain that benefit in an engine change.
-- Declare control order, visibility, resource requests and migration data in LLFX metadata. Keep Module IDs and stable parameter coordinates unchanged. Keep historical binary adapters limited to already published formats.
-- Treat implementation version, ABI, parameter layout and Flash generation as separate values. Check ABI, bounds and checksums strictly. Default to preserving existing presets, scenes, assignments and unknown snapshot data during updates and downgrades.
-- For module-only changes, build and publish only the affected LLFX and its catalog entry. Build and release firmware when the engine, pedal UI or device protocol changes.
+- Keep feedback fast for one LLFX or an editor adjustment. Run `python3 tools/agent_checks.py --plan` to see the checks for the working tree, then run the same command without `--plan`.
+- Protect continuous audio, real-time deadlines, latency, SRAM and Flash headroom. Prefer bounded DSP work, existing components and measured CPU0/CPU1 costs. A larger DMA needs evidence from the same workload.
+- Preserve sound through technical optimization. Compare the old and new render under identical conditions. Label static, host, COMPUMULATOR and physical evidence. Leave musical acceptance and outstanding pedal measurements explicit.
+- Keep the engine, pedal UI, editor and storage independent of individual effects. Put behavior and presentation in the LLFX. Explain the reusable capability in any host extension.
+- Keep module IDs, stable parameter coordinates, ABI, presets, scenes, assignments and unknown snapshot data compatible across upgrades and downgrades. Separate implementation version, ABI, control layout and Flash generation. Validate bounds, metadata and checksums.
+- For a reproducible bug, exercise the failing case and add a focused regression when feasible. Request independent review of changes to audio, DMA, memory, Flash/OTA/loader, storage, ABI or USB/BLE protocols when the environment supports it. Give the reviewer the original request, diff and evidence.
+- Follow the [release skill](.agents/skills/compute-release/SKILL.md) for installable builds. Infrastructure work and release rehearsals use an isolated branch and offline checks. Preserve concurrent work and follow the user's publication scope.

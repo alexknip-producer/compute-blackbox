@@ -14,7 +14,11 @@ with tempfile.TemporaryDirectory() as temp:
         if spec.get("category") not in ("DRV", "DRIVE", "AMP"):
             continue
         controls = spec["parameters"]
-        levels = [i for i,p in enumerate(controls) if p["name"] in ("LEVEL", "VOLUME")]
+        if spec.get("nam_layer_split"):
+            # NAM runs a capture on two cores. The Make target exercises Output Lvl on the loaded model.
+            assert [p["name"] for p in controls] == ["Model", "Input Gain", "Output Lvl"]
+            continue
+        levels = [i for i,p in enumerate(controls) if p["name"].upper() in ("LEVEL", "VOLUME")]
         assert len(levels) == 1, spec["name"]
         source = path.with_suffix(".c")
         if path.stem == "module":
@@ -25,6 +29,7 @@ with tempfile.TemporaryDirectory() as temp:
         process = ct.CDLL(str(lib)).llfx_process
         width = 2 if spec.get("abi_minor")==2 else 1  # other selected controls are byte-aligned
         mix = next((i for i,p in enumerate(controls) if p["name"]=="MIX"),None)
+        dry = next((i for i,p in enumerate(controls) if p["name"].upper() in ("DRY LEVEL", "DRY MIX")), None)
         for blend in ([0,50,100] if mix is not None else [None]):
             state = ct.create_string_buffer(spec["state_bytes"])
             p = (ct.c_uint8*21)()
@@ -33,6 +38,7 @@ with tempfile.TemporaryDirectory() as temp:
                 p[i*width] = v & 255
                 if width==2: p[i*width+1] = v>>8
             if mix is not None: p[mix*width]=blend
+            if dry is not None: p[dry*width]=0
             peaks=[]
             for level in (50,0,100):
                 p[levels[0]*width]=level

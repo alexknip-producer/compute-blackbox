@@ -1,0 +1,40 @@
+// Compare the checked-out distribution with the catalog, entirely offline.
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile, readdir} from "node:fs/promises";
+import {categoryName, checkModule, moduleMemory, panelButton} from "../web/module-library.js";
+
+const root = new URL("../web/modules/", import.meta.url);
+const {format, modules} = JSON.parse(await readFile(new URL("catalog.json", root)));
+assert.equal(format, 1);
+assert.ok(modules.length, "empty LLFX catalog");
+const files = modules.map(row => row.file);
+assert.equal(new Set(files).size, files.length, "duplicate catalog path");
+assert.equal(new Set(modules.map(row => row.id)).size, modules.length, "duplicate catalog ID");
+const published = (await readdir(root, {recursive: true})).filter(path => path.endsWith(".llfx"));
+assert.deepEqual(files.toSorted(), published.sort(), "catalog and distributed LLFX paths differ");
+
+// A short pedal LCD label may differ from the full name in the editor.
+const source = new URL("../modules/", import.meta.url);
+const labels = new Map();
+for (const file of await readdir(source, {recursive: true})) {
+  if (!file.endsWith(".json")) continue;
+  const spec = JSON.parse(await readFile(new URL(file, source)));
+  if (spec.id && spec.parameters) labels.set(Number(spec.id), spec);
+}
+
+for (const row of modules) {
+  const bytes = await readFile(new URL(row.file, root));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), row.sha256, row.file);
+  assert.deepEqual(checkModule(bytes), {id: row.id, version: row.version}, row.file);
+  assert.deepEqual(moduleMemory(bytes), {
+    packageBytes: row.packageBytes, stateBytes: row.stateBytes, splitStateBytes: row.splitStateBytes,
+  }, row.file);
+  const [lcd, tag] = bytes.subarray(40, 60).toString("utf8").split("\0");
+  const spec = labels.get(row.id);
+  if (spec) assert.equal(row.name, spec.name, row.file);
+  assert.equal(lcd, spec?.lcd_name ?? row.name, row.file);
+  assert.equal(row.category, categoryName(tag), row.file);
+  assert.equal(row.panelButton, panelButton(tag), row.file);
+}
+console.log(`PASS ${files.length} published LLFX: exact catalog inventory, identity, CRC, SHA-256 and memory`);

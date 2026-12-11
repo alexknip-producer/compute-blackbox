@@ -2,7 +2,7 @@
 
 COMPUTE has evolved from a direct digital audio experiment into a 48 kHz modular pedal platform. This status distinguishes functionality present in the current M8 source and published packages from software acceptance, physical qualification and release readiness. The milestone numbers below are development history, not a statement that every earlier physical exit criterion has passed.
 
-## Current development snapshot
+## M8 development snapshot · 2026-12-01
 
 As of 2026-12-01, the firmware version string is 0.2.2 and the installer defaults to `m8-nam-diag-01`. This is a pre-alpha development build, not a stable release. See [the catalog](../web/catalog.js) for the changing list of exact build IDs and [handoff](HANDOFF.md) for diagnostic context.
 

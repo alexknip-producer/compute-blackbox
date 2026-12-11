@@ -41,7 +41,8 @@ def run(case, root, firmware):
         args += ["--module", f"build/host/fixtures/midi-{path}.llfx"]
     subprocess.run(args, check=True)
     report = json.loads((out / "report.json").read_text())
-    capability_reply = service_frame(0x49, [*editor, 0, 16, 255, 1, 255, 255, 1])
+    # M8 advertises two capability extension bytes on the non-BLE transport.
+    capability_reply = service_frame(0x49, [*editor, 0, 16, 255, 1, 255, 255, 235, 59])
     assert [bytes(m) for m in report["usb"]["midi_received"]] == [*messages, capability_reply]
     assert report["last_dma_frames"] == dma and not report["late_blocks"] and not report["dma_gap_frames"]
     for field in ("wet.misses", "spl.misses", "spl.overruns", "spl.drops"):

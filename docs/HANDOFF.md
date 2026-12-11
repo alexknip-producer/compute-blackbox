@@ -1,6 +1,8 @@
 # COMPUTE — development handoff
 
-## Current M8 handoff · 2026-12-01
+For current builds, checks and engineering workflows, start with the [engineering index](ENGINEERING.md).
+
+## M8 handoff · 2026-12-01
 
 The active source branch is `main`. Firmware reports 0.2.2 and the installer default is `m8-nam-diag-01` (source baseline `c0529a9017b91902413e12114f1820344a229192`). Current development includes native 48 kHz routing, the LLFX library and SDK, 40 presets with four scenes, editor/Copilot, micro presets, storage backup/restore and the newest creative modules. The published default is a diagnostic build, not a release candidate.
 

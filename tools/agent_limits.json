@@ -1,0 +1,19 @@
+{
+  "cpu0_firmware_percent": 0,
+  "cpu0_irq_percent": 0,
+  "cpu1_scheduled_percent": 0,
+  "irq_peak_us": 0,
+  "last_dma_frames": 0,
+  "peak_dma_frames": 0,
+  "dma_gap_frames": 0,
+  "masked_blocks": 0,
+  "late_blocks": 0,
+  "overwritten_blocks": 0,
+  "impulse_latency_frames": 0,
+  "appBytes": 0,
+  "flashHeadroomLossBytes": 0,
+  "sramSectionBytes": 0,
+  "packageBytes": 0,
+  "stateBytes": 0,
+  "splitStateBytes": 0
+}

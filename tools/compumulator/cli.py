@@ -320,7 +320,7 @@ def compare(args):
         default = a["provenance"]["reamp"] if key == "usb_playback" else None
         if a["provenance"].get(key, default) != b["provenance"].get(key, default):
             raise ValueError("incompatible USB playback or cabinet IR")
-    if any(a.get(k) != b.get(k) for k in ("mode", "capture_clock_mhz", "clock_mhz")):
+    if any(a.get(k) != b.get(k) for k in ("mode", "requested_dma", "frames", "rate", "capture_clock_mhz", "clock_mhz")):
         raise ValueError("timing mode and CPU clock must agree")
     metrics = (
         "irq_peak_us",

@@ -29,8 +29,9 @@ baseline = {
                    (4681, 9127, 15080, 26994, 39815)),
     "poly-octave": ("aae5aa156840da00b4bdf9ee4c79a5c4252cc3ba87a595804422e88545f482e0",
                     (8914, 16898, 27968, 50064, 71377)),
-    # Reference includes the calibrated CAB OPEN transfer and signed graph bus.
-    "KENTAUR": ("83accd27c02eef640f53d26bce55e61aad0d80676b50d19d9bc05650478173a3",
+    # The released RITMIK LEAD trim in 8fd9fb132 changes this chain by -4 dB.
+    # Swapping only that package restores the previous 83accd27 digest.
+    "KENTAUR": ("563908c0878e66df471a5db1e1729a3efbd9fb2280d48282b9287b47758caf47",
                 (12141, 23347, 43584, 83911, 154409)),
 }
 
