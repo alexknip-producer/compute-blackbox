@@ -320,6 +320,26 @@ def check_identities(old, manifests):
             raise ValueError(f"{m}: module ID {hex(ident)} is already published")
 
 
+def check_release(old, current, image):
+    version = image.parent.name
+    staged = current / "web/firmware" / version
+    for previous in (old / "web/firmware").glob("*/*"):
+        if previous.name != "manifest.json" and previous.suffix != ".fwsc":
+            continue
+        candidate = current / previous.relative_to(old)
+        if not candidate.is_file() or previous.read_bytes() != candidate.read_bytes():
+            raise ValueError(f"Published release artifact changed: {previous.relative_to(old)}")
+    manifest = staged / "manifest.json"
+    if not manifest.is_file():
+        raise ValueError(
+            f"Stage the candidate manifest and package in {staged.relative_to(current)} for release verification"
+        )
+    (entry,) = json.loads(manifest.read_bytes())["packages"]
+    if not (staged / entry["file"]).read_bytes() == image.read_bytes():
+        raise ValueError(f"Staged {version} differs from the freshly built firmware")
+    print("PASS immutable release history and staged firmware match")
+
+
 def compare_audio(old, fw, base_fw, manifests, args, out):
     common = ["--mode", "strict"]
     if args.input:
@@ -370,7 +390,7 @@ def verify(plan, args, base):
             old = Path(tmp)
             run("git", "clone", "--quiet", "--local", "--no-checkout", str(ROOT), old)
             run("git", "checkout", "--quiet", "--detach", base, cwd=old)
-            before, base_fw = snapshot(old, manifests, system, args.profile)
+            before, base_fw = snapshot(old, manifests, system, args.base_profile or args.profile)
             delta = {
                 k: {n: v - before[k][n] for n, v in row.items() if n in before.get(k, {})}
                 for k, row in after.items()
@@ -378,6 +398,7 @@ def verify(plan, args, base):
             report = {
                 "evidence": "static build bytes",
                 "profile": args.profile,
+                "baseProfile": args.base_profile or args.profile,
                 "base": base,
                 "head": output("git", "rev-parse", "HEAD").strip(),
                 "workingTreeChanged": bool(output("git", "status", "--porcelain")),
@@ -387,6 +408,8 @@ def verify(plan, args, base):
             }
             (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
             print("Resource deltas (bytes):", json.dumps(delta), flush=True)
+            if "release" in groups:
+                check_release(old, ROOT, fw)
             if manifests:
                 check_identities(old, manifests)
             if system or args.dsp:
@@ -444,6 +467,10 @@ def main():
         "--base", default="origin/main", help="compare the merge base with working files"
     )
     p.add_argument("--profile", default=PROFILE, help="tools/build.sh firmware profile")
+    p.add_argument(
+        "--base-profile",
+        help="equivalent base profile when the candidate introduces a new build ID",
+    )
     p.add_argument(
         "--dsp", action="store_true", help="compare one changed module on identical firmware and DI"
     )

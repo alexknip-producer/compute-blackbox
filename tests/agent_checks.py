@@ -1,8 +1,13 @@
 """Regression tests for selection, preset compatibility and the project fast path."""
 
 import importlib.util
+import json
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from shutil import copyfile
+from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("runner", root / "tools/agent_checks.py")
@@ -23,14 +28,9 @@ class Selection(unittest.TestCase):
 
     def test_new_effect_build_rule(self):
         # Exercise the real Make pattern with a new manifest and source in an isolated repo.
-        import tempfile
-        from shutil import copyfile
-
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             # Copy the graph required by GNU Make including secondary prerequisites.
-            import subprocess
-
             subprocess.run(["git", "clone", "-q", "--local", str(root), str(work)], check=True)
             p = work / "modules/pedal-effects"
             for ext in ("json", "c"):
@@ -42,6 +42,34 @@ class Selection(unittest.TestCase):
                     "build/modules/pedal-effects/new-effect.llfx",
                 ),
             )
+
+            new = p / "new-effect.json"
+            spec = json.loads(new.read_bytes())
+            with patch.object(runner, "ROOT", work):
+                with self.assertRaisesRegex(ValueError, "Duplicate module ID"):
+                    runner.check_identities(root, ["modules/pedal-effects/new-effect.json"])
+                spec["id"] = "0x54455358"
+                new.write_text(json.dumps(spec))
+                runner.check_identities(root, ["modules/pedal-effects/new-effect.json"])
+
+    def test_release_is_immutable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new = root / "base", root / "candidate"
+            image = new / "build/v1/compute.fwsc"
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b"v1")
+            for tree in (old, new):
+                catalog = tree / "web/firmware/v1"
+                catalog.mkdir(parents=True)
+                (catalog / image.name).write_bytes(image.read_bytes())
+                (catalog / "manifest.json").write_text(
+                    json.dumps({"packages": [{"file": image.name}]})
+                )
+            runner.check_release(old, new, image)
+            (catalog / image.name).write_bytes(b"mutated")
+            with self.assertRaisesRegex(ValueError, "Published release artifact changed"):
+                runner.check_release(old, new, image)
 
     def test_scope_expands(self):
         def groups(name, mode="auto"):

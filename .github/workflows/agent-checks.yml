@@ -12,6 +12,9 @@ on:
       profile:
         description: Firmware build profile for system checks
         default: m12-nor-dump
+      base_profile:
+        description: Equivalent baseline firmware profile for a new candidate build ID (optional)
+        required: false
   schedule:
     - cron: '23 4 * * 1'
 
@@ -30,11 +33,12 @@ jobs:
       CC: clang
       SUITE: ${{ github.event_name == 'schedule' && 'audit' || inputs.suite || 'auto' }}
       PROFILE: ${{ inputs.profile || 'm12-nor-dump' }}
-      BASE: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
+      BASE: ${{ github.event.pull_request.base.sha || (github.ref_name != 'main' && 'origin/main') || 'HEAD^' }}
+      BASE_PROFILE: ${{ inputs.base_profile || inputs.profile || 'm12-nor-dump' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
           persist-credentials: false
       - name: Inspect guidance and produce maintenance recommendations
         if: env.SUITE == 'audit'
@@ -65,7 +69,7 @@ jobs:
         if: env.SUITE != 'audit'
         shell: bash
         run: |
-          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base "$BASE" 2>&1 | tee build/agent-checks/verify.log
+          python3 tools/agent_checks.py "$SUITE" --profile "$PROFILE" --base-profile "$BASE_PROFILE" --base "$BASE" 2>&1 | tee build/agent-checks/verify.log
       - uses: actions/upload-artifact@v4
         if: always() && env.SUITE != 'audit'
         with:
