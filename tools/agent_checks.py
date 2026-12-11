@@ -407,7 +407,8 @@ def verify(plan, args, base):
                 "delta": delta,
             }
             (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
-            print("Resource deltas (bytes):", json.dumps(delta), flush=True)
+            diffs = {key: row for key, row in delta.items() if any(row.values())}
+            print(f"Compared {len(delta)} components; changed sizes in bytes: {diffs}", flush=True)
             if "release" in groups:
                 check_release(old, ROOT, fw)
             if manifests:
@@ -460,18 +461,49 @@ def verify(plan, args, base):
         )
     if "release" in groups:
         check("make", "-k", "installer-check", "compumulator-test", "midi-emu-test")
-        check(
-            PY,
-            "tests/bypass_hygiene_compumulator.py",
-            next((ROOT / "web/firmware/m12-llfx-release-01").glob("*.fwsc")),
-            fw,
-            out / "hygiene",
-        )
+        try:
+            bypass_reference(fw, out / "hygiene")
+        except subprocess.CalledProcessError as error:
+            failures.append({"command": list(map(str, error.cmd)), "exitCode": error.returncode})
     if failures:
         (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
         raise SystemExit(
             f"{len(failures)} verification commands failed; see {out / 'failures.json'}"
         )
+
+
+def bypass_reference(fw, out):
+    # The test reads DMA watch symbols from compute.elf on BOTH sides.
+    # Rebuild the reference from the last revision before soft bypass landed.
+    revision = "9cbca8ed52508b12e475b2d35262a01511a98ccc"
+    upstream = "https://github.com/alexknip-volgastimme/compute-blackbox.git"
+    present = (
+        subprocess.run(
+            ["git", "cat-file", "-e", revision + "^{commit}"],
+            cwd=ROOT,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode
+        == 0
+    )
+    with tempfile.TemporaryDirectory(prefix="compute-bypass-reference-") as work:
+        ref = Path(work)
+        run("git", "init", "--quiet", ref)
+        run(
+            "git",
+            "fetch",
+            "--quiet",
+            "--depth=1",
+            str(ROOT) if present else upstream,
+            revision,
+            cwd=ref,
+        )
+        run("git", "checkout", "--quiet", "--detach", "FETCH_HEAD", cwd=ref)
+        baseline = build_firmware(ref, "m12-llfx-release")
+        distributed = ROOT / "web/firmware" / baseline.parent.name / baseline.name
+        if baseline.read_bytes() != distributed.read_bytes():
+            raise ValueError("Bypass reference build differs from the originally shipped package")
+        run(PY, "tests/bypass_hygiene_compumulator.py", baseline, fw, out)
 
 
 def main():
