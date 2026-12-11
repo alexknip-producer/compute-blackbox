@@ -133,9 +133,12 @@ def app_area(app, cfg_tool, eq, key=KEY, slot=APP_SLOT, end=AREA_END):
     return bytes(region)
 
 
-def flash_image(app, sdk, key=KEY, m6=False):
+def flash_image(app, sdk, key=KEY, m6=False, slot=None):
     end = 0x40000 if m6 else AREA_END
-    slot = APP_SLOT - (AREA_END - end)
+    if slot is None:
+        slot = APP_SLOT - (AREA_END - end)
+    if slot not in ((0x3A740, 0x3B740) if m6 else (APP_SLOT,)):
+        raise ValueError("unsupported application slot")
     spl, cfg_tool, eq = sdk["uboot.boot"], sdk["cfg_tool.bin"], sdk["cfg/eq_cfg_hw.bin"]
     isd = key_blob(key) + b"[OPENPOCKET]\r\n"
     f = bytearray(b"\xFF" * end)
@@ -218,7 +221,7 @@ def with_product(app, product):
     return bytes(a)
 
 
-def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False):
+def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0.1.0", m6=False, slot=None):
     outdir.mkdir(parents=True, exist_ok=True)
     files = sdk_files(sdk, flat)
     man = {"version": version, "packages": []}
@@ -226,7 +229,7 @@ def build(app, ota, outdir, version, sdk, flat=None, label=None, name="COMPUTE-0
         man["label"] = label
     for model in MODELS:
         product = f"{model}_{900 + version}"
-        pkg = ufw(flash_image(with_product(app, product), files, m6=m6), ota, product)
+        pkg = ufw(flash_image(with_product(app, product), files, m6=m6, slot=slot), ota, product)
         filename = f"{name}-{model}.fwsc"
         (outdir / filename).write_bytes(pkg)
         man["packages"].append({"model": model, "product": product, "file": filename, "size": len(pkg),
@@ -247,10 +250,11 @@ def main():
     ap.add_argument("--sdk", help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     ap.add_argument("--sdk-files", help="directory holding uboot.boot, cfg_tool.bin, eq_cfg_hw.bin")
     ap.add_argument("--m6", action="store_true", help="reserve the M6 LLFX sectors outside flash.bin")
+    ap.add_argument("--app-slot", type=lambda s: int(s, 0), help="linked application slot in bytes")
     a = ap.parse_args()
     if not 1 <= a.version <= 99:
         raise SystemExit("pxpkg: --version 1..99")
-    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label, a.name, a.m6)
+    build(a.app.read_bytes(), a.ota.read_bytes(), a.outdir, a.version, a.sdk, a.sdk_files, a.label, a.name, a.m6, a.app_slot)
 
 
 if __name__ == "__main__":

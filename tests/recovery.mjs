@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 
 import {main} from "../tools/flash.mjs";
-import {latestPublicVersion} from "../web/catalog.js";
+import {defaultVersion} from "../web/catalog.js";
 import {logicalImage, ufwEntries} from "../web/pxpkg.js";
 
 // An optional archived reference checkout retains the historical LL 964 comparison.
@@ -110,10 +110,16 @@ try {
         const upgraded = readFileSync(oldOutput);
         assert(upgraded.subarray(0x40000,0xe0000).equals(legacy.subarray(0x40000,0xe0000)));
     }
+    const layoutTest = pkgM2.file.includes("m12-flash-headroom-01");
+    const previous = resolve("web/firmware/m12-adaptive-recovery-01");
+    const oldBuild = layoutTest && JSON.parse(readFileSync(join(previous,"manifest.json"))).packages[0];
+    const oldStep = layoutTest ? [[previous, oldBuild.file, oldBuild.product]] : [];
     let installed = false;
     for (const [dir, file, id] of [
+        ...oldStep,
         [dirM2, pkgM2.file, pkgM2.product],
         ...(m6 ? [[dirM2, pkgM2.file, pkgM2.product]] : []),
+        ...oldStep,
         [reference, rollback.file, rollback.product],
     ]) {
         const output = join(tmp, file + ".nor");
@@ -122,6 +128,7 @@ try {
         const args = ["--confirm-flash", "--manifest", join(dir,"manifest.json"), "--package", join(dir,file)];
         if (reinstall) {
             prior.set(readFileSync("build/host/m6-installed.bin"), 0x40000);
+            if (layoutTest) prior.fill(0x5a, 0x90000, 0xa3000);
             if (pkgM2.file.includes("-m7-")) prior.fill(0x5a, 0x90000, 0x9a000);
             // A CRC-valid look-alike in protected VM must survive M6 cleanup.
             const record = prior.subarray(0xa3f00,0xa3f50);
@@ -136,7 +143,10 @@ try {
             assert.equal(await interruptedSim.end(), 0);
             const partial = readFileSync(interrupted);
             assert(partial.subarray(0x40000,0xe0000).equals(prior.subarray(0x40000,0xe0000)));
-            assert(!partial.subarray(0x12000,0x13000).equals(prior.subarray(0x12000,0x13000)));
+            // The first differing sector depends on the two JLFS layouts.
+            const written = partial.subarray(0x4000,0x40000);
+            assert(!written.equals(prior.subarray(0x4000,0x40000)));
+            assert(!written.equals(flashBytes(dir,file).subarray(0x4000,0x40000)));
             input = interrupted;
             args.push("--rescue","--timeout","20");
         }
@@ -146,7 +156,7 @@ try {
             const dry = [];
             if (!reinstall) {
                 assert.equal(await main(["--dry-run"], {access:sim.access, timing, say:line => dry.push(line)}), 0);
-                const latest = JSON.parse(readFileSync(resolve("web/firmware",latestPublicVersion(),"manifest.json")));
+                const latest = JSON.parse(readFileSync(resolve("web/firmware",defaultVersion,"manifest.json")));
                 assert(dry.some(line => line.includes("package " + latest.packages[0].file)));
             }
             const rc = await main(args, {access:sim.access, timing, say:console.log});

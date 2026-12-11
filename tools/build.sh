@@ -31,13 +31,13 @@ if [ "${1:-}" = m12-llfx-colors-dir ]; then echo "build/$colors_id"; exit 0; fi
 if [ "${1:-}" = m8-dir ]; then echo "build/$m8_id"; exit 0; fi
 case "${1:-default}" in
     default) test "$#" -le 1; b=build; id=dma-start; bench=0; trace=0; boot=0 ;;
-    adaptive|wet|m6|m8|m9-ble|m9-editor-events|m12-llfx-colors|m12-sequence-editor|m12-ble-storage|m12-sequence-live|m12-para-edit|m12-qm-opt|m12-dma-admission|m12-tuner-bass|m12-llfx-release|m12-bypass|m12-master-range|m12-battery-adc|m12-live-edit|m12-dma-policy|m12-bypass-state|m12-fx-controls|m12-replace|m12-keep-state|m12-adaptive-recovery)
+    adaptive|wet|m6|m8|m9-ble|m9-editor-events|m12-llfx-colors|m12-sequence-editor|m12-ble-storage|m12-sequence-live|m12-para-edit|m12-qm-opt|m12-dma-admission|m12-tuner-bass|m12-llfx-release|m12-bypass|m12-master-range|m12-battery-adc|m12-live-edit|m12-dma-policy|m12-bypass-state|m12-fx-controls|m12-replace|m12-keep-state|m12-adaptive-recovery|m12-flash-headroom)
         test "$#" -eq 1
         id=m6-store-02; b=build/$id; bench=1; trace=0; boot=5; m3=1; m4=1; m5=1; m6=1
         if [ "$1" = adaptive ]; then adaptive=1; id=m6-chain-01; b=build/$id; bench=0; fi
         if [ "$1" = wet ]; then adaptive=1; wet=1; id=m6-usb-01; b=build/$id; bench=0; fi
         if [ "$1" = m8 ]; then adaptive=1; wet=1; m7=1; id=$m8_id; b=build/$id; bench=0; fi
-        if [ "$1" = m9-ble ] || [ "$1" = m9-editor-events ] || [ "$1" = m12-llfx-colors ] || [ "$1" = m12-sequence-editor ] || [ "$1" = m12-ble-storage ] || [ "$1" = m12-sequence-live ] || [ "$1" = m12-para-edit ] || [ "$1" = m12-qm-opt ] || [ "$1" = m12-dma-admission ] || [ "$1" = m12-tuner-bass ] || [ "$1" = m12-llfx-release ] || [ "$1" = m12-bypass ] || [ "$1" = m12-master-range ] || [ "$1" = m12-battery-adc ] || [ "$1" = m12-live-edit ] || [ "$1" = m12-dma-policy ] || [ "$1" = m12-bypass-state ] || [ "$1" = m12-fx-controls ] || [ "$1" = m12-replace ] || [ "$1" = m12-keep-state ] || [ "$1" = m12-adaptive-recovery ]; then
+        if [ "$1" = m9-ble ] || [ "$1" = m9-editor-events ] || [ "$1" = m12-llfx-colors ] || [ "$1" = m12-sequence-editor ] || [ "$1" = m12-ble-storage ] || [ "$1" = m12-sequence-live ] || [ "$1" = m12-para-edit ] || [ "$1" = m12-qm-opt ] || [ "$1" = m12-dma-admission ] || [ "$1" = m12-tuner-bass ] || [ "$1" = m12-llfx-release ] || [ "$1" = m12-bypass ] || [ "$1" = m12-master-range ] || [ "$1" = m12-battery-adc ] || [ "$1" = m12-live-edit ] || [ "$1" = m12-dma-policy ] || [ "$1" = m12-bypass-state ] || [ "$1" = m12-fx-controls ] || [ "$1" = m12-replace ] || [ "$1" = m12-keep-state ] || [ "$1" = m12-adaptive-recovery ] || [ "$1" = m12-flash-headroom ]; then
             adaptive=1; wet=1; m7=1; ble=1; scale_trace=1; bench=0
             id=$m9_id
             if [ "$1" = m9-editor-events ]; then id=$events_id; fi
@@ -60,9 +60,11 @@ case "${1:-default}" in
             if [ "$1" = m12-replace ]; then id=m12-replace-01; fi
             if [ "$1" = m12-fx-controls ]; then id=m12-fx-controls-01; fi
             if [ "$1" = m12-bypass-state ]; then id=m12-bypass-state-01; fi
+            if [ "$1" = m12-flash-headroom ]; then id=m12-flash-headroom-01; fi
             b=build/$id
         fi
-        version=72; slot=0x3A740; package_flags=--m6 ;;
+        version=72; slot=0x3A740; package_flags=--m6
+        if [ "$1" = m12-flash-headroom ]; then slot=0x3B740; fi ;;
     m5)
         test "$#" -le 2
         case "${2:-16}" in
@@ -153,4 +155,4 @@ cat "$b/text.bin" "$b/ram_text.bin" "$b/data.bin" > "$b/COMPUTE-$release.bin"
 "$od" -h "$b/loader.elf" > "$b/loader-sections.txt"
 python3 tools/check_layout.py "$b" "$slot"
 python3 tools/mkloader.py "$b/loader.bin" "$b/ota.bin"
-python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"
+python3 tools/pxpkg.py "$b/COMPUTE-$release.bin" "$b/ota.bin" "$b" --version "$version" $package_flags --app-slot "$slot" --label "COMPUTE $release $id" --name "COMPUTE-$release-$id" --sdk-files "$sdk/packager"

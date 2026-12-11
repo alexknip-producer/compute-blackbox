@@ -8,7 +8,7 @@ import { webcrypto } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Updater, IS_OTA, matchingLoader, m6SourceOK, MODELS, TIMING, NEW_LAYOUT } from "../web/pxota.js";
-import { latestPublicVersion } from "../web/catalog.js";
+import { defaultVersion } from "../web/catalog.js";
 import { verifyPackage } from "../web/pxpkg.js";
 
 globalThis.crypto ??= webcrypto;                             // Node 18 has no global; the page's browser does
@@ -31,7 +31,7 @@ class Refusal extends Error {}                               // a check that cam
 const refuse = (msg) => new Refusal(msg);
 
 function parse(argv) {
-  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, manifest: resolve(ROOT, "web/firmware", latestPublicVersion(), "manifest.json") };
+  const a = { dryRun: false, confirm: false, rescue: false, timeout: 180, package: null, manifest: resolve(ROOT, "web/firmware", defaultVersion, "manifest.json") };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--dry-run") a.dryRun = true;

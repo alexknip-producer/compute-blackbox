@@ -10,6 +10,8 @@ out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("build")
 build_id = "dma-start" if out.name == "build" else out.name
 m6 = build_id.startswith(("m6-", "m7-", "m8-", "m9-", "m12-"))
 slot = 0x3a740 if m6 else 0x9d740
+if build_id == "m12-flash-headroom-01":
+    slot = 0x3b740
 manifest = json.loads((out / "manifest.json").read_text())
 entry, = manifest["packages"]
 assert manifest["label"] == f"COMPUTE 0.2.2 {build_id}" and entry["model"] == "BlackBox"
@@ -66,6 +68,8 @@ if m6:
 
     area_crc, entry_addr, area_size = descriptor(0)
     assert entry_addr == 0x2000120 and crc_hqx(plain[32:area_size], 0) == area_crc
+    assert descriptor(32)[1:] == (0x120, slot)
+    assert descriptor(64)[1:] == (0x120 + slot, area_size - 0x120 - slot)
     for offset, expected_name in [(32, b"app.bin"), (64, b"cfg_tool.bin")]:
         crc, pos, size = descriptor(offset)
         assert plain[offset+16:].startswith(expected_name + b"\0") and pos+size <= area_size
