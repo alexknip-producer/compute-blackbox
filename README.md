@@ -1,5 +1,7 @@
 # <img src="docs/screenshots/compute-wordmark.svg" width="264" alt="COMPUTE" />
 
+**Not an emulation.**
+
 **A low-latency, modular multi-effects platform for the M-VAVE Black Box.**
 
 *48 kHz · LL Modular Engine · LLFX*
