@@ -14,9 +14,11 @@ def timing_failures(path, report, script):
     first = {}
     previous_end = 0
     masked = 0
+    peak_dma = 0
     changes = {}
     transitions = script.get("transitions", [])
     for b in blocks(path):
+        peak_dma = max(peak_dma, b["frames"])
         start = b["end"] - b["frames"]
         for key, value in b["counter_changes"].items():
             if value > report["before"].get(key, 0):
@@ -36,6 +38,7 @@ def timing_failures(path, report, script):
             ):
                 first.setdefault(label, start)
         previous_end, masked = b["end"], b["masked"]
+    report["peak_dma_frames"] = peak_dma
     for key, start in changes.items():
         # Include transient counters the guest cleared later in the run.
         if (

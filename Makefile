@@ -399,8 +399,9 @@ abi14-test: m8-test ritmik-test
 ETTORE_SRC := modules/ettorebox
 ETTORE_PACKAGES := $(patsubst $(ETTORE_SRC)/%.json,build/modules/ettorebox/%.llfx,$(wildcard $(ETTORE_SRC)/*.json))
 .PHONY: output-volume-test
-output-volume-test:
+output-volume-test: m8
 	python3 tests/output_volume.py
+	python3 tests/nam.py $(M8_DIR)/*-BlackBox.fwsc --gain-only
 
 .PHONY: ettorebox ettorebox-test
 pedal-effects: ettorebox

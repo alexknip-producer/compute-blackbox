@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Compare the compiled LLFX running on COMPUMULATOR with NAMCore's reference."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -11,7 +12,6 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = ROOT / "tests/fixtures/nam"
-FIRMWARE = Path(sys.argv[1]).resolve()
 
 
 def floats(path):
@@ -27,19 +27,19 @@ def pcm(path):
     return samples[::2]
 
 
-def run(folder, module, dma, extra):
+def run(folder, firmware, module, dma, extra):
     script = folder / f"scenario-{dma}.json"
     script.write_text(json.dumps({"dma": dma, "overclock": "auto",
                                  "require_execution": [module.name], **extra}))
     out = folder / f"capture-{dma}"
-    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", FIRMWARE,
+    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", firmware,
                     "--module", module, "--input", folder/"di.wav", "--scenario", script, "--out", out], check=True)
     report = json.loads((out/"report.json").read_text())
     assert report["late_blocks"] == report["overwritten_blocks"] == report["masked_blocks"] == 0
     return out, report
 
 
-def live_add(folder):
+def live_add(folder, firmware):
     # Install the production image in library flash while A1 remains empty.
     sys.path.insert(0, str(ROOT/"tools/compumulator"))
     from fixture import prepare, LIBRARY, PRESETS
@@ -59,7 +59,7 @@ def live_add(folder):
     script = folder/"activate.json"
     script.write_text(json.dumps(scenario))
     out = folder/"live-add"
-    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", FIRMWARE,
+    subprocess.run([ROOT/"tools/compumulator.sh", "run", "--mode", "strict", "--firmware", firmware,
                     "--nor", folder/"library.nor", "--input", folder/"di.wav", "--scenario", script,
                     "--out", out], check=True)
     report = json.loads((out/"report.json").read_text())
@@ -78,9 +78,20 @@ def live_add(folder):
         end = block["end"]
 
 
+# The model boots at Master position 50, unity range. The squared Master law
+# scales codec PCM to 1/4 and truncates signed samples toward zero (raw.c).
+def codec_sample(sample):
+    return int(sample / 4)
+
+
 audio = [round(x*2**23) for x in floats(GOLD/"input.f32")]
 golden = floats(GOLD/"output.f32")
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("firmware", type=Path)
+    parser.add_argument("--gain-only", action="store_true", help="run the audio and level fixtures only")
+    args = parser.parse_args()
+    firmware = args.firmware.resolve()
     folder = Path(tempfile.mkdtemp(prefix="nam-", dir=ROOT/"build"))
     bank = folder / "test-bank.llfx"
     subprocess.run(["node", ROOT/"tests/nam.mjs", bank], check=True)
@@ -93,27 +104,30 @@ def main():
             "events": [{"frame": 3200, "cc": 21, "value": 127},
                        {"frame": 4650, "cc": 23, "value": 0},
                        {"frame": 5900, "cc": 24, "value": 0},
+                       {"frame": 6400, "cc": 24, "value": 127},
                        {"frame": 7100, "cc": 22, "value": 0},
                        {"frame": 8200, "expect": {"fx_live.enabled": 0}}]}
-        out, report = run(folder, bank, dma, extra)
+        out, report = run(folder, firmware, bank, dma, extra)
         assert report["before"]["fx_live.enabled"] == 1
         delay = report["last_dma_frames"] * 2 + 8
         y = pcm(out/"output.wav")
-        error = sum((y[i+delay]/2**23-v)**2 for i, v in enumerate(golden))
+        error = sum((y[i+delay]*4/2**23-v)**2 for i, v in enumerate(golden))
         esr = 10*math.log10(error/sum(v*v for v in golden))
         assert esr < -85, esr
         print(f"DMA {dma}, {report['capture_clock_mhz']} MHz, {delay} codec frames, ESR {esr:.2f} dB")
         if dma == 8:
             for i in range(4200,4500):
-                assert abs(y[i] - (2**20 + audio[(i-delay)%len(audio)])) < 8, "Model control"
-            assert all(v == 2**20 for v in y[5400:5700]), "Input Gain"
-            assert all(v == 0 for v in y[6600:6900]), "Output Level"
-            assert y[8300:9000] == [audio[(i-delay+8)%len(audio)] for i in range(8300,9000)], "bypass PCM"
+                assert abs(4*y[i] - (2**20 + audio[(i-delay)%len(audio)])) < 8, "Model control"
+            assert all(v == codec_sample(2**20) for v in y[5400:5700]), "Input Gain"
+            assert all(v == 0 for v in y[6150:6350]), "Output Level"
+            assert all(v == codec_sample(2**21) for v in y[6750:7000]), "Output Level boost"
+            assert y[8300:9000] == [codec_sample(audio[(i-delay+8)%len(audio)]) for i in range(8300,9000)], "bypass PCM"
             blocks = [json.loads(line) for line in (out/"blocks.jsonl").read_text().splitlines()]
             def peak(a,b):
                 return max(row["previous_irq_ticks"] for row in blocks if a < row["end"] < b)
             assert peak(8300,9000) < .15*peak(200,2800), "inference still running in bypass"
-    live_add(folder)
+    if not args.gain_only:
+        live_add(folder, firmware)
     print(f"COMPUMULATOR reports: {folder}")
 
 

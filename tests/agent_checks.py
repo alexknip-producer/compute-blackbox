@@ -3,13 +3,16 @@
 import importlib.util
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from shutil import copyfile
 from unittest.mock import patch
+from types import SimpleNamespace
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "tools"))
 spec = importlib.util.spec_from_file_location("runner", root / "tools/agent_checks.py")
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
@@ -31,7 +34,9 @@ class Selection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             # Copy the graph required by GNU Make including secondary prerequisites.
-            subprocess.run(["git", "clone", "-q", "--local", str(root), str(work)], check=True)
+            subprocess.run(
+                ["git", "clone", "-q", "--local", str(root), str(work)], check=True
+            )
             p = work / "modules/pedal-effects"
             for ext in ("json", "c"):
                 copyfile(p / f"computressor.{ext}", p / f"new-effect.{ext}")
@@ -47,7 +52,9 @@ class Selection(unittest.TestCase):
             spec = json.loads(new.read_bytes())
             with patch.object(runner, "ROOT", work):
                 with self.assertRaisesRegex(ValueError, "Duplicate module ID"):
-                    runner.check_identities(root, ["modules/pedal-effects/new-effect.json"])
+                    runner.check_identities(
+                        root, ["modules/pedal-effects/new-effect.json"]
+                    )
                 spec["id"] = "0x54455358"
                 new.write_text(json.dumps(spec))
                 runner.check_identities(root, ["modules/pedal-effects/new-effect.json"])
@@ -68,7 +75,9 @@ class Selection(unittest.TestCase):
                 )
             runner.check_release(old, new, image)
             (catalog / image.name).write_bytes(b"mutated")
-            with self.assertRaisesRegex(ValueError, "Published release artifact changed"):
+            with self.assertRaisesRegex(
+                ValueError, "Published release artifact changed"
+            ):
                 runner.check_release(old, new, image)
 
     def test_scope_expands(self):
@@ -83,6 +92,97 @@ class Selection(unittest.TestCase):
         self.assertIn("system", groups("tests/fixtures/dma-admission/probe.c"))
         self.assertIn("all-modules", groups("sdk/llfx/llfx.h"))
         self.assertIn("release", groups("AGENTS.md", "release"))
+
+    def test_full_includes_midi_and_catalog(self):
+        self.assertIn(
+            "midi", runner.select(["firmware/usb/m6_service.h"], "auto")["groups"]
+        )
+        for mode in ("full", "release"):
+            self.assertTrue(
+                {"midi", "llfx-catalog"} <= set(runner.select([], mode)["groups"])
+            )
+        for path in ("web/modules/catalog.json", "web/modules/ettorebox/test.llfx"):
+            self.assertIn("llfx-catalog", runner.select([path], "auto")["groups"])
+
+    def test_budget_boundaries(self):
+        policy = runner.agent_limits
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "limits.json"
+            config.write_text('{"cpu1_scheduled_percent": 0.25, "stateBytes": 16}')
+            limits = policy.limits_for(config)
+            same = dict.fromkeys(policy.TIMING, 1)
+            for key in policy.TIMING:
+                at_limit = same | {key: 1 + limits[key]}
+                self.assertTrue(
+                    all(
+                        x["passed"]
+                        for x in policy.timing_checks(same, at_limit, limits)
+                    )
+                )
+                for v in (2 + limits[key], None):
+                    rows = policy.timing_checks(same, same | {key: v}, limits)
+                    self.assertEqual(
+                        [r["metric"] for r in rows if not r["passed"]], [key]
+                    )
+            old = {"fx": {"stateBytes": 0}, "firmware": {"flashFreeBytes": 65}}
+            new = {
+                "fx": {"stateBytes": 16},
+                "firmware": {"flashFreeBytes": 64, "SRAM.bss": 8},
+            }
+            rows = policy.memory_checks(old, new, limits)
+            self.assertEqual(
+                {r["metric"] for r in rows if not r["passed"]},
+                {"flashFreeBytes", "SRAM.bss"},
+            )
+            for invalid in (
+                '{"typo": 0}',
+                '{"irq_peak_us": -1}',
+                '{"irq_peak_us": NaN}',
+                "[]",
+            ):
+                config.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    policy.limits_for(config)
+
+    def test_dsp_pcm_policy(self):
+        args = SimpleNamespace(
+            dsp=True,
+            input=None,
+            scenario=None,
+            profile="test",
+            exact_pcm=False,
+            allow_sound_change=None,
+            limits=runner.agent_limits.limits_for(None),
+        )
+        module = "modules/pedal-effects/computressor.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            for tag in ("base", "head"):
+                (out / tag).mkdir()
+                report = dict.fromkeys(runner.agent_limits.TIMING, 0) | {
+                    "output_sha256": tag
+                }
+                (out / tag / "report.json").write_text(json.dumps(report))
+            with (
+                patch.object(runner, "build_firmware"),
+                patch.object(
+                    runner, "inventory", return_value={module: ("source", "test.llfx")}
+                ),
+                patch.object(runner, "run") as run,
+            ):
+                with self.assertRaisesRegex(ValueError, "PCM SHA-256"):
+                    runner.compare_audio(root, None, None, [module], args, out)
+                self.assertIn("--exact-pcm", run.call_args.args)
+                args.allow_sound_change = "Intentional new filter response"
+                runner.compare_audio(root, None, None, [module], args, out)
+                self.assertNotIn("--exact-pcm", run.call_args.args)
+                saved = json.loads((out / "timing-limits.json").read_text())
+                self.assertEqual(saved["soundChangeReason"], args.allow_sound_change)
+                self.assertFalse(saved["samePCM"])
+                report["last_dma_frames"] = 32
+                (out / "head/report.json").write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "last_dma_frames"):
+                    runner.compare_audio(root, None, None, [module], args, out)
 
     def test_saved_controls(self):
         def effect(names):

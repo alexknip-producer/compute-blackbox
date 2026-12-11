@@ -10,10 +10,19 @@ import sys
 import tempfile
 from pathlib import Path
 
+import agent_limits
+
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 PROFILE = "m12-nor-dump"
-MODULE_GOALS = ["pedal-effects", "streckwerk", "kentaur", "mistress", "tempo-delay", "nam"]
+MODULE_GOALS = [
+    "pedal-effects",
+    "streckwerk",
+    "kentaur",
+    "mistress",
+    "tempo-delay",
+    "nam",
+]
 EDITOR = [
     "editor",
     "library-reinstall",
@@ -103,15 +112,25 @@ def select(paths, mode):
             groups.add("system")
         elif p.suffix.lower() == ".md" or name.startswith((".agents/", "docs/")):
             groups.add("audit")
-        elif name.startswith(("tools/agent_", "tests/agent_", ".github/workflows/agent-checks")):
+        elif name in ("tools/agent_limits.json", "tools/agent_limits.py"):
+            groups.add("full")
+        elif name == "tests/agent_llfx.mjs":
+            groups.add("llfx-catalog")
+        elif name.startswith(
+            ("tools/agent_", "tests/agent_", ".github/workflows/agent-checks")
+        ):
             groups.add("workflow")
         elif name in probes:
             owned = {
-                m for m, (_, target) in rows.items() if Path(target).stem.lower() == probes[name]
+                m
+                for m, (_, target) in rows.items()
+                if Path(target).stem.lower() == probes[name]
             }
             if not owned:
                 raise ValueError(f"No LLFX build found for {name}")
             modules.update(owned)
+        elif name.startswith("web/modules/"):
+            groups.update(("llfx-catalog", "editor"))
         elif name.startswith("web/"):
             groups.add("editor")
             if name.startswith("web/firmware/") or p.name == "catalog.js":
@@ -128,27 +147,53 @@ def select(paths, mode):
                 "pxpkg.js",
             ):
                 groups.add("installer")
+            if p.name == "module-library.js":
+                groups.add("llfx-catalog")
             if p.name in ("storage.js", "module-library.js", "llfx.js", "pxota.js"):
                 groups.add("system")
         elif name.startswith("modules/"):
             # Headers can be included across module directories (e.g. polyharm/yin.h).
             matches = {
-                m for m, (source, _) in rows.items() if name in (m, source, m[:-5] + ".ui.json")
+                m
+                for m, (source, _) in rows.items()
+                if name in (m, source, m[:-5] + ".ui.json")
             }
-            if matches and p.suffix in (".json", ".c") and not name.startswith("modules/nam/"):
+            if (
+                matches
+                and p.suffix in (".json", ".c")
+                and not name.startswith("modules/nam/")
+            ):
                 modules.update(matches)
             else:
                 groups.add("full")
-                if p.suffix == ".json" and not name.endswith(".ui.json") and p.is_file():
+                if (
+                    p.suffix == ".json"
+                    and not name.endswith(".ui.json")
+                    and p.is_file()
+                ):
                     spec = json.loads(p.read_bytes())
                     if "parameters" in spec and "id" in spec and name not in rows:
-                        raise ValueError(f"{name}: register the new LLFX in the Make module goals")
+                        raise ValueError(
+                            f"{name}: register the new LLFX in the Make module goals"
+                        )
         elif name.startswith(("firmware/", "third_party/")):
             groups.add("system")
+            if name.startswith("firmware/usb/") or "midi" in name.lower():
+                groups.add("midi")
         else:
             groups.add("full")
     if mode in ("full", "release") or "full" in groups:
-        groups.update(("system", "editor", "installer", "all-modules", "workflow"))
+        groups.update(
+            (
+                "system",
+                "editor",
+                "installer",
+                "all-modules",
+                "workflow",
+                "midi",
+                "llfx-catalog",
+            )
+        )
         groups.discard("full")
     if "system" in groups:
         groups.update(("editor", "installer", "browser"))
@@ -163,7 +208,11 @@ def run(*cmd, cwd=ROOT):
     if cmd[0] == "make":
         # Old host targets consume the distributed model bank. Keep their build
         # dependency from overwriting a release artifact in a developer checkout.
-        cmd = ("make", "--old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx", *cmd[1:])
+        cmd = (
+            "make",
+            "--old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx",
+            *cmd[1:],
+        )
     print("+", shlex.join(map(str, cmd)), flush=True)
     subprocess.run(cmd, cwd=cwd, check=True)
 
@@ -185,7 +234,9 @@ def module_checks(manifests, rows, check):
             check(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
         if key in ("sc-02maschine", "epiano"):
             exe = ROOT / "build/host" / key
-            flags = ["-ffp-contract=off", "-DLLFX_HEADROOM=1"] if key == "epiano" else []
+            flags = (
+                ["-ffp-contract=off", "-DLLFX_HEADROOM=1"] if key == "epiano" else []
+            )
             if check(
                 "cc",
                 "-std=c11",
@@ -288,7 +339,9 @@ def compatible(old, new):
         offset, width = was[name]
         for current, (start, size) in now.items():
             if start < offset + width and offset < start + size:
-                raise ValueError(f"{new['name']}: {current} reuses reserved coordinate of {name}")
+                raise ValueError(
+                    f"{new['name']}: {current} reuses reserved coordinate of {name}"
+                )
     for name in was.keys() & now.keys():
         if was[name] != now[name]:
             raise ValueError(f"{old['name']}: saved coordinate of {name} changed")
@@ -304,7 +357,8 @@ def check_identities(old, manifests):
 
     current, previous = source_ids(ROOT), source_ids(old)
     published = {
-        r["id"] for r in json.loads((old / "web/modules/catalog.json").read_bytes())["modules"]
+        r["id"]
+        for r in json.loads((old / "web/modules/catalog.json").read_bytes())["modules"]
     }
     for m in manifests:
         spec = json.loads((ROOT / m).read_bytes())
@@ -328,7 +382,9 @@ def check_release(old, current, image):
             continue
         candidate = current / previous.relative_to(old)
         if not candidate.is_file() or previous.read_bytes() != candidate.read_bytes():
-            raise ValueError(f"Published release artifact changed: {previous.relative_to(old)}")
+            raise ValueError(
+                f"Published release artifact changed: {previous.relative_to(old)}"
+            )
     manifest = staged / "manifest.json"
     if not manifest.is_file():
         raise ValueError(
@@ -357,7 +413,9 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
         if args.dsp:
             m = manifests[0]
             if not (cwd / m).is_file():
-                raise ValueError("--dsp requires a baseline implementation of the module")
+                raise ValueError(
+                    "--dsp requires a baseline implementation of the module"
+                )
             pkg = (
                 "build/modules/NAM-DUAL.llfx"
                 if m == "modules/nam/module.json"
@@ -366,7 +424,35 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
             cmd += ["--module", cwd / pkg]
         run(*cmd, "--out", out / tag)
         renders.append(out / tag / "report.json")
-    run("tools/compumulator.sh", "compare", *renders, *(["--exact-pcm"] if args.exact_pcm else []))
+    reports = [json.loads(path.read_bytes()) for path in renders]
+    exact = args.exact_pcm or (args.dsp and not args.allow_sound_change)
+    checks = agent_limits.timing_checks(*reports, args.limits)
+    same_pcm = reports[0]["output_sha256"] == reports[1]["output_sha256"]
+    if exact:
+        checks.append(
+            {
+                "metric": "PCM SHA-256",
+                "base": reports[0]["output_sha256"],
+                "head": reports[1]["output_sha256"],
+                "passed": same_pcm,
+            }
+        )
+    # Persist budget and PCM evidence even if either independent criterion fails.
+    try:
+        agent_limits.require_checks(
+            out / "timing-limits.json",
+            checks,
+            exactPCM=exact,
+            soundChangeReason=args.allow_sound_change,
+            samePCM=same_pcm,
+        )
+    finally:
+        run(
+            "tools/compumulator.sh",
+            "compare",
+            *renders,
+            *(["--exact-pcm"] if exact else []),
+        )
 
 
 def verify(plan, args, base):
@@ -384,15 +470,30 @@ def verify(plan, args, base):
     if "quick" in groups:
         run("make", "test")
         run("make", "m9-ble-test", "CC=gcc")
+    failures = []
+
+    def gate(fn, *arguments):
+        try:
+            fn(*arguments)
+        except (ValueError, subprocess.CalledProcessError) as error:
+            print(f"FAIL {fn.__name__}: {error}", flush=True)
+            failures.append({"check": fn.__name__, "error": str(error)})
+
     if system or manifests:
         after, fw = snapshot(ROOT, manifests, system, args.profile)
         with tempfile.TemporaryDirectory(prefix="compute-base-") as tmp:
             old = Path(tmp)
             run("git", "clone", "--quiet", "--local", "--no-checkout", str(ROOT), old)
             run("git", "checkout", "--quiet", "--detach", base, cwd=old)
-            before, base_fw = snapshot(old, manifests, system, args.base_profile or args.profile)
+            before, base_fw = snapshot(
+                old, manifests, system, args.base_profile or args.profile
+            )
             delta = {
-                k: {n: v - before[k][n] for n, v in row.items() if n in before.get(k, {})}
+                k: {
+                    n: v - before[k][n]
+                    for n, v in row.items()
+                    if n in before.get(k, {})
+                }
                 for k, row in after.items()
             }
             report = {
@@ -408,21 +509,30 @@ def verify(plan, args, base):
             }
             (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
             diffs = {key: row for key, row in delta.items() if any(row.values())}
-            print(f"Compared {len(delta)} components; changed sizes in bytes: {diffs}", flush=True)
+            print(
+                f"Compared {len(delta)} components; changed sizes in bytes: {diffs}",
+                flush=True,
+            )
+            gate(
+                agent_limits.require_checks,
+                out / "memory-limits.json",
+                agent_limits.memory_checks(before, after, args.limits),
+            )
             if "release" in groups:
-                check_release(old, ROOT, fw)
+                gate(check_release, old, ROOT, fw)
             if manifests:
-                check_identities(old, manifests)
+                gate(check_identities, old, manifests)
             if system or args.dsp:
-                compare_audio(old, fw, base_fw, manifests, args, out)
-    failures = []
+                gate(compare_audio, old, fw, base_fw, manifests, args, out)
 
     def check(*cmd):
         # Preserve existing exit codes while collecting independent diagnostics.
         try:
             run(*cmd)
         except subprocess.CalledProcessError as error:
-            failures.append({"command": list(map(str, cmd)), "exitCode": error.returncode})
+            failures.append(
+                {"command": list(map(str, cmd)), "exitCode": error.returncode}
+            )
             return False
         return True
 
@@ -435,17 +545,25 @@ def verify(plan, args, base):
         for name in EDITOR:
             check("node", f"tests/{name}.mjs")
     if "browser" in groups:
-        for name in ("editor_events_browser", "usb_incremental_browser", "sequence_browser"):
+        for name in (
+            "editor_events_browser",
+            "usb_incremental_browser",
+            "sequence_browser",
+        ):
             check(PY, f"tests/{name}.py")
     if "installer" in groups:
         check("node", "tests/installer.mjs")
+    if groups & {"workflow", "llfx-catalog"}:
+        check("node", "tests/agent_llfx.mjs")
     if groups & {"workflow", "distributed"}:
         check("node", "tests/agent_packages.mjs")
     if system:
         check("make", "-k", "m9-ble-test", "CC=gcc")
         check("make", "-k", *SYSTEM_HOST)
         if args.profile == "m12-nor-dump":
-            if check("cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"):
+            if check(
+                "cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model"
+            ):
                 check("node", "tests/nor_dump.mjs", out / "nor-model")
             check(PY, "tests/nor_dump_compumulator.py", fw, out / "nor")
         for name in SYSTEM_MODEL:
@@ -459,12 +577,16 @@ def verify(plan, args, base):
             "--case",
             "sustained",
         )
+    if "midi" in groups:
+        check("make", "midi-emu-test")
     if "release" in groups:
-        check("make", "-k", "installer-check", "compumulator-test", "midi-emu-test")
+        check("make", "-k", "installer-check", "compumulator-test")
         try:
             bypass_reference(fw, out / "hygiene")
         except subprocess.CalledProcessError as error:
-            failures.append({"command": list(map(str, error.cmd)), "exitCode": error.returncode})
+            failures.append(
+                {"command": list(map(str, error.cmd)), "exitCode": error.returncode}
+            )
     if failures:
         (out / "failures.json").write_text(json.dumps(failures, indent=2) + "\n")
         raise SystemExit(
@@ -502,7 +624,9 @@ def bypass_reference(fw, out):
         baseline = build_firmware(ref, "m12-llfx-release")
         distributed = ROOT / "web/firmware" / baseline.parent.name / baseline.name
         if baseline.read_bytes() != distributed.read_bytes():
-            raise ValueError("Bypass reference build differs from the originally shipped package")
+            raise ValueError(
+                "Bypass reference build differs from the originally shipped package"
+            )
         run(PY, "tests/bypass_hygiene_compumulator.py", baseline, fw, out)
 
 
@@ -510,9 +634,13 @@ def main():
     os.chdir(ROOT)
     os.environ.setdefault("CC", "clang")
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("auto", "quick", "full", "release"), default="auto", nargs="?")
     p.add_argument(
-        "--base", default="origin/main", help="compare the merge base with working files"
+        "mode", choices=("auto", "quick", "full", "release"), default="auto", nargs="?"
+    )
+    p.add_argument(
+        "--base",
+        default="origin/main",
+        help="compare the merge base with working files",
     )
     p.add_argument("--profile", default=PROFILE, help="tools/build.sh firmware profile")
     p.add_argument(
@@ -520,18 +648,41 @@ def main():
         help="equivalent base profile when the candidate introduces a new build ID",
     )
     p.add_argument(
-        "--dsp", action="store_true", help="compare one changed module on identical firmware and DI"
+        "--dsp",
+        action="store_true",
+        help="compare one changed module on identical firmware and DI",
     )
-    p.add_argument(
+    pcm = p.add_mutually_exclusive_group()
+    pcm.add_argument(
         "--exact-pcm",
         action="store_true",
         help="require an identical render when this is the optimization contract",
     )
+    pcm.add_argument(
+        "--allow-sound-change",
+        metavar="REASON",
+        help="allow intentional DSP PCM differences and record the reason",
+    )
+    p.add_argument(
+        "--limits",
+        type=Path,
+        default=ROOT / "tools/agent_limits.json",
+        help="JSON overrides for maximum resource increases",
+    )
     p.add_argument("--input", type=Path, help="48 kHz DI for paired renders")
-    p.add_argument("--scenario", type=Path, help="same COMPUMULATOR scenario for both renders")
+    p.add_argument(
+        "--scenario", type=Path, help="same COMPUMULATOR scenario for both renders"
+    )
     p.add_argument("--plan", action="store_true")
-    p.add_argument("--paths", nargs="+", help="explicit scenario paths in place of Git discovery")
+    p.add_argument(
+        "--paths", nargs="+", help="explicit scenario paths in place of Git discovery"
+    )
     args = p.parse_args()
+    if args.allow_sound_change is not None and (
+        not args.dsp or not args.allow_sound_change.strip()
+    ):
+        p.error("--allow-sound-change requires --dsp and a nonempty reason")
+    args.limits = agent_limits.limits_for(args.limits)
     base = output("git", "merge-base", args.base, "HEAD").strip()
     plan = select(args.paths or changed(base), args.mode)
     print(json.dumps(plan, indent=2), flush=True)
