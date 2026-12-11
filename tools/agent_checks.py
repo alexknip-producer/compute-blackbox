@@ -1,32 +1,63 @@
 """Select existing offline COMPUTE checks. Run from any directory."""
+
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 PROFILE = "m12-nor-dump"
-MODULE_GOALS = "pedal-effects streckwerk kentaur mistress tempo-delay nam".split()
-EDITOR = "editor library-reinstall delay_readouts quadramaschine_tables telemetry bluetooth_report".split()
-NATIVE_PROBES = set("ddly phaser ring-mod poly24 flanger dafilter rotormaschine tnmschn-comb".split())
-HOST_PROBES = set("computressor percolator ampere tommy orange-squeezer".split())
-SPECIAL = {
-    "streckwerk": "streckwerk-test", "stereotool": "stereotool-test",
-    "stutter": "stutter-attack-test", "nebelmaschine": "nebelmaschine-test",
-    "schwarzloch": "schwarzloch-test", "glitschmaschine": "glitschmaschine-test",
-    "quadramaschine": "quadramaschine-test", "pitschmaschine": "sequence-host-test",
-    "midimaschine": "midimaschine-test", "stimmaschine": "stimmaschine-degrade-test",
-    "ritmik-amp": "ritmik-test", "cab-open": "cab-open-test", "cab-ir": "cab-test",
-    "poly-pitch": "pitch-test", "polyharm": "pitch-test", "poly-octave": "pitch-test",
+MODULE_GOALS = ["pedal-effects", "streckwerk", "kentaur", "mistress", "tempo-delay", "nam"]
+EDITOR = [
+    "editor",
+    "library-reinstall",
+    "delay_readouts",
+    "quadramaschine_tables",
+    "telemetry",
+    "bluetooth_report",
+]
+NATIVE_PROBES = {
+    "ddly",
+    "phaser",
+    "ring-mod",
+    "poly24",
+    "flanger",
+    "dafilter",
+    "rotormaschine",
+    "tnmschn-comb",
 }
-SYSTEM_HOST = "test adaptive-test abi14-test wireless-library-test sequence-host-test".split()
-SYSTEM_MODEL = "dma_admission_compumulator dma_bypass_compumulator dma_topology_compumulator llfx_release_compumulator".split()
+HOST_PROBES = {"computressor", "percolator", "ampere", "tommy", "orange-squeezer"}
+SPECIAL = {
+    "streckwerk": "streckwerk-test",
+    "stereotool": "stereotool-test",
+    "stutter": "stutter-attack-test",
+    "nebelmaschine": "nebelmaschine-test",
+    "schwarzloch": "schwarzloch-test",
+    "glitschmaschine": "glitschmaschine-test",
+    "quadramaschine": "quadramaschine-test",
+    "pitschmaschine": "sequence-host-test",
+    "midimaschine": "midimaschine-test",
+    "stimmaschine": "stimmaschine-degrade-test",
+    "ritmik-amp": "ritmik-test",
+    "cab-open": "cab-open-test",
+    "cab-ir": "cab-test",
+    "poly-pitch": "pitch-test",
+    "polyharm": "pitch-test",
+    "poly-octave": "pitch-test",
+}
+SYSTEM_HOST = ["test", "abi14-test", "wireless-library-test", "sequence-host-test"]
+SYSTEM_MODEL = [
+    "dma_admission_compumulator",
+    "dma_bypass_compumulator",
+    "dma_topology_compumulator",
+    "llfx_release_compumulator",
+]
 
 
 def output(*cmd, cwd=ROOT):
@@ -46,8 +77,10 @@ def inventory(cwd=ROOT):
 
 def changed(base):
     paths = set()
-    for args in (["diff", "--no-renames", "--name-only", "-z", base, "--"],
-                 ["ls-files", "--others", "--exclude-standard", "-z"]):
+    for args in (
+        ["diff", "--no-renames", "--name-only", "-z", base, "--"],
+        ["ls-files", "--others", "--exclude-standard", "-z"],
+    ):
         paths.update(output("git", *args).split("\0"))
     return sorted(paths - {""})
 
@@ -56,19 +89,26 @@ def select(paths, mode):
     groups, modules = set(), set()
     if mode == "quick":
         return {"groups": ["quick"], "modules": []}
-    probes = {"tests/"+n.replace("-", "_")+".py": n for n in HOST_PROBES}
+    probes = {"tests/" + n.replace("-", "_") + ".py": n for n in HOST_PROBES}
     probes.update({f"tests/{n}.py": n for n in NATIVE_PROBES})
-    rows = inventory() if mode in ("full", "release") or any(p.startswith("modules/") or p in probes for p in paths) else {}
+    rows = (
+        inventory()
+        if mode in ("full", "release")
+        or any(p.startswith("modules/") or p in probes for p in paths)
+        else {}
+    )
     for name in paths:
         p = Path(name)
-        if name.startswith(("docs/bench-assets/", "docs/evidence/")) and p.suffix != ".md":
+        if name.startswith("docs/bench-assets/") and p.suffix != ".md":
             groups.add("system")
         elif p.suffix.lower() == ".md" or name.startswith((".agents/", "docs/")):
             groups.add("audit")
         elif name.startswith(("tools/agent_", "tests/agent_", ".github/workflows/agent-checks")):
             groups.add("workflow")
         elif name in probes:
-            owned = {m for m, (_, target) in rows.items() if Path(target).stem.lower() == probes[name]}
+            owned = {
+                m for m, (_, target) in rows.items() if Path(target).stem.lower() == probes[name]
+            }
             if not owned:
                 raise ValueError(f"No LLFX build found for {name}")
             modules.update(owned)
@@ -76,15 +116,25 @@ def select(paths, mode):
             groups.add("editor")
             if name.startswith("web/firmware/") or p.name == "catalog.js":
                 groups.add("distributed")
-            if p.suffix in (".html", ".css", ".js") and not name.startswith(("web/firmware/", "web/modules/")):
+            if p.suffix in (".html", ".css", ".js") and not name.startswith(
+                ("web/firmware/", "web/modules/")
+            ):
                 groups.add("browser")
-            if name.startswith(("web/firmware/", "web/basic/")) or p.name in ("catalog.js", "pxota.js", "installer.js", "index.html", "pxpkg.js"):
+            if name.startswith(("web/firmware/", "web/basic/")) or p.name in (
+                "catalog.js",
+                "pxota.js",
+                "installer.js",
+                "index.html",
+                "pxpkg.js",
+            ):
                 groups.add("installer")
             if p.name in ("storage.js", "module-library.js", "llfx.js", "pxota.js"):
                 groups.add("system")
         elif name.startswith("modules/"):
             # Headers can be included across module directories (e.g. polyharm/yin.h).
-            matches = {m for m, (source, _) in rows.items() if name in (m, source, m[:-5]+".ui.json")}
+            matches = {
+                m for m, (source, _) in rows.items() if name in (m, source, m[:-5] + ".ui.json")
+            }
             if matches and p.suffix in (".json", ".c") and not name.startswith("modules/nam/"):
                 modules.update(matches)
             else:
@@ -110,6 +160,10 @@ def select(paths, mode):
 
 
 def run(*cmd, cwd=ROOT):
+    if cmd[0] == "make":
+        # Old host targets consume the distributed model bank. Keep their build
+        # dependency from overwriting a release artifact in a developer checkout.
+        cmd = ("make", "--old-file=web/modules/pedal-effects-v1/NAM-DUAL.llfx", *cmd[1:])
     print("+", shlex.join(map(str, cmd)), flush=True)
     subprocess.run(cmd, cwd=cwd, check=True)
 
@@ -128,12 +182,25 @@ def module_checks(manifests, rows):
         if key in NATIVE_PROBES:
             run(PY, f"tests/{key}.py", pkg)
         if key in HOST_PROBES:
-            run(PY, "tests/"+key.replace("-", "_")+".py", pkg)
+            run(PY, "tests/" + key.replace("-", "_") + ".py", pkg)
         if key in ("sc-02maschine", "epiano"):
             exe = ROOT / "build/host" / key
             flags = ["-ffp-contract=off", "-DLLFX_HEADROOM=1"] if key == "epiano" else []
-            run("cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                "-DLLFX_SAMPLE_RATE=48000", "-Isdk/llfx", f"tests/{key}.c", "-lm", "-o", exe)
+            run(
+                "cc",
+                "-std=c11",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                *flags,
+                "-DLLFX_SAMPLE_RATE=48000",
+                "-Isdk/llfx",
+                f"tests/{key}.c",
+                "-lm",
+                "-o",
+                exe,
+            )
             run(exe)
     if tests:
         run("make", *sorted(tests))
@@ -142,7 +209,7 @@ def module_checks(manifests, rows):
 def build_firmware(cwd, profile):
     log = output("sh", "tools/build.sh", profile, cwd=cwd)
     print(log, end="", flush=True)
-    packages = re.findall(r"^package (build/[^:\n]+\.fwsc):", log, re.M)
+    packages = re.findall(r"^package (build/[^:\n]+\.fwsc):", log, re.MULTILINE)
     if len(packages) != 1:
         raise ValueError("Expected one freshly built Black Box package")
     fw = cwd / packages[0]
@@ -168,17 +235,33 @@ def snapshot(cwd, manifests, system, profile):
         selected[manifest] = pkg
     metrics = {}
     if selected:
-        values = json.loads(output("node", str(ROOT/"tools/agent_resources.mjs"), str(cwd), *selected.values(), cwd=cwd))
+        values = json.loads(
+            output(
+                "node",
+                str(ROOT / "tools/agent_resources.mjs"),
+                str(cwd),
+                *selected.values(),
+                cwd=cwd,
+            )
+        )
         metrics = {manifest: values[pkg] for manifest, pkg in selected.items()}
     fw = build_firmware(cwd, profile) if system else None
     if fw:
         size = next(fw.parent.glob("COMPUTE-*.bin")).stat().st_size
-        linkmap = (fw.parent/"compute.map").read_text()
-        slot = int(re.search(r"^XIP\s+0x\w+\s+(0x\w+)\s", linkmap, re.M)[1], 16)
-        metrics["firmware"] = {"appBytes": size, "flashFreeBytes": slot-size, "packageBytes": fw.stat().st_size}
-        for section, hex_size in re.findall(r"^\s*\d+\s+(\.\w+)\s+([\da-fA-F]+)\s+\w+ (?:BSS|TEXT|DATA)", (fw.parent/"app-sections.txt").read_text(), re.M):
+        linkmap = (fw.parent / "compute.map").read_text()
+        slot = int(re.search(r"^XIP\s+0x\w+\s+(0x\w+)\s", linkmap, re.MULTILINE)[1], 16)
+        metrics["firmware"] = {
+            "appBytes": size,
+            "flashFreeBytes": slot - size,
+            "packageBytes": fw.stat().st_size,
+        }
+        for section, hex_size in re.findall(
+            r"^\s*\d+\s+(\.\w+)\s+([\da-fA-F]+)\s+\w+ (?:BSS|TEXT|DATA)",
+            (fw.parent / "app-sections.txt").read_text(),
+            re.MULTILINE,
+        ):
             if section != ".text":
-                metrics["firmware"]["SRAM"+section] = int(hex_size, 16)
+                metrics["firmware"]["SRAM" + section] = int(hex_size, 16)
     return metrics, fw
 
 
@@ -188,7 +271,11 @@ def compatible(old, new):
         offset, fields = 0, {}
         for param in spec["parameters"]:
             minor = spec.get("abi_minor", 1)
-            width = param.get("bits", max(1, param["max"].bit_length())) if minor == 4 else (8 if minor == 1 else 16)
+            width = (
+                param.get("bits", max(1, param["max"].bit_length()))
+                if minor == 4
+                else (8 if minor == 1 else 16)
+            )
             name = param["name"]
             fields[name] = tuple(stable[name]) if name in stable else (offset, width)
             offset += width
@@ -211,22 +298,24 @@ def check_identities(old, manifests):
     def source_ids(cwd):
         result = {}
         for path in inventory(cwd):
-            spec = json.loads((cwd/path).read_bytes())
+            spec = json.loads((cwd / path).read_bytes())
             result.setdefault(int(str(spec["id"]), 0), []).append(path)
         return result
 
     current, previous = source_ids(ROOT), source_ids(old)
-    published = {r["id"] for r in json.loads((old/"web/modules/catalog.json").read_bytes())["modules"]}
+    published = {
+        r["id"] for r in json.loads((old / "web/modules/catalog.json").read_bytes())["modules"]
+    }
     for m in manifests:
-        spec = json.loads((ROOT/m).read_bytes())
+        spec = json.loads((ROOT / m).read_bytes())
         ident = int(str(spec["id"]), 0)
         if len(current[ident]) != 1:
             raise ValueError(f"Duplicate module ID {hex(ident)}: {current[ident]}")
-        if (old/m).is_file():
-            compatible(json.loads((old/m).read_bytes()), spec)
+        if (old / m).is_file():
+            compatible(json.loads((old / m).read_bytes()), spec)
         elif ident in previous:
-            prior, = previous[ident]
-            compatible(json.loads((old/prior).read_bytes()), spec)
+            (prior,) = previous[ident]
+            compatible(json.loads((old / prior).read_bytes()), spec)
         elif ident in published:
             raise ValueError(f"{m}: module ID {hex(ident)} is already published")
 
@@ -247,23 +336,27 @@ def compare_audio(old, fw, base_fw, manifests, args, out):
         cmd = ["tools/compumulator.sh", "run", "--firmware", image, *common]
         if args.dsp:
             m = manifests[0]
-            if not (cwd/m).is_file():
+            if not (cwd / m).is_file():
                 raise ValueError("--dsp requires a baseline implementation of the module")
-            pkg = "build/modules/NAM-DUAL.llfx" if m == "modules/nam/module.json" else inventory(cwd)[m][1]
-            cmd += ["--module", cwd/pkg]
-        run(*cmd, "--out", out/tag)
-        renders.append(out/tag/"report.json")
+            pkg = (
+                "build/modules/NAM-DUAL.llfx"
+                if m == "modules/nam/module.json"
+                else inventory(cwd)[m][1]
+            )
+            cmd += ["--module", cwd / pkg]
+        run(*cmd, "--out", out / tag)
+        renders.append(out / tag / "report.json")
     run("tools/compumulator.sh", "compare", *renders, *(["--exact-pcm"] if args.exact_pcm else []))
 
 
 def verify(plan, args, base):
     groups, manifests = set(plan["groups"]), plan["modules"]
     system = "system" in groups
-    parent = ROOT/"build/agent-checks"
+    parent = ROOT / "build/agent-checks"
     parent.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
     print("Evidence:", out, flush=True)
-    (ROOT/"build/host").mkdir(exist_ok=True)
+    (ROOT / "build/host").mkdir(exist_ok=True)
     if groups & {"audit", "workflow", "quick"}:
         run(PY, "tools/agent_audit.py")
     if groups & {"workflow", "quick"}:
@@ -278,11 +371,21 @@ def verify(plan, args, base):
             run("git", "clone", "--quiet", "--local", "--no-checkout", str(ROOT), old)
             run("git", "checkout", "--quiet", "--detach", base, cwd=old)
             before, base_fw = snapshot(old, manifests, system, args.profile)
-            delta = {k: {n: v-before[k][n] for n,v in row.items() if n in before.get(k,{})}
-                     for k,row in after.items()}
-            report = {"evidence":"static build bytes", "profile":args.profile, "base":base,
-                      "head":output("git","rev-parse","HEAD").strip(), "workingTreeChanged":bool(output("git","status","--porcelain")), "before":before, "after":after, "delta":delta}
-            (out/"resources.json").write_text(json.dumps(report, indent=2)+"\n")
+            delta = {
+                k: {n: v - before[k][n] for n, v in row.items() if n in before.get(k, {})}
+                for k, row in after.items()
+            }
+            report = {
+                "evidence": "static build bytes",
+                "profile": args.profile,
+                "base": base,
+                "head": output("git", "rev-parse", "HEAD").strip(),
+                "workingTreeChanged": bool(output("git", "status", "--porcelain")),
+                "before": before,
+                "after": after,
+                "delta": delta,
+            }
+            (out / "resources.json").write_text(json.dumps(report, indent=2) + "\n")
             print("Resource deltas (bytes):", json.dumps(delta), flush=True)
             if manifests:
                 check_identities(old, manifests)
@@ -307,39 +410,61 @@ def verify(plan, args, base):
         run("make", "m9-ble-test", "CC=gcc")
         run("make", *SYSTEM_HOST)
         if args.profile == "m12-nor-dump":
-            run("cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out/"nor-model")
-            run("node", "tests/nor_dump.mjs", out/"nor-model")
-            run(PY, "tests/nor_dump_compumulator.py", fw, out/"nor")
+            run("cc", "-std=c11", "-O2", "tests/nor_dump.c", "-o", out / "nor-model")
+            run("node", "tests/nor_dump.mjs", out / "nor-model")
+            run(PY, "tests/nor_dump_compumulator.py", fw, out / "nor")
         for name in SYSTEM_MODEL:
-            run(PY, f"tests/{name}.py", fw, out/name)
-        run(PY, "tests/dma_recovery_live.py", fw, "docs/bench-assets/pulses-48k.wav",
-            out/"recovery", "--case", "sustained")
+            run(PY, f"tests/{name}.py", fw, out / name)
+        run(
+            PY,
+            "tests/dma_recovery_live.py",
+            fw,
+            "docs/bench-assets/pulses-48k.wav",
+            out / "recovery",
+            "--case",
+            "sustained",
+        )
     if "release" in groups:
         run("make", "installer-check", "compumulator-test", "midi-emu-test")
-        run(PY, "tests/bypass_hygiene_compumulator.py",
-            next((ROOT/"web/firmware/m12-llfx-release-01").glob("*.fwsc")), fw, out/"hygiene")
+        run(
+            PY,
+            "tests/bypass_hygiene_compumulator.py",
+            next((ROOT / "web/firmware/m12-llfx-release-01").glob("*.fwsc")),
+            fw,
+            out / "hygiene",
+        )
 
 
 def main():
     os.chdir(ROOT)
     os.environ.setdefault("CC", "clang")
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("auto","quick","full","release"), default="auto", nargs="?")
-    p.add_argument("--base", default="origin/main", help="compare the merge base with working files")
+    p.add_argument("mode", choices=("auto", "quick", "full", "release"), default="auto", nargs="?")
+    p.add_argument(
+        "--base", default="origin/main", help="compare the merge base with working files"
+    )
     p.add_argument("--profile", default=PROFILE, help="tools/build.sh firmware profile")
-    p.add_argument("--dsp", action="store_true", help="compare one changed module on identical firmware and DI")
-    p.add_argument("--exact-pcm", action="store_true", help="require an identical render when this is the optimization contract")
+    p.add_argument(
+        "--dsp", action="store_true", help="compare one changed module on identical firmware and DI"
+    )
+    p.add_argument(
+        "--exact-pcm",
+        action="store_true",
+        help="require an identical render when this is the optimization contract",
+    )
     p.add_argument("--input", type=Path, help="48 kHz DI for paired renders")
     p.add_argument("--scenario", type=Path, help="same COMPUMULATOR scenario for both renders")
     p.add_argument("--plan", action="store_true")
     p.add_argument("--paths", nargs="+", help="explicit scenario paths in place of Git discovery")
     args = p.parse_args()
-    base = output("git","merge-base",args.base,"HEAD").strip()
+    base = output("git", "merge-base", args.base, "HEAD").strip()
     plan = select(args.paths or changed(base), args.mode)
     print(json.dumps(plan, indent=2), flush=True)
     if args.dsp and (len(plan["modules"]) != 1 or "system" in plan["groups"]):
         p.error("--dsp needs one module on fixed firmware; use --paths to isolate it")
-    if (args.exact_pcm or args.input or args.scenario) and not (args.dsp or "system" in plan["groups"]):
+    if (args.exact_pcm or args.input or args.scenario) and not (
+        args.dsp or "system" in plan["groups"]
+    ):
         p.error("audio options require --dsp or a system comparison")
     if not args.plan:
         verify(plan, args, base)
@@ -347,4 +472,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

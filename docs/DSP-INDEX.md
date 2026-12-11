@@ -19,4 +19,3 @@ Use the smallest compatible implementation. Check sample rate, parameter packing
 | Resampling | [USB ASRC](../firmware/usb/asrc.c) uses generated coefficients and USB clock tracking. [Ettorebox halfband](../modules/ettorebox/halfband.h) is a module-side building block. | [USB register model](../tests/usb.c), [Ettorebox](../tests/ettorebox.py) |
 
 For an algorithm outside this list, search the including source files and adjacent tests before adding a new implementation. For prior timing, state-size and sound comparisons, start with the [LLFX resource report](LLFX-DSP-RESOURCE-COMPARISON.md).
-

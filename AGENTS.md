@@ -9,4 +9,3 @@ Start with the [engineering index](docs/ENGINEERING.md). Pick the repository ski
 - Keep module IDs, stable parameter coordinates, ABI, presets, scenes, assignments and unknown snapshot data compatible across upgrades and downgrades. Separate implementation version, ABI, control layout and Flash generation. Validate bounds, metadata and checksums.
 - For a reproducible bug, exercise the failing case and add a focused regression when feasible. Request independent review of changes to audio, DMA, memory, Flash/OTA/loader, storage, ABI or USB/BLE protocols when the environment supports it. Give the reviewer the original request, diff and evidence.
 - Follow the [release skill](.agents/skills/compute-release/SKILL.md) for installable builds. Infrastructure work and release rehearsals use an isolated branch and offline checks. Preserve concurrent work and follow the user's publication scope.
-
