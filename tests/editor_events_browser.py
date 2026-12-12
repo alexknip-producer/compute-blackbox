@@ -192,9 +192,174 @@ def verify(browser, bluetooth):
     page.close()
 
 
+class MemoryPedal(EventPedal):
+    def __init__(self):
+        super().__init__()
+        self.library_revision = 1
+        self.entries = [
+            (101, 1, 1, 0, 0, 2, 4972, b"Effect A"),
+            (0, 1, 1, 1, 1, 5, 15931, b"Cab A"),
+            (0x4e414d32, 1, 1, 0, 0, 4, 13300, b"NAM"),
+            (0x30000001, 1, 1, 0, 0, 8, 28000, b"NAM Capture"),
+            (1, 1, 1, 2, 0, 1, 200, b""),
+        ]
+        self.usage_reads, self.removals = [], []
+        self.supported, self.bad_page, self.replace_on_remove = True, False, False
+
+    def changed(self):
+        self.library_revision += 1
+        self.rev += 1
+
+    def request(self, body):
+        if len(body) < 7:
+            return super().request(body)
+        op, _, index = struct.unpack_from("<BIH", bytes(body))
+        free = 78 - sum(row[5] for row in self.entries)
+        if op == 5 and body[7:] == [1]:
+            self.usage_reads.append(index)
+            if not self.supported:
+                return [*body[:7], 5]
+            revision = self.library_revision + int(self.bad_page and index > 0)
+            data = struct.pack("<IBBB", revision, 78, free, index+3 if index+3<len(self.entries) else 0)
+            data += b"".join(struct.pack("<IIIBBBH20s", *row) for row in self.entries[index:index+3])
+            return [*body[:7], 0, *data]
+        if op in (6, 14):
+            key, generation = struct.unpack_from("<II", bytes(body), 7)
+            entry = next(row for row in self.entries if row[0]==key and (row[3]==1)==(op==14))
+            if self.replace_on_remove:
+                self.replace_on_remove = False
+                self.changed()
+                self.entries[self.entries.index(entry)] = (*entry[:2], self.library_revision, *entry[3:-1], b"Cab Replaced")
+                return [*body[:7], 5]
+            assert generation == entry[2]
+            self.removals.append((op, key, generation))
+            self.entries.remove(entry)
+            self.changed()
+            return [*body[:7], 0]
+        if op == 35 and index == 6:
+            return [*body[:7], 0, *bytes(16)]
+        reply = super().request(body)
+        if op in (5, 12):
+            rows = [row for row in self.entries if row[3]==(op==12)]
+            data = b"".join(struct.pack("<IIIB20s", *row[:3], row[4], row[-1]) for row in rows[index:index+4])
+            reply = [*body[:7], 0, *data]
+        if op == 9:
+            reply[14] |= 4
+        if op == 35 and len(reply) > 8:
+            reply[16:24] = struct.pack("<II", self.library_revision, free*3840)
+        return reply
+
+
+def verify_memory(browser, bluetooth):
+    pedal, errors = MemoryPedal(), []
+    page = browser.new_page(viewport={"width": 320 if bluetooth else 1280, "height": 840},
+                            is_mobile=bluetooth, has_touch=bluetooth)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(ORIGIN+"/**", serve)
+    page.route("https://raw.githubusercontent.com/**", lambda route: route.fulfill(
+        body=(WEB/"modules/catalog.json").read_bytes(), content_type="application/json"))
+    if bluetooth:
+        page.expose_function("modelRequest", pedal.request)
+        page.add_init_script("window.modern=true;("+GATT+")()")
+    else:
+        page.expose_function("modelWire", pedal.usb)
+        page.add_init_script("("+PORTS+")()")
+    page.goto(ORIGIN+"/editor.html")
+    page.locator("#connect").click()
+    if bluetooth:
+        expect(page.locator("#state")).to_contain_text("Confirm on pedal")
+        page.evaluate("window.decide(1)")
+    expect(page.locator('[data-slot="0"] .tsel')).to_be_visible()
+    assert not pedal.usage_reads
+    page.locator("#tab-memory").click()
+    tiles = page.locator("#memory-map > button")
+    expect(tiles).to_have_count(6)
+    assert pedal.usage_reads == [0, 3]
+    for name, value in [("total", "292.5"), ("used", "75.0"), ("free", "217.5")]:
+        expect(page.locator("#memory-"+name)).to_have_text(value+" KiB")
+    expect(tiles.and_(page.locator('[data-kind="nam"]'))).to_have_count(2)
+    page.locator('#memory-map [data-kind="ir"]').focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#memory-details")).to_be_visible()
+    expect(page.locator("#memory-description")).to_contain_text("Slot 0")
+    expect(page.locator("#memory-description")).to_contain_text("Damaged")
+    page.keyboard.press("Escape")
+    expect(page.locator('#memory-map [data-kind="ir"]')).to_be_focused()
+    page.locator('#memory-map [data-kind="llfx"]').click()
+    page.locator("#memory-add").click()
+    expect(page.locator("#add-module")).to_have_value("101")
+    page.locator("#add-cancel").click()
+    page.evaluate("window.previousMemoryTile=document.querySelector('#memory-map > button')")
+    page.locator("#tab-memory").click()
+    page.wait_for_function("""document.querySelector('#memory-map > button') &&
+                              document.querySelector('#memory-map > button')!==window.previousMemoryTile""")
+    assert pedal.usage_reads == [0, 3, 0, 3], pedal.usage_reads
+    pedal.rev += 1
+    pedal.emit(page, bluetooth)
+    page.wait_for_timeout(1100)
+    assert pedal.usage_reads == [0, 3, 0, 3], pedal.usage_reads
+
+    page.on("dialog", lambda dialog: dialog.accept())
+    pedal.replace_on_remove = True
+    page.locator('#memory-map [data-kind="ir"]').click()
+    page.locator("#memory-remove").click()
+    expect(tiles.get_by_text("Cab Replaced")).to_be_visible()
+    assert not pedal.removals
+    page.locator('#memory-map [data-kind="ir"]').click()
+    page.locator("#memory-remove").click()
+    expect(tiles).to_have_count(5)
+    expect(page.locator("#memory-used")).to_have_text("56.25 KiB")
+    assert pedal.removals == [(14, 0, 2)]
+
+    if bluetooth:
+        pedal.entries = [(100+i,1,1,0,0,1,500,b"Long module name") for i in range(78)]
+        pedal.changed()
+        pedal.emit(page, bluetooth)
+        expect(tiles).to_have_count(78, timeout=15000)
+        expect(page.locator("#memory-free")).to_have_text("0.0 KiB")
+        assert page.locator("#memory-map").evaluate("""map => {
+          const viewport = map.getBoundingClientRect();
+          const boxes = [...map.children].map(tile => tile.getBoundingClientRect());
+          const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          return document.documentElement.scrollWidth === innerWidth && boxes.every((a,i) =>
+            a.width >= 108 && a.height >= 68 && a.right <= viewport.right && a.bottom <= viewport.bottom &&
+            !boxes.slice(i+1).some(b => overlaps(a,b)));
+        }""")
+    else:
+        pedal.bad_page = True
+        page.locator("#tab-sound").click()
+        page.locator("#tab-memory").click()
+        expect(page.locator("#memory-status")).to_contain_text("changed during refresh")
+        expect(tiles).to_have_count(0)
+        pedal.bad_page = False
+        page.locator("#memory-retry").click()
+        expect(tiles).to_have_count(5)
+    pedal.entries = []
+    pedal.changed()
+    pedal.emit(page, bluetooth)
+    expect(tiles).to_have_count(1)
+    expect(page.locator("#memory-used")).to_have_text("0.0 KiB")
+    pedal.supported = False
+    page.evaluate("window.unplug()")
+    expect(tiles).to_have_count(0)
+    if not bluetooth:
+        page.evaluate("window.plug()")
+    page.locator("#connect").click()
+    if bluetooth:
+        expect(page.locator("#state")).to_contain_text("Confirm on pedal")
+        page.evaluate("window.decide(1)")
+    expect(page.locator("#memory-status")).to_contain_text("Update the pedal firmware")
+    expect(page.locator("#memory-total")).to_have_text("—")
+    expect(page.locator("#memory-free")).to_have_text("292.5 KiB")
+    assert not errors, errors
+    print(f"PASS USERSPACE Memory over {'BLE MTU 23' if bluetooth else 'USB'}")
+    page.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
         for bluetooth in (False, True):
             verify(browser, bluetooth)
+            verify_memory(browser, bluetooth)
         browser.close()

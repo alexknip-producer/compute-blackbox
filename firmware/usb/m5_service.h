@@ -45,7 +45,7 @@ static __attribute__((noinline,minsize)) void wireless_editor_service(void)
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         } else {
-            unsigned bytes=store_result(p,n,reply);
+            unsigned bytes=store_catalog_result(p,n,reply);
             if (bytes) size=bytes;
             else reply[7]=FX_FORMAT;
         }

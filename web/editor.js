@@ -9,6 +9,7 @@ import {usePedal} from "./pedal-session.js?v=events-1";
 import {prepareCab} from "./cab-wav.js";
 import {selectTone} from "./tone3000.js";
 import {localModule} from "./nam.js?v=bypass-state-01";
+import {startMemory} from "./memory.js?v=memory-01";
 const $=id=>document.getElementById(id);
 function h(tag,props,...children) {
   const node=document.createElement(tag);
@@ -161,6 +162,35 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   const status=msg=>{$("library-status").textContent=msg;};
   let packageControls=[], refreshing=false, libraryRevision=null;
   const canWriteLibrary=device=>device && (device.transport!=="Bluetooth" || device.wirelessLibrary);
+  const memory=startMemory({
+    refresh:()=>poll(),
+    canAdd:entry=>!!state && !locked && !working &&
+      state.ids.slice(0,state.parallel?2:16).some(id=>!id) &&
+      installed.some(item=>item.id===entry.id && item.generation===entry.generation),
+    remove:entry=>{
+      if (entry.kind==="ir") return deleteIr(entry);
+      if (confirm("Uninstall "+entry.name+" from the pedal?"))
+        return transact(async link=>{
+          await removeEffect(link,entry);
+          return entry.name+" uninstalled.";
+        });
+    },
+    add:entry=>{
+      $("tab-sound").click();
+      return openAdd(state,undefined,false,entry.id);
+    },
+    library:entry=>{
+      $("tab-library").click();
+      if (entry.kind!=="ir") return;
+      $("ir-controls").open=true;
+      $("ir-installed").value=String(entry.id);
+      if (entry.id<$("ir-wav-slot").options.length) $("ir-wav-slot").value=String(entry.id);
+      else {
+        $("ir-source").value="local";
+        showIrSource();
+      }
+    },
+  });
   async function sendLibraryFile(link,send,report=status) {
     const controller=new AbortController();
     const cancel=$("library-cancel");
@@ -237,6 +267,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("ir-empty").hidden=!!impulses.length;
     paintIrSlots();
     $("ir-install").disabled=!libraryWritable || !ready || !selectedDevice?.split;
+    memory.controls(libraryWritable && !locked && !working);
   }
   let focusSlot=0, dragSlot=null;
   function withLink(device,action,skipBusy=false) {
@@ -275,6 +306,7 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       selectedDevice=current;
       manualTalk.clear();
       reset();
+      memory.update(current);
       startEvents(current);
       if (current) window.setTimeout(poll,0);
     }
@@ -980,6 +1012,8 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   async function sync(link,device,fast=false) {
     const s=await editorState(link,device.presetColors,device.overclock,device.longTapMute,device.presetMidi,state,device.globalMidi,device.editorEvents);
     if (selectedDevice!==device) return;
+    await memory.sync(link,device,s,interrupted);
+    if (selectedDevice!==device) return;
     if (libraryRevision!==s.library || (!device.incremental && s.missing && s.rev!==state?.rev)) {
       const entries=await installedEffects(link);
       if (device!==selectedDevice) return;
@@ -1275,6 +1309,10 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
     $("add-search").value="";
     $("add-file").value="";
     sourceOptions(preferred);
+    if (preferred!==undefined && $("add-module").value!==String(preferred)) {
+      status("This module is unavailable for the current chain.");
+      return;
+    }
     $("add-dialog").showModal();
   }
   $("add-source").onchange=$("add-file").onchange=()=>sourceOptions();
@@ -1413,10 +1451,13 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
       await sendModule(link,bytes,1,false,true);
     });
   };
+  function deleteIr(entry) {
+    if (confirm("Delete "+entry.name+" from IR slot "+entry.id+"? Cabinets using this slot will pass audio through."))
+      return transact(link=>removeImpulse(link,entry));
+  }
   $("ir-remove").onclick=()=>{
-    const e=impulses.find(item=>item.id===Number($("ir-installed").value));
-    if (e && confirm("Delete "+e.name+" from IR slot "+e.id+"? Cabinets using this slot will pass audio through."))
-      return transact(link=>removeImpulse(link,e));
+    const entry=impulses.find(item=>item.id===Number($("ir-installed").value));
+    if (entry) return deleteIr(entry);
   };
   function paintIrSlots() {
     const pick=$("ir-wav-slot");
@@ -1469,5 +1510,5 @@ export function startEditor(session,onStage=()=>{},watchEvents=()=>{}) {
   document.addEventListener("visibilitychange",()=>{if (!document.hidden) poll();});
   window.setInterval(poll,1000);
   controls();
-  return {update,idle:()=>pending};
+  return {update,idle:()=>pending,refreshMemory:memory.invalidate,closeMemory:memory.close};
 }

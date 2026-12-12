@@ -153,6 +153,61 @@ static __attribute__((noinline,minsize)) unsigned store_result(const uint8_t *p,
 #define store_result store_dispatch
 #endif
 
+#if COMPUTE_M7
+// FX_LIST with a one-byte format selector reads the shared directory only.
+// This is safe while audio or a library transfer is active on either link.
+static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_usage(unsigned index,uint8_t *reply)
+{
+    enum { USAGE_HEADER=7, USAGE_ENTRY=37 };
+    unsigned n=8;
+    reply[7]=store_ready ? FX_BOUNDS : FX_IO;
+    if (!store_ready || index>=STORE_SLOTS) return n;
+    reply[7]=FX_OK;
+    memcpy(reply+n,&library.revision,4);
+    unsigned used=0, free=0;
+    unsigned limit=directory_bank<0 ? (0x80000-M6_STORE_LO)/M6_SECTOR : STORE_SECTORS;
+    for (unsigned s=2; s<STORE_SECTORS; ++s) {
+        if (library.owner[s]) ++used;
+        else if (s<limit) ++free;
+    }
+    reply[n+4]=used+free;
+    reply[n+5]=free;
+    n+=USAGE_HEADER;
+    for (; index<STORE_SLOTS; ++index) {
+        const StoreEntry *e=&library.entries[index];
+        if (!e->id) continue;
+        if (n+USAGE_ENTRY>STORE_REPLY_BYTES) break;
+        unsigned sectors=0;
+        for (unsigned s=2; s<STORE_SECTORS; ++s)
+            if (library.owner[s]==index+1) ++sectors;
+        uint32_t id=e->id-(e->kind==STORE_IR);
+        memcpy(reply+n,&id,4);
+        memcpy(reply+n+4,&e->version,4);
+        memcpy(reply+n+8,&e->generation,4);
+        reply[n+12]=e->kind;
+        reply[n+13]=store_damaged[index];
+        reply[n+14]=sectors;
+        reply[n+15]=e->size;
+        reply[n+16]=e->size>>8;
+        memcpy(reply+n+17,e->name,20);
+        n+=USAGE_ENTRY;
+    }
+    reply[14]=index<STORE_SLOTS ? index : 0;
+    return n;
+}
+
+static __attribute__((noinline,minsize,section(".xip_cold"))) unsigned store_catalog_result(const uint8_t *p,unsigned length,uint8_t *reply)
+{
+    if (p[0]==FX_LIST && length==8 && p[7]==1 && fx_u32(p+1)) {
+        memcpy(reply,p,7);
+        return store_usage(fx_u16(p+5),reply);
+    }
+    return store_result(p,length,reply);
+}
+#else
+#define store_catalog_result store_result
+#endif
+
 static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsigned decoded)
 {
 #if COMPUTE_M7
@@ -182,7 +237,7 @@ static __attribute__((noinline,minsize)) int store_service(const uint8_t *p,unsi
     }
 #endif
     uint8_t reply[STORE_REPLY_BYTES];
-    unsigned n=store_result(p,decoded-7,reply);
+    unsigned n=store_catalog_result(p,decoded-7,reply);
     if (n) ota_send_msg(FX_REPLY,reply,n);
     return n!=0;
 }

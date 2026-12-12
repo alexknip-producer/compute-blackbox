@@ -3,7 +3,7 @@ import { orderedModules } from "./module-library.js?v=reinstall-01";
 import { dumpNor, bluetoothDiagnostic, upload, effectCapabilities, installedEffects, removeEffect, activateEffect } from "./llfx.js?v=nor-dump-01";
 import {formatBluetoothReport} from "./bluetooth-report.js?v=m9-ble-editor-03";
 import {startCopilot} from "./copilot.js?v=letters-1";
-import { startEditor } from "./editor.js?v=reinstall-01";
+import { startEditor } from "./editor.js?v=memory-01";
 
 const $ = id => document.getElementById(id);
 import {pedalSession,usePedal} from "./pedal-session.js?v=events-1";
@@ -292,12 +292,15 @@ $("persist-effect").onclick = () => effectAction("install");
 $("activate-effect").onclick = () => effectAction("activate");
 $("remove-effect").onclick = () => effectAction("remove");
 
-for (const name of ["sound","library","settings"]) $("tab-"+name).onclick=()=>{
+const views={sound:"live-editor",library:"module-library",memory:"memory-view",settings:"settings"};
+for (const name of Object.keys(views)) $("tab-"+name).onclick=()=>{
   document.body.classList.remove("inspecting");
-  $("live-editor").hidden=name!=="sound";
-  $("module-library").hidden=name!=="library";
-  $("settings").hidden=name!=="settings";
-  for (const tab of ["sound","library","settings"]) $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
+  for (const [tab,id] of Object.entries(views)) {
+    $(id).hidden=tab!==name;
+    $("tab-"+tab).setAttribute("aria-pressed",String(tab===name));
+  }
+  if (name==="memory") editor?.refreshMemory();
+  else editor?.closeMemory();
 };
 function route() {
   const open=location.hash==="#copilot";
@@ -307,14 +310,14 @@ function route() {
     if (!copilot) copilot=startCopilot({connect,onStage:stageText,openLink:connectedLink,
       disconnect:message=>{releaseWireless();device=null;$("state").textContent=message;render();}});
     document.body.classList.toggle("cp-open",open);
+    if (open) editor?.closeMemory();
     $("editor-view").hidden=open;
     $("copilot").hidden=!open;
     document.title=open ? "COMPUTE — Copilot" : "COMPUTE — LLFX Preset Editor";
     render();
   }
-  if (location.hash==="#library") $("tab-library").click();
-  if (location.hash==="#sound") $("tab-sound").click();
-  if (location.hash==="#settings") $("tab-settings").click();
+  for (const name of Object.keys(views))
+    if (location.hash==="#"+name) $("tab-"+name).click();
 }
 window.addEventListener("hashchange",route);
 route();

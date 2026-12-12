@@ -47,6 +47,44 @@ static void library_delete(unsigned op,unsigned id,unsigned kind)
     assert(0);
 }
 
+static void library_usage_test(void)
+{
+    memset(&library,0,sizeof library);
+    library.revision=42;
+    library.entries[0]=(StoreEntry){.id=10,.version=1,.generation=38,.size=2049,.name="Example"};
+    library.entries[2]=(StoreEntry){.id=1,.version=1,.generation=39,.size=4000,.kind=STORE_IR,.name="Cab"};
+    library.entries[6]=(StoreEntry){.id=1,.version=1,.generation=40,.size=68,.kind=STORE_MICRO};
+    library.entries[77]=(StoreEntry){.id=20,.version=2,.generation=41,.size=4096,.legacy=1,.name="Legacy"};
+    library.owner[2]=1;
+    library.owner[3]=library.owner[4]=3;
+    library.owner[5]=7;
+    library.owner[64]=library.owner[65]=78;
+    store_damaged[2]=1;
+    directory_bank=-1;
+    uint8_t request[8]={FX_LIST,137,0,0,0,0,0,1};
+    uint8_t reply[STORE_REPLY_BYTES];
+    unsigned writes=mutations, transfer=fx_upload.id;
+    int mode=active_mode;
+    fail_read=1;
+    assert(!usb_transfer_request(request));
+    assert(store_catalog_result(request,sizeof request,reply)==15+3*37);
+    assert(!memcmp(reply,request,7) && !reply[7]);
+    assert(fx_u32(reply+8)==42 && reply[12]==64 && reply[13]==58 && reply[14]==77);
+    assert(fx_u32(reply+15)==10 && fx_u16(reply+30)==2049 && !memcmp(reply+32,"Example",8));
+    const uint8_t *ir=reply+15+37, *micro=ir+37;
+    assert(fx_u32(ir)==0 && ir[12]==STORE_IR && ir[13]==1 && ir[14]==2 && fx_u16(ir+15)==4000);
+    assert(micro[12]==STORE_MICRO && micro[14]==1);
+    request[5]=77;
+    assert(store_catalog_result(request,sizeof request,reply)==15+37 && !reply[7] && !reply[14]);
+    assert(fx_u32(reply+15)==20 && reply[29]==2 && fx_u16(reply+30)==4096);
+    request[5]=0;
+    directory_bank=0;
+    assert(store_catalog_result(request,sizeof request,reply)==15+3*37 && reply[12]==78 && reply[13]==72);
+    assert(store_catalog_result(request,7,reply)==8+2*33 && fx_u32(reply+8)==10 && fx_u32(reply+41)==20);
+    assert(mutations==writes && active_mode==mode && fx_upload.id==transfer);
+    fail_read=0;
+}
+
 static int library_transfer_test(const char *effect,const char *nam,const char *ir)
 {
     uint8_t file[FX_CAPACITY];
@@ -154,6 +192,8 @@ static int library_transfer_test(const char *effect,const char *nam,const char *
     memset(library.owner+2,1,sizeof library.owner-2);
     library_stage(10,file,size,1);
     assert(library_cmd(IR_PERSIST,10,size,NULL,0,1)==FX_FULL);
+    library_usage_test();
     puts("PASS BLE LLFX update/remove, NAM, IR, lease, lost link, retry, CRC, full Flash and NOR failure");
+    puts("PASS USERSPACE directory paging, legacy capacity, damaged allocations and read-only transfers");
     return 0;
 }

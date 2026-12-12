@@ -28,6 +28,14 @@ After a chain operation returns status 6, send an empty `ED_STATE` request (op 3
 - Capability v1 also permits a contextual `ED_SLOT` value read. Start with the existing request payload `revision:u32, first:u8, 3:u8`, add `moduleId:u32, activePreset:u8, scene:u8`, and optionally append the known `signature:u32` for the first page. The slot stays in the transaction index. The firmware reads current values only if the expected module, active preset and scene match. This lets a knob continue to move between the state and value requests. Legacy value reads and all writes retain their revision checks.
 - Local gestures and edits take precedence in the browser's transport queue. A concurrent change can make an outstanding write stale. The device rejects it and the browser reconciles to the current pedal state. Remote UI updates never submit writes or dispatch input events. Cached module schema and untouched controls are retained where their layout stays valid.
 
+## USERSPACE usage directory
+
+Memory uses FX_LIST (op 5) with the existing transaction header, a cursor in the index field and one payload byte set to 1. The first cursor is zero. Ordinary FX_LIST and IR_LIST requests carry no payload and return 33-byte records. The extended read works over USB and Bluetooth and gets metadata from the mounted directory while audio continues.
+
+The reply begins with the library revision (u32), total and free allocation units (u8 each) and the next cursor (u8, zero at the end). Up to three records follow. Each record contains the entry ID (u32, zero-based slot for IR), version (u32), generation (u32), kind (u8, 0 for effect including NAM, 1 for IR, 2 for Micro Presets), status (u8, 0 for valid, 1 for damaged, 2 for incompatible), allocated units (u8), file length (u16) and the existing 20-byte directory name. Each unit holds 3,840 payload bytes. Total counts the currently usable free units and all occupied units, including legacy imports before the first new directory commit.
+
+The editor reads a snapshot on opening Memory and when the existing editor synchronization sees a library revision change. It discards mixed-revision pages. Firmware without the extended list still supplies the free count via ED_STATE.
+
 ## Preview validation
 
 Build the experimental Black Box package with `sh tools/build.sh m9-editor-events` using the pinned JieLi compiler. The GitHub Actions workflow builds the same M9 BLE profile and packages it after the layout check.
