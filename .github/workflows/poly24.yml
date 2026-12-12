@@ -23,6 +23,7 @@ jobs:
       - run: make build/modules/pedal-effects/poly24.llfx
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: POLY24-LLFX
           path: build/modules/pedal-effects/poly24.llfx
           if-no-files-found: error

@@ -33,6 +33,7 @@ jobs:
       - run: node tests/installer.mjs && node tests/editor.mjs
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: m12-bypass-state-01
           if-no-files-found: error
           path: |

@@ -24,6 +24,7 @@ jobs:
       - run: make build/modules/pedal-effects/sc-02maschine.llfx
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: SC-02MASCHINE
           path: build/modules/pedal-effects/sc-02maschine.llfx
           if-no-files-found: error

@@ -26,6 +26,7 @@ jobs:
       - run: make build/modules/pedal-effects/tonmaschine.llfx
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: TNMSCHN-ALPHA
           path: build/modules/pedal-effects/tonmaschine.llfx
           if-no-files-found: error

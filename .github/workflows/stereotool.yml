@@ -22,6 +22,7 @@ jobs:
       - run: make stereotool-test
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: STEREOTOOL-LLFX
           path: build/modules/pedal-effects/stereotool.llfx
           if-no-files-found: error

@@ -15,6 +15,7 @@ jobs:
       - run: make build/modules/pedal-effects/tnmschn-comb.llfx
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: TNMSCHN-COMB
           path: build/modules/pedal-effects/tnmschn-comb.llfx
           if-no-files-found: error
