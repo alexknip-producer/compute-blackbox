@@ -1,3 +1,9 @@
 /build/
 __pycache__/
 /tools/node_modules/
+
+# Local, device-specific NOR recovery files
+*.compute-device
+COMPUTE-NOR*.bin
+/device-backups/
+wl82loader.bin

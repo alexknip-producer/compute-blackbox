@@ -14,6 +14,7 @@ The read-only source is alexknip-producer/pitschmaschine, branch experiment/low-
 | firmware/hardware/sdk/iis.bc | firmware/sdk/iis.bc, vendor cpu/wl82/liba/cpu.a, iis.c.o | Apache-2.0, JieLi AC79 SDK V1.2.0. This LLVM bitcode is required to build the board's verified driver interface. |
 | firmware/hardware/sdk/packager | firmware/sdk/packager | Apache-2.0, JieLi AC79 SDK V1.2.0. uboot.boot, cfg_tool.bin and eq_cfg_hw.bin are required fields of a compatible UFW package. |
 | tools/pxpkg.py, tools/mkloader.py, tools/lz4blk.py | Same paths | Felucca and OpenPocket package/loader tools. GPL-3.0-or-later for pxpkg.py and GPL-3.0-only for the other two. Packaging selects Black Box and the COMPUTE filename. |
+| tools/recovery_usb.py, tools/device_recovery.py | OpenPocket [uboot_rescue.py](https://github.com/isod89/openpocket/blob/995c84b5df53aace5d83478e66e85b37d0fa4372/tools/uboot_rescue.py) and [blackbox_v21_factory.py](https://github.com/isod89/openpocket/blob/995c84b5df53aace5d83478e66e85b37d0fa4372/tools/blackbox_v21_factory.py) | GPL-3.0-only. Adapted USB ROM transport and AM4 compatibility references. The RAM loader, stock firmware and banks are external. |
 | tools/setup-toolchain.sh | firmware/setup.sh | GPL-3.0-only. Vendor archive URL and digest pin. Downloaded compiler remains a separate dependency. |
 | tools/latency_wav.py and tests/test_latency_wav.py | Same paths | GPL-3.0-only. Calibrated RME impulse analysis and synthetic fixture. |
 

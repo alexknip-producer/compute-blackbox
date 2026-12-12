@@ -125,7 +125,7 @@ TONE3000 downloads require its account/authorization flow. Imported resources an
 - **USB MIDI and BLE MIDI:** end-to-end control, timing, reconnection and coexistence under DSP load are not fully tested or stabilized. USB MIDI is used by the browser tools, but this does not establish full MIDI reliability.
 - **USB Audio:** capture, playback, full-duplex streaming and reamping at supported host rates remain experimental and require sustained hardware validation, including recovery and coexistence with MIDI.
 - Absolute calibrated analog latency, sustained worst-case workloads, clock drift and overclock behavior remain to be qualified. See the [roadmap](docs/ROADMAP.md) and [bench records](docs/BENCH.md).
-- Back up before experiments. Pre-M6 rollback changes the storage layout and erases installed effects. Interrupted updates may need the matching package's Resume procedure; a device in mask-ROM UBOOT needs its board-specific recovery procedure.
+- Back up before experiments. Pre-M6 rollback changes the storage layout and erases installed effects. Interrupted updates may need the matching package's Resume procedure; a device in mask-ROM UBOOT needs its board-specific recovery procedure. See [offline device backup and USB ROM recovery](docs/RECOVERY.md) for the experimental tools and hardware test sequence.
 
 ## Develop for COMPUTE
 

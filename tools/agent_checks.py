@@ -549,10 +549,12 @@ def verify(plan, args, base):
             "editor_events_browser",
             "usb_incremental_browser",
             "sequence_browser",
+            "rom_browser",
         ):
             check(PY, f"tests/{name}.py")
     if "installer" in groups:
         check("node", "tests/installer.mjs")
+        check(PY, "tests/rom_recovery.py")
     if groups & {"workflow", "llfx-catalog"}:
         check("node", "tests/agent_llfx.mjs")
     if groups & {"workflow", "distributed"}:

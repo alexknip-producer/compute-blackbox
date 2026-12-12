@@ -73,6 +73,25 @@
     <p class="msg" id="storage-status" role="status"></p>
     <a id="download-backup" hidden>Download backup again</a>
   </section>
+  <section class="card" aria-label="Device recovery">
+    <details>
+      <summary>Recovery</summary>
+      <p class="note">Full 1 MiB backups include private device data. Keep them local. Recovery pauses audio.</p>
+      <div class="row">
+        <button class="alt" id="device-backup">Backup Device</button>
+        <button class="alt" id="device-restore">Restore Backup</button>
+        <button class="alt" id="device-factory">Restore Factory</button>
+        <button class="alt" id="device-legacy">Restore Legacy Layout</button>
+      </div>
+      <input type="file" id="device-file" hidden>
+      <progress id="device-progress" max="2097152" value="0" hidden></progress>
+      <p class="msg load-command" id="device-result" role="status"></p>
+      <a id="device-download" hidden>Save verified device backup</a>
+      <p class="note">USB ROM recovery uses the local Python tool. Start it before entering ROM. Run without --write first to review the plan.
+        <a href="https://github.com/alexknip-volgastimme/compute-blackbox/blob/main/docs/RECOVERY.md" target="_blank" rel="noopener">Offline setup and recovery steps</a></p>
+      <button class="alt" id="device-rom" disabled>Enter USB ROM recovery</button>
+    </details>
+  </section>
   <dialog id="storage-confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title"></h2>
@@ -87,4 +106,4 @@
   <p class="note"><label><input id="installation-statistics" type="checkbox" checked> Share anonymous installation statistics (install type, firmware version or module ID and version)</label></p>
   <footer><a href="https://github.com/alexknip-volgastimme/compute-blackbox">COMPUTE repository</a>
     <a href="NOTICE.txt">Licenses and credits</a></footer>
-</main><script type="module" src="installer.js?v=m12-memory-01"></script></body></html>
+</main><script type="module" src="installer.js?v=recovery-01"></script></body></html>

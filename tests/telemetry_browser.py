@@ -27,10 +27,10 @@ def run(browser):
     page.route("https://compute-telemetry.kraftknip-dde.workers.dev/**", telemetry)
     page.add_init_script('Object.defineProperty(navigator, "requestMIDIAccess", {value: async () => ({})});')
     page.on("dialog", lambda dialog: dialog.accept())
-    url = ORIGIN + "/index.html?version=m12-master-range-01"
+    url = ORIGIN + "/index.html?version=m12-nor-dump-01"
     page.goto(url)
     page.evaluate("""async () => {
-        const {Updater} = await import('./pxota.js?v=copilot-01');
+        const {Updater} = await import('./pxota.js?v=recovery-01');
         const input = {id: 'in'}, output = {id: 'out'};
         window.pedal = {id: {text: 'BlackBox_972', model: 'BlackBox'},
             inputId: input.id, outputId: output.id, name: 'Test pedal'};
@@ -59,7 +59,7 @@ def run(browser):
     for event in delivered:
         assert set(event) == {"id", "type", "version", "module"}
         assert event["type"] == "firmware_install" and event["module"] is None
-        assert event["version"] == "m12-master-range-01"
+        assert event["version"] == "m12-nor-dump-01"
     assert delivered[0]["id"] != delivered[1]["id"]
     page.close()
 
