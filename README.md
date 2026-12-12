@@ -10,7 +10,7 @@
 
 <sub>Preliminary hardware measurement: 38 samples (0.792 ms) at 48 kHz / DMA8, after subtracting the RME reference offset. All four test impulses returned the same delay. Latency depends on the active effects and DMA configuration; full hardware qualification is ongoing.</sub>
 
-[**Install COMPUTE**](https://alexknip-producer.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
+[**Install COMPUTE**](https://alexknip-volgastimme.github.io/compute-blackbox/) · [**Sound editor**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [**LLFX library**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [**Copilot**](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
 
 <p align="center">
   <img src="docs/screenshots/compute-hero.webp" width="560" alt="PITSCHMASCHINE on the COMPUTE pedal, in sequence mode" />
@@ -58,7 +58,7 @@ Edit the signal chain, preset and scene assignments, and LLFX parameters from th
 
 <p align="center"><sub>PITSCHMASCHINE · 16-step pitch sequencer in the development editor. Click to enlarge.</sub></p>
 
-[Open Sound Editor](https://alexknip-producer.github.io/compute-blackbox/editor.html) · [LLFX library](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [Copilot](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot)
+[Open Sound Editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html) · [LLFX library](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot)
 
 ## LLFX · the effects library
 
@@ -83,7 +83,7 @@ The [current catalog](web/modules/catalog.json) contains 93 module packages, inc
 
 The library also includes compressors, graphic and parametric EQ, chorus, flanging, phasing, tremolo, delay, reverbs, harmonizers, octave effects, organ/synth effects and adapted amplifier models.
 
-[Browse and install LLFX](https://alexknip-producer.github.io/compute-blackbox/editor.html#library) · [Compiled modules](web/modules/pedal-effects-v1/) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
+[Browse and install LLFX](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#library) · [Compiled modules](web/modules/pedal-effects-v1/) · [Module sources](modules/) · [LLFX SDK](sdk/llfx/README.md)
 
 ## LL Modular Engine
 
@@ -105,10 +105,10 @@ The architecture is intended to let new effects evolve without rebuilding the fi
 ## Get started
 
 1. **Check the hardware layout.** COMPUTE targets the supported AC791N Black Box with 1 MiB flash and application at `0x4000`, as used by LL 964. Factory V22 and later use a different layout and must not be flashed with these packages. Do not infer compatibility from the enclosure alone.
-2. Open the [firmware installer](https://alexknip-producer.github.io/compute-blackbox/) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and choose the appropriate development build. Keep power and USB connected throughout installation.
+2. Open the [firmware installer](https://alexknip-volgastimme.github.io/compute-blackbox/) in desktop Chrome or Edge. Connect one pedal over USB, grant MIDI/SysEx access and choose the appropriate development build. Keep power and USB connected throughout installation.
 3. On compatible current firmware, use **Back up modules & user space** before updates or destructive operations. **Install basic modules** replaces the installed module collection; leave it unchecked to preserve that collection. Restore and Clear require confirmation.
-4. Open the [editor](https://alexknip-producer.github.io/compute-blackbox/editor.html). Connect, install compatible modules from the LLFX library, add them to a chain and save an LLP preset. Edit or recall sounds on the pedal itself.
-5. For performance, open [Copilot](https://alexknip-producer.github.io/compute-blackbox/editor.html#copilot) in a Web MIDI-capable browser, including Android Chrome with USB OTG. Switch scenes, navigate presets and use the pedal's tuner.
+4. Open the [editor](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html). Connect, install compatible modules from the LLFX library, add them to a chain and save an LLP preset. Edit or recall sounds on the pedal itself.
+5. For performance, open [Copilot](https://alexknip-volgastimme.github.io/compute-blackbox/editor.html#copilot) in a Web MIDI-capable browser, including Android Chrome with USB OTG. Switch scenes, navigate presets and use the pedal's tuner.
 
 Firmware and LLFX packages are distributed through the repository-backed installer and catalog. Older builds are retained for controlled comparison. Use the exact build ID when reporting a fault.
 
