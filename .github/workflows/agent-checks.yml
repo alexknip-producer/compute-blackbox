@@ -81,6 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && env.SUITE != 'audit'
         with:
+          retention-days: 1
           name: engineering-evidence
           path: |
             build/agent-checks/plan.json

@@ -24,6 +24,7 @@ jobs:
       - run: make build/modules/pedal-effects/ddly.llfx
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: DDLY-LLFX
           path: build/modules/pedal-effects/ddly.llfx
           if-no-files-found: error
